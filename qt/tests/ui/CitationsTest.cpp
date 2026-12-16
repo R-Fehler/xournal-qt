@@ -212,7 +212,7 @@ TEST_F(CitationsTest, googleScholarOpensOnlyAfterItsAddressWasShown) {
     click("pdfLookUpButton");
     until([&] { return shown("lookUpScholar"); });
     ASSERT_TRUE(shown("lookUpScholar"));
-    auto* shownUrl = find("lookUpScholarUrl");
+    auto* shownUrl = find("lookUpScholarDetail");
     ASSERT_NE(shownUrl, nullptr);
     EXPECT_TRUE(shownUrl->property("text").toString().startsWith("https://scholar.google.com/scholar?q="))
             << "the menu shows the address: " << shownUrl->property("text").toString().toStdString();
@@ -246,7 +246,7 @@ TEST_F(CitationsTest, googleScholarOpensOnlyAfterItsAddressWasShown) {
     EXPECT_FALSE(citations->translateUrl("x").isEmpty());
     click("pdfLookUpButton");
     until([&] { return shown("lookUpScholar"); });
-    EXPECT_TRUE(shown("lookUpTranslate")) << find("lookUpTranslateUrl")->property("text").toString().toStdString();
+    EXPECT_TRUE(shown("lookUpTranslate")) << find("lookUpTranslateDetail")->property("text").toString().toStdString();
     click("lookUpTranslate");
     until([&] { return shown("webConfirm"); });
     click("webConfirmDontAsk");
@@ -379,8 +379,8 @@ TEST_F(CitationsTest, searchTheWebAsksWithTheEnginesAddress) {
     click("pdfLookUpButton");
     until([&] { return shown("lookUpWebSearch"); });
     ASSERT_TRUE(shown("lookUpWebSearch"));
-    EXPECT_TRUE(find("lookUpWebSearchUrl")->property("text").toString().startsWith("https://duckduckgo.com/?q="))
-            << find("lookUpWebSearchUrl")->property("text").toString().toStdString();
+    EXPECT_TRUE(find("lookUpWebSearchDetail")->property("text").toString().startsWith("https://duckduckgo.com/?q="))
+            << find("lookUpWebSearchDetail")->property("text").toString().toStdString();
     EXPECT_TRUE(find("lookUpWebSearch")->property("text").toString().contains("DuckDuckGo"));
     click("lookUpWebSearch");
     until([&] { return shown("webConfirm"); });
@@ -402,7 +402,7 @@ TEST_F(CitationsTest, searchTheWebAsksWithTheEnginesAddress) {
     }
     click("pdfLookUpButton");
     until([&] { return shown("lookUpWebSearch"); });
-    EXPECT_TRUE(find("lookUpWebSearchUrl")->property("text").toString().startsWith("https://search.example.org/find?"));
+    EXPECT_TRUE(find("lookUpWebSearchDetail")->property("text").toString().startsWith("https://search.example.org/find?"));
     click("lookUpWebSearch");
     until([&] { return shown("webConfirm"); });
     click("webConfirmDontAsk");
@@ -537,7 +537,7 @@ TEST_F(CitationsTest, anArxivPaperIsDownloadedAfterTheOptInAndOpensAsReference) 
     click("pdfLookUpButton");
     until([&] { return shown("lookUpArxiv"); });
     ASSERT_TRUE(shown("lookUpArxiv")) << "the menu offers the paper of the ID";
-    EXPECT_EQ(find("lookUpArxivUrl")->property("text").toString(),
+    EXPECT_EQ(find("lookUpArxivDetail")->property("text").toString(),
               "https://export.arxiv.org/api/query?id_list=2005.14165") << "with the address it asks";
     EXPECT_TRUE(shown("lookUpArxivPage"));
     click("lookUpArxiv");

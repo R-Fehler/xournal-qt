@@ -289,11 +289,19 @@ Rectangle {
     }
     /// At the start, after the other questions (Main.qml): the offer, once
     property bool librariesHomeOffered: false
+    /// A folder opened as this window's library at the start, not in the list yet: offered once to keep it there
+    function offerToKeepLibrary() {
+        if (!app.takeKeepLibraryOffer()) return
+        const path = app.library.rootPath
+        importedNote.show(qsTr("“%1” is open as a library").arg(app.library.name), false, qsTr("Keep in list"),
+                          function() { app.keepLibrary(path, true) })
+    }
     function offerLibrariesHomeAtStart() {
         if (!librariesHomeOffered && app.offerLibrariesHome) {
             librariesHomeOffered = true
             libraryDialogs.librariesHomeDialog.open()
         }
+        offerToKeepLibrary()  // (the last step of the start: StartupFlow)
     }
 
     Connections {

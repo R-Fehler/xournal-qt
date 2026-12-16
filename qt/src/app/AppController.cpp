@@ -15,6 +15,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QDir>
+#include <QSettings>
 
 #include <algorithm>
 #include <cctype>
@@ -1946,6 +1947,12 @@ bool AppController::openSearchHitInPassage(const QString& path, const QString& q
     return true;
 }
 
+namespace {
+/// The folders elsewhere kept in the libraries' list (AppController::keepLibrary)
+constexpr const char* KEPT_LIBRARIES_KEY = "libraries/external";
+QStringList keptLibraries() { return QSettings().value(KEPT_LIBRARIES_KEY).toStringList(); }
+}  // namespace
+
 QVariantList AppController::libraries() const {
     QVariantList list;
     const fs::path current = library->library() ? library->library()->root() : fs::path();
@@ -1955,6 +1962,20 @@ QVariantList AppController::libraries() const {
          it.increment(ec)) {
         if (it->is_directory() && it->path().filename().string().front() != '.') {
             dirs.push_back(it->path());
+        }
+    }
+    const std::vector<fs::path> standard = dirs;
+    // The folders elsewhere kept in the list (a folder that is gone is left out, but stays kept: a disk not mounted)
+    std::vector<fs::path> kept;
+    for (const QString& k: keptLibraries()) {
+        const fs::path p = fs::path(k.toStdString());
+        if (fs::is_directory(p, ec)) {
+            kept.push_back(Library(p).root());
+        }
+    }
+    for (const fs::path& k: kept) {
+        if (std::find(dirs.begin(), dirs.end(), k) == dirs.end()) {
+            dirs.push_back(k);
         }
     }
     if (!current.empty() && std::find(dirs.begin(), dirs.end(), current) == dirs.end()) {
@@ -1972,12 +1993,48 @@ QVariantList AppController::libraries() const {
     }
     for (const auto& d: dirs) {
         const bool isDownloads = Library(d).root() == downloads;
+        const bool external = !isDownloads && std::find(standard.begin(), standard.end(), d) == standard.end();
         list.append(QVariantMap{{"name", isDownloads ? tr("Downloads") : QString::fromStdString(d.filename().string())},
                                 {"path", QString::fromStdString(d.string())},
                                 {"current", Library(d).root() == current},
-                                {"downloads", isDownloads}});
+                                {"downloads", isDownloads},
+                                {"external", external},
+                                {"kept", external && std::find(kept.begin(), kept.end(), d) != kept.end()}});
     }
     return list;
+}
+
+void AppController::keepLibrary(const QString& path, bool keep) {
+    if (path.isEmpty()) {
+        return;
+    }
+    const QString root = QString::fromStdString(Library(fs::path(path.toStdString())).root().string());
+    QStringList list = keptLibraries();
+    list.removeAll(root);
+    if (keep) {
+        list.append(root);
+    }
+    QSettings().setValue(KEPT_LIBRARIES_KEY, list);
+}
+
+bool AppController::takeKeepLibraryOffer() {
+    if (!keepLibraryOffer) {
+        return false;
+    }
+    keepLibraryOffer = false;
+    const QVariantList list = libraries();
+    return std::any_of(list.begin(), list.end(), [](const QVariant& v) {
+        const QVariantMap m = v.toMap();
+        return m.value("current").toBool() && m.value("external").toBool() && !m.value("kept").toBool();
+    });
+}
+
+QString AppController::displayPath(const QString& path) const {
+    const QString home = QDir::homePath();
+    if (!home.isEmpty() && home != "/" && (path == home || path.startsWith(home + '/'))) {
+        return '~' + path.mid(home.size());
+    }
+    return QDir::toNativeSeparators(path);
 }
 
 void AppController::openLibrary(const QUrl& folder) {

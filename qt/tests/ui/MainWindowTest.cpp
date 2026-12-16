@@ -3146,6 +3146,71 @@ TEST_F(HomeScreenFilterTest, theLibraryMenuOpensTheDownloadsFolderByItsPath) {
     QFile::remove(config + "/user-dirs.dirs");
 }
 
+// A folder elsewhere opened as library (the test's library is a temporary folder) is marked as such: a folder icon in
+// the header and in the library menu, with its path under its name; the menu keeps it in the list (it stays there
+// after the window closes) or takes it out again (the author, 2026-12-16: "for external libraries mark them somehow as
+// external and visualize their path somehow so the user knows where that library lives"). A folder given at the
+// start is offered once to be kept (the home screen's snackbar).
+TEST_F(HomeScreenFilterTest, aFolderElsewhereIsMarkedWithItsPathAndCanBeKeptInTheList) {
+    auto* lib = qobject_cast<xqt::LibraryModel*>(controller->libraryModel());
+    ASSERT_TRUE(lib->property("external").toBool()) << "a temporary folder is a folder elsewhere";
+    EXPECT_EQ(find("libraryPageButton")->property("iconName").toString(), "xqt-folder");
+    const QString rootPath = lib->property("rootPath").toString();
+
+    auto entryOfThisLibrary = [&](QObject* menu) -> QObject* {
+        for (auto* item: menu->findChildren<QQuickItem*>()) {
+            if (item->objectName() == "libraryMenuEntry" &&
+                item->property("modelData").toMap().value("current").toBool()) {
+                return item;
+            }
+        }
+        return nullptr;
+    };
+    QObject* menu = find("libraryMenu");
+    ASSERT_NE(menu, nullptr);
+    QMetaObject::invokeMethod(menu, "open");
+    ASSERT_TRUE(waitOpened(menu, true));
+    QObject* entry = entryOfThisLibrary(menu);
+    ASSERT_NE(entry, nullptr);
+    EXPECT_TRUE(entry->property("modelData").toMap().value("external").toBool());
+    EXPECT_FALSE(entry->property("modelData").toMap().value("kept").toBool());
+    EXPECT_EQ(entry->property("detail").toString(), controller->displayPath(rootPath)) << "its path under its name";
+    QObject* keep = find("keepLibraryItem");
+    ASSERT_NE(keep, nullptr);
+    EXPECT_TRUE(keep->property("offered").toBool());
+    EXPECT_FALSE(find("unkeepLibraryItem")->property("offered").toBool());
+    QMetaObject::invokeMethod(keep, "triggered");
+    QMetaObject::invokeMethod(menu, "close");
+    ASSERT_TRUE(waitOpened(menu, false));
+
+    // Kept: in the list, and the menu offers to take it out
+    bool kept = false;
+    for (const QVariant& v: controller->libraries()) {
+        const QVariantMap m = v.toMap();
+        if (m.value("path").toString() == rootPath) {
+            kept = m.value("kept").toBool();
+        }
+    }
+    EXPECT_TRUE(kept);
+    QMetaObject::invokeMethod(menu, "open");
+    ASSERT_TRUE(waitOpened(menu, true));
+    EXPECT_FALSE(find("keepLibraryItem")->property("offered").toBool());
+    QObject* unkeep = find("unkeepLibraryItem");
+    EXPECT_TRUE(unkeep->property("offered").toBool());
+    QMetaObject::invokeMethod(unkeep, "triggered");
+    QMetaObject::invokeMethod(menu, "close");
+    ASSERT_TRUE(waitOpened(menu, false));
+    for (const QVariant& v: controller->libraries()) {
+        EXPECT_FALSE(v.toMap().value("kept").toBool()) << "out of the list again";
+    }
+
+    // The offer at the start: once, for a folder given at the start
+    EXPECT_FALSE(controller->takeKeepLibraryOffer()) << "not started for a folder";
+    controller->setKeepLibraryOffer(true);
+    EXPECT_TRUE(controller->takeKeepLibraryOffer());
+    EXPECT_FALSE(controller->takeKeepLibraryOffer()) << "once";
+}
+
 TEST_F(MainWindowTest, tabsCloseOnlyOnPurposeAndAllAtOnce) {
     ASSERT_TRUE(controller->openPath(fixturePath(u8"load/pages.xopp")));
     controller->newDocument();
@@ -9774,6 +9839,45 @@ TEST_F(RenameTest, aDoubleClickOnTheShownTabRenamesItsDocument) {
     EXPECT_GE(rowOf("Week.xopp"), 0) << "the library shows it under its new name";
 }
 
+// A tab's menu shows its file in the library (its folder opened, its card current and in view) and in the file
+// manager (the author, 2026-12-16: "When right or long clicking on a tab I want the option to show its file in system
+// file browser or in xournal-qt library view if it's within a library"). A file outside the library: no "Show in
+// library".
+TEST_F(RenameTest, aTabsMenuShowsItsFileInTheLibrary) {
+    open("Physics/sheet.pdf");
+    ASSERT_EQ(controller->tabCount(), 1);
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, centerOf(tab(0)));
+    wait(50);
+    QObject* menu = tab(0)->findChild<QObject*>("tabMenu");
+    ASSERT_NE(menu, nullptr);
+    ASSERT_TRUE(waitOpened(menu, true));
+    // (where the system has a file manager the app can show a file in: not off-screen, not on Android)
+    const bool fileManager = controller->property("canShowInFileManager").toBool();
+    EXPECT_EQ(findItem("showInFileManagerTabItem", true) != nullptr, fileManager) << "Show in file manager";
+    click(findItem("showInLibraryTabItem", true));
+    ASSERT_TRUE(waitOpened(menu, false));
+    until([&] { return controller->homeVisible() && grid()->property("currentIndex").toInt() >= 0; });
+    EXPECT_TRUE(controller->homeVisible()) << "the library is shown";
+    auto* lib = qobject_cast<xqt::LibraryModel*>(controller->libraryModel());
+    EXPECT_EQ(lib->property("folder").toString(), "Physics") << "in the file's folder";
+    EXPECT_EQ(grid()->property("currentIndex").toInt(), rowOf("Physics/sheet.pdf")) << "its card current";
+
+    // A file outside the library
+    QTemporaryDir elsewhere;
+    const fs::path outside = fs::path(elsewhere.path().toStdString()) / "away.pdf";
+    fs::copy_file(root / "lecture.pdf", outside);
+    ASSERT_TRUE(controller->openPath(QString::fromStdString(outside.string())));
+    controller->setHomeVisible(false);
+    until([&] { return controller->tabCount() == 2; });
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, centerOf(tab(1)));
+    wait(50);
+    QObject* menu2 = tab(1)->findChild<QObject*>("tabMenu");
+    ASSERT_TRUE(waitOpened(menu2, true));
+    EXPECT_EQ(findItem("showInLibraryTabItem", true), nullptr) << "not in the library: not offered";
+    EXPECT_EQ(findItem("showInFileManagerTabItem", true) != nullptr, fileManager);
+    key(Qt::Key_Escape);
+}
+
 // On a tab that is not shown, the first click of a double click shows it; the double click does not rename.
 TEST_F(RenameTest, aDoubleClickOnAnotherTabOnlyShowsIt) {
     open("notes.xopp");
@@ -9839,45 +9943,6 @@ TEST_F(RenameTest, theMoreMenuRenamesInADialog) {
     EXPECT_TRUE(waitOpened(dialog, false));
     EXPECT_EQ(controller->title(), "Ideas");
     EXPECT_EQ(QFileInfo(controller->suggestedSaveFile().toLocalFile()).fileName(), "Ideas.xopp");
-// A tab's menu shows its file in the library (its folder opened, its card current and in view) and in the file
-// manager (the author, 2026-12-16: "When right or long clicking on a tab I want the option to show its file in system
-// file browser or in xournal-qt library view if it's within a library"). A file outside the library: no "Show in
-// library".
-TEST_F(RenameTest, aTabsMenuShowsItsFileInTheLibrary) {
-    open("Physics/sheet.pdf");
-    ASSERT_EQ(controller->tabCount(), 1);
-    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, centerOf(tab(0)));
-    wait(50);
-    QObject* menu = tab(0)->findChild<QObject*>("tabMenu");
-    ASSERT_NE(menu, nullptr);
-    ASSERT_TRUE(waitOpened(menu, true));
-    // (where the system has a file manager the app can show a file in: not off-screen, not on Android)
-    const bool fileManager = controller->property("canShowInFileManager").toBool();
-    EXPECT_EQ(findItem("showInFileManagerTabItem", true) != nullptr, fileManager) << "Show in file manager";
-    click(findItem("showInLibraryTabItem", true));
-    ASSERT_TRUE(waitOpened(menu, false));
-    until([&] { return controller->homeVisible() && grid()->property("currentIndex").toInt() >= 0; });
-    EXPECT_TRUE(controller->homeVisible()) << "the library is shown";
-    auto* lib = qobject_cast<xqt::LibraryModel*>(controller->libraryModel());
-    EXPECT_EQ(lib->property("folder").toString(), "Physics") << "in the file's folder";
-    EXPECT_EQ(grid()->property("currentIndex").toInt(), rowOf("Physics/sheet.pdf")) << "its card current";
-
-    // A file outside the library
-    QTemporaryDir elsewhere;
-    const fs::path outside = fs::path(elsewhere.path().toStdString()) / "away.pdf";
-    fs::copy_file(root / "lecture.pdf", outside);
-    ASSERT_TRUE(controller->openPath(QString::fromStdString(outside.string())));
-    controller->setHomeVisible(false);
-    until([&] { return controller->tabCount() == 2; });
-    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, centerOf(tab(1)));
-    wait(50);
-    QObject* menu2 = tab(1)->findChild<QObject*>("tabMenu");
-    ASSERT_TRUE(waitOpened(menu2, true));
-    EXPECT_EQ(findItem("showInLibraryTabItem", true), nullptr) << "not in the library: not offered";
-    EXPECT_EQ(findItem("showInFileManagerTabItem", true) != nullptr, fileManager);
-    key(Qt::Key_Escape);
-}
-
 }
 
 // A read-only file is not renamed (it says why).

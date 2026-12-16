@@ -14,6 +14,14 @@ A **library** is a plain folder of documents that a window works in, like a work
   as library…". A window never shows two libraries. On Android there is one window: it switches to the other library
   (the open tabs stay), and a folder of the phone's storage needs "All files access" ([android.md](../development/android.md));
   with it, "Open a folder as library…" is the app's own folder list, which also offers the Download folder.
+- **Folders elsewhere** (opened as library, not in `<Documents>/Xournal_Libraries`) are marked as such: a folder icon
+  instead of the library's on the home screen's library tab (its tip says where the folder is) and in the library menu,
+  where their path is a grey line under the name (the home folder as `~`, cut in the middle when long). The library
+  menu **keeps** this window's folder in the list ("Keep “name” in this list"), so it is there after the window closes,
+  or takes it out ("Remove “name” from this list"; the folder stays). The list is `libraries/external` in the app's
+  settings (`AppController::keepLibrary`); a kept folder that is gone (a disk not mounted) is left out of the menu but
+  stays kept. A window started for a folder ("Open a folder as library…", `xournal-qt <folder>`, the file manager's
+  action) offers once, in a snackbar on the home screen, to keep it ("Keep in list"), unless it is kept already.
 - The Downloads folder is offered there too, as a quick library: all downloaded papers at once (on Android the
   phone's `Download` folder; without "All files access" tapping it asks for that first). Like every library
   it keeps its cache (covers, search index) in `.xournal_library/` folders, so opening it again is as fast as
@@ -662,6 +670,9 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
   - right click or ⋮: the menu (Open, Select, Rename, Copy to…, Move to…, Show in its folder,
     Open externally (Markdown, text and other files, images: [md-editor.md](md-editor.md)), Share… (see
     hybrid-pdf.md; a text file: the file itself), Show in file manager, Remove from list, Move to trash)
+- **From a tab**: its menu (right click, a finger held on it) has **Show in library** for a file in this window's
+  library (the home screen opens on the file's folder, the search cleared, its card current and in view:
+  `HomeView.showFile`) and **Show in file manager** (where the system has one: not on Android).
 - **Other files** (Office files and the rest, shown with "All other files"): a card with an icon of their type (a
   document, spreadsheet, slides, archive, audio, video or image file, by extension and MIME type; else a plain file),
   the extension as badge, the whole file name, size and date. A tap opens it with the app the system has for it
@@ -670,9 +681,6 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
 - **Show in file manager** selects the file in the file manager: `org.freedesktop.FileManager1.ShowItems` over D-Bus
   on Linux (when no file manager answers there, or Qt has no D-Bus: the folder is opened), `explorer /select,` on
   Windows, `open -R` on macOS; a folder is opened. Not offered on Android. Everything handed to the system goes
-- **From a tab**: its menu (right click, a finger held on it) has **Show in library** for a file in this window's
-  library (the home screen opens on the file's folder, the search cleared, its card current and in view:
-  `HomeView.showFile`) and **Show in file manager** (where the system has one: not on Android).
   through `qt/src/shell/SystemApps.*`, which the tests replace with a fake.
   - press and hold, then move: drag onto a folder card or a breadcrumb to move it there
 - **Selection**:

@@ -38,6 +38,8 @@ class LibraryModel final: public QAbstractListModel {
     Q_PROPERTY(bool available READ available NOTIFY libraryChanged)
     Q_PROPERTY(QString name READ name NOTIFY libraryChanged)
     Q_PROPERTY(QString rootPath READ rootPath NOTIFY libraryChanged)
+    /// A folder elsewhere, not in the standard libraries' folder nor the Downloads folder (opened as library)
+    Q_PROPERTY(bool external READ external NOTIFY libraryChanged)
     /// The library is the Downloads folder (or in it): short-lived files, imports get a warning
     Q_PROPERTY(bool temporary READ temporary NOTIFY libraryChanged)
     /// Current folder, relative to the library ("" = the library itself)
@@ -162,6 +164,7 @@ public:
     bool available() const { return lib != nullptr; }
     QString name() const;
     QString rootPath() const;
+    bool external() const;
     bool temporary() const { return lib && lib->isTemporary(); }
     /// A folder in the Downloads folder (a target for copies that gets a warning).
     Q_INVOKABLE bool isTemporaryFolder(const QString& path) const;
@@ -284,11 +287,11 @@ public:
     Q_INVOKABLE int rowOf(const QString& path) const;
     /// Whether a URL points into the library (drops from the grid itself move instead of copy).
     Q_INVOKABLE bool contains(const QUrl& url) const;
+    /// Whether a file's path (not a URL: on Windows "file://" + path makes the drive a host) is in the library
+    Q_INVOKABLE bool containsPath(const QString& path) const;
     /// Relative folder of an absolute path in the library.
     Q_INVOKABLE QString relativeFolder(const QString& path) const;
 
-    /// Whether a file's path (not a URL: on Windows "file://" + path makes the drive a host) is in the library
-    Q_INVOKABLE bool containsPath(const QString& path) const;
 Q_SIGNALS:
     void libraryChanged();
     void folderChanged();

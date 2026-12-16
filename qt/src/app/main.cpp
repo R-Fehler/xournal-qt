@@ -268,6 +268,7 @@ int main(int argc, char* argv[]) {
     if (library) {
         controller.setLibraryRoot(library->root());
     }
+    controller.setKeepLibraryOffer(!libraryDir.isEmpty());  // (the home screen offers to keep it in the list)
     // Crash recovery and reopening the last tabs; not for off-screen runs (tests, screenshots).
     if (independent && QGuiApplication::platformName() == "offscreen") {
         for (const QString& f: files) {

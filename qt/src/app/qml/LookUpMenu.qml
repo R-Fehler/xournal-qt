@@ -38,22 +38,10 @@ AdaptiveMenu {
         property string purpose: label
         /// What it does instead of opening the address in the browser (null: that)
         property var run: null
-        /// The address, under the name (the phone's sheet shows it too)
-        readonly property string detail: url !== "" ? app.citations.displayUrl(url) : ""
+        /// The address, under the name (AdaptiveMenuItem's second line; the phone's sheet shows it too)
+        detail: url !== "" ? app.citations.displayUrl(url) : ""
         text: label
         offered: url !== ""
-        contentItem: ColumnLayout {
-            spacing: 0
-            Label { text: item.label; font: item.font; color: item.enabled ? "#202124" : "#9aa0a6" }
-            Label {
-                objectName: item.objectName + "Url"
-                text: item.url !== "" ? app.citations.displayUrl(item.url) : ""
-                font.pixelSize: 11
-                color: "#6b6f75"
-                elide: Text.ElideRight
-                Layout.fillWidth: true
-            }
-        }
         onTriggered: run ? run() : win.actions.openWebAddress(url, purpose)
     }
 

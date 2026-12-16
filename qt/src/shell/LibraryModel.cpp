@@ -220,6 +220,16 @@ bool LibraryModel::isTemporaryFolder(const QString& path) const {
 }
 QString LibraryModel::rootPath() const { return lib ? qstr(lib->root()) : QString(); }
 
+bool LibraryModel::external() const {
+    if (!lib) {
+        return false;
+    }
+    const fs::path root = lib->root();
+    // (Library normalizes a path: the same spelling as the root)
+    return root.parent_path() != Library(Library::librariesFolder()).root() &&
+           root != Library(Library::downloadsFolder()).root();
+}
+
 fs::path LibraryModel::dirOf(const QString& relative) const {
     return relative.isEmpty() ? lib->root() : lib->root() / toPath(relative);
 }
@@ -1392,10 +1402,10 @@ bool LibraryModel::contains(const QUrl& url) const {
     return lib && url.isLocalFile() && lib->contains(toPath(url.toLocalFile()));
 }
 
+bool LibraryModel::containsPath(const QString& path) const { return lib && !path.isEmpty() && lib->contains(toPath(path)); }
+
 QString LibraryModel::relativeFolder(const QString& path) const {
     return lib ? QString::fromStdString(lib->relative(toPath(path))) : QString();
 }
 
 }  // namespace xqt
-bool LibraryModel::containsPath(const QString& path) const { return lib && !path.isEmpty() && lib->contains(toPath(path)); }
-

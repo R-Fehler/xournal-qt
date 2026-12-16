@@ -33,7 +33,11 @@ Rectangle {
             objectName: "libraryPageButton"
             pageIndex: 0
             label: app.library.available ? app.library.name : qsTr("Library")
-            iconName: "xqt-library"
+            // A folder elsewhere opened as library: a folder, and its path in the tip
+            iconName: app.library.external ? "xqt-folder" : "xqt-library"
+            tip: app.library.external ? qsTr("%1 — a folder in %2").arg(label)
+                                            .arg(app.displayPath(app.library.rootPath.substring(0, app.library.rootPath.lastIndexOf("/"))))
+                                      : label
             enabled: app.library.available
         }
         // The libraries: another one, a new one, a folder as library, …
@@ -71,6 +75,11 @@ Rectangle {
                         minimumWidth: 300
                         property var libraries: []
                         onAboutToShow: libraries = app.libraries()
+                        /// This window's library in the list (its `external` and `kept`)
+                        readonly property var currentEntry: {
+                            for (const e of libraries) if (e.current) return e
+                            return null
+                        }
                         Label {
                             text: app.libraryWindows ? qsTr("Libraries (another one opens in a new window)")
                                                      : qsTr("Libraries (the window switches to another one)")
@@ -94,7 +103,10 @@ Rectangle {
                                 readonly property string label: modelData.downloads ? qsTr("Downloads folder (quick library)") : modelData.name
                                 text: current ? qsTr("%1 — this window").arg(label) : label
                                 font.weight: current ? Font.DemiBold : Font.Normal
-                                icon.source: app.iconUrl(modelData.downloads ? "xqt-download" : "xqt-library")
+                                // A folder elsewhere (opened as library, or kept in the list): a folder, and where it is
+                                icon.source: app.iconUrl(modelData.downloads ? "xqt-download"
+                                                         : modelData.external ? "xqt-folder" : "xqt-library")
+                                detail: modelData.external ? app.displayPath(modelData.path) : ""
                                 icon.color: current ? Material.accentColor : "#566d86"
                                 background: Rectangle {
                                     color: libraryItem.current ? "#e8eaf6" : (libraryItem.highlighted ? "#f1f3f4" : "transparent")
@@ -106,6 +118,21 @@ Rectangle {
                             // after the heading
                             onObjectAdded: function(index, object) { libraryMenu.insertItem(index + 1, object) }
                             onObjectRemoved: function(index, object) { libraryMenu.removeItem(object) }
+                        }
+                        // A folder elsewhere opened as this window's library: kept in the list (it stays there), or out
+                        AdaptiveMenuItem {
+                            objectName: "keepLibraryItem"
+                            text: qsTr("Keep “%1” in this list").arg(libraryMenu.currentEntry ? libraryMenu.currentEntry.name : "")
+                            icon.source: app.iconUrl("xqt-folder-plus")
+                            offered: libraryMenu.currentEntry !== null && libraryMenu.currentEntry.external
+                                     && !libraryMenu.currentEntry.kept
+                            onTriggered: app.keepLibrary(libraryMenu.currentEntry.path, true)
+                        }
+                        AdaptiveMenuItem {
+                            objectName: "unkeepLibraryItem"
+                            text: qsTr("Remove “%1” from this list").arg(libraryMenu.currentEntry ? libraryMenu.currentEntry.name : "")
+                            offered: libraryMenu.currentEntry !== null && libraryMenu.currentEntry.kept
+                            onTriggered: app.keepLibrary(libraryMenu.currentEntry.path, false)
                         }
                         MenuSeparator {}
                         // The library's tags (on a phone the switch has no room for their tab)

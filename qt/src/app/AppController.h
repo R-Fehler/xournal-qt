@@ -677,8 +677,21 @@ public:
     /// The same for a Markdown file, at a passage with hits (0-based, see md::passages): its first hit there is the
     /// current one.
     Q_INVOKABLE bool openSearchHitInPassage(const QString& path, const QString& query, int passage);
-    /// The libraries in the standard folder: [{ name, path, current }]
+    /// The libraries: those in the standard folder, the folders elsewhere kept in the list (keepLibrary), this window's
+    /// own and the Downloads folder: [{ name, path, current, downloads, external, kept }]. `external`: not in the
+    /// standard folder (a folder opened as library); `kept`: an external one in the list (it stays there after this
+    /// window closes).
     Q_INVOKABLE QVariantList libraries() const;
+    /// Keep a folder opened as library in the libraries' list (or take it out of the list; the folder stays)
+    Q_INVOKABLE void keepLibrary(const QString& path, bool keep);
+    /// A path as it is shown to the user: the home folder as "~"
+    Q_INVOKABLE QString displayPath(const QString& path) const;
+    /// This window was started for a folder given on the command line ("Open a folder as library…", the file manager's
+    /// action): its home screen offers once to keep that folder in the libraries' list (takeKeepLibraryOffer)
+    void setKeepLibraryOffer(bool offer) { keepLibraryOffer = offer; }
+    /// Whether to offer keeping this window's library in the list: true once, for a folder given at the start that is
+    /// not in the standard folder nor kept already
+    Q_INVOKABLE bool takeKeepLibraryOffer();
     /// Open a folder as library in a new window (another process: one library per window). On Android (one window,
     /// SystemApps::librariesInOwnWindows) this window switches to it (switchLibrary). A folder picked through Android's
     /// picker (content://) is opened by its path in the shared storage (ContentFiles::sharedStoragePath), which needs
@@ -1699,6 +1712,8 @@ private:
     /// The process's shared parts: main()'s, or this window's own (made without them, as the tests do). First of the
     /// members: it goes last.
     std::unique_ptr<xqt::AppServices> ownServices;
+    /// A folder given at the start, to offer once to keep in the libraries' list (takeKeepLibraryOffer)
+    bool keepLibraryOffer = false;
     xqt::AppServices* appServices = nullptr;
     /// The window's own parts, for either constructor
     void setUp(xqt::AppServices& services);
