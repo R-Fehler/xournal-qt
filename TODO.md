@@ -15,7 +15,7 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 
 ## P1 of 2026-12 (`qt/toolbar-p1`; the author's notes sorted into clusters on 2026-12-16)
 
-- [~] Tool bar: no width change by the wheel at all (scrolling over the rail changed pens' widths); five pens at a
+- [x] Tool bar: no width change by the wheel at all (scrolling over the rail changed pens' widths); five pens at a
   first start; long press on a library card selects it; a tab's "Show in library" / "Show in file manager"; folders
   elsewhere marked in the library menu with their path, kept in the list or not; a phone upright: undo/redo and the
   page number as see-through pills over the page, the dock's width for the tools.
@@ -25,8 +25,11 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 - [ ] Overflowing entries of the left sidebar's menus (find which, at which width).
 - [ ] A "new" tile in the library grid and the tab overview: a note, a Markdown file, Import, a hint about dropping
   files and folders.
-- [ ] Upstream merge of 2026-12 (`qt/upstream-2026-12`, worktree `../xournal_qt-upstream`): conflicts resolved, the
-  undo ring buffer at 10,000 steps; build, full suite and golden tests, then the author's look before `master-qt`.
+- [~] Upstream merge of 2026-12 (`qt/upstream-2026-12`, worktree `../xournal_qt-upstream`): merged and committed
+  there, the undo ring buffer at 10,000 steps; the full suite passes and the full golden run against the pre-merge
+  CLI matches 190 of 191 (the one left: the PDF link export under Bugs, the same before the merge). The comparison
+  with upstream's own binary needs GTK's development packages (not installed). Waits for the author's look before
+  `master-qt`.
 - [ ] Android: the top bar's blank area at its end (postponed: the author needs the phone).
 
 
@@ -141,6 +144,12 @@ Remove the different cases to handle, just always on. If power consumption reall
 - [?] Qt's own `ToolSeparator` / `MenuSeparator` stay uneven at fractional scales.
 
 ## Bugs
+
+- [ ] **A PDF export with links fails on cairo 1.18.4 (Kubuntu 26.04)**: `test/files/load/links-fileversion-5.xopp`
+  exported to PDF gives "Error while finalizing the PDF Cairo surface / Cairo error: invalid tag name, attributes, or
+  nesting" and an unreadable file, before and after the upstream merge of 2026-12 (found by the full golden run with
+  the pre-merge CLI as the reference). `LinkView::draw` wraps `pango_cairo_show_layout` in `cairo_tag_begin(LINK,
+  "uri='…'")`; find which link (non-ASCII host or address, the `&` of a query) cairo rejects, and check upstream.
 
 - [ ] Pasted text was white, what is left: a Markdown box started in the panel (`AppController::startMarkdown`) and a
   new plain text of `TextEditor` still take the color of the tool in hand; both are reached with the text tool in
