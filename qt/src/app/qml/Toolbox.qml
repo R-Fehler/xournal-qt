@@ -16,8 +16,8 @@
 // fades at the end that has more; a tool taken by a key or elsewhere is scrolled into view; where it was scrolled to is
 // remembered per window class.
 // A tap on a tool picks it up (AppController::applyToolEntry); a tap on the one in hand opens its editor; a drag at once
-// scrolls; a long press or a right click: its menu; held, then moved: it is carried to another place; the wheel over a
-// tool changes its width, over a gap (or an app tool) it scrolls.
+// scrolls; a long press or a right click: its menu; held, then moved: it is carried to another place; the wheel and the
+// touch pad scroll, over a tool too (they never change a width: that is the editor's).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -437,14 +437,6 @@ Rectangle {
         if (inHand(e)) store.update(e.id, { variant: e.variant === "lasso" ? "rect" : "lasso" })
         app.applyToolEntry(e.id)
     }
-    /// The width one wheel step further (a fifth more or less), within 0.1–150 pt
-    function stepWidth(e, steps) {
-        if (!e || e.width === undefined) return
-        const w = Math.max(0.1, Math.min(150, e.width * Math.pow(1.25, steps)))
-        store.update(e.id, { width: Math.round(w * 100) / 100 })
-        if (inHand(e) || store.active === e.id) app.applyToolEntry(e.id)
-    }
-
     /// Held (or right-clicked): its menu; a member in the group's list: the list closes, the menu opens at the group
     function held(e, button, pos) {
         if (groupFlyout.opened && e.app === undefined) {
@@ -821,9 +813,10 @@ Rectangle {
                 onClicked: box.addRequested(addInlineButton)
             }
         }
-        // A sideways rail: the mouse wheel (up and down) scrolls it too
+        // The mouse wheel and the touch pad scroll it, over its tools too (a sideways rail: the wheel's up and down
+        // too), by the same steps along any rail (the Flickable's own wheel did not reach past the tools' cells)
         WheelHandler {
-            enabled: !box.vertical && box.scrolls
+            enabled: box.scrolls
             acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             onWheel: function(event) {
                 const d = event.angleDelta.y !== 0 ? event.angleDelta.y : event.angleDelta.x
@@ -1006,7 +999,6 @@ Rectangle {
             }
             onHeld: function(pos) { box.held(e, this, pos) }
             onSecondaryClicked: function(pos) { box.held(e, this, pos) }
-            onWheelStepped: function(steps) { box.stepWidth(e, steps) }
             onDragMoved: function(pos) { box.dragTo(e, pos) }
             onDropped: function(pos) { box.dropAt(e, pos) }
             onDragCanceled: box.endDrag()
@@ -1131,7 +1123,6 @@ Rectangle {
             onClicked: { box.tapGroup(gid, this); box.reveal(this) }
             onHeld: function(pos) { box.menuRequested(box.store.entry(gid), this, pos) }
             onSecondaryClicked: function(pos) { box.menuRequested(box.store.entry(gid), this, pos) }
-            onWheelStepped: function(steps) { if (!isApp) box.stepWidth(shownMember, steps) }
             // (carried as a whole: to another place, or onto another item)
             readonly property var carriedAs: Object.assign({}, shownMember, { id: gid })
             onDragMoved: function(pos) { box.dragTo(carriedAs, pos) }

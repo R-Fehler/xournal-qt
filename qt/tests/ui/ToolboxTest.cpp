@@ -526,7 +526,9 @@ TEST_F(ToolboxTest, aShortRailScrollsAndKeepsItsOrder) {
     until([&] { return inSight(entry(laser)); });
     EXPECT_TRUE(inSight(entry(laser)));
 
-    // The mouse wheel: over an app tool (no width) or a gap it scrolls; over a tool, its width
+    // The mouse wheel and the touch pad scroll the rail, over an app tool, a gap or one of the user's tools, and never
+    // change a width (the author: "accidental pen size changes happen when scrolling the toolbar … resizing should not
+    // be done via scrolling at all").
     scrollRail(1e6);
     const double end = rail().pos;
     const QPoint overApp = rectOf(find("railApp_hand")).center().toPoint();
@@ -537,14 +539,33 @@ TEST_F(ToolboxTest, aShortRailScrollsAndKeepsItsOrder) {
     EXPECT_LT(rail().pos, end - 10) << "scrolled by the wheel";
     const QString pen = nth("pen");
     scrollRail(0);
+    ASSERT_TRUE(inSight(entry(pen)));
     const double before = tools()->entry(pen).value("width").toDouble();
     const QPoint overPen = rectOf(entry(pen)).center().toPoint();
-    QWheelEvent up(overPen, window->mapToGlobal(overPen), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
-                   Qt::NoScrollPhase, false);
-    QCoreApplication::sendEvent(window, &up);
-    until([&] { return tools()->entry(pen).value("width").toDouble() > before; });
-    EXPECT_GT(tools()->entry(pen).value("width").toDouble(), before) << "its width";
-    EXPECT_NEAR(rail().pos, 0, 0.5) << "and no scrolling";
+    QWheelEvent down(overPen, window->mapToGlobal(overPen), QPoint(), QPoint(0, -120), Qt::NoButton, Qt::NoModifier,
+                     Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(window, &down);
+    until([&] { return rail().pos > 10; });
+    EXPECT_GT(rail().pos, 10) << "the wheel over a pen scrolls";
+    // A swipe on the touch pad: many small deltas with pixel deltas, begun, updated, ended
+    scrollRail(0);
+    const Qt::ScrollPhase phases[] = {Qt::ScrollBegin, Qt::ScrollUpdate, Qt::ScrollUpdate, Qt::ScrollUpdate,
+                                      Qt::ScrollUpdate, Qt::ScrollUpdate, Qt::ScrollEnd};
+    for (Qt::ScrollPhase phase: phases) {
+        const int d = phase == Qt::ScrollUpdate ? -15 : 0;
+        QWheelEvent swipe(overPen, window->mapToGlobal(overPen), QPoint(0, d), QPoint(0, d), Qt::NoButton,
+                          Qt::NoModifier, phase, false, Qt::MouseEventNotSynthesized,
+                          QPointingDevice::primaryPointingDevice());
+        QCoreApplication::sendEvent(window, &swipe);
+    }
+    wait(100);
+    EXPECT_DOUBLE_EQ(tools()->entry(pen).value("width").toDouble(), before) << "scrolling keeps the pen's width";
+    EXPECT_DOUBLE_EQ(tools()->entry(pen).value("width").toDouble(), before) << "nor does the wheel or Ctrl+wheel";
+    QWheelEvent ctrlUp(overPen, window->mapToGlobal(overPen), QPoint(), QPoint(0, 120), Qt::NoButton,
+                       Qt::ControlModifier, Qt::NoScrollPhase, false);
+    QCoreApplication::sendEvent(window, &ctrlUp);
+    wait(100);
+    EXPECT_DOUBLE_EQ(tools()->entry(pen).value("width").toDouble(), before) << "Ctrl+wheel keeps it too";
 
     // A drag at once scrolls it, a tap takes
     scrollRail(0);
@@ -725,15 +746,14 @@ TEST_F(ToolboxTest, aTapOnTheToolInHandOpensItsEditorAndAChangeIsTakenAtOnce) {
     until([&] { return !editorOpen(); });
     EXPECT_FALSE(editorOpen());
 
-    // The wheel over the tool in hand: its width
+    // The wheel over the tool in hand changes nothing of it (the width is the editor's)
     const double before = tools()->entry(pen).value("width").toDouble();
     const QPoint at = rectOf(entry(pen)).center().toPoint();
     QWheelEvent wheel(at, window->mapToGlobal(at), QPoint(), QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
                       Qt::NoScrollPhase, false);
     QCoreApplication::sendEvent(window, &wheel);
-    until([&] { return tools()->entry(pen).value("width").toDouble() > before; });
-    EXPECT_NEAR(tools()->entry(pen).value("width").toDouble(), before * 1.25, 0.01);
-    EXPECT_NEAR(controller->customWidth(), before * 1.25, 0.01);
+    wait(100);
+    EXPECT_DOUBLE_EQ(tools()->entry(pen).value("width").toDouble(), before);
 }
 
 TEST_F(ToolboxTest, theLineStylesShowTheirDashesInTheEditorAndOnTheRail) {

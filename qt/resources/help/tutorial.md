@@ -41,7 +41,7 @@ terms, warnings) and two highlighters.
 - Take another pen, then write a word in it.
 - Tap the pen in your hand again: its **editor** opens beside it, with the colors of the palette, the colors used
   lately, the width (a slider, and five sizes) and the line style. A change counts at once.
-- The mouse wheel over a tool changes its width; **+** at the end of the toolbox adds a tool of your own.
+- **+** at the end of the toolbox adds a tool of your own.
 
 Try three colors and two widths below.
 

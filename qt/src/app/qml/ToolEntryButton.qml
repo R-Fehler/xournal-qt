@@ -3,7 +3,7 @@
 // towards the page, as a pen picked up. A group shows the entry used last of it with dots for how many it holds; an app
 // item (hand, select, …) shows its button's icon (the carried one, a group's face).
 // A tap picks it up (the toolbox decides what a tap on the one in hand does: its editor); a long press or a right
-// click: its menu; the mouse wheel over it: the width (the toolbox handles these through the signals).
+// click: its menu (the toolbox handles these through the signals). The wheel over it scrolls the bar.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -33,7 +33,6 @@ AbstractButton {
 
     signal held(point pos)
     signal secondaryClicked(point pos)
-    signal wheelStepped(int steps)
     /// Reordering (qt/docs/features/toolbox.md, "Reordering"): held 400 ms without moving, then moved: the pointer in
     /// the scene while it moves, and where it was let go
     signal dragMoved(point scenePos)
@@ -250,19 +249,15 @@ AbstractButton {
     }
 
     HoverHandler { id: penHover; acceptedDevices: PointerDevice.Stylus }
-    WheelHandler {
-        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-        onWheel: function(event) {
-            const steps = event.angleDelta.y > 0 ? 1 : event.angleDelta.y < 0 ? -1 : 0
-            if (steps !== 0) button.wheelStepped(steps)
-        }
-    }
     // A tap picks it up; a right click: the menu; held (400 ms) and let go without moving: the menu; held and moved:
     // it is carried to another place. A drag at once scrolls the rail (the press goes to the rail's Flickable).
     MouseArea {
         id: touchArea
         anchors.fill: parent
         acceptedButtons: Qt.LeftButton | Qt.RightButton
+        // The wheel and the touch pad go on to the bar, which scrolls (a MouseArea takes them otherwise, even without a
+        // handler of its own)
+        onWheel: function(wheel) { wheel.accepted = false }
         pressAndHoldInterval: 400
         property bool armed: false
         property bool moving: false

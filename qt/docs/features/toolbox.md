@@ -32,7 +32,7 @@ toolbox (or with one of another version) gets these first tools; the first pen i
 | --- | --- |
 | tap | picks the tool up: the tool in hand gets everything it holds (`AppController::applyToolEntry`); it is lifted towards the page (the rail moved to another edge: towards the page at once, never along the rail, where it would leave the view at its start) |
 | tap on the tool in hand | its **editor**, beside it towards the page (a sheet on a phone): a preview stroke, the color (the palette's roles, the colors used lately, a hex code, the picker), the width (0.1–150 pt on a log slider, shown in mm, and the five sizes as dots), the line style, the filling (the line's color or another, its opacity), the eraser's kind, the shape and what draws it, the font, the note's pastel. A change is written at once and the tool in hand follows; there is no OK |
-| the mouse wheel over a tool | its width, a fifth more or less per notch |
+| the wheel or a touch pad's swipe over a tool | scrolls the bar, as everywhere on it. Nothing changes a width but the editor (the author, 2026-12-16: "resizing should not be done via scrolling at all", after scrolling changed pens' widths by accident) |
 | long press (400 ms, not moved), right click | its **menu**: Edit…, Move up/down (left/right), Replace with…, Duplicate, Add a tool here…, Add/Remove the divider after it, Remove (not the last eraser) |
 | long press, then move | **carries it** to another place: it is lifted (larger, with a shadow), its place stays faint, a line shows where it goes, on this bar or on the top bar (below, "The top bar"); let go away from both bars: it leaves them ("Removed · Undo"; the last eraser stays) |
 | a drag at once | scrolls the rail (when it scrolls) |
@@ -79,8 +79,8 @@ at a side, sideways at the top, the bottom and in the phone's dock):
   cell to spare);
 - **where it was scrolled to is remembered per window class** (`layout/<class>/toolboxScroll`, written 600 ms after
   it stops). A class shown again takes its place back, unless the tool in hand would be out of sight then;
-- a tap takes, a **drag at once scrolls**, a hold (400 ms) lifts the tool to carry it; the **wheel** over a gap or an
-  app tool scrolls (a sideways rail too), over one of the user's tools it changes its width;
+- a tap takes, a **drag at once scrolls**, a hold (400 ms) lifts the tool to carry it; the **wheel** and the touch pad
+  scroll it everywhere on it (a sideways rail too), over the user's tools too: they never change a width;
 - the floating rail (full screen) is as long as its items, or as long as the room there is, cut the same way
   (`Toolbox.lengthFor`).
 
@@ -128,7 +128,7 @@ The bar at the top is **the other list of the arrangement** (`ToolboxModel.top`)
 
 - **It scrolls** sideways as the rail does: its view ends through the middle of a cell (half of the next shows), a fade
   marks the end that has more (`topBarFadeStart`, `topBarFadeEnd`), a tap acts, a drag at once scrolls, the wheel
-  scrolls (over a tool entry: its width, as on the rail), a hold lifts. Where it was scrolled to is remembered per
+  scrolls (over a tool entry too, as on the rail), a hold lifts. Where it was scrolled to is remembered per
   window class (`layout/<class>/topBarScroll`).
 - **"+" and ⋮ are pinned at its end** (⋮ last). "+" opens the catalog for the top bar (below). The buttons of the moment
   sit before "+" while they are offered: the emoji while writing, a `.md`'s "Edit as notes", "Open externally" (they
@@ -328,7 +328,7 @@ tools and both bars of a first start).
 | `qt/src/shell/ToolboxModel.*` | the arrangement: the rail and the top bar (tool entries, app items, dividers, groups), the active entry and the order of use; JSON (version 2); add, update, replace, duplicate, remove, move (also between bars and out of groups), dividers, groups, the app items' homes, prefill, the most recent of a type, the first layout |
 | `qt/src/app/AppToolbox.cpp` | `applyToolEntry`, `entryInHand`, `toolEntryColor`, `takeToolOfType` |
 | `qt/src/app/qml/Toolbox.qml` | a bar (`bar`: "rail" or "top"): head, the items (entries, app items lent to it, groups and their list), tail; scrolling (the cut, the fades, the tool in hand into view, the place per class); carrying an item within it and to the other bar (`peer`, `reach`, `dragOver`, `dropHere`, `leaveBars`), the ring of a group; the grip (the rail) |
-| `qt/src/app/qml/ToolEntryButton.qml` | one tool: its icon and a sample of its ink; lifted in hand; the hold, the carrying, the wheel; a group's face (dots), the ring |
+| `qt/src/app/qml/ToolEntryButton.qml` | one tool: its icon and a sample of its ink; lifted in hand; the hold, the carrying; a group's face (dots), the ring |
 | `qt/src/app/qml/ToolEntryEditor.qml` | the editor (and the draft of a new tool, for either bar) |
 | `Main.qml` and its parts | where the rail is (`ChromeLayout.qml`, `win.layout`: `toolboxDocked`, `toolboxFloating`, `toolboxInDock`, `toolboxEdge`) and the top bar (`topBarPane`, `win.layout.topBarShown`), the format bar's undo / redo, Zen and read only (`ViewModes.qml`, `win.modes`: `zen`, `readOnly`, `readOnlyOn`); `AppButtons.qml`: the window's buttons of the app items (`toolArea.slots`); `MoreMenu.qml`: ⋮ (`moreMenu`, its `CommandItem`s); `ToolboxMenus.qml`: the menus (`toolEntryMenu` for tools, app items and groups, the catalog `toolTypeMenu`, `catalogRows()`, `toolboxMoreMenu` with `topBarCommands()`), "Grouped · Undo", "Removed · Undo"; `ReadingFields.qml`, `ZenDot.qml`, `ZenPill.qml`, `ReadOnlyNote.qml`; `backShortcut` in `WindowShortcuts.qml` ([zen.md](zen.md)) |
 | `PhoneDock.qml`, `PhoneAppBar.qml` | the dock hosts the rail; the app bar hosts the top bar (`toolsSlot`) and, held sideways, the page number |
@@ -353,7 +353,7 @@ tool in hand, the edges per size class, the editor, "+", the menu, carrying a to
 undone) and the grip, full screen and presenting, the phone's dock ("+" after its items; held sideways the page number
 in the app bar), reading. Scrolling: `aShortRailScrollsAndKeepsItsOrder` (1300 × 600: the order, the cut at
 half a cell, the fades, the tool in hand into view by a key and from elsewhere, the wheel over an app tool and over a
-pen, a drag scrolls), `theSameOrderAtEverySizeAndTheToolInHandInView` (the Fold 7's 900 × 1000, 1000 × 900, 412 × 915,
+pen scrolls, a touch pad's swipe and Ctrl+wheel over a pen keep its width, a drag scrolls), `theSameOrderAtEverySizeAndTheToolInHandInView` (the Fold 7's 900 × 1000, 1000 × 900, 412 × 915,
 915 × 412 and 1920 × 1080, with the touch profile, with and without a phone's insets: the same order, nothing folded,
 the tool in hand in view; unfolded every one of the user's tools in sight), `theScrollPositionIsRememberedPerWindowClass`.
 Groups: `aToolHeldOverAnotherUntilTheRingMakesAGroup` (no ring: a reorder; the ring: a group, "Grouped · Undo"),
