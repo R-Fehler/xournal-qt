@@ -129,7 +129,7 @@ int exportImg(const fs::path& infile, const fs::path& outfile, const char* range
 }
 
 int exportPdf(const fs::path& infile, const fs::path& outfile, const char* range, const char* layerRange,
-              ExportBackgroundType exportBackground, bool progressiveMode, ExportBackend backend) {
+              ExportBackgroundType exportBackground, bool progressiveMode, PdfExportBackend backend) {
     auto doc = loadDocumentOrExit(infile, exportBackground);
     try {
         ExportHelper::exportPdf(doc.get(), outfile, range, layerRange, exportBackground, progressiveMode, backend);
@@ -719,7 +719,7 @@ int main(int argc, char* argv[]) {
             target.replace_extension(".pdf");
             try {
                 if (exportPdf(one, target, exportRange, exportLayerRange, batchBg, progressiveMode,
-                              ExportBackend::fromString(exportPdfBackend)) != 0) {
+                              PdfExportBackend::fromString(exportPdfBackend)) != 0) {
                     ++failed;
                     continue;
                 }
@@ -758,7 +758,7 @@ int main(int argc, char* argv[]) {
     try {
         if (pdfFilename) {
             return exportPdf(input, Util::fromGFilename(pdfFilename), exportRange, exportLayerRange, bg,
-                             progressiveMode, ExportBackend::fromString(exportPdfBackend));
+                             progressiveMode, PdfExportBackend::fromString(exportPdfBackend));
         }
         if (imgFilename) {
             return exportImg(input, Util::fromGFilename(imgFilename), exportRange, exportLayerRange, exportPngDpi,

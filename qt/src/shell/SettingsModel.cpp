@@ -840,7 +840,7 @@ void SettingsModel::begin() {
 void SettingsModel::end() {
     if (open) {
         open = false;
-        app.getToolHandler()->saveSettings();  // the eraser mode is part of the tool state
+        app.getToolHandler()->saveState();  // the eraser mode is part of the tool state
         settings.transactionEnd();
     }
 }

@@ -56,6 +56,7 @@ public:
     void toolFillChanged() override;
     void toolLineStyleChanged() override;
     void toolChanged() override;
+    void eraserTypeChanged() override;
 
 Q_SIGNALS:
     void activeToolChanged();

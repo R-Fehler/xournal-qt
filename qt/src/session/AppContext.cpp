@@ -47,8 +47,8 @@ AppContext::AppContext(fs::path resourceDir, fs::path settingsFile, int renderTh
     settings->load();
     pageTypes = std::make_unique<PageTypeHandler>(&searchPath);
     // No GAction database in the Qt build: tool state changes are reported through ToolListener.
-    toolHandler = std::make_unique<ToolHandler>(this, nullptr, settings.get());
-    toolHandler->loadSettings();
+    toolHandler = std::make_unique<ToolHandler>(this, settings.get());
+    toolHandler->loadState();
     if (firstStart) {
         // Defaults of our own on a new settings file (the settings screen and the shapes menu change them): the side
         // buttons of the pen erase (upstream leaves them unused), snapping to the grid is off (upstream: on; here it
@@ -67,17 +67,13 @@ AppContext::AppContext(fs::path resourceDir, fs::path settingsFile, int renderTh
 
 void AppContext::initButtonTools() {
     // Without this the buttons of the pen and mouse have no tool at all and do nothing.
-    for (const Button b: {Button::BUTTON_ERASER, Button::BUTTON_STYLUS_ONE, Button::BUTTON_STYLUS_TWO,
-                          Button::BUTTON_MOUSE_LEFT, Button::BUTTON_MOUSE_MIDDLE, Button::BUTTON_MOUSE_RIGHT,
-                          Button::BUTTON_MOUSE_4, Button::BUTTON_MOUSE_5, Button::BUTTON_TOUCH}) {
-        settings->getButtonConfig(static_cast<unsigned int>(b))->initButton(toolHandler.get(), b);
-    }
+    toolHandler->loadButtonSettings();
 }
 
 AppContext::~AppContext() {
     renderService.reset();  // joins the workers before the rest goes away
     if (toolHandler) {
-        toolHandler->saveSettings();
+        toolHandler->saveState();
     }
 }
 
@@ -125,5 +121,6 @@ void AppContext::toolSizeChanged() { Q_EMIT toolPropertiesChanged(); }
 void AppContext::toolFillChanged() { Q_EMIT toolPropertiesChanged(); }
 void AppContext::toolLineStyleChanged() { Q_EMIT toolPropertiesChanged(); }
 void AppContext::toolChanged() { Q_EMIT activeToolChanged(); }
+void AppContext::eraserTypeChanged() { Q_EMIT toolPropertiesChanged(); }
 
 }  // namespace xqt

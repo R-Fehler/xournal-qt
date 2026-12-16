@@ -157,7 +157,7 @@ std::string writePrintFile(DocumentSession& session, bool withAnnotations, const
         }
         // (qpdf's backend reads the PDF file itself, without the password: the cairo backend draws through poppler)
         ExportHelper::exportPdf(doc, file, range.empty() ? nullptr : range.c_str(), nullptr, EXPORT_BACKGROUND_ALL,
-                                false, secret ? ExportBackend::CAIRO : ExportBackend::DEFAULT);
+                                false, secret ? PdfExportBackend::CAIRO : PdfExportBackend::DEFAULT);
     } catch (const std::exception& e) {
         return e.what();
     }

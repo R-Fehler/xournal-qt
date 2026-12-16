@@ -89,6 +89,8 @@ public:
 
     double getWidth() const override;
     double getHeight() const override;
+
+    cairo_operator_t getHighlighterOperator() const override;
     // End of Repaintable interface
 
     xoj::util::Point<double> toWidgetCoordinates(const xoj::util::Point<double>& p) const override;
@@ -190,6 +192,12 @@ public:  // listener
     void elementsChanged(const std::vector<const Element*>& elements, const Range& range) override;
 
 private:
+    /**
+     * @return true if Shift is held and there is a selection on this page to add to. Elements on another page can't
+     *         be added: they are taken from the selection's source layer.
+     */
+    bool addsToSelection(const PositionInputData& pos) const;
+
     void startText(double x, double y);
 
     void startLink();

@@ -141,6 +141,9 @@ public:
     ZoomControl* getZoomControl() const override;
     double getWidth() const override;
     double getHeight() const override;
+    /// Upstream's choice for a highlighter on this page; the fork's rule (view/PaperTone.h: dark paper lightens) so
+    /// it agrees with what the page's own drawing does
+    cairo_operator_t getHighlighterOperator() const override;
     xoj::util::Point<double> toWidgetCoordinates(const xoj::util::Point<double>& p) const override;
     xoj::util::Rectangle<double> toWidgetCoordinates(const xoj::util::Rectangle<double>& r) const override;
     void flagDirtyRegion(const Range& rg) const override;

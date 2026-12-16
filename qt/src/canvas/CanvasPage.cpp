@@ -1071,6 +1071,9 @@ Range CanvasPage::getVisiblePart() const {
 double CanvasPage::getZoom() const { return view.getViewController().zoom(); }
 double CanvasPage::getWidth() const { return page->getWidth(); }
 double CanvasPage::getHeight() const { return page->getHeight(); }
+cairo_operator_t CanvasPage::getHighlighterOperator() const {
+    return darkPaper(page) ? CAIRO_OPERATOR_SCREEN : CAIRO_OPERATOR_MULTIPLY;
+}
 
 auto CanvasPage::toWidgetCoordinates(const xoj::util::Point<double>& p) const -> xoj::util::Point<double> {
     const QRectF r = viewRect();
