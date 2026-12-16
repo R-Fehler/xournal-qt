@@ -9885,6 +9885,26 @@ TEST_F(RenameTest, aMarkdownFileAndItsPicturesAreRenamedFromTheTab) {
     EXPECT_FALSE(controller->property("modified").toBool()) << "the file and the text agree";
 }
 
+// The library: a finger held on a card (not on its title) selects it and starts selecting, as in a phone's file
+// manager; a second card held joins the selection; the card's menu does not open (the author, 2026-12-16: "Long touch
+// on library item should select it and launch selection mode"). The menu is ⋮ and the right click.
+TEST_F(RenameTest, aCardHeldIsSelected) {
+    QQuickItem* lecture = card(rowOf("lecture.pdf"));
+    holdFinger(lecture);
+    EXPECT_FALSE(editing(inside(lecture, "cardRename"))) << "the card, not its title";
+    until([&] { return lecture->property("selected").toBool(); });
+    EXPECT_TRUE(lecture->property("selected").toBool()) << "held: selected";
+    auto* menu = find<QObject>("homeItemMenu");
+    EXPECT_FALSE(menu && menu->property("opened").toBool()) << "no menu";
+    EXPECT_EQ(controller->tabCount(), 0) << "not opened";
+
+    QQuickItem* notes = card(rowOf("notes.xopp"));
+    holdFinger(notes);
+    until([&] { return notes->property("selected").toBool(); });
+    EXPECT_TRUE(notes->property("selected").toBool()) << "a second one joins";
+    EXPECT_TRUE(lecture->property("selected").toBool());
+}
+
 // The library: a press and hold (mouse or finger) or a double click on a card's title edits its name in place; a
 // click on the title still opens it.
 TEST_F(RenameTest, aCardTitleIsRenamedInPlace) {

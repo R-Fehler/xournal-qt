@@ -1,6 +1,7 @@
 // A document or folder in the library / recent grids: its cover (or a folder), name and details.
 // Tap to open (while items are selected: to select it too); Ctrl / Shift + click and the circle in the corner select;
-// right click, the ⋮ button or press and hold (without moving) for the menu; press and hold, then move to drag it
+// right click or the ⋮ button for the menu; press and hold (without moving) selects it (a library's card: its menu);
+// press and hold, then move to drag it
 // (with the other selected items) onto a folder (when `dragOverlay` is set). On the title (name and details) a press
 // and hold, or a double click with the mouse, edits the name in place instead (qt/rename; a click there opens a
 // moment later, the time a double click may take).
@@ -778,7 +779,9 @@ Item {
             }
             onReleased: function(mouse) {
                 if (dragging) card.dragOverlay.finish()
-                else if (held) card.menuRequested(area, mouse.x, mouse.y)  // held without moving: the menu
+                // held without moving: selected (selecting starts); a library's card in Recent cannot be: its menu
+                else if (held && card.isLibrary) card.menuRequested(area, mouse.x, mouse.y)
+                else if (held) card.toggleRequested()
                 dragging = false
                 preventStealing = false
             }
