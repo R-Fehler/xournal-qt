@@ -13,7 +13,22 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 
 ---
 
-## The refactoring of 2026-10
+## P1 of 2026-12 (`qt/toolbar-p1`; the author's notes sorted into clusters on 2026-12-16)
+
+- [~] Tool bar: no width change by the wheel at all (scrolling over the rail changed pens' widths); five pens at a
+  first start; long press on a library card selects it; a tab's "Show in library" / "Show in file manager"; folders
+  elsewhere marked in the library menu with their path, kept in the list or not; a phone upright: undo/redo and the
+  page number as see-through pills over the page, the dock's width for the tools.
+- [ ] The options of a tool: a mark on every item that has options or alternatives, and one way to reach them that
+  works with cycling (select, snip, two or three members of a group) and groups; the options out of the long-press
+  menu (it keeps arranging only); the setsquare's curtain and spotlight into its pill.
+- [ ] Overflowing entries of the left sidebar's menus (find which, at which width).
+- [ ] A "new" tile in the library grid and the tab overview: a note, a Markdown file, Import, a hint about dropping
+  files and folders.
+- [ ] Upstream merge of 2026-12 (`qt/upstream-2026-12`, worktree `../xournal_qt-upstream`): conflicts resolved, the
+  undo ring buffer at 10,000 steps; build, full suite and golden tests, then the author's look before `master-qt`.
+- [ ] Android: the top bar's blank area at its end (postponed: the author needs the phone).
+
 
 The plan, the five reviews and the reasons: [qt/docs/review/2026-10/README.md](qt/docs/review/2026-10/README.md).
 All four waves are merged (2026-10-07). The architecture overview:
