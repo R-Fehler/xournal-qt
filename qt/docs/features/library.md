@@ -670,6 +670,9 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
 - **Show in file manager** selects the file in the file manager: `org.freedesktop.FileManager1.ShowItems` over D-Bus
   on Linux (when no file manager answers there, or Qt has no D-Bus: the folder is opened), `explorer /select,` on
   Windows, `open -R` on macOS; a folder is opened. Not offered on Android. Everything handed to the system goes
+- **From a tab**: its menu (right click, a finger held on it) has **Show in library** for a file in this window's
+  library (the home screen opens on the file's folder, the search cleared, its card current and in view:
+  `HomeView.showFile`) and **Show in file manager** (where the system has one: not on Android).
   through `qt/src/shell/SystemApps.*`, which the tests replace with a fake.
   - press and hold, then move: drag onto a folder card or a breadcrumb to move it there
 - **Selection**:

@@ -1397,3 +1397,5 @@ QString LibraryModel::relativeFolder(const QString& path) const {
 }
 
 }  // namespace xqt
+bool LibraryModel::containsPath(const QString& path) const { return lib && !path.isEmpty() && lib->contains(toPath(path)); }
+

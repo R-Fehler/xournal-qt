@@ -287,6 +287,8 @@ public:
     /// Relative folder of an absolute path in the library.
     Q_INVOKABLE QString relativeFolder(const QString& path) const;
 
+    /// Whether a file's path (not a URL: on Windows "file://" + path makes the drive a host) is in the library
+    Q_INVOKABLE bool containsPath(const QString& path) const;
 Q_SIGNALS:
     void libraryChanged();
     void folderChanged();

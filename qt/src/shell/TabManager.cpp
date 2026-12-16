@@ -102,6 +102,8 @@ QVariant TabManager::data(const QModelIndex& index, int role) const {
             return current >= 0 && current < count() && tabs[static_cast<size_t>(current)].reference == s;
         case FilePathRole:
             return QString::fromStdString(s->getFilePath().string());
+        case LocationRole:
+            return QString::fromStdString(s->documentFile().string());
         case CurrentRole:
             return index.row() == current;
         case ThumbnailRole:
@@ -173,7 +175,7 @@ QHash<int, QByteArray> TabManager::roleNames() const {
             {CurrentRole, "current"},     {ThumbnailRole, "thumbnail"}, {PageCountRole, "pageCount"},
             {SearchHitsRole, "searchHits"}, {SearchRunningRole, "searchRunning"}, {HitPagesRole, "hitPages"},
             {SketchRole, "sketch"},       {SavingRole, "saving"},       {SearchMatchRole, "searchMatch"},
-            {ReferenceRole, "isReference"}};
+            {ReferenceRole, "isReference"}, {LocationRole, "location"}};
 }
 
 double TabManager::tallestPageAspect() const {
@@ -230,7 +232,7 @@ void TabManager::listenTo(Tab& tab) {
         Q_EMIT savingChanged();
     });
     connect(s, &DocumentSession::filePathChanged, this,
-            [this, s] { tabDataChanged(s, {TitleRole, FilePathRole, ThumbnailRole}); });
+            [this, s] { tabDataChanged(s, {TitleRole, FilePathRole, LocationRole, ThumbnailRole}); });
     const quint64 id = SessionRegistry::add(s);
     // Pages not rendered yet show their stand-in on the canvas
     tab.view->setStandInSource([id, s](size_t page) { return PageSketches::instance().standIn(id, s->pageId(page)); });

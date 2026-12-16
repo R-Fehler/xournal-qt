@@ -21,6 +21,8 @@ Rectangle {
     signal undockRequested(int index)
     signal dockRequested(int index)
     signal shareRequested(int index)
+    /// A tab's file shown in the library's grid (it is in the library)
+    signal showInLibraryRequested(string path)
     /// Room at the top for the system's status bar (Android draws the window under it)
     property real topInset: 0
     /// Room at the sides for a camera cut-out or the navigation bar (a device held sideways)
@@ -152,6 +154,7 @@ Rectangle {
                 required property bool current
                 /// Shown beside the current document (reference mode)
                 required property bool isReference
+                required property string location
                 readonly property bool shown: current && !app.homeVisible
                 /// Its name is edited in place (qt/rename)
                 readonly property bool renaming: tabRename.active
@@ -264,6 +267,18 @@ Rectangle {
                         objectName: "shareTabItem"
                         text: qsTr("Share…")
                         onTriggered: strip.shareRequested(tab.index)
+                    }
+                    AdaptiveMenuItem {
+                        objectName: "showInLibraryTabItem"
+                        text: qsTr("Show in library")
+                        offered: tab.location !== "" && app.library.containsPath(tab.location)
+                        onTriggered: strip.showInLibraryRequested(tab.location)
+                    }
+                    AdaptiveMenuItem {
+                        objectName: "showInFileManagerTabItem"
+                        text: qsTr("Show in file manager")
+                        offered: tab.location !== "" && app.canShowInFileManager
+                        onTriggered: app.showInFileManager(tab.location)
                     }
                     AdaptiveMenuItem { text: qsTr("Close"); onTriggered: strip.closeRequested(tab.index) }
                 }

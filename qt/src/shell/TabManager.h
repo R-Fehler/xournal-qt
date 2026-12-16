@@ -47,7 +47,10 @@ public:
                  /// in the title or the text (DocumentSearch::matches)
                  SearchMatchRole,
                  /// The document is shown as the reference beside the current tab's document (reference mode)
-                 ReferenceRole };
+                 ReferenceRole,
+                 /// The file the document is known by (DocumentSession::documentFile: its .xopp, or the PDF it annotates
+                 /// while it has no .xopp yet): "Show in library", "Show in file manager"
+                 LocationRole };
 
     explicit TabManager(AppContext& app, QObject* parent = nullptr);
     ~TabManager() override;

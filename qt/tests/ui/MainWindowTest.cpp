@@ -9839,6 +9839,45 @@ TEST_F(RenameTest, theMoreMenuRenamesInADialog) {
     EXPECT_TRUE(waitOpened(dialog, false));
     EXPECT_EQ(controller->title(), "Ideas");
     EXPECT_EQ(QFileInfo(controller->suggestedSaveFile().toLocalFile()).fileName(), "Ideas.xopp");
+// A tab's menu shows its file in the library (its folder opened, its card current and in view) and in the file
+// manager (the author, 2026-12-16: "When right or long clicking on a tab I want the option to show its file in system
+// file browser or in xournal-qt library view if it's within a library"). A file outside the library: no "Show in
+// library".
+TEST_F(RenameTest, aTabsMenuShowsItsFileInTheLibrary) {
+    open("Physics/sheet.pdf");
+    ASSERT_EQ(controller->tabCount(), 1);
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, centerOf(tab(0)));
+    wait(50);
+    QObject* menu = tab(0)->findChild<QObject*>("tabMenu");
+    ASSERT_NE(menu, nullptr);
+    ASSERT_TRUE(waitOpened(menu, true));
+    // (where the system has a file manager the app can show a file in: not off-screen, not on Android)
+    const bool fileManager = controller->property("canShowInFileManager").toBool();
+    EXPECT_EQ(findItem("showInFileManagerTabItem", true) != nullptr, fileManager) << "Show in file manager";
+    click(findItem("showInLibraryTabItem", true));
+    ASSERT_TRUE(waitOpened(menu, false));
+    until([&] { return controller->homeVisible() && grid()->property("currentIndex").toInt() >= 0; });
+    EXPECT_TRUE(controller->homeVisible()) << "the library is shown";
+    auto* lib = qobject_cast<xqt::LibraryModel*>(controller->libraryModel());
+    EXPECT_EQ(lib->property("folder").toString(), "Physics") << "in the file's folder";
+    EXPECT_EQ(grid()->property("currentIndex").toInt(), rowOf("Physics/sheet.pdf")) << "its card current";
+
+    // A file outside the library
+    QTemporaryDir elsewhere;
+    const fs::path outside = fs::path(elsewhere.path().toStdString()) / "away.pdf";
+    fs::copy_file(root / "lecture.pdf", outside);
+    ASSERT_TRUE(controller->openPath(QString::fromStdString(outside.string())));
+    controller->setHomeVisible(false);
+    until([&] { return controller->tabCount() == 2; });
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, centerOf(tab(1)));
+    wait(50);
+    QObject* menu2 = tab(1)->findChild<QObject*>("tabMenu");
+    ASSERT_TRUE(waitOpened(menu2, true));
+    EXPECT_EQ(findItem("showInLibraryTabItem", true), nullptr) << "not in the library: not offered";
+    EXPECT_EQ(findItem("showInFileManagerTabItem", true) != nullptr, fileManager);
+    key(Qt::Key_Escape);
+}
+
 }
 
 // A read-only file is not renamed (it says why).

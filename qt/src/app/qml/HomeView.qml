@@ -150,6 +150,33 @@ Rectangle {
         lib.searchQuery = text
         libraryPage.libraryGrid.forceActiveFocus()
     }
+    /// A file of the library shown in its folder, its card current and in view (a tab's "Show in library"). The folder's
+    /// listing may come a moment later: the card is picked when it is there.
+    property string pendingShow: ""
+    function showFile(path) {
+        page = 0
+        searchGroup.searchTyping.stop()
+        searchGroup.searchField.text = ""
+        lib.searchQuery = ""
+        lib.flat = false
+        lib.folder = lib.relativeFolder(path.substring(0, path.lastIndexOf("/")))
+        pendingShow = path
+        pickPendingShow()
+    }
+    function pickPendingShow() {
+        if (pendingShow === "") return
+        const row = lib.rowOf(pendingShow)
+        if (row < 0) return
+        pendingShow = ""
+        const grid = libraryPage.libraryGrid
+        grid.currentIndex = row
+        grid.positionViewAtIndex(row, GridView.Contain)
+        grid.forceActiveFocus()
+    }
+    Connections {
+        target: libraryPage.libraryGrid
+        function onCountChanged() { home.pickPendingShow() }
+    }
     onVisibleChanged: if (visible) focusGrid()
     onPageChanged: focusGrid()
     function openLibraryRow(index) {

@@ -242,6 +242,10 @@ ApplicationWindow {
         onOverviewRequested: tabOverview.open()
         onUndockRequested: function(index) { app.undockTab(index) }
         onDockRequested: function(index) { app.dockTab(index) }
+        onShowInLibraryRequested: function(path) {
+            app.homeVisible = true
+            homeView.showFile(path)
+        }
         onShareRequested: function(index) {
             app.currentTab = index
             app.homeVisible = false
