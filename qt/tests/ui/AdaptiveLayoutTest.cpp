@@ -341,8 +341,19 @@ protected:
         const double safeBottom = window->property("safeBottom").toDouble();
         const QString inHand = controller->toolboxModel()->active();
         const bool sideways = box->property("vertical").toBool();
-        for (const QString& name: {QString("toolboxUndoButton"), QString("toolboxRedoButton"),
-                                   QString(sideways ? "toolboxUndoButton" : "toolboxPageButton"), "toolEntry_" + inHand}) {
+        // Upright, undo, redo and the page number float over the page as pills (DockPills): the dock is the tools'
+        QStringList inDock{"toolEntry_" + inHand};
+        if (sideways) {
+            inDock << "toolboxUndoButton" << "toolboxRedoButton";
+        } else {
+            for (const char* name: {"dockPillUndo", "dockPillRedo", "dockPillPage"}) {
+                auto* pill = findItem(name);
+                ASSERT_NE(pill, nullptr) << at << ": " << name;
+                EXPECT_TRUE(shownInWindow(pill)) << at << ": " << name;
+                EXPECT_LE(sceneRect(pill).bottom(), sceneRect(dock).top() + 0.5) << at << ": " << name << " above the dock";
+            }
+        }
+        for (const QString& name: inDock) {
             auto* item = findItem(name.toUtf8().constData());
             ASSERT_NE(item, nullptr) << at << ": " << name.toStdString();
             EXPECT_TRUE(shownInWindow(item)) << at << ": " << name.toStdString();
@@ -2043,7 +2054,7 @@ TEST_F(AdaptiveLayoutTest, viewPillWithContentsInsideAndClearOfTheReference) {
         if (phoneChrome()) {  // (the dock has the view pill's buttons, the contents in the page grid)
             EXPECT_FALSE(pill->isVisible()) << at;
             // (held sideways the page number is in the app bar: the rail's room goes to the tools)
-            EXPECT_TRUE(shownInWindow(named("toolboxPageButton")) || shownInWindow(named("phonePageButton"))) << at;
+            EXPECT_TRUE(shownInWindow(named("dockPillPage")) || shownInWindow(named("phonePageButton"))) << at;
             continue;
         }
         EXPECT_TRUE(insideWindow(sceneRect(pill))) << at << ": the view pill inside the window";
@@ -2600,12 +2611,16 @@ TEST_F(PhoneChromeTest, theAppBarAndTheDockAtAPhonesSizes) {
             auto* box = named("toolbox");
             const bool sideways = box && box->property("vertical").toBool();
             const QRectF dock = sceneRect(named("phoneDock")).adjusted(-1, -1, 1, 1);
-            for (const char* name:
-                 {"toolboxUndoButton", "toolboxRedoButton", sideways ? "toolboxUndoButton" : "toolboxPageButton"}) {
+            for (const char* name: {"toolboxUndoButton", "toolboxRedoButton"}) {
                 auto* item = findItem(name);
-                if (!item || !shownInWindow(item) || !dock.contains(sceneRect(item))) {
+                if (sideways && (!item || !shownInWindow(item) || !dock.contains(sceneRect(item)))) {
                     return false;
                 }
+            }
+            // (upright: undo, redo and the page number are the pills over the page, DockPills)
+            if (!sideways && !(findItem("dockPillUndo") && shownInWindow(findItem("dockPillUndo")) &&
+                               shownInWindow(findItem("dockPillPage")))) {
+                return false;
             }
             return sceneRect(bar).adjusted(-1, -1, 1, 1).contains(sceneRect(findItem("moreButton")));
         });
@@ -2755,13 +2770,13 @@ TEST_F(PhoneChromeTest, theEditorTheMenuAndTheCatalogAreSheets) {
     controller->applyToolEntry(pen);
 }
 
-// The page number of the dock opens all pages; there the contents and the zoom (its fits, as a sheet; a fit goes back
+// The page number (a phone upright: the pill over the page's lower right corner) opens all pages; there the contents and the zoom (its fits, as a sheet; a fit goes back
 // to the page)
 TEST_F(PhoneChromeTest, thePageNumberOpensThePagesWithTheContentsAndTheZoom) {
     openDocument();
     resize(412, 915);
     auto* grid = named("pageGrid");
-    click(findItem("toolboxPageButton"));
+    click(findItem("dockPillPage"));
     until([&] { return grid->isVisible(); });
     ASSERT_TRUE(grid->isVisible());
     for (const char* name: {"pageGridContentsButton", "pageGridZoomButton", "selectModeButton"}) {
@@ -2777,7 +2792,7 @@ TEST_F(PhoneChromeTest, thePageNumberOpensThePagesWithTheContentsAndTheZoom) {
     EXPECT_TRUE(opened(s, false));
     until([&] { return !grid->isVisible(); });
     EXPECT_FALSE(grid->isVisible()) << "a fit chosen: back to the page";
-    click(findItem("toolboxPageButton"));
+    click(findItem("dockPillPage"));
     until([&] { return grid->isVisible(); });
     click(findItem("pageGridContentsButton"));
     auto* contents = findItem("contentsOverview");

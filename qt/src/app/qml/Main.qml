@@ -410,6 +410,8 @@ ApplicationWindow {
         // (the phone's dock: at the bottom, or a rail at the right held sideways)
         edge: win.layout.toolboxInDock ? (win.layout.dockVertical ? "right" : "bottom") : win.layout.toolboxEdge
         compact: win.layout.toolboxInDock
+        // (a phone upright: undo and redo are the pill over the page, DockPills)
+        headShown: !win.layout.dockPills
         // (the phone's dock: "+" at the end of its items, the room goes to the tools)
         addInline: win.layout.toolboxInDock
         peer: topBarPane
@@ -767,6 +769,12 @@ ApplicationWindow {
     }
 
     NavPill { id: navPill }
+    DockPills {
+        id: dockPills
+        z: 4
+        inking: canvas.inking
+        onPagesRequested: pageGrid.open()
+    }
 
     LinkPopup { id: linkPopup }
 

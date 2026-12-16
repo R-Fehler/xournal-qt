@@ -592,11 +592,16 @@ screen of a phone class the app bar stays in every chrome (the way back to the d
 the title is the document behind the home screen (greyed; a tap goes back to it), no ⋮.
 
 **The tool dock** (`PhoneDock.qml`, `phoneDock`) instead of the view pill: it hosts **the toolbox**
-([toolbox.md](toolbox.md), "Where it is"): undo and redo, the rail's items scrolling sideways (the one in hand
-scrolled into view) with **"+"** (the catalog, a sheet; `toolboxAddInline`) after them, and the page number
-(`toolboxPageButton`: all pages; the page grid's pill has the
-**contents** and the **zoom %** there, its fits as a sheet; a fit goes back to the page; no − / +, the pinch sets the
-columns). While the soft keyboard is open (the dock gone) undo and redo are at the end of the format bar above it
+([toolbox.md](toolbox.md), "Where it is"): the rail's items scrolling sideways (the one in hand scrolled into view)
+with **"+"** (the catalog, a sheet; `toolboxAddInline`) after them. **Upright, the dock is the tools' alone**
+(`win.layout.dockPills`; the author, 2026-12-16: "make the undo and redo arrows and the grid semi transparent small
+pills (left undo/redo, right grid), and have the full bottom bar width for tools"): undo and redo float over the page's
+lower left corner as a see-through pill (`dockUndoPill`: `dockPillUndo`, `dockPillRedo`), the page number over its
+lower right corner (`dockPagePill`, `dockPillPage`: all pages; the page grid's pill has the **contents** and the
+**zoom %** there, its fits as a sheet; a fit goes back to the page; no − / +, the pinch sets the columns). While a pen,
+a finger or the mouse is on the page (`DocumentCanvas.inking`: the canvas holds it) both fade almost away, so they
+neither hide the writing nor take a palm's touch at the edge, and come back when it lifts (`DockPills.qml`). Held
+sideways the rail keeps undo and redo at its head (`toolboxUndoButton`, `toolboxRedoButton`). While the soft keyboard is open (the dock gone) undo and redo are at the end of the format bar above it
 (`keyboardUndoButton`, `keyboardRedoButton`). A text document (no ink tools) keeps the dock's own cells: undo, redo
 (`dockUndoButton`, `dockRedoButton`) and the page number (`dockPageButton`); its commands are the top bar's and ⋮'s.
 

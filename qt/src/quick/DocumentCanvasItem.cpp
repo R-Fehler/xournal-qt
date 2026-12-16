@@ -1353,6 +1353,16 @@ bool DocumentCanvasItem::eventFilter(QObject* watched, QEvent* e) {
     if (watched != filteredWindow) {
         return false;
     }
+    // Whatever the event does to the grabs: `inking` follows them (one place for every way out of this function)
+    struct InkingWatch {
+        DocumentCanvasItem* item;
+        bool before;
+        ~InkingWatch() {
+            if (item->inking() != before) {
+                Q_EMIT item->inkingChanged();
+            }
+        }
+    } inkingWatch{this, inking()};
     if (xqt::inputlog::enabled()) {
         xqt::inputlog::event(e);
     }

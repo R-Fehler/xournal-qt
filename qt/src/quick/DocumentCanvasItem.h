@@ -83,6 +83,9 @@ class DocumentCanvasItem: public QQuickItem {
     Q_PROPERTY(QPointF hoveredLinkPointer READ hoveredLinkPointer NOTIFY hoveredLinkPointerChanged)
     /// Text is being written on the canvas (a text box, Markdown): the emoji picker inserts there.
     Q_PROPERTY(bool textEditing READ textEditing NOTIFY textEditingChanged)
+    /// A pen, the mouse or a touch is on the page and the canvas has it (a stroke, a scroll, a pinch): the pills over
+    /// the page fade meanwhile (DockPills.qml)
+    Q_PROPERTY(bool inking READ inking NOTIFY inkingChanged)
     /// What the text being written is like, for the on-screen keyboard. Qt's Android input takes the keyboard's text
     /// only from a focus object that has this property (as TextInput and TextEdit do): without it every letter is
     /// dropped and only keys like Enter arrive.
@@ -125,6 +128,7 @@ public:
     static constexpr int LINK_HOVER_MS = 300;
 
     bool textEditing() const;
+    bool inking() const { return penGrab || mouseGrab || touchSessionOwned; }
     Qt::InputMethodHints inputMethodHints() const { return Qt::ImhMultiLine; }
     QVariantList emojiCompletions() const;
     int emojiCompletionIndex() const;
@@ -227,6 +231,7 @@ Q_SIGNALS:
     void viewChanged();
     void viewportChanged();
     void readingOnlyChanged();
+    void inkingChanged();
     void edgeTapWidthChanged();
     /// Reading: a tap at the left (-1) or the right (+1) edge
     void edgeTapped(int side);

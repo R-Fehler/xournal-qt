@@ -1282,8 +1282,16 @@ TEST_F(ToolboxTest, onAPhoneTheDockIsTheSameRailWithPlusAtItsEnd) {
     EXPECT_TRUE(inside(box, find("phoneDock")));
     EXPECT_FALSE(shown(find("dockToolButton"))) << "the dock's own cells give way";
     EXPECT_FALSE(shown(find("dockColorSlot")));
-    EXPECT_TRUE(shown(find("toolboxUndoButton")));
-    EXPECT_TRUE(shown(find("toolboxPageButton")));
+    // Undo, redo and the page number are no cells of the dock: they float over the page's lower corners as pills
+    // (DockPills; the author, 2026-12-16: "have the full bottom bar width for tools")
+    EXPECT_FALSE(shown(find("toolboxUndoButton")));
+    EXPECT_FALSE(shown(find("toolboxPageButton")));
+    EXPECT_TRUE(shown(find("dockPillUndo")));
+    EXPECT_TRUE(shown(find("dockPillRedo")));
+    EXPECT_TRUE(shown(find("dockPillPage")));
+    EXPECT_LT(rectOf(find("dockUndoPill")).right(), 206) << "undo and redo at the left";
+    EXPECT_GT(rectOf(find("dockPagePill")).left(), 206) << "the page number at the right";
+    EXPECT_LT(rectOf(find("dockUndoPill")).bottom(), rectOf(box).top()) << "over the page, above the dock";
     EXPECT_FALSE(shown(find("toolboxAddButton"))) << "not pinned: its room goes to the tools";
     const QRectF dock = rectOf(box);
     EXPECT_GT(dock.top(), 800) << "at the bottom";

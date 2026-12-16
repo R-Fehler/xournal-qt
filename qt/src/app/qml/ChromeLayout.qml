@@ -178,6 +178,9 @@ Item {
                                             && !win.modes.hudHidden
     /// In the phone's dock (at the bottom, or the rail at the right held sideways): its first tools, "My tools"
     readonly property bool toolboxInDock: dockShown && !win.textDoc && !win.modes.replaying
+    /// A phone held upright with its tools in the dock: undo, redo and the page number float over the page's lower
+    /// corners as pills (DockPills.qml); the dock's whole width goes to the tools
+    readonly property bool dockPills: toolboxInDock && !dockVertical
     /// The toolbox is shown (docked, or floating in full screen and on phones)
     readonly property bool toolboxShown: toolboxDocked || toolboxFloating || toolboxInDock
     /// The strip it takes at the top or the bottom (0: none, or at a side)

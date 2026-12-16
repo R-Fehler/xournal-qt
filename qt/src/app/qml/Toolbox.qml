@@ -946,7 +946,7 @@ Rectangle {
         // The phone's dock: the page number (held sideways: in the app bar, the room goes to the tools)
         ToolButton {
             objectName: box.named("toolboxPageButton")
-            visible: box.compact && !box.vertical && !app.homeVisible
+            visible: box.compact && !box.vertical && !app.homeVisible && !win.layout.dockPills  // (else: DockPills)
             width: box.cell + 8; height: box.cell
             focusPolicy: Qt.NoFocus
             text: app.pageNumber + "/" + app.pageCount

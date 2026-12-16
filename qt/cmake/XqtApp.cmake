@@ -256,6 +256,7 @@ set(XQT_QML_FILES
     src/app/qml/ViewPill.qml
     src/app/qml/ShownFileNote.qml
     src/app/qml/NavPill.qml
+    src/app/qml/DockPills.qml
     src/app/qml/TabDragHint.qml
     src/app/qml/SourceDivider.qml
     src/app/qml/SidebarArrow.qml
