@@ -23,7 +23,7 @@ the pen or the highlighter), an eraser (standard, whiteout, whole strokes; its s
 a sticky note (its pastel), the laser pointer (pen or highlighter), a **snip** (a rectangle or a lasso whose picture
 goes to the clipboard; a tap while it is armed takes the other shape). Dividers group them into sections.
 
-The first start: three pens (body, key terms, warnings) | two highlighters (key terms, definitions) | the eraser | a
+The first start: five pens (body, headings, warnings, examples, key terms: black, blue, red, green, orange) | two highlighters (key terms, definitions) | the eraser | a
 line, a text box, a sticky note | the laser pointer. The pens and highlighters take their colors from the **palette
 roles** ([color-palettes.md](color-palettes.md)): choosing another palette recolors them. A settings file without a
 toolbox (or with one of another version) gets these first tools; the first pen is in hand at the start.
@@ -84,7 +84,7 @@ at a side, sideways at the top, the bottom and in the phone's dock):
 - the floating rail (full screen) is as long as its items, or as long as the room there is, cut the same way
   (`Toolbox.lengthFor`).
 
-With the touch profile and the first layout (14 cells, 5 dividers): at 1920 × 1080 everything is in sight; on the
+With the touch profile and the first layout (16 cells, 5 dividers): at 1920 × 1080 everything is in sight; on the
 Fold 7 unfolded (900 × 1000) every one of the user's tools is in sight and the app tools scroll; the folded dock
 (412 × 915) and the phone held sideways scroll.
 

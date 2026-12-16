@@ -48,17 +48,20 @@ QStringList idsOf(const QVariantList& l) {
 TEST(ToolboxModel, theDefaultTools) {
     ToolboxModel m(nullptr, nullptr);
     EXPECT_EQ(typesOf(m.entries()),
-              QStringList({"pen", "pen", "pen", "|", "highlighter", "highlighter", "|", "eraser", "|", "shape", "text",
-                           "sticky", "|", "laser", "|", "@hand", "@select", "@snip", "@pdfText"}))
+              QStringList({"pen", "pen", "pen", "pen", "pen", "|", "highlighter", "highlighter", "|", "eraser", "|",
+                           "shape", "text", "sticky", "|", "laser", "|", "@hand", "@select", "@snip", "@pdfText"}))
             << "the user's tools, then the app's tools on the rail";
     const QVariantList tools = m.tools();
+    // Five pens, in the order of a pen case: black, blue, red, green, orange (the author, 2026-12-16)
     EXPECT_EQ(tools[0].toMap().value("role"), "body");
-    EXPECT_EQ(tools[1].toMap().value("role"), "keyTerms");
+    EXPECT_EQ(tools[1].toMap().value("role"), "headings");
     EXPECT_EQ(tools[2].toMap().value("role"), "warnings");
-    EXPECT_EQ(tools[3].toMap().value("role"), "keyTerms");
-    EXPECT_EQ(tools[4].toMap().value("role"), "definitions");
+    EXPECT_EQ(tools[3].toMap().value("role"), "examples");
+    EXPECT_EQ(tools[4].toMap().value("role"), "keyTerms");
+    EXPECT_EQ(tools[5].toMap().value("role"), "keyTerms");
+    EXPECT_EQ(tools[6].toMap().value("role"), "definitions");
     EXPECT_EQ(m.sections().size(), 6);
-    EXPECT_EQ(tools.size(), 10);
+    EXPECT_EQ(tools.size(), 12);
     EXPECT_EQ(m.active(), tools[0].toMap().value("id")) << "the first pen is in hand at the first start";
     EXPECT_EQ(m.entry(m.active()).value("width").toDouble(), 1.41);
 }
@@ -133,23 +136,23 @@ TEST(ToolboxModel, theLastEraserStays) {
 TEST(ToolboxModel, movingEntriesAndDividers) {
     ToolboxModel m(nullptr, nullptr);
     const QStringList ids = idsOf(m.entries());
-    // The third pen one place later: past the divider, into the highlighters' section
-    EXPECT_TRUE(m.moveBy(ids[2], 1));
-    EXPECT_EQ(typesOf(m.entries()).mid(0, 5), QStringList({"pen", "pen", "|", "pen", "highlighter"}));
-    EXPECT_TRUE(m.moveBy(ids[2], -1));
+    // The fifth pen one place later: past the divider, into the highlighters' section
+    EXPECT_TRUE(m.moveBy(ids[4], 1));
+    EXPECT_EQ(typesOf(m.entries()).mid(0, 7), QStringList({"pen", "pen", "pen", "pen", "|", "pen", "highlighter"}));
+    EXPECT_TRUE(m.moveBy(ids[4], -1));
     EXPECT_EQ(idsOf(m.entries()), ids) << "and back";
     EXPECT_FALSE(m.canMoveBy(ids[0], -1)) << "the first cannot go earlier";
     EXPECT_FALSE(m.canMoveBy(ids.last(), 1));
-    // Dragged: before the highlighters' first (index 4 counts the places before the move)
-    EXPECT_TRUE(m.move(ids[0], 5));
-    EXPECT_EQ(idsOf(m.entries()).mid(0, 5), QStringList({ids[1], ids[2], ids[3], ids[4], ids[0]}));
+    // Dragged: after the highlighters' first (the index counts the places before the move)
+    EXPECT_TRUE(m.move(ids[0], 7));
+    EXPECT_EQ(idsOf(m.entries()).mid(0, 7), QStringList({ids[1], ids[2], ids[3], ids[4], ids[5], ids[6], ids[0]}));
     EXPECT_TRUE(m.move(ids[0], 0));
     EXPECT_EQ(idsOf(m.entries()), ids);
     EXPECT_FALSE(m.move(ids[0], 1)) << "its own place: no change";
     // Dividers
-    EXPECT_TRUE(m.hasDividerAfter(ids[2]));
-    m.setDividerAfter(ids[2], false);
-    EXPECT_FALSE(m.hasDividerAfter(ids[2]));
+    EXPECT_TRUE(m.hasDividerAfter(ids[4]));
+    m.setDividerAfter(ids[4], false);
+    EXPECT_FALSE(m.hasDividerAfter(ids[4]));
     EXPECT_EQ(m.sections().size(), 5);
     m.setDividerAfter(ids[0], true);
     EXPECT_EQ(m.sections().size(), 6);
@@ -201,7 +204,7 @@ TEST(ToolboxModel, prefillAndTheMostRecentOfAType) {
     EXPECT_EQ(m.recentOfType("pen"), pen3) << "the pen used last";
     m.setActive(pen2);
     EXPECT_EQ(m.recentOfType("pen"), pen2);
-    EXPECT_EQ(m.prefill("pen").value("role"), "keyTerms") << "+ prefills from the pen used last";
+    EXPECT_EQ(m.prefill("pen").value("role"), "headings") << "+ prefills from the pen used last";
     EXPECT_FALSE(m.prefill("pen").contains("id"));
     EXPECT_EQ(m.prefill("laser").value("type"), "laser");
     // A sticky note is never in hand
@@ -235,7 +238,7 @@ TEST(ToolboxModel, storedAsJsonAfterAPause) {
     ToolboxModel broken([] { return QString("{nonsense"); }, nullptr);
     EXPECT_EQ(broken.tools().size(), ToolboxModel(nullptr, nullptr).tools().size());
     ToolboxModel future([] { return QString(R"({"version":7,"entries":[]})"); }, nullptr);
-    EXPECT_EQ(future.tools().size(), 10);
+    EXPECT_EQ(future.tools().size(), 12);
     // Without an eraser: one is added; unknown tools are left out; dividers tidied
     ToolboxModel odd([] {
         return QString(R"({"version":2,"rail":[{"divider":true,"id":"d1"},{"type":"pen","id":"e1"},)"
@@ -253,7 +256,7 @@ TEST(ToolboxModel, reset) {
     m.remove(m.tools()[0].toMap().value("id").toString());
     m.add({{"type", "laser"}});
     m.reset();
-    EXPECT_EQ(m.tools().size(), 10);
+    EXPECT_EQ(m.tools().size(), 12);
 }
 
 // --- one arrangement for both bars (qt/rail-scroll) --------------------------------------------------------------------
@@ -336,7 +339,7 @@ TEST(ToolboxModel, appItemsHaveOneHomeAndGoIntoTheCatalogWhenRemoved) {
     const QString pen = firstOf(m, "pen");
     EXPECT_TRUE(m.moveTo(pen, "top", 1));
     EXPECT_EQ(m.barOf(pen), "top");
-    EXPECT_EQ(m.tools().size(), 10) << "still one of the tools";
+    EXPECT_EQ(m.tools().size(), 12) << "still one of the tools";
     EXPECT_TRUE(m.moveTo(pen, "rail", 0));
     EXPECT_EQ(m.indexOf(pen), 0);
 }
@@ -358,7 +361,7 @@ TEST(ToolboxModel, groupsMadeCycledAndUndone) {
     EXPECT_EQ(m.groupOf(hl), g);
     EXPECT_EQ(m.indexOf(hl), 0) << "a member's place: its group's";
     EXPECT_EQ(m.barOf(hl), "rail");
-    EXPECT_EQ(m.tools().size(), 10) << "the tools are all still there";
+    EXPECT_EQ(m.tools().size(), 12) << "the tools are all still there";
     // Taking a member: the group shows it
     m.setActive(pen1);
     EXPECT_EQ(m.shownOf(g), pen1);
@@ -431,7 +434,7 @@ TEST(ToolboxModel, backToTheFirstLayoutKeepsTheUsersTools) {
     m.moveTo(m.idOfApp("save"), "rail", 0);
     m.moveTo(mine, "top", 0);
     m.resetLayout();
-    EXPECT_EQ(m.tools().size(), 11) << "the user's tools stay";
+    EXPECT_EQ(m.tools().size(), 13) << "the user's tools stay";
     EXPECT_EQ(m.groupOf(laser), "") << "out of their groups";
     EXPECT_EQ(m.barOf(mine), "rail");
     EXPECT_EQ(m.entry(mine).value("color"), "#336699");
@@ -552,7 +555,7 @@ TEST(ToolboxApply, theKeysTakeTheEntryOfTheirTypeUsedLast) {
     c.applyToolEntry(nth(m, "eraser"));
     c.takeToolOfType("pen");
     EXPECT_EQ(m->active(), second);
-    EXPECT_EQ(c.color(), QColor("#D96B00"));
+    EXPECT_EQ(c.color(), QColor("#1D5FD1")) << "the second pen: blue";
     c.takeToolOfType("highlighter");
     EXPECT_EQ(m->active(), nth(m, "highlighter", 1));
     c.shutdown();
@@ -596,7 +599,7 @@ TEST(ToolboxApply, aSettingsFileWithoutAToolboxGetsTheFirstTools) {
     AppController after;
     ToolboxModel* m = after.toolboxModel();
     EXPECT_EQ(m->entries(), ToolboxModel(nullptr, nullptr).entries());
-    EXPECT_EQ(m->tools().size(), 10);
+    EXPECT_EQ(m->tools().size(), 12);
     EXPECT_EQ(m->active(), nth(m, "pen"));
     EXPECT_EQ(after.tool(), "pen");
     // E and T: the toolbox's eraser and text box

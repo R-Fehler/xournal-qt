@@ -209,9 +209,13 @@ QVariantList ToolboxModel::defaultEntries() {
         l.append(normalized(e));
     };
     auto cut = [&]() { l.append(divider(QString("d%1").arg(++n))); };
+    // Five pens, in the order of a pen case (the author, 2026-12-16: "more pens, like 5"): black, blue, red, green,
+    // orange, by the Classic palette's roles
     tool("pen", {{"role", "body"}, {"color", "#2b2b2b"}});
-    tool("pen", {{"role", "keyTerms"}, {"color", "#d96b00"}});
+    tool("pen", {{"role", "headings"}, {"color", "#1d5fd1"}});
     tool("pen", {{"role", "warnings"}, {"color", "#d6342c"}});
+    tool("pen", {{"role", "examples"}, {"color", "#2e8b2e"}});
+    tool("pen", {{"role", "keyTerms"}, {"color", "#d96b00"}});
     cut();
     tool("highlighter", {{"role", "keyTerms"}, {"color", "#ffe066"}});
     tool("highlighter", {{"role", "definitions"}, {"color", "#8ce5e5"}});

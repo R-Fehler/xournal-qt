@@ -932,7 +932,7 @@ TEST_F(ToolboxTest, theMenuOfAToolMovesReplacesDuplicatesAndRemovesIt) {
     openMenu(pen);
     trigger(menu, "toolDuplicateItem");
     EXPECT_EQ(tools()->indexOf(pen) + 1, tools()->indexOf(nth("pen", 2))) << "the copy right after it";
-    EXPECT_EQ(tools()->tools().size(), 11);
+    EXPECT_EQ(tools()->tools().size(), 13);
 
     openMenu(pen);
     trigger(menu, "toolDividerItem");
@@ -1129,7 +1129,7 @@ TEST_F(ToolboxTest, aGroupCyclesWithThreeAndListsWithFour) {
     EXPECT_EQ(tools()->shownOf(g), pen1) << "the group shows it";
     click(face);
     until([&] { return tools()->active() == pen2; });
-    EXPECT_EQ(controller->color(), QColor("#D96B00"));
+    EXPECT_EQ(controller->color(), QColor("#1D5FD1")) << "the second pen: blue (headings)";
     EXPECT_FALSE(find<QObject>("toolGroupFlyout")->property("visible").toBool()) << "three: no list";
 
     // A fourth: a tap while one of them is in hand opens the list

@@ -35,8 +35,8 @@ Write here:
 
 ## 2. Color and width
 
-Each tool of the toolbox has its own **color** and **width**: the toolbox starts with three pens (body text, key
-terms, warnings) and two highlighters.
+Each tool of the toolbox has its own **color** and **width**: the toolbox starts with five pens (black, blue, red,
+green, orange) and two highlighters.
 
 - Take another pen, then write a word in it.
 - Tap the pen in your hand again: its **editor** opens beside it, with the colors of the palette, the colors used
