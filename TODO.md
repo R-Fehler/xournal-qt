@@ -188,16 +188,15 @@ Remove the different cases to handle, just always on. If power consumption reall
 - [ ] `MainWindowTest.markdownTextBoxesAreSelectedAndMoved` segfaulted once after 0.4 s in a full run (2026-10-09,
   right after merging `qt/js-plugins`, which lets Markdown boxes live in the ink's layer); 45 of 45 runs alone and 16 in
   parallel passed. Watch for it; if it returns, run it under the TSan build.
-- [ ] **`CitationsTest.selectedTextIsSearchedInTheDocumentTheTabsAndTheLibrary` stopped a release**: the 0.11.1 release
-  run's Debian 13 job failed it 3 of 3 tries (the CI's repeat), while the same commit passed in `xqt-build.yml` on
-  Debian 13 and passes alone locally. It fails at `click("pdfLookUpButton")` after `selectReference()` (line ~362):
-  the look-up button does not appear within 5 s after the PDF text is selected again. Find what it waits for
-  (the selection's pill after the tab overview closed) and wait for that state.
+- [x] **`CitationsTest.selectedTextIsSearchedInTheDocumentTheTabsAndTheLibrary`** (stopped the 0.11.1 release): on a
+  fast machine (Kubuntu 26.04, Qt 6.10) it failed 3 of 3 alone. The look-up button was clicked while the look-up menu
+  still faded out from the entry chosen before, and Qt ignores opening a closing popup. Fixed in the app
+  (`AdaptiveMenu.reopen`: such a menu opens once it has closed), not in the test.
 Rerun a failure alone before calling it a flake; harden a test by waiting for the state, not for time.
 
 - [ ] The CI repeats a failed test up to twice (`--repeat until-pass:3`): drop it once the suite passes 5× under
   load (infra B2).
-- [ ] Failed once each under load, pass alone: `CitationsTest.selectedTextIsSearchedInTheDocumentTheTabsAndTheLibrary`
+- [ ] Failed once each under load, pass alone: (`CitationsTest.selectedTextIsSearchedInTheDocumentTheTabsAndTheLibrary`: fixed, see above)
   (about 1 in 4 under `-j3`), `PhoneChromeTest.presentingWithoutControlsHasTheZenDot`,
   `PhoneChromeTest.theFold7FoldedAndUnfolded`, `AdaptiveLayoutTest.classesSidebarAndControlsAtFiveSizes`,
   `AdaptiveLayoutTest.menusAreSheetsOnPhones`, `AdaptiveLayoutTest.theFloatingToolboxFitsAShortWindow`,

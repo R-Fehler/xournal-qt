@@ -35,6 +35,17 @@ Menu {
         }
         return titleShown && title !== "" ? Math.max(w, titleMetrics.advanceWidth + 32) : w
     }
+    /// Asked to open while it was still closing: where (openMenu's arguments), until it has closed
+    property var reopen: null
+    Connections {
+        target: control
+        function onClosed() {
+            if (control.reopen === null) return
+            const r = control.reopen
+            control.reopen = null
+            control.openMenu(r.pos, r.anchor)
+        }
+    }
     readonly property real windowWidth: win.width
     readonly property real windowHeight: win.height
 
@@ -91,6 +102,12 @@ Menu {
         if (!anchor) anchor = control.parent
         if (asSheet) {
             menuSheet.show(control)
+            return
+        }
+        // Still fading out from its last use (an entry chosen a moment ago): a popup ignores being opened then, so it
+        // opens once it is closed
+        if (visible && !opened) {
+            reopen = { pos: pos, anchor: anchor }
             return
         }
         const safeTop = win.insets.top

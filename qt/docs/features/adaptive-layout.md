@@ -157,6 +157,8 @@ and the page grid, a popup of icons) follows the same rules.
   - as wide as its widest entry (`entryWidth`, a binding over the entries offered; 200 to 420 px, never wider than
     the window minus 16), so no entry is cut off;
   - never taller than the window; what does not fit scrolls, with a scroll bar that shows it (`menuScrollBar`);
+  - opened again while it still fades out from its last use (an entry chosen a moment ago), it opens once it has
+    closed (`reopen`): Qt ignores opening a popup that is closing, so a quick second tap did nothing;
   - never over the button it came from: from a button (an anchor up to 96 px high) in the upper half of the window it
     opens below it and at most down to the window's bottom, from one in the lower half above it. A menu opened at a
     press on something big (a card, a page) opens at the press;
