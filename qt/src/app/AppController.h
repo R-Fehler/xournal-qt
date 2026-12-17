@@ -637,6 +637,9 @@ public:
     Q_INVOKABLE void nextPage();
     Q_INVOKABLE void firstPage();
     Q_INVOKABLE void lastPage();
+    /// The arrow keys up and down and Page Up / Down of the canvas with the keys (keyCanvas), as a PDF reader's: `lines`
+    /// steps of 60 px, `screens` of nine tenths of the view (negative: up)
+    Q_INVOKABLE void scrollKeys(int lines, int screens);
 
     // --- home: library and recent documents ---
     /// The folder this window works in (main.cpp: the command line, else the default library). Tabs of this

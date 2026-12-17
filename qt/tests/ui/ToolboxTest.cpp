@@ -2413,6 +2413,52 @@ TEST_F(ReadingTest, theModeSwitcherInThePillAndOnTheDot) {
     EXPECT_TRUE(zen()) << "still Zen";
 }
 
+// The keys of a PDF reader, up and down (qt/docs/features/toolbox.md, "Keys"): ← → the page before / after, ↑ ↓ a step,
+// Page Up / Down a screen, Home / End and Ctrl+↑ / ↓ the first / last page
+TEST_F(ReadingTest, theArrowKeysReadAsInAPdfReader) {
+    resize(1280, 800);
+    controller->setHorizontalScrolling(false);
+    wait(200);
+    auto* canvas = find("canvas");
+    auto y = [&] { return canvas->property("contentY").toDouble(); };
+    auto press = [&](Qt::Key k, Qt::KeyboardModifiers m = Qt::NoModifier) {
+        QTest::keyClick(window, k, m);
+        wait(150);
+    };
+    ASSERT_EQ(page(), 1);
+    press(Qt::Key_Right);
+    until([&] { return page() == 2; });
+    EXPECT_EQ(page(), 2) << "→";
+    press(Qt::Key_Left);
+    until([&] { return page() == 1; });
+    EXPECT_EQ(page(), 1) << "←";
+    press(Qt::Key_End);
+    until([&] { return page() == 3; });
+    EXPECT_EQ(page(), 3) << "End";
+    press(Qt::Key_Up, Qt::ControlModifier);
+    until([&] { return page() == 1; });
+    EXPECT_EQ(page(), 1) << "Ctrl+↑";
+    wait(300);
+    const double top = y();
+    press(Qt::Key_Down);
+    const double step = y() - top;
+    EXPECT_GT(step, 30) << "↓ scrolls a step";
+    EXPECT_LT(step, 120);
+    press(Qt::Key_Up);
+    EXPECT_NEAR(y(), top, 1) << "↑ back";
+    press(Qt::Key_PageDown);
+    EXPECT_GT(y() - top, 400) << "Page Down: a screen";
+    press(Qt::Key_Down, Qt::ControlModifier);
+    until([&] { return page() == 3; });
+    EXPECT_EQ(page(), 3) << "Ctrl+↓";
+    // While reading too
+    window->setProperty("readOnly", true);
+    press(Qt::Key_Home);
+    until([&] { return page() == 1; });
+    EXPECT_EQ(page(), 1) << "Home, read only";
+    window->setProperty("readOnly", false);
+}
+
 // Presenting with the tools: the view pill is there, faint; a finger's first tap only wakes it, the second acts
 TEST_F(ReadingTest, presentingThePillIsFaintAndTheFirstTouchWakesIt) {
     resize(1280, 800);

@@ -8245,7 +8245,8 @@ TEST_F(MainWindowTest, pagesSideBySideScrollSideways) {
     EXPECT_FALSE(s->getSettings()->isViewFixedRows());
     EXPECT_FALSE(next->isVisible());
     key(Qt::Key_Right);
-    EXPECT_EQ(controller->pageNumber(), 5) << "the arrow keys are not for pages going down";
+    until([&] { return controller->pageNumber() == 6; });
+    EXPECT_EQ(controller->pageNumber(), 6) << "going down too, → is the next page (as a PDF reader)";
 }
 
 // Presenting: F5 or the tool bar's button goes full screen with a page filling it; Space and the arrow keys go page

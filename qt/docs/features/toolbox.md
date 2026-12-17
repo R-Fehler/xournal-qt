@@ -280,6 +280,11 @@ row taller than the view rests anywhere within it (its top at the view's top at 
 on to the next row's top, a row that fits rests in the middle. Outside reading, up and down scrolls freely.
 "Stop on whole pages" is off until chosen; presenting always goes page by page.
 
+The keys, as a PDF reader's (`WindowShortcuts.readerKeys`; ink or read only, whatever the tool): up and down, ← → go
+to the page before / after, ↑ ↓ scroll a step (60 px, `AppController::scrollKeys`), Page Up / Down a screen (nine
+tenths), Home / End and Ctrl+↑ / ↓ (Ctrl+Home / End) the first / last page. Sideways, ← → and Page Up / Down go page by
+page, Home / End to the ends; presenting, as PowerPoint. A text being typed keeps all of them.
+
 ## Popups beside the rail
 
 The editor opens beside its tool and stays there while something is chosen in it. Two things keep it there: the rail's
@@ -368,6 +373,8 @@ tools and both bars of a first start).
 | `CanvasView::edgeTap`, `CanvasInput` (the taps of the mouse, the pen, a finger), `DocumentCanvasItem.edgeTapWidth` / `edgeTapped` | the tap fields of reading |
 
 ## Tests
+
+`ReadingTest.theArrowKeysReadAsInAPdfReader` (the keys up and down).
 
 Every UI, shell and canvas test runs with the toolbox.
 `ToolboxApply.aSettingsFileWithoutAToolboxGetsTheFirstTools` (`-L shell`): the first tools, the pen in hand, E and T

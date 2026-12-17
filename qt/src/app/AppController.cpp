@@ -1176,6 +1176,14 @@ void AppController::showPage(size_t page) {
 
 void AppController::previousPage() { stepPage(-1); }
 void AppController::nextPage() { stepPage(1); }
+void AppController::scrollKeys(int lines, int screens) {
+    if (CanvasView* v = keyCanvas()) {
+        ViewController& vc = v->getViewController();
+        vc.stopMomentum();
+        const double by = lines * 60.0 + screens * vc.viewSize().height() * 0.9;
+        vc.setScrollPosition(vc.scrollPosition() + QPointF(0, by));
+    }
+}
 void AppController::firstPage() { showPage(0); }
 void AppController::lastPage() {
     if (CanvasView* v = keyCanvas(); v && v->pageCount() > 0) {

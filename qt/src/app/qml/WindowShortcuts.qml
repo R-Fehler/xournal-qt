@@ -161,6 +161,19 @@ Item {
     Shortcut { sequences: ["Right", "PgDown"]; enabled: windowShortcuts.sidewaysKeys; onActivated: app.nextPage() }
     Shortcut { sequence: "Home"; enabled: windowShortcuts.sidewaysKeys; onActivated: app.firstPage() }
     Shortcut { sequence: "End"; enabled: windowShortcuts.sidewaysKeys; onActivated: app.lastPage() }
+    // Up and down (not sideways, not presenting), as a PDF reader (the author, 2026-12-17: "normal pdf viewer allow
+    // next/prev page with the left/right arrow keys and up/down to scroll and ctrl+up/down for start and end of
+    // document"): ← → the page before / after, ↑ ↓ a step, Page Up / Down a screen, Home / End and Ctrl+↑ / ↓ (Ctrl+Home
+    // / End) the first / last page. (A text being typed keeps them: docKeys is off then.)
+    readonly property bool readerKeys: toolKeys && !app.horizontalScrolling && !app.presenting && !pageJump.visible
+    Shortcut { objectName: "keyPreviousPage"; sequence: "Left"; enabled: windowShortcuts.readerKeys; onActivated: app.previousPage() }
+    Shortcut { objectName: "keyNextPage"; sequence: "Right"; enabled: windowShortcuts.readerKeys; onActivated: app.nextPage() }
+    Shortcut { sequence: "Up"; enabled: windowShortcuts.readerKeys; onActivated: app.scrollKeys(-1, 0) }
+    Shortcut { sequence: "Down"; enabled: windowShortcuts.readerKeys; onActivated: app.scrollKeys(1, 0) }
+    Shortcut { sequence: "PgUp"; enabled: windowShortcuts.readerKeys; onActivated: app.scrollKeys(0, -1) }
+    Shortcut { sequence: "PgDown"; enabled: windowShortcuts.readerKeys; onActivated: app.scrollKeys(0, 1) }
+    Shortcut { sequences: ["Home", "Ctrl+Up", "Ctrl+Home"]; enabled: windowShortcuts.readerKeys; onActivated: app.firstPage() }
+    Shortcut { sequences: ["End", "Ctrl+Down", "Ctrl+End"]; enabled: windowShortcuts.readerKeys; onActivated: app.lastPage() }
     // Presenting, like PowerPoint: Space, → ↓ Page Down on, ← ↑ Page Up Backspace back (Backspace deletes what is
     // selected, if anything)
     readonly property bool presentKeys: toolKeys && app.presenting
