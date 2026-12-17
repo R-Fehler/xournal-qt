@@ -82,37 +82,23 @@ protected:
 };
 }  // namespace
 
-// A wide window: a button of its own beside New on the home screen.
-TEST_F(QuickNoteUiTest, theHomeScreensButton) {
+// Not on the home screen (the author, 2026-12-17: "lets get rid of quick note" there): the library's new tile makes a
+// note in the folder shown, so neither a button of its own nor an entry of "+", at any width. Ctrl+Alt+N, ⋮ in a
+// document, --quick-note and the launcher's and Android's shortcut keep it.
+TEST_F(QuickNoteUiTest, notOnTheHomeScreen) {
     ASSERT_TRUE(controller->homeVisible());
-    QQuickItem* button = findItem("quickNoteButton");
-    ASSERT_NE(button, nullptr);
-    ASSERT_TRUE(button->isVisible()) << "a button of its own where the header has room for all";
-    click(button);
-    until([&] { return controller->tabCount() == 1; });
-    ASSERT_EQ(controller->tabCount(), 1);
-    expectQuickNote();
-    EXPECT_EQ(controller->tool(), "pen");
-}
-
-// Narrower: the first entry of "+" (the header's ladder: no action in two places).
-TEST_F(QuickNoteUiTest, theNewMenuWhenGrouped) {
-    window->resize(900, 800);
-    wait(200);
-    QQuickItem* button = findItem("quickNoteButton");
-    ASSERT_NE(button, nullptr);
-    EXPECT_FALSE(button->isVisible());
-    click(findItem("newDocumentButton"));
-    QObject* menu = window->findChild<QObject*>("newMenu");
-    ASSERT_NE(menu, nullptr);
-    until([&] { return menu->property("opened").toBool(); });
-    QQuickItem* item = findItem("quickNoteItem");
-    ASSERT_NE(item, nullptr);
-    until([&] { return item->isVisible() && item->height() > 0; });
-    click(item);
-    until([&] { return controller->tabCount() == 1; });
-    ASSERT_EQ(controller->tabCount(), 1);
-    expectQuickNote();
+    for (const int width: {1600, 900}) {
+        window->resize(width, 800);
+        wait(200);
+        EXPECT_EQ(findItem("quickNoteButton"), nullptr) << width;
+        click(findItem("newDocumentButton"));
+        QObject* menu = window->findChild<QObject*>("newMenu");
+        ASSERT_NE(menu, nullptr);
+        until([&] { return menu->property("opened").toBool(); });
+        EXPECT_EQ(findItem("quickNoteItem"), nullptr) << width;
+        QMetaObject::invokeMethod(menu, "close");
+        until([&] { return !menu->property("visible").toBool(); });
+    }
 }
 
 // Ctrl+Alt+N (in the shortcut sheet's list), from the home screen and from a document; ⋮ → Document has it too.

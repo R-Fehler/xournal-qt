@@ -25,7 +25,7 @@ document, not saved yet.
 
 | Where | How |
 | --- | --- |
-| Home screen | a button beside New where the header has room for every button (`quickNoteButton`); else the first entry of "+" (`quickNoteItem` in `newMenu`), also the phone's floating "+" |
+| Home screen | not there (2026-12-17): the library's new tile makes a note in the folder shown (library.md, "The new tile"), so a second "new note" beside it was one too many. The keys work there too. |
 | A document | ⋮ → Document → Quick note (`documentQuickNoteItem` in `moreDocumentMenu`), in every chrome (full, compact, phone). Not at the top of ⋮ (it keeps to 10 entries there), not in the toolbox or the command bar's buttons. |
 | Keys | **Ctrl+Alt+N** (`quickNote` in `ShortcutsModel`, listed in the shortcut sheet, changeable in Settings) |
 | Command line | `xournal-qt --quick-note` (with files: they open first). With the app running, the request goes to it through `SingleInstance` as the entry `--quick-note` after the files (never an absolute path), and the window comes to the front. |

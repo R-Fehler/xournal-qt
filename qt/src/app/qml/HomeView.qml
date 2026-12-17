@@ -59,13 +59,11 @@ Rectangle {
     TextMetrics { id: todosWord; text: qsTr("To-dos") }
     TextMetrics { id: tagsWord; text: qsTr("Tags") }
     /// What the expanded row needs: the switch, a search wide enough for its placeholder (300; below that the grouped
-    /// row with a wider search is better), New, Quick note, Last page, Import, New folder, Flat, Show, Sort, − and +
-    /// with their separators, Settings, and the spacing between them
-    readonly property real expandedNeed: switchNeed + 300 + 6 + 48 + 48 + 48 + homeHeader.resume.implicitWidth + 5 * 48
-                                         + 2 * 40 + 2 * 13 + 48 + 16 * 6
+    /// row with a wider search is better), New, Last page, Import, New folder, Flat, Show, Sort, − and + with their
+    /// separators, Settings, and the spacing between them
+    readonly property real expandedNeed: switchNeed + 300 + 6 + 48 + 48 + homeHeader.resume.implicitWidth + 5 * 48
+                                         + 2 * 40 + 2 * 13 + 48 + 15 * 6
     readonly property bool expanded: !phoneLayout && headerRoom >= expandedNeed
-    /// The keys of Quick note, for its tip
-    readonly property string quickNoteKeys: (app.shortcuts.revision, app.shortcuts.keys("quickNote").join(", "))
     /// Room for the words beside the icons of the switch (Recent, Favourites, Bookmarks), and a search at its full
     /// width. One rule: words only where the header has room for every button and them; everywhere else icons (a tip
     /// on hover, and while a finger is held on them)

@@ -654,7 +654,8 @@ public:
     /// the library's folder "Inbox" named by the date and time ("2026-10-04 21-30.xopp", or ".pdf" in the PDF files
     /// mode), opened at once with the pen in hand; or ("daily") a line "- 21:30 " added to "Inbox/2026-10-04.md",
     /// opened with the cursor at its end. The folder and the file are made on first use. Without a library: a new
-    /// unsaved document. The home screen, ⋮, Ctrl+Alt+N and `xournal-qt --quick-note` call it.
+    /// unsaved document. ⋮ in a document, Ctrl+Alt+N (also on the home screen), the launcher's and Android's shortcut and
+    /// `xournal-qt --quick-note` call it.
     Q_INVOKABLE bool quickNote();
     /// The same at a given time (tests).
     bool quickNoteAt(const QDateTime& when);

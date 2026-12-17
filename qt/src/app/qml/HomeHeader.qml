@@ -122,13 +122,6 @@ Flickable {
                 /// Import, New folder and Open a file are here when they have no button of their own
                 readonly property bool grouped: !home.expanded
                 AdaptiveMenuItem {
-                    objectName: "quickNoteItem"
-                    text: qsTr("Quick note")
-                    icon.source: app.iconUrl("xqt-zap")
-                    offered: newMenu.grouped
-                    onTriggered: app.quickNote()
-                }
-                AdaptiveMenuItem {
                     objectName: "newDocumentItem"
                     text: qsTr("New document…")
                     icon.source: app.iconUrl("xqt-notebook-pen")
@@ -185,16 +178,6 @@ Flickable {
                     onTriggered: home.openFileRequested()
                 }
             }
-        }
-        // Quick note (qt/docs/features/quick-note.md): a new note in the library's Inbox, named by the date and time
-        // (or a line in today's Markdown note there); a button of its own when expanded, else first in "+"
-        IconButton {
-            objectName: "quickNoteButton"
-            label: qsTr("Quick note")
-            visible: home.expanded
-            iconName: "xqt-zap"
-            tip: qsTr("Quick note in the library's Inbox (%1)").arg(home.quickNoteKeys)
-            onClicked: app.quickNote()
         }
         IconButton {
             objectName: "importButton"

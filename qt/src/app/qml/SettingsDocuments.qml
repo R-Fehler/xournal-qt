@@ -40,7 +40,7 @@ ScrollView {
             text: qsTr("A PDF document opens in any PDF app and carries its text as a Markdown file inside. "
                        + "Markdown files you have stay Markdown files.")
         }
-        // Quick note (qt/docs/features/quick-note.md): Ctrl+Alt+N, the home screen, ⋮, --quick-note
+        // Quick note (qt/docs/features/quick-note.md): Ctrl+Alt+N, ⋮ in a document, --quick-note
         SettingsComboRow {
             objectName: "quickNoteRow"
             key: "quickNote"

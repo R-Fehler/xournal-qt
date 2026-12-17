@@ -24,7 +24,7 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
   menu (it keeps arranging only); the setsquare's curtain and spotlight into its pill.
 - [ ] Overflowing entries of the left sidebar's menus (find which, at which width).
 - [x] A "new" tile in the library grid and the tab overview: a note, a Markdown file, Import, a hint about dropping
-  files and folders. (Quick note stays in "+" until the author decides.)
+  files and folders. Quick note is off the home screen (the tile makes a note there).
 - [~] Upstream merge of 2026-12 (`qt/upstream-2026-12`, worktree `../xournal_qt-upstream`): merged and committed
   there, the undo ring buffer at 10,000 steps; the full suite passes and the full golden run against the pre-merge
   CLI matches 190 of 191 (the one left: the PDF link export under Bugs, the same before the merge). The comparison
