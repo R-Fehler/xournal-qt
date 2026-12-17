@@ -278,6 +278,7 @@ Up and down, "whole pages" (the setting `snapPages`, as sideways) makes a drag o
 pages while reading (`ViewController::setSnappingVertically`; not while presenting, which is page by page anyway): a
 row taller than the view rests anywhere within it (its top at the view's top at the latest), a fling at its end goes
 on to the next row's top, a row that fits rests in the middle. Outside reading, up and down scrolls freely.
+"Stop on whole pages" is off until chosen; presenting always goes page by page.
 
 ## Popups beside the rail
 

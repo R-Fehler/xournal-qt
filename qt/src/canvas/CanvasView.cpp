@@ -363,7 +363,10 @@ DocumentLayout::Config CanvasView::layoutConfig() const {
 }
 
 bool CanvasView::snapSetting(Settings& settings) {
-    bool snap = true;
+    // Off until chosen (View → Stop on whole pages); presenting always stops on whole pages (applyScrolling). (The
+    // author, 2026-12-17: "per default i want 'stop on whole pages' to be disabled in readonly mode. that should be a
+    // concious choice. it only makes sense for presenter mode to be active per default.")
+    bool snap = false;
     settings.getCustomElement("xournalQt").getBool("snapPages", snap);
     return snap;
 }
