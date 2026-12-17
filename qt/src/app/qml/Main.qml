@@ -872,7 +872,7 @@ ApplicationWindow {
         y: zenDot.y + zenDot.height - height
         width: 128
         height: 128
-        HoverHandler { id: zenNear; acceptedDevices: PointerDevice.Mouse | PointerDevice.Stylus }
+        HoverHandler { id: zenNear; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus }
     }
     // While the pill is open: a tap on the page closes it (and writes nothing)
     MouseArea {

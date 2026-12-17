@@ -246,7 +246,7 @@ Popup {
                         onPressAndHold: if (collection) chipMenu.openFor(modelData, text)
                         TapHandler {
                             acceptedButtons: Qt.RightButton
-                            acceptedDevices: PointerDevice.Mouse
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                             enabled: chip.collection
                             onTapped: chipMenu.openFor(chip.modelData, chip.text)
                         }
@@ -284,7 +284,7 @@ Popup {
                 onPressAndHold: cardMenu.openFor(card)
                 TapHandler {
                     acceptedButtons: Qt.RightButton
-                    acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                     onTapped: cardMenu.openFor(card)
                 }
                 background: Rectangle {

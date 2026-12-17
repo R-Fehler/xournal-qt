@@ -31,7 +31,7 @@ IconButton {
     function openVariants(pos) { Popups.openAt(variantMenu, pos) }
     TapHandler {
         acceptedButtons: Qt.RightButton
-        acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
         onTapped: function(point) { button.openVariants(point.position) }
     }
 

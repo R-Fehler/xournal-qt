@@ -120,7 +120,7 @@ Item {
             onPressAndHold: Popups.openAt(writeMenu)
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                 onTapped: function(point) { Popups.openAt(writeMenu, point.position) }
             }
             AdaptiveMenu {
@@ -170,7 +170,7 @@ Item {
             onPressAndHold: Popups.openAt(pdfTextMenu)
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                 onTapped: function(point) { Popups.openAt(pdfTextMenu, point.position) }
             }
             // (two variants: the dots of a cycling button)
@@ -271,7 +271,7 @@ Item {
             onPressAndHold: Popups.openAt(imageMenu)
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                 onTapped: function(point) { Popups.openAt(imageMenu, point.position) }
             }
             // A picture file, or a snip: the picture of a rectangle or lasso on any page (qt/docs/features/snip.md), to
@@ -330,7 +330,7 @@ Item {
             onPressAndHold: Popups.openAt(addPageMenu)
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                 onTapped: function(point) { Popups.openAt(addPageMenu, point.position) }
             }
             // Its list: the templates used last (qt/docs/features/templates.md), all templates, the Insert pages dialog
@@ -418,7 +418,7 @@ Item {
             onPressAndHold: win.modes.startPresenting(true)
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                 onTapped: win.modes.startPresenting(true)
             }
         }
@@ -467,7 +467,7 @@ Item {
             TapHandler {
                 enabled: !win.textDoc
                 acceptedButtons: Qt.RightButton
-                acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                 onTapped: function(point) { Popups.openAt(saveMenu, point.position) }
             }
             AdaptiveMenu {

@@ -101,7 +101,7 @@ Pane {
             onPressAndHold: Popups.openAt(layoutMenu)
             TapHandler {  // right click does what press and hold does
                 acceptedButtons: Qt.RightButton
-                acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                 onTapped: function(point) { Popups.openAt(layoutMenu, point.position) }
             }
             AdaptiveMenu {
@@ -330,7 +330,7 @@ Pane {
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                 onTapped: function(point) { menuTimer.stop(); Popups.openAt(fitMenu, point.position) }
             }
             ToolTip.visible: hovered

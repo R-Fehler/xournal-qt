@@ -302,7 +302,7 @@ Popup {
                                 onPressAndHold: { editor.row = r; editor.column = c; editor.openMenu(cell, 0, height) }
                                 TapHandler {
                                     acceptedButtons: Qt.RightButton
-                                    acceptedDevices: PointerDevice.Mouse  // not a finger: touch has no buttons
+                                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
                                     onTapped: function(point) {
                                         editor.row = cell.r
                                         editor.column = cell.c

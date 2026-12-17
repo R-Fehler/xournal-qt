@@ -9930,6 +9930,27 @@ TEST_F(RenameTest, aDoubleClickOnTheShownTabRenamesItsDocument) {
 // manager (the author, 2026-12-16: "When right or long clicking on a tab I want the option to show its file in system
 // file browser or in xournal-qt library view if it's within a library"). A file outside the library: no "Show in
 // library".
+// A right click with a laptop's touch pad (a device of its own kind, not a mouse) opens a tab's menu too (2026-12-17:
+// "the context menu on tabs only opens on long press/long click. it should also open on right click"): the menus that
+// open on a right click took it from a mouse only.
+TEST_F(RenameTest, aTouchPadsRightClickOpensATabsMenu) {
+    open("lecture.pdf");
+    ASSERT_EQ(controller->tabCount(), 1);
+    static QPointingDevice pad("test touch pad", 4711, QInputDevice::DeviceType::TouchPad,
+                               QPointingDevice::PointerType::Finger,
+                               QInputDevice::Capability::Position | QInputDevice::Capability::MouseEmulation, 1, 3);
+    const QPointF at = centerOf(tab(0));
+    const QPointF global = window->mapToGlobal(at);
+    QMouseEvent press(QEvent::MouseButtonPress, at, at, global, Qt::RightButton, Qt::RightButton, Qt::NoModifier, &pad);
+    QCoreApplication::sendEvent(window, &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, at, at, global, Qt::RightButton, Qt::NoButton, Qt::NoModifier, &pad);
+    QCoreApplication::sendEvent(window, &release);
+    QCoreApplication::processEvents();
+    QObject* menu = tab(0)->findChild<QObject*>("tabMenu");
+    ASSERT_NE(menu, nullptr);
+    EXPECT_TRUE(waitOpened(menu, true)) << "the touch pad's right click";
+}
+
 TEST_F(RenameTest, aTabsMenuShowsItsFileInTheLibrary) {
     open("Physics/sheet.pdf");
     ASSERT_EQ(controller->tabCount(), 1);
