@@ -1722,6 +1722,23 @@ bool CanvasView::selectPdfTextAt(QPointF viewPos, bool wholeLine) {
     return finishPdfSelection(page, style, false);  // a long press selects, it does not mark
 }
 
+bool CanvasView::selectPdfTextBetween(QPointF from, QPointF to) {
+    const auto idx = layout.pageAt(viewController.viewToContent(from), viewController.zoom());
+    if (!idx || *idx >= pages.size()) {
+        return false;
+    }
+    CanvasPage& page = *pages[*idx];
+    const QRectF pageRect = pageViewRect(*idx);
+    const double zoom = viewController.zoom();
+    pdfTextPress(page, (from.x() - pageRect.x()) / zoom, (from.y() - pageRect.y()) / zoom);
+    if (!pdfSelection) {
+        return false;
+    }
+    pdfSelection->currentPos((to.x() - pageRect.x()) / zoom, (to.y() - pageRect.y()) / zoom,
+                             XojPdfPageSelectionStyle::Linear);
+    return finishPdfSelection(page, XojPdfPageSelectionStyle::Linear, false);
+}
+
 bool CanvasView::dragPdfSelection(QPointF viewPos, bool startEnd) {
     if (!pdfSelection || !pdfSelectionPage) {
         return false;

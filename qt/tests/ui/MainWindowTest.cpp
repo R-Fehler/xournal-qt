@@ -5293,6 +5293,99 @@ TEST_F(MainWindowTest, theCanvasKeepsItsInputWhilePdfTextIsSelected) {
     EXPECT_EQ(elements(), before + 1) << "the pen works again after copying the text";
 }
 
+// Reading with a mouse (qt/docs/features/zen.md, "Selecting text with the mouse"): the left button selects PDF text as
+// in any reader (a drag from a word, two clicks the word); the right one opens the menu only; the pen in hand draws
+// nothing; a tool that writes taken from the bar ends read only.
+TEST_F(MainWindowTest, readingTheLeftButtonSelectsTextAndTheRightOpensTheMenu) {
+    ASSERT_TRUE(controller->openPath(fixturePath(u8"packaged_xopp/pdfBackground/old.xopp")));
+    wait(100);
+    auto* canvasItem = find<QQuickItem>("canvas");
+    auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
+    ASSERT_NE(view, nullptr);
+    auto* session = controller->tabManager().currentSession();
+    QSignalSpy searched(&session->search(), &xqt::DocumentSearch::finished);
+    session->search().setQuery("Test", false);
+    ASSERT_TRUE(searched.wait(3000));
+    const auto placed = xqt::test::placedHits(session->search());
+    ASSERT_FALSE(placed.empty());
+    const QRectF hit = placed.front().rect;
+    session->search().clear();
+    const double zoom = view->getViewController().zoom();
+    const QPoint onWord = canvasItem->mapToScene(view->pageViewRect(0).topLeft() + hit.center() * zoom).toPoint();
+    const QPoint wordStart =
+            canvasItem->mapToScene(view->pageViewRect(0).topLeft() + QPointF(hit.left() + 1, hit.center().y()) * zoom)
+                    .toPoint();
+    const auto elements = [&] { return session->getDocument()->getPage(0)->getSelectedLayer()->getElements().size(); };
+    const size_t before = elements();
+    controller->selectTool("pen");
+    window->setProperty("readOnly", true);
+    until([&] { return window->property("readOnlyOn").toBool(); });
+
+    // A drag from the word: the text from there
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, wordStart);
+    for (int k = 1; k <= 6; ++k) {
+        QTest::mouseMove(window, wordStart + QPoint(25 * k, 0));
+        wait(10);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, wordStart + QPoint(150, 0));
+    until([&] { return controller->edit().pdfTextIsSelected(); });
+    ASSERT_TRUE(controller->edit().pdfTextIsSelected()) << "a drag selects";
+    const std::string dragged = view->selectedPdfText();
+    EXPECT_NE(dragged.find("Test"), std::string::npos) << dragged;
+    EXPECT_GT(dragged.size(), 4u) << "more than the word: " << dragged;
+    EXPECT_EQ(elements(), before) << "nothing drawn";
+
+    // A click beside it: unselected
+    // (the page's left margin, below the word: no text there)
+    const QRectF page = view->pageViewRect(0);
+    const QPoint beside = canvasItem->mapToScene(QPointF(page.left() + 10 * zoom, page.top() + (hit.bottom() + 30) * zoom)).toPoint();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, beside);
+    until([&] { return !controller->edit().pdfTextIsSelected(); });
+    EXPECT_FALSE(controller->edit().pdfTextIsSelected());
+
+    // Two clicks: the word
+    QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, onWord);
+    until([&] { return controller->edit().pdfTextIsSelected(); });
+    ASSERT_TRUE(controller->edit().pdfTextIsSelected()) << "a double click selects the word";
+    EXPECT_NE(view->selectedPdfText().find("Test"), std::string::npos) << view->selectedPdfText();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, beside);
+    until([&] { return !controller->edit().pdfTextIsSelected(); });
+
+    // A drag beside the text: no text, no ink
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, beside);
+    QTest::mouseMove(window, beside + QPoint(40, 2));
+    QTest::mouseMove(window, beside + QPoint(80, 4));
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, beside + QPoint(80, 4));
+    wait(50);
+    EXPECT_EQ(elements(), before);
+    EXPECT_FALSE(controller->edit().pdfTextIsSelected()) << "nor text selected";
+
+    // The right button on the word: the menu, the word not selected
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, onWord);
+    QObject* pill = window->findChild<QObject*>("contextPill");
+    ASSERT_NE(pill, nullptr);
+    until([&] { return pill->property("opened").toBool(); });
+    EXPECT_TRUE(pill->property("opened").toBool()) << "the menu";
+    EXPECT_FALSE(controller->edit().pdfTextIsSelected()) << "the word is not selected by the right button";
+    QMetaObject::invokeMethod(pill, "close");
+    wait(100);
+
+    // The pen taken from the bar: ink again, and the left button draws
+    controller->selectTool("highlighter");
+    controller->selectTool("pen");
+    until([&] { return !window->property("readOnlyOn").toBool(); });
+    EXPECT_FALSE(window->property("readOnlyOn").toBool()) << "a tool that writes ends read only";
+    wait(200);
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, beside);
+    for (int k = 1; k <= 4; ++k) {
+        QTest::mouseMove(window, beside + QPoint(10 * k, 5 * k));
+        wait(10);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, beside + QPoint(40, 20));
+    wait(50);
+    EXPECT_EQ(elements(), before + 1) << "ink mode: the mouse draws";
+}
+
 // The knobs and the actions belong to the text, so they travel with the page. Once the text is scrolled out of
 // sight the pill waits at the top edge and takes the reader back to it.
 TEST_F(MainWindowTest, theSelectedPdfTextTakesItsHandlesAndActionsAlong) {

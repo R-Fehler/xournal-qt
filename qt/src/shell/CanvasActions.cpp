@@ -270,8 +270,8 @@ QRectF CanvasActions::pdfSelectionBox() const {
 }
 
 bool CanvasActions::selectPdfTextAt(qreal x, qreal y) {
-    if (!shown) {
-        return false;
+    if (!shown || shown->contextOnlyMenu) {
+        return false;  // (the right button while reading: the menu only)
     }
     // The same word again: its whole line (like a phone widens the selection)
     const QPointF where = shown->getViewController().screenToView(QPointF(x, y));

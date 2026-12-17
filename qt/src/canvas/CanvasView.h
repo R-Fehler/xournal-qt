@@ -414,6 +414,11 @@ public:
     /// Select the word of the PDF under this point (or its whole line), as a long press does on a phone.
     /// Returns false when there is no PDF text there.
     bool selectPdfTextAt(QPointF viewPos, bool wholeLine);
+    /// Select the PDF text from one point to another, of the page under `from` (a mouse drag while reading).
+    bool selectPdfTextBetween(QPointF from, QPointF to);
+    /// The last contextRequested came from the mouse's right button while reading (its left button selects text
+    /// then: the right one only opens the menu, it does not select the word as a long press does)
+    bool contextOnlyMenu = false;
     /// Drag one end of the PDF text selection to another place (the other end stays).
     bool dragPdfSelection(QPointF viewPos, bool startEnd);
     /// The two ends of the selection in view coordinates (for the handles); empty when nothing is selected.

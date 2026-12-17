@@ -127,6 +127,11 @@ protected:
     size_t elements(xqt::DocumentSession* s) const {
         return s->getDocument()->getPage(0)->getSelectedLayer()->getElements().size();
     }
+    /// Two clicks: the word, in a reference for reading (its left button selects text as a reader's)
+    void wordClick(QPoint at) {
+        QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, at);
+        wait(100);
+    }
     void rightClick(QPoint at) {
         QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, at);
         wait(100);
@@ -437,9 +442,9 @@ TEST_F(ReferenceWindowTest, pdfTextOfTheReferenceIsCopiedForTheNotes) {
     EXPECT_TRUE(QGuiApplication::clipboard()->text().contains("Test")) << QGuiApplication::clipboard()->text().toStdString();
     EXPECT_FALSE(ref().hasSelection());
 
-    // A right click (a long press) on a word selects it, to copy it
+    // Two clicks (a long press) on a word select it, to copy it (the reference is for reading: the right button opens the menu)
     controller->selectTool("pen");
-    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, reference->mapToScene(onWord).toPoint());
+    QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, reference->mapToScene(onWord).toPoint());
     wait(100);
     EXPECT_TRUE(view->hasPdfTextSelection());
     EXPECT_FALSE(controller->edit().pdfTextIsSelected()) << "the main document selected something";
@@ -733,7 +738,7 @@ TEST_F(ReferenceWindowTest, pdfTextOfTheReferenceHasItsKnobsAndPillOnItsSide) {
     auto* session = tabs().session(ref().tab());
     auto* notes = tabs().currentSession();
     controller->selectTool("hand");
-    rightClick(word);  // (a long press does the same)
+    wordClick(word);  // (two clicks while reading; a long press does the same)
     auto* bar = findItem("referencePdfTextBar");
     auto* handles = findItem("referencePdfTextHandles");
     ASSERT_NE(bar, nullptr);
@@ -779,7 +784,7 @@ TEST_F(ReferenceWindowTest, pdfTextOfTheReferenceHasItsKnobsAndPillOnItsSide) {
 TEST_F(ReferenceWindowTest, aKnobOfTheReferenceMovesTheReferencesSelectionOnly) {
     const QPoint word = openPdfReference();
     controller->selectTool("hand");
-    rightClick(word);
+    wordClick(word);
     auto* handles = findItem("referencePdfTextHandles");
     until([&] { return handles->isVisible(); });
     ASSERT_TRUE(ref().actions().pdfTextIsSelected());

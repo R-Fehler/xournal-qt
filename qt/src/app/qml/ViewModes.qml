@@ -95,6 +95,18 @@ Item {
         if (m === "text") app.writeMarkdownOnPage()
         else if (app.markdownOnPage) app.endMarkdownOnPage()
     }
+    /// A tool that writes taken while reading (the tool bar, its keys): ink again, the document is to be written in
+    /// (a mouse only selects text while reading; the author, 2026-12-17: "on a desktop without a touchscreen… how do
+    /// i draw on the page"). The hand, the select tools and the laser keep reading.
+    Connections {
+        target: app
+        function onToolChanged() {
+            const t = app.tool
+            if (modes.readOnlyOn && !modes.replaying && t !== "hand" && t !== "none" && t.indexOf("select") !== 0
+                    && t.indexOf("laser") !== 0)
+                modes.readOnly = false
+        }
+    }
     /// ink → text → read → ink (the Zen dot held)
     function cycleDocMode() { setDocMode(docMode === "ink" ? "text" : docMode === "text" ? "read" : "ink") }
     /// Its color: a light hue for a pill's background, a strong one for a mark (ink warm, text blue, read none)

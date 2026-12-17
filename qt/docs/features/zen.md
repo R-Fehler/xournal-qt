@@ -56,6 +56,23 @@ Presenting with the tools the view pill stays, faint (25 %) over the slide until
 finger's first tap on it only wakes it (for 4 s), the second acts (`viewPillWake`). Presenting without the tools has
 the Zen dot, as before.
 
+## Selecting text with the mouse
+
+While reading (read only on), the mouse's left button works as in any PDF reader, whatever tool is in hand but the
+select tools and the laser (`CanvasInput::readsWithMouse`):
+
+- a drag that starts on PDF text selects from there to the mouse (`CanvasView::selectPdfTextBetween`); one that
+  starts beside the text scrolls, as the hand;
+- two clicks select the word, three its line;
+- a click is a click (it ends a selection elsewhere);
+- the right button opens the menu only (`CanvasView::contextOnlyMenu`); it does not select the word as a long press
+  does. Outside reading it still does (the mouse's quick way to PDF text with the pen in hand).
+
+Only the mouse and the touch pad: the pen and fingers are not mouse events (`CanvasInput::mouseEvent` returns early
+for them) and keep their way (a long press selects the word, the knobs widen it). Taking a tool that writes (the pen,
+the highlighter, the eraser, a shape, text…: the tool bar or its keys) ends read only: ink again, and the mouse draws
+(`ViewModes`, `onToolChanged`). The hand, the select tools and the laser keep reading.
+
 ## Read only
 
 There is no lock mark. The first stroke tried while read only (a pen or mouse drag with a tool that writes;
@@ -109,7 +126,8 @@ dot, the pill and its entries, Zen writes, the note once), `ReadingPhoneTest` (`
 `ToolboxTest.zenIsOnTheTopBarAtEverySize`, `ToolboxTest.backLeavesZen`, `EscapeOrBackTest` (each order with Esc and
 with Back; the page grid before presenting and full screen), `EscapeKeysTest.backWithNothingLeftAsksBeforeLeaving`, `PhoneChromeTest.zenIsAutomaticOnlyInATinyWindow`,
 `PhoneChromeTest.presentingWithoutControlsHasTheZenDot`, `MainWindowTest.presentingWithoutControls`,
-`ReadingTest.theModeSwitcherInThePillAndOnTheDot`, `ReadingTest.presentingThePillIsFaintAndTheFirstTouchWakesIt`. The back gesture
+`ReadingTest.theModeSwitcherInThePillAndOnTheDot`, `ReadingTest.presentingThePillIsFaintAndTheFirstTouchWakesIt`,
+`MainWindowTest.readingTheLeftButtonSelectsTextAndTheRightOpensTheMenu`. The back gesture
 itself is on the device checklist.
 
 ## On the device

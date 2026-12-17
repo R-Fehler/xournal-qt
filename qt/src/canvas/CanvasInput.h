@@ -139,6 +139,17 @@ private:
     /// A press of the mouse's middle button, the same way: a click (released soon, not moved beyond the drag
     /// distance) fits the page as two taps do (CanvasView::doubleTapAt); a drag starts the button's tool (the hand).
     std::optional<Event> middlePress;
+    /// Reading (the window's read only) with the mouse's left button (qt/docs/features/zen.md, "Selecting text with
+    /// the mouse"): a press waits as linkPress does. A drag that starts on PDF text selects from there to the mouse
+    /// (readTextDragging); one that starts beside text scrolls as the hand; a click is a click. Two clicks select the
+    /// word, three its line.
+    std::optional<Event> readPress;
+    bool readTextDragging = false;
+    bool readWordPress = false;  ///< (the press of a double or triple click: its release only ends it)
+    int readClicks = 0;
+    std::optional<Event> lastReadClick;
+    /// Is a mouse press here one for reading (the window's read only, a tool that does not select)?
+    bool readsWithMouse(QPointF viewPos) const;
 
     // pen proximity / hover / palm rejection
     bool penInProximity = false;

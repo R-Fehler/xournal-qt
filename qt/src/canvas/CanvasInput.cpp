@@ -353,6 +353,9 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
             }
             linkPress.reset();  // (of a press whose release was lost)
             middlePress.reset();
+            readPress.reset();
+            readTextDragging = false;
+            readWordPress = false;
             // The right button shows what can be done here, unless it was given a tool of its own
             if (e->button() == Qt::RightButton &&
                 view.getSession().getSettings()->getButtonConfig(BUTTON_MOUSE_RIGHT)->getAction() == TOOL_NONE) {
@@ -365,7 +368,9 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
                     lastGeometryPos = onGeometryPage(viewPos);
                     return true;
                 }
+                view.contextOnlyMenu = readsWithMouse(viewPos);
                 Q_EMIT view.contextRequested(view.getViewController().viewToScreen(viewPos));
+                view.contextOnlyMenu = false;
                 return true;
             }
             modifier2 = e->button() == Qt::MiddleButton;
@@ -391,9 +396,49 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
                     return true;
                 }
             }
+            // Reading: the left button selects text as in any reader (the author, 2026-12-17: "on desktop people are
+            // used to left click plus drag to select text")
+            if (e->button() == Qt::LeftButton && readsWithMouse(viewPos)) {
+                const bool again = lastReadClick &&
+                                   ev.timestamp - lastReadClick->timestamp <=
+                                           static_cast<guint32>(QGuiApplication::styleHints()->mouseDoubleClickInterval()) &&
+                                   std::hypot(viewPos.x() - lastReadClick->viewPos.x(),
+                                              viewPos.y() - lastReadClick->viewPos.y()) <= 6;
+                readClicks = again ? readClicks + 1 : 1;
+                lastReadClick = ev;
+                view.getViewController().stopMomentum();
+                if (readClicks >= 2) {
+                    // Two clicks: the word; three: its line (CanvasView::selectPdfTextAt)
+                    view.clearPdfTextSelection();
+                    view.selectPdfTextAt(viewPos, readClicks >= 3);
+                    readClicks = std::min(readClicks, 3);
+                    readWordPress = true;
+                    return true;  // (deviceClassPressed stays set: the release ends it)
+                }
+                readPress = ev;
+                return true;
+            }
             actionStart(ev);
             break;
         case QEvent::MouseMove:
+            if (readTextDragging && deviceClassPressed && runningDeviceClass == DeviceClass::Mouse) {
+                view.selectPdfTextBetween(readPress->viewPos, viewPos);
+                break;
+            }
+            if (readPress && deviceClassPressed && runningDeviceClass == DeviceClass::Mouse) {
+                if (std::hypot(viewPos.x() - readPress->viewPos.x(), viewPos.y() - readPress->viewPos.y()) <=
+                    QGuiApplication::styleHints()->startDragDistance()) {
+                    break;  // (still a click)
+                }
+                lastReadClick.reset();  // (a drag is no click: the next one starts counting again)
+                // On PDF text: select from there; beside it: the hand, from where it was pressed
+                if (view.selectPdfTextAt(readPress->viewPos, false)) {
+                    readTextDragging = true;
+                    view.selectPdfTextBetween(readPress->viewPos, viewPos);
+                    break;
+                }
+                actionStart(*std::exchange(readPress, std::nullopt));
+            }
             if (std::optional<Event>& held = linkPress ? linkPress : middlePress;
                 held && deviceClassPressed && runningDeviceClass == DeviceClass::Mouse) {
                 if (std::hypot(viewPos.x() - held->viewPos.x(), viewPos.y() - held->viewPos.y()) <=
@@ -409,6 +454,28 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
             }
             break;
         case QEvent::MouseButtonRelease:
+            if ((readPress || readWordPress) && deviceClassPressed && runningDeviceClass == DeviceClass::Mouse) {
+                deviceClassPressed = false;
+                runningDeviceClass.reset();
+                modifier2 = modifier3 = false;
+                if (readTextDragging || readWordPress) {
+                    readTextDragging = readWordPress = false;  // the text stays selected, its actions beside it
+                    readPress.reset();
+                    break;
+                }
+                // A click: as before (the hand pressed and let go; it ends a selection of PDF text elsewhere)
+                const Event press = *std::exchange(readPress, std::nullopt);
+                if (view.hasPdfTextSelection() && !view.pdfTextSelectionContains(press.viewPos)) {
+                    view.clearPdfTextSelection();
+                }
+                deviceClassPressed = true;
+                runningDeviceClass = DeviceClass::Mouse;
+                actionStart(press);
+                actionEnd(ev);
+                deviceClassPressed = false;
+                runningDeviceClass.reset();
+                break;
+            }
             if (linkPress && deviceClassPressed && runningDeviceClass == DeviceClass::Mouse) {
                 // A click on the link: followed, as a tap would (nothing was drawn)
                 const QPointF at = std::exchange(linkPress, std::nullopt)->viewPos;
@@ -441,6 +508,19 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
             break;
     }
     return true;
+}
+
+bool CanvasInput::readsWithMouse(QPointF viewPos) const {
+    const DocumentSession& s = view.getSession();
+    if (!view.isReadingOnly() || s.isReadOnly() || view.replay() || view.textMode()) {
+        return false;  // (a read-only file or the replay: as before)
+    }
+    const ToolType toolType = s.getToolHandler()->getToolType();
+    if (isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType) ||
+        toolType == TOOL_LASER_POINTER_PEN || toolType == TOOL_LASER_POINTER_HIGHLIGHTER) {
+        return false;  // (the select tools select as they do; the laser points)
+    }
+    return view.curtain().handleAt(viewPos, curtainReach(DeviceClass::Mouse)) == CurtainLayer::Handle::None;
 }
 
 bool CanvasInput::clickFollowsLink(bool editing, Qt::KeyboardModifiers modifiers) const {
