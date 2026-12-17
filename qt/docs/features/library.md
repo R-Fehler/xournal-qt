@@ -603,11 +603,12 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
   - **The new tile** (`NewTile.qml`): the first free cell after the last card (a GridView has no cell of its own for
     it: the grid's footer puts it into the last row, or starts a row). **Note**: a document of notes in this folder,
     named "Untitled" (a name free for every kind of document: "Untitled (2)" and so on), the paper of last time (in the
-    PDF files mode a PDF with notes); **Markdown** (or **Text**, as Settings → Documents says): a Markdown file there;
+    PDF files mode a PDF with notes); **Text · PDF**: Markdown text kept in a PDF with notes (room for ink, one file)
+    and **Markdown · .md**: a plain Markdown file there, side by side, whatever Settings → Documents says;
     **Paper & template…**: the new document dialog; **Import files…**, **Import a folder…**, and a line saying files
     and folders can be dropped. It is the same as "+" (the same functions), in the place where the next document goes.
     Not while searching, filtering (favourites, a tag) or selecting. An empty folder shows only the tile (its message
-    and three buttons are gone). The tab overview has the tile after its last tab (Note, Markdown, Paper & template;
+    and three buttons are gone). The tab overview has the tile after its last tab (Note, Text · PDF, Markdown · .md, Paper & template;
     it closes the overview), in place of its header's "new document".
   - **Show** (the button next to the sort button; in a narrower window and on a phone View → Kinds of files shown,
     see [adaptive-layout.md](adaptive-layout.md), "The home screen and the tab overview"): which kinds of files the

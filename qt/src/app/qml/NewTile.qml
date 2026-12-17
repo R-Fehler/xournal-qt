@@ -4,7 +4,9 @@
 // offer new file but also import and has a small hint text saying that you can drag and drop files/folders").
 //   Note        a document of notes in the library's current folder, named "Untitled", the paper of last time (in the
 //               PDF files mode a PDF with notes: one kind of new document, so no "New PDF" beside it)
-//   Markdown    a Markdown file there (or a text document, as Settings → Documents says: "Text")
+//   Text · PDF  a text document there: Markdown kept in a PDF with notes (ink beside the text, one file)
+//   Markdown · .md  a plain Markdown file there (the author, 2026-12-17: "split the new markdown document tile into
+//               MD PDF Text and Raw MD Text… then the user can still create raw .md files")
 //   Paper & template…   the new document dialog (name, paper, a template)
 //   (the library only) Import files… · a folder… · or drop them here
 // It only adds a place: the same actions as "+" (HomeHeader's newMenu), the same functions.
@@ -93,12 +95,30 @@ Item {
                 iconName: "xqt-notebook-pen"
                 onClicked: { tile.acted(); app.createDocument("", app.library.available) }
             }
-            Choice {
-                objectName: "newTileText"
-                text: app.newTextAsPdf ? qsTr("Text") : qsTr("Markdown")
-                iconName: "xqt-markdown"
-                enabled: app.library.available
-                onClicked: { tile.acted(); app.createTextDocument("") }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                spacing: 4
+                Choice {
+                    objectName: "newTileText"
+                    text: qsTr("Text · PDF")
+                    iconName: "xqt-page-text"
+                    enabled: app.library.available
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Markdown text in a PDF, with room for ink")
+                    onClicked: { tile.acted(); app.createTextPdf("") }
+                }
+                Choice {
+                    objectName: "newTileMarkdown"
+                    text: qsTr("Markdown · .md")
+                    iconName: "xqt-markdown"
+                    enabled: app.library.available
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("A plain Markdown file")
+                    onClicked: { tile.acted(); app.createTextFile("", ".md") }
+                }
             }
             Link {
                 objectName: "newTilePaper"

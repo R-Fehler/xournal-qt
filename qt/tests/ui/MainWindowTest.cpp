@@ -1589,7 +1589,7 @@ TEST_F(HomeScreenTest, theNewTileFollowsTheLastCardAndMakesANoteOrAMarkdownFile)
     } else {
         EXPECT_GT(tileAt.y(), lastAt.y()) << "a row of its own";
     }
-    for (const char* name: {"newTileNote", "newTileText", "newTilePaper", "newTileImport", "newTileImportFolder"}) {
+    for (const char* name: {"newTileNote", "newTileText", "newTileMarkdown", "newTilePaper", "newTileImport", "newTileImportFolder"}) {
         auto* b = findItem(name);
         EXPECT_TRUE(b && b->isVisible()) << name;
     }
@@ -1623,18 +1623,30 @@ TEST_F(HomeScreenTest, theNewTileFollowsTheLastCardAndMakesANoteOrAMarkdownFile)
     if (wantShots()) {
         saveShot(window, "overview-new-tile");
     }
-    QQuickItem* text = nullptr;
-    for (auto* c: overviewTile->findChildren<QQuickItem*>()) {
-        if (c->objectName() == "newTileText") {
-            text = c;
+    auto inTile = [&](const char* name) -> QQuickItem* {
+        for (auto* c: findItem("overviewNewTile")->findChildren<QQuickItem*>()) {
+            if (c->objectName() == name) {
+                return c;
+            }
         }
-    }
-    ASSERT_NE(text, nullptr);
-    click(text);
+        return nullptr;
+    };
+    // "Markdown · .md": a plain Markdown file, whatever Settings → Documents says
+    ASSERT_NE(inTile("newTileMarkdown"), nullptr);
+    click(inTile("newTileMarkdown"));
     ASSERT_TRUE(waitOpened(overview, false));
     until([&] { return controller->tabCount() == 2; });
     EXPECT_EQ(controller->tabCount(), 2);
     EXPECT_TRUE(fs::exists(root / "Untitled (2).md")) << "(a name free for every kind of document)";
+    // "Text · PDF": Markdown text kept in a PDF with notes
+    QMetaObject::invokeMethod(overview, "open");
+    ASSERT_TRUE(waitOpened(overview, true));
+    until([&] { return inTile("newTileText") && inTile("newTileText")->isVisible(); });
+    click(inTile("newTileText"));
+    ASSERT_TRUE(waitOpened(overview, false));
+    until([&] { return controller->tabCount() == 3; });
+    EXPECT_EQ(controller->tabCount(), 3);
+    EXPECT_TRUE(fs::exists(root / "Untitled (3).pdf"));
 }
 
 // A new text document in PDF files mode (qt/docs/features/md-pdf.md): the menu offers "New text document…", which makes
@@ -1775,7 +1787,7 @@ TEST_F(HomeScreenTest, aPhoneWideWindowFitsTheHomeScreenAndTheNewDocumentDialog)
     auto* newTile = findItem("libraryNewTile");
     ASSERT_NE(newTile, nullptr);
     EXPECT_TRUE(newTile->isVisible());
-    for (const char* name: {"newTileNote", "newTileText", "newTilePaper", "newTileImport", "newTileImportFolder"}) {
+    for (const char* name: {"newTileNote", "newTileText", "newTileMarkdown", "newTilePaper", "newTileImport", "newTileImportFolder"}) {
         auto* b = findItem(name);
         ASSERT_NE(b, nullptr) << name;
         EXPECT_TRUE(b->isVisible()) << name;

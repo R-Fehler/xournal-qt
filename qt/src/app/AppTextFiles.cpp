@@ -280,6 +280,10 @@ bool AppController::createTextDocument(const QString& name) {
     if (!newTextAsPdf()) {
         return createTextFile(name, QStringLiteral(".md"));
     }
+    return createTextPdf(name);
+}
+
+bool AppController::createTextPdf(const QString& name) {
     if (!library->available()) {
         return false;
     }

@@ -668,6 +668,8 @@ public:
     /// starts an empty Markdown text) in the library's current folder, saved at once and opened with the cursor in its
     /// text; or, when new text documents are Markdown files (newTextAsPdf false), "name.md" as createTextFile.
     Q_INVOKABLE bool createTextDocument(const QString& name);
+    /// The PDF text document of createTextDocument, whatever Settings → Documents says (the new tile's "Text · PDF")
+    Q_INVOKABLE bool createTextPdf(const QString& name);
     bool newTextAsPdf() const;
     /// A new PDF text document of `text` saved as `pdf` (a PDF with notes), in a new tab with the cursor in its text.
     bool makeTextPdf(const std::string& text, const fs::path& pdf);
