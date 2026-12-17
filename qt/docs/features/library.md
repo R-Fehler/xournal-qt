@@ -674,8 +674,8 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
     its documents once.)
   - on the title (name and the line below it): press and hold, or a double click with the mouse, renames it in place
     (above, "Renaming"); a click there opens it a moment later, a right click opens the menu
-  - press and hold (finger or mouse, not moved): **selects it** and starts selecting (as a phone's file manager; held
-    again on others, they join). A library's card in Recent cannot be selected: held, its menu opens
+  - press and hold (finger or mouse, 450 ms): **selects it** at once, while still held, and starts selecting (as a
+    phone's file manager; held on others, they join; held on a selected one, it stays selected and can be dragged). A library's card in Recent cannot be selected: held, its menu opens
   - right click or ⋮: the menu (Open, Select, Rename, Copy to…, Move to…, Show in its folder,
     Open externally (Markdown, text and other files, images: [md-editor.md](md-editor.md)), Share… (see
     hybrid-pdf.md; a text file: the file itself), Show in file manager, Remove from list, Move to trash)

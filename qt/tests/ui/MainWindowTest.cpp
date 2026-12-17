@@ -10094,6 +10094,22 @@ TEST_F(RenameTest, aCardHeldIsSelected) {
     until([&] { return notes->property("selected").toBool(); });
     EXPECT_TRUE(notes->property("selected").toBool()) << "a second one joins";
     EXPECT_TRUE(lecture->property("selected").toBool());
+
+    // Selected while the finger is still down, once the hold is long enough (2026-12-17: "long touch on the library
+    // items for selection needs a long time i feel like"): it was selected only when the finger let go
+    QQuickItem* physics = card(rowOf("Physics"));
+    static QPointingDevice* finger = QTest::createTouchDevice();
+    const QPoint at = physics->mapToScene(QPointF(physics->width() / 2, physics->height() * 0.4)).toPoint();
+    QTest::touchEvent(window, finger).press(0, at);
+    QElapsedTimer held;
+    held.start();
+    until([&] { return physics->property("selected").toBool(); }, 1500);
+    const qint64 after = held.elapsed();
+    EXPECT_TRUE(physics->property("selected").toBool()) << "selected while held";
+    EXPECT_LE(after, 800) << "within 0.8 s";
+    QTest::touchEvent(window, finger).release(0, at);
+    wait(100);
+    EXPECT_TRUE(physics->property("selected").toBool()) << "and stays when let go";
 }
 
 // The library: a press and hold (mouse or finger) or a double click on a card's title edits its name in place; a

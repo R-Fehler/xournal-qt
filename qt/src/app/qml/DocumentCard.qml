@@ -768,6 +768,9 @@ Item {
                 if (mouse.button !== Qt.LeftButton) return
                 held = true
                 if (card.dragOverlay) preventStealing = true  // the grid must not scroll now
+                // Selected at once, while still held (as a phone's file manager; the author, 2026-12-17: it felt slow
+                // when it came only with letting go); moved on, the drag carries it
+                if (!card.isLibrary && !card.selected) card.toggleRequested()
             }
             onPositionChanged: function(mouse) {
                 if (!held || !card.dragOverlay) return
@@ -779,9 +782,8 @@ Item {
             }
             onReleased: function(mouse) {
                 if (dragging) card.dragOverlay.finish()
-                // held without moving: selected (selecting starts); a library's card in Recent cannot be: its menu
+                // held without moving: selected already (at the hold); a library's card in Recent cannot be: its menu
                 else if (held && card.isLibrary) card.menuRequested(area, mouse.x, mouse.y)
-                else if (held) card.toggleRequested()
                 dragging = false
                 preventStealing = false
             }
