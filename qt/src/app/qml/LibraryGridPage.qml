@@ -1,5 +1,5 @@
-// xournal-qt: the library's page of the home screen: the grid of its documents and folders (DocumentGrid), the empty
-// library, files dropped on it.
+// xournal-qt: the library's page of the home screen: the grid of its documents and folders (DocumentGrid) with the new
+// tile, an empty search or filter, files dropped on it.
 // Part of HomeView.qml (the home screen, qt/docs/features/library.md), instantiated once there: it reads the home
 // screen's state through `home`, and the other parts by their ids (HomeView.qml's context).
 import QtQuick
@@ -17,10 +17,10 @@ Item {
         objectName: "libraryGrid"
     }
 
-    // Empty library / folder / search
+    // Nothing found, no favourites, no document with the tag (an empty folder has the new tile instead)
     ColumnLayout {
         anchors.centerIn: parent
-        visible: libraryGrid.count === 0 && app.library.available
+        visible: libraryGrid.count === 0 && app.library.available && !libraryGrid.newTileShown
         spacing: 10
         width: Math.min(parent.width - 40, 460)
         Image {
@@ -41,24 +41,7 @@ Item {
                   : app.library.folder !== "" ? qsTr("This folder is empty")
                   : qsTr("Your library is empty")
         }
-        Label {
-            visible: !home.searching && !app.library.favouritesOnly && app.library.tagFilter === ""
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            color: "#80868b"
-            text: qsTr("Drop PDFs and Xournal files here, import them, or create a new document.")
-        }
-        // (one below the other when they do not fit side by side)
-        GridLayout {
-            visible: !home.searching && !app.library.favouritesOnly && app.library.tagFilter === ""
-            Layout.alignment: Qt.AlignHCenter
-            columns: emptyNew.implicitWidth + emptyImport.implicitWidth + emptyImportFolder.implicitWidth
-                     + 2 * columnSpacing <= parent.width ? 3 : 1
-            Button { id: emptyNew; objectName: "emptyNewDocument"; Layout.alignment: Qt.AlignHCenter; text: qsTr("New document"); highlighted: true; onClicked: newDocumentDialog.open() }
-            Button { id: emptyImport; objectName: "emptyImportFiles"; Layout.alignment: Qt.AlignHCenter; text: qsTr("Import files…"); flat: true; onClicked: importDialogs.importDialog.open() }
-            Button { id: emptyImportFolder; objectName: "emptyImportFolder"; Layout.alignment: Qt.AlignHCenter; text: qsTr("Import a folder…"); flat: true; onClicked: importDialogs.importFolderDialog.open() }
-        }
+        // (the new tile at the grid's start offers a new document, import and dropping files)
     }
 
     // Files dropped from the file manager are copied into the folder (or onto a folder tile).

@@ -600,6 +600,15 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
   returns to it. Ctrl+Shift+L toggles it. Ctrl+Tab goes back to the document.
 - **Library**:
   - views: folders with breadcrumbs, or all documents at once; sort by name or last modified
+  - **The new tile** (`NewTile.qml`): the first free cell after the last card (a GridView has no cell of its own for
+    it: the grid's footer puts it into the last row, or starts a row). **Note**: a document of notes in this folder,
+    named "Untitled" (a name free for every kind of document: "Untitled (2)" and so on), the paper of last time (in the
+    PDF files mode a PDF with notes); **Markdown** (or **Text**, as Settings → Documents says): a Markdown file there;
+    **Paper & template…**: the new document dialog; **Import files…**, **Import a folder…**, and a line saying files
+    and folders can be dropped. It is the same as "+" (the same functions), in the place where the next document goes.
+    Not while searching, filtering (favourites, a tag) or selecting. An empty folder shows only the tile (its message
+    and three buttons are gone). The tab overview has the tile after its last tab (Note, Markdown, Paper & template;
+    it closes the overview), in place of its header's "new document".
   - **Show** (the button next to the sort button; in a narrower window and on a phone View → Kinds of files shown,
     see [adaptive-layout.md](adaptive-layout.md), "The home screen and the tab overview"): which kinds of files the
     library shows. A setting of each library,
@@ -708,6 +717,7 @@ What only a real device, screen or another app can show; walked before a release
 - [ ] Start with the settings and a library of an earlier pre-release (0.8.0): the app starts; the library reads its
       documents once (the progress shows), the second start reads nothing; tags, to-dos and bookmarks are there after
       that first read.
+- [ ] The new tile on the Fold folded and unfolded: its links big enough for a finger, Note and Markdown at once.
 - [ ] On the Fold (folded, unfolded, sideways) and a desktop: the home screen's header, switch, breadcrumbs, search,
       grids, the floating "+", a card's menu and its dialogs (rename, move to, trash, import, archive); a card's menu,
       rename and trash act on that card, also on the Recent grid.

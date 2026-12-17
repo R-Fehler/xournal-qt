@@ -16,6 +16,8 @@ Popup {
     signal closeAllRequested()
     /// Ctrl+Alt+F here: search the library instead (the window's shortcuts do not reach into this modal overview)
     signal librarySearchRequested()
+    /// The new tile's "Paper & template…" (the window opens the home screen's new document dialog)
+    signal newDocumentRequested()
 
     modal: true
     focus: true
@@ -176,12 +178,6 @@ Popup {
             }
             Item { Layout.fillWidth: true; visible: !overview.narrowHeader }
             IconButton {
-                objectName: "overviewNewButton"
-                iconName: "xopp-document-new"
-                tip: qsTr("New document")
-                onClicked: { app.newDocument(); overview.close() }
-            }
-            IconButton {
                 objectName: "closeAllButton"
                 iconName: "xqt-close-all"
                 tip: qsTr("Close all documents")
@@ -222,6 +218,24 @@ Popup {
                                               (cellWidth - 52) * overview.pageAspect + 84))
             ScrollBar.vertical: ScrollBar {}
             TouchpadMomentum { flickable: grid }
+            // The "new" tile after the last tab (NewTile.qml; not while searching): a note or a Markdown file in the
+            // library, or the new document dialog
+            footer: Item {
+                readonly property int free: grid.count % grid.columns
+                readonly property bool shown: !overview.searching
+                width: grid.width
+                height: shown && free === 0 ? grid.cellHeight : 0
+                NewTile {
+                    objectName: "overviewNewTile"
+                    visible: parent.shown
+                    x: parent.free * grid.cellWidth
+                    y: parent.free === 0 ? 0 : -grid.cellHeight
+                    width: grid.cellWidth
+                    height: grid.cellHeight
+                    onActed: overview.close()
+                    onPaperRequested: overview.newDocumentRequested()
+                }
+            }
 
             Keys.onReturnPressed: overview.activate(currentIndex)
             Keys.onEnterPressed: overview.activate(currentIndex)

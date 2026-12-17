@@ -28,6 +28,27 @@ GridView {
     cellHeight: extendedCells ? Math.round(cellWidth * 0.5 + 44 + stripHeight + 24) : home.cardHeight(cellWidth)
     ScrollBar.vertical: ScrollBar {}
     TouchpadMomentum { flickable: grid }
+    /// The "new" tile (NewTile.qml) after the last card: the library's grid, not while searching, filtering or selecting
+    readonly property bool newTileShown: !recent && app.library.available && !home.searching
+                                         && !app.library.favouritesOnly && app.library.tagFilter === ""
+                                         && home.selectionCount === 0
+    // (a GridView has no cell of its own for it: the footer, below the last row, puts it into that row's first free
+    // cell, or starts a row when the last one is full)
+    footer: Item {
+        readonly property int free: grid.count % grid.columns
+        width: grid.width
+        height: grid.newTileShown && free === 0 ? grid.cellHeight : 0
+        NewTile {
+            objectName: "libraryNewTile"
+            visible: grid.newTileShown
+            importOffered: true
+            x: parent.free * grid.cellWidth
+            y: parent.free === 0 ? 0 : -grid.cellHeight
+            width: grid.cellWidth
+            height: grid.cellHeight
+            onPaperRequested: newDocumentDialog.open()
+        }
+    }
     WheelHandler {
         acceptedModifiers: Qt.ControlModifier
         onWheel: function(event) { home.zoom(event.angleDelta.y > 0 ? 1 : -1) }

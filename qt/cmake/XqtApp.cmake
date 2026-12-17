@@ -347,6 +347,7 @@ set(XQT_QML_FILES
     src/app/qml/TagsDialog.qml
     src/app/qml/BookmarkDialog.qml
     src/app/qml/NewDocumentDialog.qml
+    src/app/qml/NewTile.qml
     src/app/qml/DocumentModeCards.qml
     src/app/qml/DocumentModeDialog.qml
     src/app/qml/IntroDialog.qml

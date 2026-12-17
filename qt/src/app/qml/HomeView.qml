@@ -514,6 +514,8 @@ Rectangle {
     MoveDragOverlay { id: moveDrag }
 
     NewDocumentDialog { id: newDocumentDialog }
+    /// (the tab overview's new tile)
+    function openNewDocumentDialog() { newDocumentDialog.open() }
 
     TagsDialog { id: homeTagsDialog }
 

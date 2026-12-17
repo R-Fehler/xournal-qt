@@ -1566,6 +1566,77 @@ TEST_F(HomeScreenTest, newMarkdownAndTextFilesAreMadeInTheFolderAndOpened) {
     EXPECT_EQ(controller->textDocument(), "markdown");
 }
 
+// The new tile (the author, 2026-12-16: "the empty new note/document placeholder UI element could exist in the library
+// as well, not just the tab overview. here it could offer new file but also import and has a small hint text saying
+// that you can drag and drop files/folders"): the first free cell after the last card of the library, and after the
+// last tab of the tab overview. "Note" makes a document of notes in the current folder, "Markdown" a Markdown file;
+// the overview closes after it. Not while searching or selecting.
+TEST_F(HomeScreenTest, theNewTileFollowsTheLastCardAndMakesANoteOrAMarkdownFile) {
+    window->resize(1280, 800);
+    wait(150);
+    auto* tile = findItem("libraryNewTile");
+    ASSERT_NE(tile, nullptr);
+    until([&] { return tile->isVisible() && gridCount() == 3; });
+    ASSERT_TRUE(tile->isVisible());
+    const int columns = grid()->property("columns").toInt();
+    const double cellWidth = grid()->property("cellWidth").toDouble();
+    QQuickItem* last = card(gridCount() - 1);
+    ASSERT_NE(last, nullptr);
+    const QPointF lastAt = last->mapToScene(QPointF(0, 0)), tileAt = tile->mapToScene(QPointF(0, 0));
+    if (gridCount() % columns != 0) {
+        EXPECT_NEAR(tileAt.x(), lastAt.x() + cellWidth, 1) << "the cell after the last card";
+        EXPECT_NEAR(tileAt.y(), lastAt.y(), 1) << "in its row";
+    } else {
+        EXPECT_GT(tileAt.y(), lastAt.y()) << "a row of its own";
+    }
+    for (const char* name: {"newTileNote", "newTileText", "newTilePaper", "newTileImport", "newTileImportFolder"}) {
+        auto* b = findItem(name);
+        EXPECT_TRUE(b && b->isVisible()) << name;
+    }
+    if (wantShots()) {
+        saveShot(window, "library-new-tile");
+    }
+
+    // Searching: no tile
+    controller->libraryModel()->setProperty("searchQuery", "lecture");
+    until([&] { return !tile->isVisible(); });
+    EXPECT_FALSE(tile->isVisible()) << "not while searching";
+    controller->libraryModel()->setProperty("searchQuery", QString());
+    until([&] { return tile->isVisible(); });
+
+    // Note: a document of notes in this folder, opened
+    click(findItem("newTileNote"));
+    until([&] { return controller->tabCount() == 1; });
+    EXPECT_EQ(controller->tabCount(), 1);
+    EXPECT_FALSE(controller->homeVisible());
+    EXPECT_TRUE(fs::exists(root / "Untitled.xopp"));
+
+    // The tab overview: the tile after the last tab; Markdown makes a Markdown file and closes the overview
+    QObject* overview = find("tabOverview");
+    QMetaObject::invokeMethod(overview, "open");
+    ASSERT_TRUE(waitOpened(overview, true));
+    auto* overviewTile = findItem("overviewNewTile");
+    ASSERT_NE(overviewTile, nullptr);
+    until([&] { return overviewTile->isVisible() && overviewTile->width() > 0; });
+    EXPECT_TRUE(overviewTile->isVisible());
+    EXPECT_EQ(findItem("overviewNewButton"), nullptr) << "the tile in place of the header's \"new\"";
+    if (wantShots()) {
+        saveShot(window, "overview-new-tile");
+    }
+    QQuickItem* text = nullptr;
+    for (auto* c: overviewTile->findChildren<QQuickItem*>()) {
+        if (c->objectName() == "newTileText") {
+            text = c;
+        }
+    }
+    ASSERT_NE(text, nullptr);
+    click(text);
+    ASSERT_TRUE(waitOpened(overview, false));
+    until([&] { return controller->tabCount() == 2; });
+    EXPECT_EQ(controller->tabCount(), 2);
+    EXPECT_TRUE(fs::exists(root / "Untitled (2).md")) << "(a name free for every kind of document)";
+}
+
 // A new text document in PDF files mode (qt/docs/features/md-pdf.md): the menu offers "New text document…", which makes
 // "name.pdf", a PDF with notes, and opens it with the cursor in its text and the formatting bar; typing writes into
 // the text, the pen stays the pen, and ⋮ offers "Export as Markdown".
@@ -1695,25 +1766,22 @@ TEST_F(HomeScreenTest, aPhoneWideWindowFitsTheHomeScreenAndTheNewDocumentDialog)
         saveShot(window, "phone-home");
     }
 
-    // An empty folder: its three buttons one below the other, all inside the window
+    // An empty folder: the new tile in its first cell, everything of it inside the window
     fs::create_directories(root / "Empty");
     controller->libraryModel()->setProperty("folder", "Empty");
     wait(100);
     ASSERT_EQ(controller->libraryModel()->property("folder").toString(), "Empty");
     ASSERT_EQ(gridCount(), 0);
-    QList<QQuickItem*> emptyButtons;
-    for (const char* name: {"emptyNewDocument", "emptyImportFiles", "emptyImportFolder"}) {
+    auto* newTile = findItem("libraryNewTile");
+    ASSERT_NE(newTile, nullptr);
+    EXPECT_TRUE(newTile->isVisible());
+    for (const char* name: {"newTileNote", "newTileText", "newTilePaper", "newTileImport", "newTileImportFolder"}) {
         auto* b = findItem(name);
         ASSERT_NE(b, nullptr) << name;
         EXPECT_TRUE(b->isVisible()) << name;
-        emptyButtons << b;
+        EXPECT_LE(rightEdge(b), window->width()) << name;
+        EXPECT_GE(b->mapToScene(QPointF(0, 0)).x(), 0) << name;
     }
-    ASSERT_EQ(emptyButtons.size(), 3);
-    for (QQuickItem* b: emptyButtons) {
-        EXPECT_LE(rightEdge(b), window->width()) << b->property("text").toString().toStdString();
-        EXPECT_GE(b->mapToScene(QPointF(0, 0)).x(), 0);
-    }
-    EXPECT_NE(emptyButtons[0]->mapToScene(QPointF(0, 0)).y(), emptyButtons[1]->mapToScene(QPointF(0, 0)).y());
     if (wantShots()) {
         saveShot(window, "phone-empty-folder");
     }

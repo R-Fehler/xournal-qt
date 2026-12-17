@@ -1041,6 +1041,7 @@ ApplicationWindow {
         onCloseRequested: function(index) { requestCloseTab(index) }
         onCloseAllRequested: app.tabs.count > 1 ? saveFlow.closeAllDialog.open() : saveFlow.closeAllTabs()
         onLibrarySearchRequested: windowActions.searchLibrary()
+        onNewDocumentRequested: homeView.openNewDocumentDialog()
     }
 
     WindowShortcuts { id: windowShortcuts; objectName: "windowShortcuts" }

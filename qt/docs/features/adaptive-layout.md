@@ -349,7 +349,7 @@ sight:
 | Search, full screen, present, Zen, read, replay | the top bar's at a first start | Ctrl+F, F11, F5, Ctrl+Alt+Z, Ctrl+Alt+R | the floating toolbox's ⋯ (in full screen: "Leave full screen", Esc); ⋮ → View | the top bar; ⋮ → View |
 | Present without controls | ⋮ → View (it differs from Present); Present's menu on a bar (held) | Ctrl+F5 | the floating toolbox's ⋯ | ⋮ → View |
 | Settings | the top bar's at a first start; ⋮ → Settings | Ctrl+, | the floating toolbox's ⋯; the home screen's settings | the top bar; ⋮ |
-| New | the tab strip's + where it is shown | Ctrl+Shift+N | the floating toolbox's ⋯ → New document | the catalog can place it; ⋮ → Document; the tab overview and the library |
+| New | the tab strip's + where it is shown | Ctrl+Shift+N | the floating toolbox's ⋯ → New document | the catalog can place it; ⋮ → Document; the new tile after the last tab of the tab overview and the last card of the library |
 | Open, Save, share, print, a milestone, tags, favourite, bookmark | the top bar's at a first start | Ctrl+O, Ctrl+S, Ctrl+P | the floating toolbox's ⋯ | the top bar; ⋮ |
 | Edit as notes, Open externally | the top bar's end, while offered (not items of the arrangement) | | | the top bar; ⋮ → Document |
 | All pages (was also ⋮ → View) | view pill (the compact pill: its page number) | Ctrl+Alt+G | the view pill stays in the compact chrome | the dock's page number |
