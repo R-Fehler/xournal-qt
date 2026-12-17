@@ -12,8 +12,21 @@ Pane {
     objectName: "viewPill"
     readonly property alias layoutMenu: layoutMenu
     readonly property alias fitMenu: fitMenu
-    // also in full screen; presenting only the page number, for a moment (presentPageIndicator); not in Zen
-    visible: !pageGrid.visible && !contentsOverview.visible && !app.presenting && !win.modes.hudHidden && !win.layout.phoneChrome
+    // also in full screen, and presenting with the controls (faint until the pointer comes near: `awake`); not in Zen
+    visible: !pageGrid.visible && !contentsOverview.visible && !win.modes.hudHidden && !win.layout.phoneChrome
+    /// Presenting: faint over the slide until the mouse or the pen comes near, or a finger tapped it once (that tap only
+    /// wakes it: the second one acts; the author, 2026-12-17: "when touching with the finger it could first activate
+    /// like when hovering with mouse on first tap and then the second tap is the actual action")
+    /// The document's mode the switcher shows (win.modes.docMode), for the tests
+    readonly property string docMode: win.modes.docMode
+    readonly property bool faint: app.presenting && !awake
+    readonly property bool awake: pillNear.hovered || wakeTimer.running
+    function wake() { wakeTimer.restart() }
+    Timer { id: wakeTimer; interval: 4000 }
+    HoverHandler { id: pillNear; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus }
+    opacity: faint ? 0.25 : 1
+    Behavior on opacity { NumberAnimation { duration: 200 } }
+    onAwakeChanged: if (!awake && app.presenting) wakeTimer.stop()
     /// The compact pill, in a canvas under 520 px wide (a phone, a half beside the reference or the source): undo,
     /// redo (where no bar holds them: win.layout.undoPlace), the page number (a tap: all pages), the contents
     /// and the zoom; the page layout is in ⋮ → View then
@@ -46,13 +59,50 @@ Pane {
     rightPadding: 4
     Material.foreground: "#303030"
     background: Rectangle {
+        objectName: "viewPillBackground"
         radius: height / 2
-        color: "#f2fafafa"
+        // (the mode's hue: ink warm, text on the page blue, read only white; win.modes.docModeTint)
+        color: win.modes.docModeOffered ? win.modes.docModeTint(win.modes.docMode) : "#f2fafafa"
         border.width: 1
-        border.color: "#40000000"
+        border.color: win.modes.docModeOffered ? win.modes.docModeEdge(win.modes.docMode) : "#40000000"
+        Behavior on color { ColorAnimation { duration: 200 } }
     }
+    // Faint while presenting: the first tap (a finger's) only wakes it
+    MouseArea {
+        objectName: "viewPillWake"
+        anchors.fill: parent
+        z: 10
+        enabled: viewPill.faint
+        onPressed: function(mouse) { viewPill.wake(); mouse.accepted = true }
+    }
+    // (two children, the wake area and the row: the pane takes the row's size itself)
+    contentWidth: pillRow.implicitWidth
+    contentHeight: pillRow.implicitHeight
     RowLayout {
+        id: pillRow
         spacing: 0
+        // The document's mode, one button that cycles: ink → text on the page → read only (win.modes.docMode;
+        // qt/docs/features/zen.md; the author, 2026-12-17: "only have one item in the pill that cycles to save space")
+        IconButton {
+            objectName: "docModeButton"
+            readonly property string mode: win.modes.docMode
+            visible: win.modes.docModeOffered && !viewPill.tight
+            iconName: mode === "ink" ? "xopp-tool-pencil" : mode === "text" ? "xqt-page-text" : "xqt-eye"
+            label: win.modes.docModeName(mode)
+            tip: qsTr("%1: a tap, the next mode (also the Zen dot held)").arg(win.modes.docModeName(mode))
+            implicitWidth: 40; implicitHeight: 40
+            icon.width: 20; icon.height: 20
+            icon.color: win.modes.docModeColor(mode)
+            background: Rectangle {
+                anchors.centerIn: parent
+                width: 34; height: 34; radius: 17
+                color: "#ffffff"
+                border.width: 1
+                border.color: win.modes.docModeEdge(parent.mode)
+            }
+            onClicked: win.modes.cycleDocMode()
+        }
+        ToolSeparator { visible: win.modes.docModeOffered && !viewPill.tight }
         // Undo and redo while the tool bar is not shown (it leads with them otherwise: one place at a time)
         IconButton {
             objectName: "undoButton"

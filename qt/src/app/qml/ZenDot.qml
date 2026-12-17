@@ -43,8 +43,10 @@ AbstractButton {
             radius: 5
             x: 13 - width / 2
             y: parent.height - 13 - height / 2
-            // grey with a light rim: as faint on a white page as on the dark around it
-            color: "#80868b"
+            // The document's mode (win.modes.docMode: ink red, text blue, read only grey), with a light rim: as faint
+            // on a white page as on the dark around it
+            color: win.modes.docModeOffered ? win.modes.docModeColor(win.modes.docMode) : "#80868b"
+            Behavior on color { ColorAnimation { duration: 200 } }
             border.width: 1
             border.color: "#99ffffff"
             opacity: zenDot.near ? 0.9 : zenDot.resting ? 0.2 : 0.6
@@ -52,4 +54,29 @@ AbstractButton {
         }
     }
     onClicked: zenPill.opened = !zenPill.opened
+    // Held: the next mode, ink → text on the page → read only (the author, 2026-12-17: "toggle when long pressing the
+    // zen mode dot"); its name shows above the dot for a moment
+    onPressAndHold: {
+        if (!win.modes.docModeOffered) return
+        win.modes.cycleDocMode()
+        modeName.show()
+        wake()
+    }
+    Label {
+        id: modeName
+        objectName: "zenDotModeName"
+        function show() { opacity = 1; nameTimer.restart() }
+        opacity: 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+        Timer { id: nameTimer; interval: 1500; onTriggered: modeName.opacity = 0 }
+        x: 4
+        y: -height - 2
+        text: win.modes.docModeName(win.modes.docMode)
+        color: "#ffffff"
+        padding: 6
+        leftPadding: 10
+        rightPadding: 10
+        background: Rectangle { radius: height / 2; color: win.modes.docModeColor(win.modes.docMode) }
+    }
 }

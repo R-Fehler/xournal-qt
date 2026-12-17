@@ -2348,6 +2348,97 @@ TEST_F(ReadingTest, zenHidesEverythingButThePageAndTheDot) {
     EXPECT_EQ(byId.value("read"), "Ctrl+Alt+R");
 }
 
+// The mode switcher (qt/docs/features/zen.md): ink, text on the page, read only, in the view pill; the pill and the Zen
+// dot take the mode's color; holding the dot goes to the next mode
+TEST_F(ReadingTest, theModeSwitcherInThePillAndOnTheDot) {
+    resize(1280, 800);
+    auto* pill = find("viewPill");
+    ASSERT_TRUE(shown(pill));
+    auto* modeButton = find("docModeButton");
+    ASSERT_TRUE(shown(modeButton));
+    EXPECT_TRUE(rectOf(pill).adjusted(-1, -1, 1, 1).contains(rectOf(modeButton))) << "one button, in the pill";
+    auto mode = [&] { return find("viewPill")->property("docMode").toString(); };
+    auto tint = [&] { return find<QObject>("viewPillBackground")->property("color").value<QColor>(); };
+    EXPECT_EQ(mode(), "ink");
+    const QColor inkTint = tint();
+    EXPECT_GT(inkTint.red(), inkTint.blue()) << "ink: a red hue";
+    click(modeButton);  // ink → text
+    until([&] { return controller->markdownOnPage(); });
+    EXPECT_TRUE(controller->markdownOnPage());
+    EXPECT_FALSE(readOnly());
+    EXPECT_EQ(mode(), "text");
+    wait(300);  // (the hue fades over)
+    EXPECT_GT(tint().blue(), tint().red()) << "text: a blue hue";
+    click(modeButton);  // text → read only
+    until([&] { return readOnly(); });
+    EXPECT_TRUE(readOnly());
+    EXPECT_FALSE(controller->markdownOnPage()) << "read only ends the text on the page";
+    EXPECT_EQ(mode(), "read");
+    wait(300);
+    EXPECT_EQ(tint().red(), tint().blue()) << "read only: no hue";
+    click(modeButton);  // read only → ink
+    until([&] { return !readOnly(); });
+    EXPECT_EQ(mode(), "ink");
+    EXPECT_FALSE(controller->markdownOnPage());
+
+    // The Zen dot: the mode's color; held, the next mode, its name for a moment
+    QMetaObject::invokeMethod(window, "setZen", Q_ARG(QVariant, true));
+    until([&] { return zen(); });
+    auto* dot = find("zenDot");
+    auto* mark = find<QObject>("zenDotMark");
+    ASSERT_TRUE(shown(dot));
+    const QColor inkDot = mark->property("color").value<QColor>();
+    EXPECT_GT(inkDot.red(), inkDot.blue());
+    const QPoint at = rectOf(dot).center().toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at);
+    wait(900);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at);
+    until([&] { return controller->markdownOnPage(); });
+    EXPECT_TRUE(controller->markdownOnPage()) << "held: ink → text";
+    EXPECT_TRUE(shown(find("zenDotModeName")));
+    EXPECT_FALSE(shown(find("zenPill"))) << "the hold does not open the pill";
+    until([&] { return mark->property("color").value<QColor>().blue() > mark->property("color").value<QColor>().red(); });
+    EXPECT_GT(mark->property("color").value<QColor>().blue(), mark->property("color").value<QColor>().red());
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at);
+    wait(900);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at);
+    until([&] { return readOnly(); });
+    EXPECT_TRUE(readOnly()) << "text → read only";
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at);
+    wait(900);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at);
+    until([&] { return !readOnly(); });
+    EXPECT_FALSE(readOnly()) << "read only → ink";
+    EXPECT_FALSE(controller->markdownOnPage());
+    EXPECT_TRUE(zen()) << "still Zen";
+}
+
+// Presenting with the tools: the view pill is there, faint; a finger's first tap only wakes it, the second acts
+TEST_F(ReadingTest, presentingThePillIsFaintAndTheFirstTouchWakesIt) {
+    resize(1280, 800);
+    QMetaObject::invokeMethod(window, "startPresenting", Q_ARG(QVariant, false));
+    until([&] { return controller->presenting(); });
+    auto* pill = find("viewPill");
+    ASSERT_TRUE(shown(pill));
+    until([&] { return pill->opacity() < 0.3; }, 1000);
+    EXPECT_LT(pill->opacity(), 0.3);
+    static QPointingDevice* touch = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
+    auto* modeButton = find("docModeButton");
+    ASSERT_TRUE(shown(modeButton));
+    const QPoint at = rectOf(modeButton).center().toPoint();
+    QTest::touchEvent(window, touch).press(0, at);
+    QTest::touchEvent(window, touch).release(0, at);
+    wait(300);
+    EXPECT_FALSE(controller->markdownOnPage()) << "the first tap only wakes it";
+    EXPECT_GT(pill->opacity(), 0.9);
+    QTest::touchEvent(window, touch).press(0, at);
+    QTest::touchEvent(window, touch).release(0, at);
+    until([&] { return controller->markdownOnPage(); });
+    EXPECT_TRUE(controller->markdownOnPage()) << "the second acts: ink → text";
+    controller->setPresenting(false);
+    until([&] { return !controller->presenting(); });
+}
+
 // The dot's pill (qt/docs/features/zen.md): beside the dot over the page (the page does not move); Show controls, Read
 // only, the page number (all pages), fit the width / the whole page; a tap on the page closes it and writes nothing
 TEST_F(ReadingTest, theZenDotsPillAndItsEntries) {

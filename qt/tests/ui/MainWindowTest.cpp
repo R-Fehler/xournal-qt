@@ -8182,7 +8182,9 @@ TEST_F(MainWindowTest, presentingGoesPageByPageAndBackToEditing) {
     EXPECT_TRUE(view->isPresenting());
     wait(100);
     EXPECT_EQ(controller->pageNumber(), 1);
-    EXPECT_FALSE(pill->isVisible()) << "a clean page";
+    EXPECT_TRUE(pill->isVisible()) << "the view pill with the mode switcher, presenting with the tools";
+    until([&] { return pill->opacity() < 0.3; }, 1000);
+    EXPECT_LT(pill->opacity(), 0.3) << "but faint over the slide";
     EXPECT_TRUE(square->isVisible()) << "the tools stay at hand";
     EXPECT_TRUE(indicator->isVisible()) << "the page number, for a moment";
     EXPECT_EQ(find<QQuickItem>("presentPageIndicatorText")->property("text").toString(),

@@ -41,6 +41,21 @@ A tap on the page closes it and writes nothing (`zenPillCatcher`); so do Esc and
 with read only on, a finger's tap in the middle of the page opens the pill too (`DocumentCanvas.middleTapped`, after the double tap's
 time: a double tap still zooms).
 
+## The mode switcher
+
+A document is in one of three modes (`win.modes.docMode`): **ink** (the pen writes; red), **text on the page**
+(Markdown written on the page; blue) and **read only** (grey). One button at the start of the view pill shows the mode
+(its icon in the mode's color, the pill tinted with it) and a tap goes to the next one: ink → text → read only → ink
+(`docModeButton`, `ViewModes.cycleDocMode`). Read only ends the text on the page; ink ends both. Not where read only
+is not offered (the home screen, a text file, the replay).
+
+In Zen the dot takes the mode's color, and holding it goes to the next mode; the mode's name shows above the dot for a
+moment (`zenDotModeName`). A tap still opens the dot's pill.
+
+Presenting with the tools the view pill stays, faint (25 %) over the slide until the mouse or the pen comes near. A
+finger's first tap on it only wakes it (for 4 s), the second acts (`viewPillWake`). Presenting without the tools has
+the Zen dot, as before.
+
 ## Read only
 
 There is no lock mark. The first stroke tried while read only (a pen or mouse drag with a tool that writes;
@@ -93,7 +108,8 @@ Tests (label `ui`): `ReadingTest` (in ToolboxTest.cpp: Read, read only on its ow
 dot, the pill and its entries, Zen writes, the note once), `ReadingPhoneTest` (`ReadingPhone.ui@phone`),
 `ToolboxTest.zenIsOnTheTopBarAtEverySize`, `ToolboxTest.backLeavesZen`, `EscapeOrBackTest` (each order with Esc and
 with Back; the page grid before presenting and full screen), `EscapeKeysTest.backWithNothingLeftAsksBeforeLeaving`, `PhoneChromeTest.zenIsAutomaticOnlyInATinyWindow`,
-`PhoneChromeTest.presentingWithoutControlsHasTheZenDot`, `MainWindowTest.presentingWithoutControls`. The back gesture
+`PhoneChromeTest.presentingWithoutControlsHasTheZenDot`, `MainWindowTest.presentingWithoutControls`,
+`ReadingTest.theModeSwitcherInThePillAndOnTheDot`, `ReadingTest.presentingThePillIsFaintAndTheFirstTouchWakesIt`. The back gesture
 itself is on the device checklist.
 
 ## On the device
@@ -101,6 +117,9 @@ itself is on the device checklist.
 What only a real device, screen or another app can show; walked before a release from the [device checklist](../testing/device-checklist.md).
 
 - [ ] Zen's dot is faint but findable on a projector and in sunlight.
+- [ ] The mode's hue on the pill and the dot: told apart at a glance, not loud on a white page; the dot held with a
+      finger switches without opening the pill.
+- [ ] Presenting on a touch screen: the faint pill wakes on the first tap, acts on the second.
 - [ ] A desktop: full screen with a selected sticky note, then with an armed snip: Esc unselects or puts the snip
       away, the next Esc leaves full screen. Presenting likewise (the second Esc ends presenting).
 - [ ] Android: Back closes a sheet or the drawer, then leaves Zen, then closes what is open; with nothing of that

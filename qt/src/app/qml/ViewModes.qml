@@ -76,6 +76,35 @@ Item {
         readStarted = readEnteredFullScreen = readEnteredZen = false
     }
     function toggleReading() { readStarted && readOnlyOn ? stopReading() : startReading() }
+
+    // --- the document's mode (qt/docs/features/zen.md, "The mode switcher"; the author, 2026-12-17: "a prominent mode
+    // switcher between: normal mode (ink mode), markdown on page mode (text mode) and readonly mode") ---------------------
+    /// Where it can be switched: a document with pages (not a text document, not the home screen, not a replay)
+    readonly property bool docModeOffered: readOnlyOffered
+    /// "ink" (the pen and the tools), "text" (Markdown written on the page, formatted while typing) or "read" (read
+    /// only: nothing changes, the edges turn the pages)
+    readonly property string docMode: readOnlyOn ? "read" : app.markdownOnPage ? "text" : "ink"
+    function setDocMode(m) {
+        if (!docModeOffered || m === docMode) return
+        if (m === "read") {
+            if (app.markdownOnPage) app.endMarkdownOnPage()
+            readOnly = true
+            return
+        }
+        readOnly = false
+        if (m === "text") app.writeMarkdownOnPage()
+        else if (app.markdownOnPage) app.endMarkdownOnPage()
+    }
+    /// ink → text → read → ink (the Zen dot held)
+    function cycleDocMode() { setDocMode(docMode === "ink" ? "text" : docMode === "text" ? "read" : "ink") }
+    /// Its color: a light hue for a pill's background, a strong one for a mark (ink warm, text blue, read none)
+    function docModeTint(m) { return m === "ink" ? "#f2fdeceb" : m === "text" ? "#f2e4eefc" : "#f2fafafa" }
+    function docModeColor(m) { return m === "ink" ? "#d6342c" : m === "text" ? "#1d5fd1" : "#5f6368" }
+    /// (its edge on a pill: the strong color, half see-through; read only: the pill's usual edge)
+    function docModeEdge(m) { return m === "ink" ? "#73d6342c" : m === "text" ? "#731d5fd1" : "#40000000" }
+    function docModeName(m) {
+        return m === "ink" ? qsTr("Ink") : m === "text" ? qsTr("Text on the page") : qsTr("Read only")
+    }
     /// The document's timeline is replayed (qt/docs/features/timeline.md): the page as of a moment and the play bar at
     /// the bottom, read-only; no tools (as reading), the play bar's keys. The command bar and the phone's dock are put
     /// away meanwhile.
