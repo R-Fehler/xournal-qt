@@ -753,7 +753,10 @@ TEST_F(ToolboxTest, theMarkInTheCornerOpensTheOptionsBesideCyclingAndGroups) {
     click(geometry);
     until([&] { return controller->geometryTool() == "setsquare"; });
     EXPECT_EQ(controller->geometryTool(), "setsquare");
-    click(geometry);
+    // (beside the folded corner, where the corner of 2026-12-16 reached: a tap, not the options; 2026-12-17: "the user
+    // has to be careful not accidentally touch the lower triangle or vice versa")
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      geometry->mapToScene(QPointF(geometry->width() * 0.68, geometry->height() * 0.68)).toPoint());
     until([&] { return controller->geometryTool() == "compass"; });
     EXPECT_EQ(controller->geometryTool(), "compass") << "a second tap still cycles";
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, corner(geometry));

@@ -13,6 +13,33 @@ Item {
     visible: false
     readonly property alias toolboxMoreMenu: toolboxMoreMenu
     readonly property alias toolEditor: toolEditor
+
+    // The ◢ of an app item whose own long press is one action (Present → present without controls, Save → Save as…,
+    // …): that action named, so a tap on the corner never runs it by itself (the author, 2026-12-17: "its not possible
+    // to click the corner triangle since it directly triggers the presenter view")
+    readonly property alias appOptionsMenu: appOptionsMenu
+    AdaptiveMenu {
+        id: appOptionsMenu
+        objectName: "appOptionsMenu"
+        titleShown: true
+        property Item appButton: null
+        function openFor(b, cell) {
+            appButton = b
+            title = b.label !== "" ? b.label : b.tip
+            openMenu(undefined, cell)
+        }
+        AdaptiveMenuItem {
+            objectName: "appOptionsItem"
+            text: appOptionsMenu.appButton && appOptionsMenu.appButton.holdText !== undefined
+                  ? appOptionsMenu.appButton.holdText : ""
+            icon.source: app.iconUrl("xqt-more")
+            onTriggered: {
+                const b = appOptionsMenu.appButton
+                toolboxMenus.afterMenus(function() { b.pressAndHold() })
+            }
+        }
+    }
+
     readonly property alias toolEntryMenu: toolEntryMenu
     readonly property alias toolTypeMenu: toolTypeMenu
     /// Opens a menu from an entry of another one: on a phone once the sheet of that one has gone

@@ -8456,8 +8456,20 @@ TEST_F(MainWindowTest, presentButtonHeldPresentsWithoutControls) {
     }
     ASSERT_NE(mark, nullptr);
     EXPECT_TRUE(mark->isVisible()) << "the ◢: it has options";
+    // (the corner never runs it: a menu names it first, 2026-12-17: "its not possible to click the corner triangle
+    // since it directly triggers the presenter view")
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
-                      cell->mapToScene(QPointF(cell->width() - 5, cell->height() - 5)).toPoint());
+                      cell->mapToScene(QPointF(cell->width() - 4, cell->height() - 4)).toPoint());
+    QObject* options = window->findChild<QObject*>("appOptionsMenu");
+    ASSERT_NE(options, nullptr);
+    ASSERT_TRUE(waitOpened(options, true)) << "the corner: a menu";
+    EXPECT_FALSE(controller->presenting()) << "nothing runs by itself";
+    QObject* optionsItem = window->findChild<QObject*>("appOptionsItem");
+    ASSERT_NE(optionsItem, nullptr);
+    EXPECT_TRUE(optionsItem->property("text").toString().startsWith("Present without controls"));
+    QMetaObject::invokeMethod(optionsItem, "triggered");
+    QMetaObject::invokeMethod(options, "close");
+    until([&] { return !options->property("visible").toBool(); });
     until([&] { return controller->presenting(); });
     ASSERT_TRUE(controller->presenting());
     EXPECT_TRUE(clean()) << "only the page";

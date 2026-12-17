@@ -114,9 +114,15 @@ discoverable"; and "for some we have the second tap for cycling through the tool
 grouping feature as well. make sure the UI/UX works with those too". One sign and one place for all of them
 (`OptionsMark.qml`):
 
-- **The ◢** in the lower right corner of an item says it has more than a tap. A tap in that corner (about two fifths
-  of the item, at least 16 px) opens it, whatever a tap elsewhere on the item does; the rest of the item keeps its tap,
-  its hold and carrying.
+- **The ◢** in the lower right corner of an item says it has more than a tap: the corner drawn folded over (14 px,
+  18 px with the touch profile, at most a third of the item). A tap on that triangle (a few pixels of slack along its
+  edge) opens it, whatever a tap elsewhere on the item does; the rest of the item keeps its tap, its hold and carrying.
+  What is seen is what is hit (2026-12-17: the first corner, two fifths of the item and invisible, was hit by
+  accident, "or vice versa").
+- **It never runs anything by itself.** Where an item's own hold is one action (Present: present without controls;
+  Save: Save as…; Write: the Markdown source beside the page; Sticker, Record, Image, Add page), the corner opens a
+  small menu that names it (`appOptionsMenu`); where the hold is a list (the setsquare, select, snip, PDF text), it
+  opens the list.
 - Where it is: on every **app item with a list of its own** (`ownHold`: the setsquare, select, snip, PDF text, Save,
   Image, Sticker, Add page, Present, Record, …), on every **group**, on a **snip** entry, and on **the tool in hand**,
   where it is larger and in the accent color. Not on each pen of the bar: there it would be noise, and a pen's options

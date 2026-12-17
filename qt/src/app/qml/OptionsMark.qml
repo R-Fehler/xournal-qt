@@ -1,9 +1,10 @@
 // xournal-qt: the ◢ in the lower right corner of a tool bar item that has more than a tap: its options or its
 // alternatives (qt/docs/features/toolbox.md, "Options"; the author, 2026-12-16: "these further options we usually have
-// with the three vertical dots are not so easily discoverable"). A tap in that corner opens them, whatever a tap
-// elsewhere on the item does (takes it, cycles, opens a group's list). On the tool in hand it is larger and in the
-// accent color: there a tap anywhere on a plain tool (a pen) opens its options too.
-// It only draws; the item's own pointer handling asks `contains` where it was tapped.
+// with the three vertical dots are not so easily discoverable"). Drawn as the item's corner folded over, and only that
+// drawn triangle takes a tap (2026-12-17: "the user has to be careful not accidentally touch the lower triangle or vice
+// versa"): what is seen is what is hit, a little larger for a finger. A tap there opens the options, never runs
+// anything by itself (Toolbox.openOptions: a menu that names them). On the tool in hand it is in the accent color.
+// It only draws; the item's own pointer handling asks `hits` where it was tapped.
 import QtQuick
 import QtQuick.Controls.Material
 
@@ -17,30 +18,33 @@ Item {
     z: 3
     visible: shown
 
-    /// The corner a tap opens the options from: about two fifths of the item, at least 16 px
-    readonly property real zone: Math.max(16, Math.round(Math.min(width, height) * 0.4))
-    /// A tap at (x, y) (the item's coordinates) is in that corner
-    function hits(x, y) { return shown && x >= width - zone && y >= height - zone }
+    /// The folded corner's side: larger with the touch profile (a finger), at most a third of the item
+    readonly property real side: Math.min(Math.round(Math.min(width, height) / 3),
+                                          win.adaptive.touchProfile ? 18 : 14)
+    /// A tap at (x, y) (the item's coordinates) is on the folded corner (with a few pixels of slack along its edge)
+    function hits(x, y) {
+        return shown && (width - x) + (height - y) <= side + 4
+    }
 
     Item {
         objectName: "optionsMark"
-        readonly property real side: mark.strong ? 11 : 8
-        width: side
-        height: side
+        width: mark.side
+        height: mark.side
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        anchors.rightMargin: 3
-        anchors.bottomMargin: 3
         clip: true
         Rectangle {
             // (a square turned by 45°, half of it inside: a triangle in the corner)
-            width: parent.side * 1.42
+            width: mark.side * 1.42
             height: width
-            x: parent.side - width / 2
-            y: parent.side - height / 2
+            x: mark.side - width / 2
+            y: mark.side - height / 2
             rotation: 45
             antialiasing: true
-            color: mark.strong ? Material.accentColor : "#8a8f96"
+            color: mark.strong ? Material.accentColor : "#9aa0a6"
+            opacity: mark.strong ? 0.95 : 0.75
+            border.width: 1
+            border.color: "#ffffff"
         }
     }
 }

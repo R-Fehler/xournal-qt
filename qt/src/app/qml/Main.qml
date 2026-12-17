@@ -444,6 +444,7 @@ ApplicationWindow {
         lending: win.layout.toolboxShown
         onPagesRequested: pageGrid.open()
         onEditRequested: function(entry, button) { toolboxMenus.toolEditor.openFor(entry, button, edge) }
+        onOptionsMenuRequested: function(b, cell) { toolboxMenus.appOptionsMenu.openFor(b, cell) }
         onMenuRequested: function(entry, button, pos) { toolboxMenus.toolEntryMenu.openFor(entry, button, pos) }
         onAddRequested: function(button) { toolboxMenus.toolTypeMenu.ask("add", "", button, "rail") }
         onMoreRequested: function(button) { toolboxMenus.toolboxMoreMenu.openMenu(undefined, button) }
@@ -503,6 +504,7 @@ ApplicationWindow {
         appButtons: toolArea.slots
         lending: win.layout.topBarShown
         onEditRequested: function(entry, button) { toolboxMenus.toolEditor.openFor(entry, button, "top") }
+        onOptionsMenuRequested: function(b, cell) { toolboxMenus.appOptionsMenu.openFor(b, cell) }
         onMenuRequested: function(entry, button, pos) { toolboxMenus.toolEntryMenu.openFor(entry, button, pos) }
         onAddRequested: function(button) { toolboxMenus.toolTypeMenu.ask("add", "", button, "top") }
         onGrouped: function(groupId, before) { toolboxMenus.grouped(before) }

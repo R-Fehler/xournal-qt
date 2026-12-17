@@ -73,6 +73,9 @@ Rectangle {
     signal editRequested(var entry, Item button)
     /// A long press or a right click on an item (a tool entry, an app item): its menu
     signal menuRequested(var entry, Item button, point pos)
+    /// The ◢ of an app item whose own long press is one action (present without controls, Save as…): a menu that names
+    /// it (ToolboxMenus.appOptionsMenu), so the corner never runs anything by itself
+    signal optionsMenuRequested(Item appButton, Item cell)
     signal addRequested(Item button)
     signal moreRequested(Item button)
     /// The phone's dock: the page number (all pages)
@@ -439,7 +442,10 @@ Rectangle {
             openGroup(e.id, button)
         } else if (e.app !== undefined) {
             const b = appButton(e.app)
-            if (appHasOptions(b)) b.pressAndHold()
+            if (!appHasOptions(b)) return
+            // (a button whose hold is a list opens it; one whose hold is one action: named in a menu first)
+            if (b.holdText !== undefined) optionsMenuRequested(b, button)
+            else b.pressAndHold()
         } else {
             editRequested(e, button)
         }
