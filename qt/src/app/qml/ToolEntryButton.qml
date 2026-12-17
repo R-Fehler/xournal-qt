@@ -2,8 +2,9 @@
 // below it (its color, how wide, dashed or filled), like a pen lying in a sorted box. The entry in hand is lifted
 // towards the page, as a pen picked up. A group shows the entry used last of it with dots for how many it holds; an app
 // item (hand, select, …) shows its button's icon (the carried one, a group's face).
-// A tap picks it up (the toolbox decides what a tap on the one in hand does: its editor); a long press or a right
-// click: its menu (the toolbox handles these through the signals). The wheel over it scrolls the bar.
+// A tap picks it up (the toolbox decides what a tap on the one in hand does: its editor); a tap on the ◢ in its corner
+// (OptionsMark): its options; a long press or a right click: its menu, which arranges it (the toolbox handles these
+// through the signals). The wheel over it scrolls the bar.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -33,6 +34,9 @@ AbstractButton {
 
     signal held(point pos)
     signal secondaryClicked(point pos)
+    /// It has options or alternatives: the ◢ in its corner (OptionsMark), whose tap sends optionsRequested
+    property bool optionsShown: false
+    signal optionsRequested()
     /// Reordering (qt/docs/features/toolbox.md, "Reordering"): held 400 ms without moving, then moved: the pointer in
     /// the scene while it moves, and where it was let go
     signal dragMoved(point scenePos)
@@ -248,8 +252,10 @@ AbstractButton {
         }
     }
 
+    OptionsMark { id: optionsMark; shown: button.optionsShown; strong: button.inHand }
+
     HoverHandler { id: penHover; acceptedDevices: PointerDevice.Stylus }
-    // A tap picks it up; a right click: the menu; held (400 ms) and let go without moving: the menu; held and moved:
+    // A tap picks it up (in the corner of its ◢: its options); a right click: the menu; held (400 ms) and let go without moving: the menu; held and moved:
     // it is carried to another place. A drag at once scrolls the rail (the press goes to the rail's Flickable).
     MouseArea {
         id: touchArea
@@ -302,6 +308,7 @@ AbstractButton {
         }
         onClicked: function(mouse) {
             if (mouse.button === Qt.RightButton) button.secondaryClicked(Qt.point(mouse.x, mouse.y))
+            else if (!armed && optionsMark.hits(mouse.x, mouse.y)) button.optionsRequested()
             else if (!armed) button.clicked()
         }
     }

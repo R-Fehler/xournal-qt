@@ -165,47 +165,14 @@ Item {
             title = win.toolEntryName(e)
             openMenu(pos, b)
         }
-        // (an app item with a long press of its own: select's kinds, the snips' resolution, how PDF text is marked, the
-        // templates of a new page, present without controls, …: on a bar the hold lifts it, so its own is here)
-        AdaptiveMenuItem {
-            objectName: "toolOptionsItem"
-            offered: toolEntryMenu.appButton !== null && toolEntryMenu.appButton.ownHold === true
-            text: toolEntryMenu.appButton && toolEntryMenu.appButton.holdText !== undefined ? toolEntryMenu.appButton.holdText
-                                                                                            : qsTr("Options…")
-            icon.source: app.iconUrl("xqt-more")
-            onTriggered: {
-                const b = toolEntryMenu.appButton
-                toolboxMenus.afterMenus(function() { b.pressAndHold() })
-            }
-        }
-        // A group: its list, and back to its tools one by one
-        AdaptiveMenuItem {
-            objectName: "toolGroupListItem"
-            offered: toolEntryMenu.isGroup
-            text: qsTr("Its tools…")
-            icon.source: app.iconUrl("xqt-tools-more")
-            onTriggered: {
-                const id = toolEntryMenu.entryId, b = toolEntryMenu.button
-                const pane = toolEntryMenu.pane
-                toolboxMenus.afterMenus(function() { pane.openGroup(id, b) })
-            }
-        }
+        // (it only arranges: an item's options, a group's list and a tool's editor are the ◢ in its corner and a second
+        // tap on the tool in hand, OptionsMark.qml)
         AdaptiveMenuItem {
             objectName: "toolUngroupItem"
             offered: toolEntryMenu.isGroup
             text: qsTr("Ungroup")
             icon.source: app.iconUrl("xqt-column-remove")
             onTriggered: toolEntryMenu.store.ungroup(toolEntryMenu.entryId)
-        }
-        AdaptiveMenuItem {
-            objectName: "toolEditItem"
-            offered: toolEntryMenu.isTool
-            text: qsTr("Edit…")
-            icon.source: app.iconUrl("xqt-pencil")
-            onTriggered: {
-                const e = toolEntryMenu.entry, b = toolEntryMenu.button, edge = toolEntryMenu.pane.edge
-                toolboxMenus.afterMenus(function() { toolEditor.openFor(app.toolbox.entry(e.id), b, edge) })
-            }
         }
         AdaptiveMenuItem {
             objectName: "toolMoveEarlierItem"

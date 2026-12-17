@@ -426,6 +426,24 @@ Rectangle {
         return (app.tool, app.drawingType, app.snip, app.settings.revision, store.revision,
                 !!e && e.type !== undefined && (e.type === "snip" || store.active === e.id) && app.entryInHand(e))
     }
+    // --- options (qt/docs/features/toolbox.md, "Options"): the ◢ in an item's corner, a tap there opens them ---------
+    /// An app item's button has options of its own (a list of its variants, a dialog: its `ownHold`)
+    function appHasOptions(b) { return b !== null && b !== undefined && b.ownHold === true }
+    /// The ◢ of a tool entry: on a snip always (a tap cycles its shape, so its editor needs the corner), on another
+    /// tool when it is in hand (the corner says what a second tap does: its options). Not on each pen of the bar.
+    function entryShowsOptions(e) { return !!e && e.type !== undefined && (e.type === "snip" || inHand(e)) }
+    /// Its options: a tool's editor, a group's list, an app button's own (its variants, its dialog)
+    function openOptions(e, button) {
+        if (!e) return
+        if (e.group === true) {
+            openGroup(e.id, button)
+        } else if (e.app !== undefined) {
+            const b = appButton(e.app)
+            if (appHasOptions(b)) b.pressAndHold()
+        } else {
+            editRequested(e, button)
+        }
+    }
     function tap(e, button) {
         if (e && e.type === "snip") cycleSnip(e)
         else if (inHand(e)) editRequested(e, button)
@@ -986,6 +1004,8 @@ Rectangle {
             towardsPage: box.towardsPage
             /// (a member in the group's list: its taps are the list's)
             readonly property bool inList: parent ? parent.inList === true : false
+            optionsShown: !inList && box.entryShowsOptions(e)
+            onOptionsRequested: box.openOptions(e, this)
             onClicked: {
                 if (inList) {
                     const owner = groupFlyout.owner
@@ -1033,6 +1053,11 @@ Rectangle {
                 border.color: Material.accentColor
             }
             Behavior on scale { NumberAnimation { duration: 120 } }
+            OptionsMark {
+                id: appOptions
+                shown: !appCell.inList && box.appHasOptions(appCell.button)
+                strong: appCell.button !== null && appCell.button.checked === true
+            }
             function lendButton() { box.lend(button, appCell) }
             onButtonChanged: lendButton()
             Component.onCompleted: lendButton()
@@ -1085,6 +1110,7 @@ Rectangle {
                 }
                 onClicked: function(mouse) {
                     if (mouse.button === Qt.RightButton) box.menuRequested(appCell.it.entry, appCell, Qt.point(mouse.x, mouse.y))
+                    else if (!armed && appOptions.hits(mouse.x, mouse.y)) box.openOptions(appCell.it.entry, appCell)
                     else if (!armed && appCell.button) {
                         const b = appCell.button
                         b.clicked()
@@ -1121,6 +1147,9 @@ Rectangle {
             ringed: box.ringId !== "" && box.ringId === gid
             towardsPage: box.towardsPage
             onClicked: { box.tapGroup(gid, this); box.reveal(this) }
+            // (its ◢: the list, also where a tap cycles through two or three members)
+            optionsShown: members.length > 0
+            onOptionsRequested: box.openOptions(box.store.entry(gid), this)
             onHeld: function(pos) { box.menuRequested(box.store.entry(gid), this, pos) }
             onSecondaryClicked: function(pos) { box.menuRequested(box.store.entry(gid), this, pos) }
             // (carried as a whole: to another place, or onto another item)

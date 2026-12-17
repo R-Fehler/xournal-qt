@@ -33,7 +33,8 @@ toolbox (or with one of another version) gets these first tools; the first pen i
 | tap | picks the tool up: the tool in hand gets everything it holds (`AppController::applyToolEntry`); it is lifted towards the page (the rail moved to another edge: towards the page at once, never along the rail, where it would leave the view at its start) |
 | tap on the tool in hand | its **editor**, beside it towards the page (a sheet on a phone): a preview stroke, the color (the palette's roles, the colors used lately, a hex code, the picker), the width (0.1–150 pt on a log slider, shown in mm, and the five sizes as dots), the line style, the filling (the line's color or another, its opacity), the eraser's kind, the shape and what draws it, the font, the note's pastel. A change is written at once and the tool in hand follows; there is no OK |
 | the wheel or a touch pad's swipe over a tool | scrolls the bar, as everywhere on it. Nothing changes a width but the editor (the author, 2026-12-16: "resizing should not be done via scrolling at all", after scrolling changed pens' widths by accident) |
-| long press (400 ms, not moved), right click | its **menu**: Edit…, Move up/down (left/right), Replace with…, Duplicate, Add a tool here…, Add/Remove the divider after it, Remove (not the last eraser) |
+| a tap on the ◢ in its corner | its **options** (below, "Options"): the editor of the tool in hand or of a snip |
+| long press (400 ms, not moved), right click | its **menu**, which arranges it: Move up/down (left/right), Replace with…, Duplicate, Add a tool here…, Add/Remove the divider after it, Remove (not the last eraser) |
 | long press, then move | **carries it** to another place: it is lifted (larger, with a shadow), its place stays faint, a line shows where it goes, on this bar or on the top bar (below, "The top bar"); let go away from both bars: it leaves them ("Removed · Undo"; the last eraser stays) |
 | a drag at once | scrolls the rail (when it scrolls) |
 | "+" at the end | **the catalog** (below): the kinds of tools (the editor opens with the last tool of that kind as the start; **Add** puts it at the end and takes it), and every app tool and command on neither bar |
@@ -55,9 +56,9 @@ as text** (a cycle, the "text" group; its list says how PDF text is marked;
 (`Toolbox.fixedButtons`, the buttons of the app items on the rail): one place each; the top bar lends its own the same
 way.
 A tap is the button's tap (select's tap while it is in use takes the other kind); they are carried, grouped
-and removed like the user's tools. Held without moving (or a right click): the rail's menu for them — "Options…" (their
-own list: select's kinds on all layers, the snips' resolution, how PDF text is marked), Move, Add a tool here…, the
-divider, **Move to the top bar**, **Off the bars (into +)** (the item is "not placed" then: the catalog offers it, ⋮
+and removed like the user's tools. Their own list (select's kinds on all layers, the snips' resolution, how PDF text is
+marked, the setsquare's compass, curtain and spotlight, Save as…, …) is the ◢ in their corner ("Options", below). Held
+without moving (or a right click): the rail's menu for them, which arranges — Move, Add a tool here…, the divider, **Move to the top bar**, **Off the bars (into +)** (the item is "not placed" then: the catalog offers it, ⋮
 has it as always). A finger held on one shows its name above the finger while held.
 
 **Write on the page, the setsquare / compass, the finger draws and record audio** are on the top bar in its first
@@ -101,10 +102,33 @@ A tap while one of its members is in hand takes **the next** with two or three m
 more than three (the author's rule). A group with a command in it (on either bar) opens its list on every tap
 (nothing runs by accident). The list (`toolGroupFlyout`), beside the group towards the page: a tap picks a
 member (the one in hand: its editor), held: its menu, held and moved: **carried out** of the group (onto the rail: it
-leaves it). The group's menu (held, right click): "Its tools…" (the list), Move, Add a tool here…, the divider,
-**Ungroup** (the members back in its place, in their order). App tools group like the user's (select and snip in one
-group: a tap goes from one to the other); outside a group their own cycles (select's rectangle ↔ lasso) stay; inside
-one the group's tap rule wins and their kinds are in their "Options…".
+leaves it). A group always has the ◢: a tap in that corner opens its list, also where a tap cycles. The group's menu (held, right
+click): Move, Add a tool here…, the divider, **Ungroup** (the members back in its place, in their order). App tools
+group like the user's (select and snip in one group: a tap goes from one to the other); outside a group their own
+cycles (select's rectangle ↔ lasso) stay; inside one the group's tap rule wins.
+
+### Options
+
+The author (2026-12-16): "these further options we usually have with the three vertical dots are not so easily
+discoverable"; and "for some we have the second tap for cycling through the tools in that spot. and we have the
+grouping feature as well. make sure the UI/UX works with those too". One sign and one place for all of them
+(`OptionsMark.qml`):
+
+- **The ◢** in the lower right corner of an item says it has more than a tap. A tap in that corner (about two fifths
+  of the item, at least 16 px) opens it, whatever a tap elsewhere on the item does; the rest of the item keeps its tap,
+  its hold and carrying.
+- Where it is: on every **app item with a list of its own** (`ownHold`: the setsquare, select, snip, PDF text, Save,
+  Image, Sticker, Add page, Present, Record, …), on every **group**, on a **snip** entry, and on **the tool in hand**,
+  where it is larger and in the accent color. Not on each pen of the bar: there it would be noise, and a pen's options
+  are its editor, which a second tap opens as well.
+- What it opens: a tool's editor; a group's list; an app item's own list or dialog (what a held button does elsewhere
+  in the window).
+- **The second tap** keeps what it did: a pen's editor, the next member of a group of two or three, the next kind of a
+  cycling button (setsquare → compass, rectangle → lasso). So cycling and options never compete: the corner is the
+  options, the rest is the tap.
+- **The long press** only arranges (move, group, replace, remove). "Options…", "Its tools…" and "Edit…" left its menu.
+- The curtain and the spotlight stay in the setsquare's list: they lie over the page whatever tool is in hand, so the
+  setsquare's floating controls (only there while it is on the page) were no place for them.
 
 The ids, members and the member used last are stored with the arrangement (below); taking a member (a tap, a key, the
 sheet) makes it the one its group shows.
@@ -388,5 +412,6 @@ clear of the rail, docked and floating at the top in full screen (stopped by the
 
 What only a real device, screen or another app can show; walked before a release from the [device checklist](../testing/device-checklist.md).
 
+- [ ] The ◢ on the Fold with a finger: the corner hit without aiming, a tap beside it still takes or cycles the tool.
 - [ ] The setsquare and the compass at 15 cm on the Surface at 200 % move and turn smoothly.
 - [ ] A fresh profile: snapping off, the pen's side buttons erase; switch snapping on, restart: it stays on.

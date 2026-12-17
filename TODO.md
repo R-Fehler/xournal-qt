@@ -19,9 +19,9 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
   first start; long press on a library card selects it; a tab's "Show in library" / "Show in file manager"; folders
   elsewhere marked in the library menu with their path, kept in the list or not; a phone upright: undo/redo and the
   page number as see-through pills over the page, the dock's width for the tools.
-- [ ] The options of a tool: a mark on every item that has options or alternatives, and one way to reach them that
-  works with cycling (select, snip, two or three members of a group) and groups; the options out of the long-press
-  menu (it keeps arranging only); the setsquare's curtain and spotlight into its pill.
+- [x] The options of a tool: the ◢ in the corner of what has options (app items with a list, groups, snips, the tool
+  in hand), a tap there opens them; the second tap keeps cycling; the long-press menu only arranges. The curtain and
+  spotlight stay in the setsquare's list (they work with any tool).
 - [ ] Overflowing entries of the left sidebar's menus (find which, at which width).
 - [x] A "new" tile in the library grid and the tab overview: a note, a Markdown file, Import, a hint about dropping
   files and folders. Quick note is off the home screen (the tile makes a note there).

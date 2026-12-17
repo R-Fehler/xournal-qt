@@ -701,6 +701,102 @@ TEST_F(ToolboxTest, theToolInHandIsInTheDocksViewAfterTheWindowBecomesAPhones) {
     touchProfile("auto");
 }
 
+// The options of an item (qt/docs/features/toolbox.md, "Options"; the author, 2026-12-16: "these further options we
+// usually have with the three vertical dots are not so easily discoverable", and "for some we have the second tap for
+// cycling through the tools in that spot. and we have the grouping feature as well. make sure the UI/UX works with
+// those too"): a ◢ in the corner of what has more than a tap, and a tap in that corner opens it, whatever a tap
+// elsewhere does. A pen shows it only in hand (its second tap opens the editor too); the setsquare's button always
+// (a tap elsewhere takes it, a second one cycles to the compass); a group always (its list, also where a tap cycles).
+TEST_F(ToolboxTest, theMarkInTheCornerOpensTheOptionsBesideCyclingAndGroups) {
+    auto markOf = [&](QQuickItem* item) -> QQuickItem* {
+        for (auto* c: item->findChildren<QQuickItem*>()) {
+            if (c->objectName() == "optionsMark") {
+                return c;
+            }
+        }
+        return nullptr;
+    };
+    auto corner = [&](QQuickItem* item) {
+        return item->mapToScene(QPointF(item->width() - 5, item->height() - 5)).toPoint();
+    };
+    // A pen: no mark until it is in hand; then the corner opens its editor
+    const QString pen = nth("pen"), pen2 = nth("pen", 1);
+    controller->applyToolEntry(nth("highlighter"));
+    wait(100);
+    ASSERT_NE(markOf(entry(pen)), nullptr);
+    EXPECT_FALSE(markOf(entry(pen))->isVisible()) << "not on every pen of the bar";
+    click(entry(pen));
+    until([&] { return tools()->active() == pen; });
+    until([&] { return markOf(entry(pen))->isVisible(); });
+    EXPECT_TRUE(markOf(entry(pen))->isVisible()) << "in hand: the mark";
+    if (qEnvironmentVariableIsSet("XQT_SHOTS")) {  // (a picture to look at: XQT_SHOTS=<folder>)
+        window->setWidth(1600);
+        wait(300);
+        window->grabWindow().save(qEnvironmentVariable("XQT_SHOTS") + "/options-marks.png");
+    }
+    EXPECT_FALSE(editorOpen());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, corner(entry(pen)));
+    until([&] { return editorOpen(); });
+    EXPECT_TRUE(editorOpen()) << "the corner: its editor";
+    QMetaObject::invokeMethod(editor(), "close");
+    until([&] { return !editor()->property("visible").toBool(); });
+
+    // The setsquare's button: marked; a tap takes it, a tap again cycles to the compass; the corner lists them all
+    // (on the top bar at a first start; wide enough for all of it)
+    window->setWidth(2000);
+    QQuickItem* geometry = nullptr;
+    until([&] { return shown(geometry = find("topApp_geometry")); });
+    ASSERT_TRUE(shown(geometry));
+    wait(200);  // (the bar lays itself out)
+    ASSERT_NE(markOf(geometry), nullptr);
+    EXPECT_TRUE(markOf(geometry)->isVisible()) << "it has more than a tap";
+    click(geometry);
+    until([&] { return controller->geometryTool() == "setsquare"; });
+    EXPECT_EQ(controller->geometryTool(), "setsquare");
+    click(geometry);
+    until([&] { return controller->geometryTool() == "compass"; });
+    EXPECT_EQ(controller->geometryTool(), "compass") << "a second tap still cycles";
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, corner(geometry));
+    QObject* variants = nullptr;
+    until([&] { return (variants = window->findChild<QObject*>("geometryButtonVariants")) != nullptr; });
+    ASSERT_NE(variants, nullptr);
+    ASSERT_TRUE(waitOpened(variants, true)) << "the corner: all of them";
+    EXPECT_EQ(controller->geometryTool(), "compass") << "and the tool stays";
+    EXPECT_GE(variants->property("count").toInt(), 4) << "setsquare, compass, curtain and spotlight";
+    QMetaObject::invokeMethod(variants, "close");
+    until([&] { return !variants->property("visible").toBool(); });
+    controller->toggleGeometryTool("");
+
+    // A group of two: a tap cycles between them, the corner opens its list
+    const QString g = tools()->group(pen2, pen);
+    wait(200);
+    QQuickItem* face = nullptr;
+    until([&] { return shown(face = find("railGroup_" + g)); });
+    ASSERT_TRUE(shown(face));
+    EXPECT_TRUE(markOf(face)->isVisible()) << "a group: marked";
+    click(face);
+    const QString first = tools()->active();
+    click(face);
+    until([&] { return tools()->active() != first; });
+    EXPECT_NE(tools()->active(), first) << "a tap cycles";
+    QObject* list = window->findChild<QObject*>("toolGroupFlyout");
+    ASSERT_NE(list, nullptr);
+    EXPECT_FALSE(list->property("visible").toBool());
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, corner(face));
+    ASSERT_TRUE(waitOpened(list, true)) << "the corner: its list";
+
+    // Held: the menu arranges only (no Options…, no Its tools…, no Edit…)
+    QMetaObject::invokeMethod(list, "close");
+    until([&] { return !list->property("visible").toBool(); });
+    auto* menu = find<QObject>("toolEntryMenu");
+    QMetaObject::invokeMethod(face, "pressAndHold");
+    until([&] { return menu->property("visible").toBool(); });
+    EXPECT_NE(window->findChild<QObject*>("toolUngroupItem"), nullptr) << "(the menu's entries are found so)";
+    for (const char* name: {"toolOptionsItem", "toolGroupListItem", "toolEditItem"}) {
+        EXPECT_EQ(window->findChild<QObject*>(name), nullptr) << name;
+    }
+}
+
 TEST_F(ToolboxTest, aTapOnTheToolInHandOpensItsEditorAndAChangeIsTakenAtOnce) {
     const QString pen = nth("pen");
     controller->applyToolEntry(nth("highlighter"));
@@ -1176,7 +1272,6 @@ TEST_F(ToolboxTest, aGroupCyclesWithThreeAndListsWithFour) {
     auto* menu = find<QObject>("toolEntryMenu");
     QMetaObject::invokeMethod(find("railGroup_" + g), "pressAndHold");
     until([&] { return menu->property("visible").toBool(); });
-    EXPECT_FALSE(entryOf(menu, "toolEditItem")->property("offered").toBool()) << "a group has no editor";
     trigger(menu, "toolUngroupItem");
     EXPECT_EQ(tools()->kindOf(g), "");
     until([&] { return shown(entry(pen1)); });

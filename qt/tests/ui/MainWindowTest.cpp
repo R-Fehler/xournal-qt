@@ -8430,8 +8430,8 @@ TEST_F(MainWindowTest, presentButtonHeldPresentsWithoutControls) {
     };
     auto at = [&] { return present->mapToScene(QPointF(present->width() / 2, present->height() / 2)).toPoint(); };
 
-    // Held (or right-clicked): on the top bar the hold lifts it (qt/top-bar); let go, its menu, whose first entry is
-    // what its hold did: present without controls
+    // Held (or right-clicked): on the top bar the hold lifts it (qt/top-bar); let go, its menu, which only arranges.
+    // What its own hold did (present without controls) is the ◢ in its corner (qt/docs/features/toolbox.md, "Options")
     auto* menu = find("toolEntryMenu");
     for (const bool rightClick: {false, true}) {
         if (rightClick) {
@@ -8442,21 +8442,28 @@ TEST_F(MainWindowTest, presentButtonHeldPresentsWithoutControls) {
             QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at());
         }
         ASSERT_TRUE(waitOpened(menu, true)) << (rightClick ? "right click" : "held");
-        auto* options = find("toolOptionsItem");
-        ASSERT_NE(options, nullptr);
-        EXPECT_TRUE(options->property("text").toString().startsWith("Present without controls"));
-        QMetaObject::invokeMethod(options, "triggered");
+        EXPECT_EQ(find("toolOptionsItem"), nullptr) << "no options in the arranging menu";
         QMetaObject::invokeMethod(menu, "close");
-        until([&] { return controller->presenting(); });
-        ASSERT_TRUE(controller->presenting());
-        // (until the menu has faded out: Qt 6.7 and 6.8 give a key to a popup while it closes, so Escape would end
-        // the fade-out instead of presenting)
         until([&] { return !menu->property("visible").toBool(); });
-        EXPECT_TRUE(clean()) << "only the page";
-        EXPECT_FALSE(find<QQuickItem>("toolbox")->isVisible());
-        EXPECT_TRUE(find<QQuickItem>("zenDot")->isVisible());
-        back();
     }
+    QQuickItem* cell = present->parentItem();
+    ASSERT_NE(cell, nullptr);
+    QQuickItem* mark = nullptr;
+    for (auto* c: cell->findChildren<QQuickItem*>()) {
+        if (c->objectName() == "optionsMark") {
+            mark = c;
+        }
+    }
+    ASSERT_NE(mark, nullptr);
+    EXPECT_TRUE(mark->isVisible()) << "the ◢: it has options";
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      cell->mapToScene(QPointF(cell->width() - 5, cell->height() - 5)).toPoint());
+    until([&] { return controller->presenting(); });
+    ASSERT_TRUE(controller->presenting());
+    EXPECT_TRUE(clean()) << "only the page";
+    EXPECT_FALSE(find<QQuickItem>("toolbox")->isVisible());
+    EXPECT_TRUE(find<QQuickItem>("zenDot")->isVisible());
+    back();
 
     // A click: with the controls
     click(present);

@@ -249,8 +249,8 @@ have the snipping screenshots as a cycling tool in the toolbelt"):
 
 - **The snips** are a group of their own: in the toolbox an entry of the kind "Snip" ("+" or "Add a tool here…"; not
   among the first tools), whose icon is its shape (`xqt-snip-rect`, `xqt-snip-lasso`) with two dots for the two. A tap
-  snips with its shape; a tap while it is armed takes the other shape, which the entry keeps; its editor (Edit… in its
-  menu) chooses the shape too. A snip is never the toolbox's active entry: the tool before stays the one that comes
+  snips with its shape; a tap while it is armed takes the other shape, which the entry keeps; its editor (the ◢ in its
+  corner) chooses the shape too. A snip is never the toolbox's active entry: the tool before stays the one that comes
   back. Among the fixed tools the snips have a button of their own (the author: "Snip should be
   one click away … not hidden behind the normal select tool"), after select, not in the select button's list (one
   place each; Shift+S, Shift+L); the image button's list keeps them as well, as an insert (a picture to paste).
