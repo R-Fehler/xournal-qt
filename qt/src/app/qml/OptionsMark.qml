@@ -6,7 +6,9 @@
 // anything by itself (Toolbox.openOptions: a menu that names them). On the tool in hand it is in the accent color.
 // It only draws; the item's own pointer handling asks `hits` where it was tapped.
 import QtQuick
+import QtQuick.Window
 import QtQuick.Controls.Material
+import "DevicePixels.js" as DevicePixels
 
 Item {
     id: mark
@@ -43,7 +45,7 @@ Item {
             antialiasing: true
             color: mark.strong ? Material.accentColor : "#9aa0a6"
             opacity: mark.strong ? 0.95 : 0.75
-            border.width: 1
+            border.width: DevicePixels.whole(1, Screen.devicePixelRatio)  // (whole device pixels: even at 150 %)
             border.color: "#ffffff"
         }
     }
