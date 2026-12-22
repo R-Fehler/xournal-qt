@@ -601,8 +601,10 @@ the title is the document behind the home screen (greyed; a tap goes back to it)
 with **"+"** (the catalog, a sheet; `toolboxAddInline`) after them. **Upright, the dock is the tools' alone**
 (`win.layout.dockPills`; the author, 2026-12-16: "make the undo and redo arrows and the grid semi transparent small
 pills (left undo/redo, right grid), and have the full bottom bar width for tools"): undo and redo float over the page's
-lower left corner as a see-through pill (`dockUndoPill`: `dockPillUndo`, `dockPillRedo`), the page number over its
-lower right corner (`dockPagePill`, `dockPillPage`: all pages; the page grid's pill has the **contents** and the
+lower left corner as a see-through pill (`dockUndoPill`: `dockPillUndo`, `dockPillRedo`), the document's mode and the
+page number over its lower right corner (`dockPagePill`; `dockPillMode`, the view pill's cycling mode button,
+`DocModeButton.qml`, 2026-12-22: "the phone layout needs the mode switcher as well, maybe besides the page count in the
+pill?"; the pill takes the mode's hue, see-through; `dockPillPage`: all pages; the page grid's pill has the **contents** and the
 **zoom %** there, its fits as a sheet; a fit goes back to the page; no − / +, the pinch sets the columns). While a pen,
 a finger or the mouse is on the page (`DocumentCanvas.inking`: the canvas holds it) both fade almost away, so they
 neither hide the writing nor take a palm's touch at the edge, and come back when it lifts (`DockPills.qml`). Held

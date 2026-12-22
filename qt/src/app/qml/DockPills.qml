@@ -6,7 +6,7 @@
 // author, 2026-12-16: "make the undo and redo arrows and the grid semi transparent small pills (left undo/redo, right
 // grid), and have the full bottom bar width for tools"):
 //   left:  undo | redo
-//   right: the page number (a tap: all pages, the contents and the zoom)
+//   right: the document's mode (a tap: the next one, DocModeButton.qml) | the page number (a tap: all pages)
 // While a pen or a finger is on the page they fade almost away (`inking`), so they neither hide the writing nor take a
 // palm's touch near the edge; they come back when it lifts.
 import QtQuick
@@ -29,14 +29,17 @@ Item {
 
     component PillPane: Pane {
         padding: 2
+        property color tint: "#c8fafafa"  // (see-through: the page shows under it)
+        property color edge: "#30000000"
         opacity: pills.inking ? 0.12 : 1
         Behavior on opacity { NumberAnimation { duration: 150 } }
         Material.foreground: "#303030"
         background: Rectangle {
             radius: height / 2
-            color: "#c8fafafa"  // (see-through: the page shows under it)
+            color: parent.tint
             border.width: 1
-            border.color: "#30000000"
+            border.color: parent.edge
+            Behavior on color { ColorAnimation { duration: 150 } }
         }
     }
 
@@ -74,10 +77,20 @@ Item {
     PillPane {
         id: pagePill
         objectName: "dockPagePill"
+        // (the mode's hue, as the view pill takes it, see-through as the pills are: ink warm, text blue, read none)
+        readonly property string mode: win.modes.docModeOffered ? win.modes.docMode : "read"
+        tint: mode === "ink" ? "#c8fdeceb" : mode === "text" ? "#c8e4eefc" : "#c8fafafa"
+        edge: mode === "read" ? "#30000000" : win.modes.docModeEdge(mode)
         anchors.right: parent.right
         anchors.rightMargin: 10 + Math.max(0, canvas.x + canvas.width - win.layout.canvasControlsRight)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 10
+        RowLayout {
+        spacing: 0
+        DocModeButton {
+            objectName: "dockPillMode"
+            visible: win.modes.docModeOffered
+        }
         ToolButton {
             objectName: "dockPillPage"
             implicitHeight: 40
@@ -91,6 +104,7 @@ Item {
             ToolTip.text: qsTr("All pages, the contents and the zoom") + win.keyNote("pageGrid")
             ToolTip.delay: 600
             onClicked: pills.pagesRequested()
+        }
         }
     }
 }

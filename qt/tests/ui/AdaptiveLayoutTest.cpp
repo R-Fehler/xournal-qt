@@ -2792,6 +2792,33 @@ TEST_F(PhoneChromeTest, thePageNumberOpensThePagesWithTheContentsAndTheZoom) {
     EXPECT_FALSE(grid->isVisible());
 }
 
+// The document's mode on a phone: the page pill holds it beside the page number (2026-12-22: "the phone layout needs the
+// mode switcher as well, maybe besides the page count in the pill?"); a tap, the next mode, ink → text → read only
+TEST_F(PhoneChromeTest, thePagePillCyclesTheDocumentsMode) {
+    openDocument();
+    resize(412, 915);
+    QQuickItem* mode = nullptr;
+    until([&] { return (mode = findItem("dockPillMode")) && shownInWindow(mode); });
+    ASSERT_NE(mode, nullptr);
+    ASSERT_TRUE(shownInWindow(mode));
+    auto* page = findItem("dockPillPage");
+    EXPECT_TRUE(sceneRect(findItem("dockPagePill")).adjusted(-1, -1, 1, 1).contains(sceneRect(mode)))
+            << "in the page pill";
+    EXPECT_LT(sceneRect(mode).right(), sceneRect(page).left() + 1) << "before the page number";
+    auto docMode = [&] { return mode->property("mode").toString(); };
+    EXPECT_EQ(docMode(), "ink");
+    click(mode);
+    until([&] { return docMode() == "text"; });
+    EXPECT_EQ(docMode(), "text");
+    click(mode);
+    until([&] { return docMode() == "read"; });
+    EXPECT_EQ(docMode(), "read");
+    EXPECT_TRUE(shownInWindow(mode)) << "read only keeps the pill and its way back";
+    click(mode);
+    until([&] { return docMode() == "ink"; });
+    EXPECT_EQ(docMode(), "ink");
+}
+
 // Zen (only the page and the dot) is automatic only in a tiny window (under 360 px either way); a phone keeps its tools.
 // Leaving it there is remembered for tiny windows (qt/docs/features/zen.md).
 TEST_F(PhoneChromeTest, zenIsAutomaticOnlyInATinyWindow) {

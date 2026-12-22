@@ -89,26 +89,10 @@ Pane {
     RowLayout {
         id: pillRow
         spacing: 0
-        // The document's mode, one button that cycles: ink → text on the page → read only (win.modes.docMode;
-        // qt/docs/features/zen.md; the author, 2026-12-17: "only have one item in the pill that cycles to save space")
-        IconButton {
+        // The document's mode, one button that cycles (DocModeButton.qml)
+        DocModeButton {
             objectName: "docModeButton"
-            readonly property string mode: win.modes.docMode
             visible: win.modes.docModeOffered && !viewPill.tight
-            iconName: mode === "ink" ? "xopp-tool-pencil" : mode === "text" ? "xqt-page-text" : "xqt-eye"
-            label: win.modes.docModeName(mode)
-            tip: qsTr("%1: a tap, the next mode (also the Zen dot held)").arg(win.modes.docModeName(mode))
-            implicitWidth: 40; implicitHeight: 40
-            icon.width: 20; icon.height: 20
-            icon.color: win.modes.docModeColor(mode)
-            background: Rectangle {
-                anchors.centerIn: parent
-                width: 34; height: 34; radius: 17
-                color: "#ffffff"
-                border.width: 1
-                border.color: win.modes.docModeEdge(parent.mode)
-            }
-            onClicked: win.modes.cycleDocMode()
         }
         ToolSeparator { visible: win.modes.docModeOffered && !viewPill.tight }
         // Undo and redo while the tool bar is not shown (it leads with them otherwise: one place at a time)
