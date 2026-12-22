@@ -26,16 +26,15 @@ Combinations:
 
 ## The dot
 
-Zen's only mark (`zenDot`): a 10 px grey dot with a light rim in the lower left corner of the page, clear of the safe
-area (`win.layout.canvasControlsLeft`, `canvasControlsBottom`). It shows at about 60 % and fades to about 20 % after
-2 s; the mouse or the pen near it (a 128 px square around the corner, `zenNear`, looked through by the page) or its pill open
-make it clearer (90 %). Its target is 48 px. A tap opens its **pill** (`zenPill`) over the page beside it; the page does
-not move:
-
-- **Show controls** (`zenShowControls`): leaves Zen;
-- **Read only** (`zenReadOnly`): a switch;
-- **the page number** (`zenPage`, "3 / 12"): a tap opens all pages (the page grid), to go to one;
-- **fit the width** (`zenFitWidth`) and **the whole page** (`zenFitPage`).
+Zen's only mark (`zenDot`): a 10 px dot in the mode's color with a light rim in the lower right corner of the page,
+where the view pill is, clear of the safe area (`win.layout.canvasControlsRight`, `canvasControlsBottom`). It shows at
+about 60 % and fades to about 20 % after 2 s; the mouse or the pen near it (a 128 px square around the corner,
+`zenNear`, looked through by the page) make it clearer (90 %). Its target is 48 px. A tap opens **the view pill** in its
+place (`zenPill.opened`; the author, 2026-12-22: "when pressing the dot it should now expand into the normal pill we have
+in normal mode, with the additional toggle to exit zen"); the page does not move. Everything is the view pill's: the
+mode, the page number (all pages), the zoom and its fits, full screen, and **Zen's switch** (`pillZenButton`, on),
+which leaves Zen. (Zen's own small pill of before - Show controls, Read only, the page, two fits - is gone: the same
+things twice.)
 
 A tap on the page closes it and writes nothing (`zenPillCatcher`); so do Esc and its entries but the switch. In Zen
 with read only on, a finger's tap in the middle of the page opens the pill too (`DocumentCanvas.middleTapped`, after the double tap's

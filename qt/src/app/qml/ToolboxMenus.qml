@@ -110,6 +110,8 @@ Item {
         MenuSeparator {}
         AdaptiveMenuItem {
             objectName: "toolboxLeaveFullScreenItem"
+            // (where the view pill shows its full screen switch, that is the way out: one place)
+            offered: app.presenting || !viewPill.visible || viewPill.tight
             text: qsTr("Leave full screen") + (app.presenting ? "" : qsTr(" (Esc)"))
             icon.source: app.iconUrl("xopp-fullscreen")
             onTriggered: win.modes.fullScreenMode = false

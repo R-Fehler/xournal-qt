@@ -297,10 +297,14 @@ layout (`xqt-page-single` / `xqt-book-open`), "more tools" (`xqt-tools-more`), a
 
 ### The view pill
 
-Undo and redo where no bar holds them (`win.layout.undoPlace`: "toolbox", "formatBar", "toolBar" or "viewPill":
-the bar is put away, the compact chrome, Zen), the page layout, the page
-grid, **the contents** (moved here from the tool bar), the page number, and a small **zoom percentage** (no − / + any
-more):
+The document's mode (zen.md, "The mode switcher"), undo and redo where no bar holds them (`win.layout.undoPlace`:
+"toolbox", "formatBar", "toolBar" or "viewPill": the bar is put away, the compact chrome, Zen), the page layout,
+**the page number as a button** (a tap: all pages, the page grid; its pill has **Chapters**, the contents with the
+pages of each chapter, beside Select, and the contents have the same switch on to come back), a small **zoom
+percentage** (no − / + any more), then **full screen** and **Zen** (the author, 2026-12-22: "put the page grid view
+toggle on the page indicator and remove the icons for grid and chapter grid from the pill… use the now freed space to
+add the fullscreen toggle and the zen view toggle"). Full screen and Zen leave the top bar where the pill is shown (the
+bar's items stay in the arrangement and show again in the phone chrome, which has no view pill):
 
 - a tap on the percentage: after the platform's double-click time (so a double tap does not flash it) a menu: Fit the
   width (Ctrl+0), Real size 100 % (Ctrl+1), Fit the height (the page's height fills the view), Fit the whole page;
@@ -320,10 +324,9 @@ pill where the two would meet. In phone portrait (and tiny) the page layout butt
 layout… opens its menu.
 
 **The compact pill** (`viewPill.compact`): in a canvas under 520 px wide (a phone upright, a half
-beside the reference or the source): undo, redo, the contents, **the page number as a button** (a tap: all pages, the
-page grid button's place), the zoom percentage (its menu as above). No page layout button (⋮ → View → Page layout…
-is offered whenever the pill has none), no page grid button, no ‹ › of sideways scrolling (a swipe turns the page).
-Under 360 px also no redo (Ctrl+Y) and no separators.
+beside the reference or the source): the mode, undo, redo, the page number, the zoom percentage, full screen and
+Zen. No page layout button (⋮ → View → Page layout… is offered whenever the pill has none), no ‹ › of sideways
+scrolling (a swipe turns the page). Under 360 px also no redo (Ctrl+Y), no mode, no full screen and no separators.
 
 **Pills that meet**: the view pill keeps the canvas's lower right corner; the others go above it where
 they would meet it: the selection's pill (centred at the bottom; smaller where the canvas is narrower than it), the

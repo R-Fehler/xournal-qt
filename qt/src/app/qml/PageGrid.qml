@@ -438,6 +438,23 @@ Rectangle {
                 ToolTip.visible: hovered
                 ToolTip.text: qsTr("Tap pages to select them (Ctrl/Shift+click, or hold a page with a finger)")
             }
+            // The contents with the pages of each chapter, in place of all pages (its pill has the same switch, on, to
+            // come back; the author, 2026-12-22: "have the chapter grid mode be a toggle in the grid view pill instead,
+            // for example besides the select button")
+            ToolButton {
+                objectName: "pageGridContentsButton"
+                text: qsTr("Chapters")
+                checkable: true
+                checked: false
+                icon.source: app.iconUrl("xqt-toc")
+                icon.width: 20
+                icon.height: 20
+                display: pageGrid.phoneTools ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+                Accessible.name: qsTr("Chapters")
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("The contents with the pages of each chapter") + win.keyNote("contents")
+                onClicked: { checked = false; pageGrid.contentsRequested() }
+            }
             ToolSeparator { visible: !pageGrid.phoneTools }
             ToolButton {
                 visible: !pageGrid.phoneTools
@@ -462,16 +479,7 @@ Rectangle {
                 ToolTip.visible: hovered; ToolTip.text: qsTr("Bigger previews")
             }
             ToolSeparator {}
-            // The phone chrome: the contents with the pages of each chapter, and the zoom of the page (its fits)
-            IconButton {
-                objectName: "pageGridContentsButton"
-                visible: pageGrid.phoneTools
-                iconName: "xqt-toc"
-                label: qsTr("Contents")
-                tip: qsTr("Contents with the pages of each chapter") + win.keyNote("contents")
-                implicitWidth: 44; implicitHeight: 44
-                onClicked: pageGrid.contentsRequested()
-            }
+            // The phone chrome: the zoom of the page (its fits)
             ToolButton {
                 objectName: "pageGridZoomButton"
                 visible: pageGrid.phoneTools

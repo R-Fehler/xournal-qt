@@ -391,12 +391,13 @@ Item {
             checked: searchBar.visible
             onClicked: searchBar.visible ? searchBar.closeBar() : searchBar.openBar()
         }
-        // Full screen (F11). Not inside full screen itself: the tools there end with "Leave full screen"
+        // Full screen (F11). Not inside full screen itself: the tools there end with "Leave full screen". Where the view
+        // pill is shown it has full screen itself (one place): only the phone chrome's bar shows it
         IconButton {
             id: fullScreenTool
             objectName: "fullScreenButton"
             parent: toolBank
-            property bool offered: !win.modes.fullScreenMode
+            property bool offered: !win.modes.fullScreenMode && win.layout.phoneChrome
             iconName: "xopp-fullscreen"
             label: qsTr("Full screen")
             tip: qsTr("Full screen") + win.keyNote("fullScreen")
@@ -565,14 +566,16 @@ Item {
             tip: win.withKeys(qsTr("Read: Zen and read only, in full screen (the edges turn the pages)"), "read")
             onClicked: win.modes.startReading()
         }
-        // Zen: only the page and a faint dot in the lower left corner (qt/docs/features/zen.md)
+        // Zen: only the page and a faint dot in the lower right corner (qt/docs/features/zen.md). Where the view pill is
+        // shown it has Zen itself (the author, 2026-12-22): only the phone chrome's bar shows it
         IconButton {
             id: zenTool
             objectName: "zenButton"
             parent: toolBank
+            property bool offered: win.layout.phoneChrome
             iconName: "xqt-zen"
             label: qsTr("Zen")
-            tip: win.withKeys(qsTr("Zen: only the page (the dot in the lower left corner brings the controls back)"), "zen")
+            tip: win.withKeys(qsTr("Zen: only the page (the dot in the lower right corner brings the controls back)"), "zen")
             onClicked: win.modes.setZen(true)
         }
         // The curtain and the spotlight (qt/docs/features/curtain.md): on no bar at a first start, the catalog

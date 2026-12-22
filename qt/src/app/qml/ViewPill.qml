@@ -13,7 +13,10 @@ Pane {
     readonly property alias layoutMenu: layoutMenu
     readonly property alias fitMenu: fitMenu
     // also in full screen, and presenting with the controls (faint until the pointer comes near: `awake`); not in Zen
-    visible: !pageGrid.visible && !contentsOverview.visible && !win.modes.hudHidden && !win.layout.phoneChrome
+    // In Zen: while the dot's pill is open (zenPill), in the dot's place, over the catcher that closes it
+    visible: !pageGrid.visible && !contentsOverview.visible
+             && ((!win.modes.hudHidden && !win.layout.phoneChrome) || zenPill.visible)
+    z: zenPill.visible ? 93 : 0
     /// Presenting: faint over the slide until the mouse or the pen comes near, or a finger tapped it once (that tap only
     /// wakes it: the second one acts; the author, 2026-12-17: "when touching with the finger it could first activate
     /// like when hovering with mouse on first tap and then the second tap is the actual action")
@@ -22,6 +25,11 @@ Pane {
     readonly property bool faint: app.presenting && !awake
     readonly property bool awake: pillNear.hovered || wakeTimer.running
     function wake() { wakeTimer.restart() }
+    // (opened from the Zen dot: tapped just now, so awake at once)
+    Connections {
+        target: zenPill
+        function onOpenedChanged() { if (zenPill.opened) viewPill.wake() }
+    }
     Timer { id: wakeTimer; interval: 4000 }
     HoverHandler { id: pillNear; acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad | PointerDevice.Stylus }
     opacity: faint ? 0.25 : 1
@@ -251,27 +259,6 @@ Pane {
             }
         }
         ToolSeparator { visible: viewPill.layoutShown }
-        IconButton {
-            objectName: "pageGridButton"
-            visible: !viewPill.compact  // (the compact pill: its page number opens them)
-            iconName: "xqt-pages-grid"
-            label: qsTr("All pages")
-            tip: qsTr("All pages") + win.keyNote("pageGrid")
-            implicitWidth: 40; implicitHeight: 40
-            icon.width: 22; icon.height: 22
-            onClicked: pageGrid.open()
-        }
-        // The table of contents with the pages of each chapter (ContentsOverview)
-        IconButton {
-            objectName: "contentsButton"
-            iconName: "xqt-toc"
-            label: qsTr("Contents")
-            tip: qsTr("Contents with the pages of each chapter") + win.keyNote("contents")
-            implicitWidth: 40; implicitHeight: 40
-            icon.width: 22; icon.height: 22
-            checked: contentsOverview.visible
-            onClicked: contentsOverview.visible ? contentsOverview.close() : contentsOverview.open()
-        }
         // Scrolling sideways: the previous and the next page on either side of the page number
         IconButton {
             objectName: "previousPageButton"
@@ -283,18 +270,11 @@ Pane {
             enabled: app.pageNumber > 1
             onClicked: app.previousPage()
         }
-        Label {
-            objectName: "pageNumberLabel"
-            visible: !viewPill.compact
-            text: app.pageNumber + " / " + app.pageCount
-            color: "#505050"
-            Layout.leftMargin: 2
-            Layout.rightMargin: app.horizontalScrolling ? 0 : 4
-        }
-        // The compact pill: the page number opens all pages (the grid button's place)
+        // The page number: a tap opens all pages (the page grid; its pill has the contents with the chapters; the author,
+        // 2026-12-22: "put the page grid view toggle on the page indicator and remove the icons for grid and chapter
+        // grid from the pill")
         ToolButton {
             objectName: "pageNumberButton"
-            visible: viewPill.compact
             text: app.pageNumber + " / " + app.pageCount
             font.pixelSize: 14
             implicitHeight: 40
@@ -404,6 +384,36 @@ Pane {
                     text: app.currentPageDiffers ? qsTr("Fit this page (its size differs)") : qsTr("Fit the whole page (double tap)")
                     onTriggered: { app.fitPage(); fitMenu.done() }
                 }
+            }
+        }
+        // Full screen and Zen, here rather than on the top bar (the author, 2026-12-22: "use the now freed space to add
+        // the fullscreen toggle and the zen view toggle to the pill"); in Zen the switch leaves it
+        ToolSeparator { visible: !viewPill.tight }
+        IconButton {
+            objectName: "pillFullScreenButton"
+            visible: !viewPill.tight && !app.presenting
+            iconName: "xopp-fullscreen"
+            label: win.modes.fullScreenMode ? qsTr("Leave full screen") : qsTr("Full screen")
+            tip: label + win.keyNote("fullScreen")
+            checked: win.modes.fullScreenMode
+            implicitWidth: 40; implicitHeight: 40
+            icon.width: 20; icon.height: 20
+            onClicked: win.modes.fullScreenMode = !win.modes.fullScreenMode
+        }
+        IconButton {
+            objectName: "pillZenButton"
+            visible: !app.presenting || win.modes.zenShown  // (presenting without controls: they come back)
+            iconName: "xqt-zen"
+            label: win.modes.zenShown ? qsTr("Leave Zen") : qsTr("Zen")
+            tip: win.withKeys(win.modes.zenShown ? qsTr("Leave Zen: the controls again")
+                                                 : qsTr("Zen: only the page (the dot in the lower right corner brings this pill back)"), "zen")
+            checked: win.modes.zenShown
+            implicitWidth: 40; implicitHeight: 40
+            icon.width: 20; icon.height: 20
+            onClicked: {
+                zenPill.opened = false
+                if (win.modes.zenShown) win.modes.readStarted = false  // (Read broken up: read only and full screen stay)
+                win.modes.setZen(!win.modes.zenShown)
             }
         }
     }

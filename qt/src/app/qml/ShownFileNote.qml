@@ -15,7 +15,7 @@ Pane {
     // (bottom left: the search bar is at the top, the page and zoom pill at the bottom right; above them where it
     // would meet them in a narrow canvas)
     anchors.left: canvas.left
-    anchors.leftMargin: (zenDot.visible ? 56 : 24) + win.layout.canvasControlsLeft - canvas.x  // (in Zen: beside the dot)
+    anchors.leftMargin: 24 + win.layout.canvasControlsLeft - canvas.x
     // (through a property of its own: a binding of y that reads the geometry itself crashes Qt 6.7)
     readonly property real clearY: win.layout.clearOfPills(shownFileNote, win.layout.canvasControlsBottom - 24 - height, [viewPill, navPill])
     y: clearY

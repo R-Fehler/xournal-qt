@@ -1728,25 +1728,14 @@ TEST_F(AdaptiveLayoutTest, chromeModeApartFromTheWindowState) {
     if (tabStrip) {
         EXPECT_FALSE(tabStrip->isVisible());
     }
-    // ⋯ of its toolbox ends with the way out of full screen
-    click(findItem("toolboxMoreButton"));
-    auto* menu = window->findChild<QObject*>("toolboxMoreMenu");
-    ASSERT_NE(menu, nullptr);
-    ASSERT_TRUE(opened(menu, true));
-    QObject* back = nullptr;
-    for (QQuickItem* it: menuEntries(menu)) {
-        if (it->objectName() == "toolboxLeaveFullScreenItem") {
-            back = it;
-        }
-    }
+    // the way out: the switch in the view pill (⋯ repeats it only where the pill can't show it)
+    auto* back = findItem("pillFullScreenButton");
     ASSERT_NE(back, nullptr);
-    EXPECT_TRUE(back->property("text").toString().startsWith("Leave full screen"));
-    QMetaObject::invokeMethod(back, "triggered");
-    QMetaObject::invokeMethod(menu, "close");
+    until([&] { return back->isVisible(); });
+    EXPECT_TRUE(back->property("checked").toBool());
+    click(back);
     EXPECT_EQ(chrome(), "full");
     EXPECT_FALSE(flag("windowFullScreen"));
-    until([&] { return !menu->property("visible").toBool(); });  // (it fades out: Esc would be its until then)
-    ASSERT_FALSE(menu->property("visible").toBool());
     window->showNormal();
     resize(1400, 850);  // (the off-screen "screen" is 800 x 600: full screen made the window that small)
     window->requestActivate();  // (the keys: the window has them again after full screen)
@@ -2032,13 +2021,13 @@ TEST_F(AdaptiveLayoutTest, viewPillWithContentsInsideAndClearOfTheReference) {
     ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "notes.xopp").string())));
     wait(200);
     auto* pill = named("viewPill");
-    auto* contents = named("contentsButton");
+    auto* contents = named("pageNumberButton");  // (all pages and their contents: the page number)
     ASSERT_NE(contents, nullptr);
     bool inPill = false;
     for (QQuickItem* p = contents->parentItem(); p; p = p->parentItem()) {
         inPill = inPill || p == pill;
     }
-    EXPECT_TRUE(inPill) << "the contents button is in the view pill";
+    EXPECT_TRUE(inPill) << "the page number (all pages, the contents) is in the view pill";
     EXPECT_EQ(named("pagesButton"), nullptr) << "no Pages button in the tool bar (the arrow opens the sidebar)";
     controller->reference().showTab(0);
     wait(300);
@@ -2213,28 +2202,27 @@ TEST_F(AdaptiveLayoutTest, referenceSplitFollowsTheAreaAndItsPillsStayApart) {
     controller->reference().close();
 }
 
-// The compact view pill in a canvas under 520 px: undo, redo, the page number (a tap: all pages), the contents and the
-// zoom; inside the canvas
+// The compact view pill in a canvas under 520 px: undo, redo, the page number (a tap: all pages), the zoom, full
+// screen and Zen; inside the canvas
 TEST_F(AdaptiveLayoutTest, compactViewPillOnAPhone) {
     openDocument();
     auto* pill = named("viewPill");
     auto* canvas = named("canvas");
     resize(1920, 1080);
     EXPECT_FALSE(pill->property("compact").toBool());
-    EXPECT_TRUE(named("pageGridButton")->isVisible());
-    EXPECT_FALSE(named("pageNumberButton")->isVisible());
+    EXPECT_TRUE(named("pageNumberButton")->isVisible()) << "the page number opens all pages at every size";
     resize(412, 915);
     // (the phone chrome has its dock instead of the view pill: the compact pill is the compact chrome's here)
     compactChrome(true);
     wait(100);
     ASSERT_TRUE(pill->isVisible());
     ASSERT_TRUE(pill->property("compact").toBool());
-    for (const char* name: {"pageNumberButton", "contentsButton", "zoomButton"}) {
+    for (const char* name: {"pageNumberButton", "zoomButton", "pillZenButton"}) {
         EXPECT_TRUE(shownInWindow(named(name))) << name << " in the compact pill";
     }
     // (undo and redo: the head of the toolbox, floating in the compact chrome on a phone too)
     EXPECT_TRUE(shownInWindow(named("toolboxUndoButton")));
-    for (const char* name: {"undoButton", "redoButton", "pageGridButton", "layoutButton", "pageNumberLabel"}) {
+    for (const char* name: {"undoButton", "redoButton", "layoutButton"}) {
         EXPECT_FALSE(named(name)->isVisible()) << name << " not in the compact pill";
     }
     EXPECT_TRUE(sceneRect(canvas).contains(sceneRect(pill))) << "inside the canvas";
@@ -2541,8 +2529,8 @@ TEST_F(AdaptiveLayoutTest, moreMenuRepeatsNoButton) {
         EXPECT_NE(window->findChild<QObject*>(kept), nullptr) << kept << " differs from any button: kept";
     }
     // The buttons are there instead
-    for (const char* button: {"settingsButton", "fullScreenButton", "presentButton", "pageGridButton", "imageButton",
-                              "contentsButton", "sidebarArrow"}) {
+    for (const char* button: {"settingsButton", "pillFullScreenButton", "presentButton", "pageNumberButton", "imageButton",
+                              "pageGridContentsButton", "pillZenButton", "sidebarArrow"}) {
         EXPECT_NE(named(button), nullptr) << button;
     }
 }
@@ -2831,7 +2819,7 @@ TEST_F(PhoneChromeTest, zenIsAutomaticOnlyInATinyWindow) {
     until([&] { return pill->isVisible(); });
     ASSERT_TRUE(pill->isVisible());
     EXPECT_TRUE(QRectF(0, 0, window->width(), window->height()).contains(sceneRect(pill))) << "the pill fits";
-    click(findItem("zenShowControls"));
+    click(findItem("pillZenButton"));
     EXPECT_FALSE(flag("zen")) << "Show controls";
     EXPECT_EQ(choice("tiny", "zen"), "off") << "remembered for tiny windows";
     EXPECT_TRUE(named("phoneDock")->isVisible());
@@ -2890,7 +2878,7 @@ TEST_F(PhoneChromeTest, presentingWithoutControlsHasTheZenDot) {
     EXPECT_FALSE(findItem("toolbox")->isVisible());
     click(dot);
     until([&] { return findItem("zenPill")->isVisible(); });
-    click(findItem("zenShowControls"));
+    click(findItem("pillZenButton"));
     EXPECT_FALSE(flag("presentClean")) << "Show controls: presenting with them";
     EXPECT_TRUE(controller->property("presenting").toBool());
     EXPECT_FALSE(dot->isVisible());

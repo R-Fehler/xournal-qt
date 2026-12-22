@@ -26,6 +26,8 @@ Rectangle {
         list.forceActiveFocus()
     }
     function close() { visible = false }
+    /// Its "Chapters" switch turned off: all pages instead (the page grid)
+    signal pagesRequested()
     function choose(page) {
         if (page < 0) return
         app.jumpToPage(page)
@@ -179,6 +181,19 @@ Rectangle {
         background: Rectangle { radius: height / 2; color: "#f2fafafa"; border.width: 1; border.color: "#40000000" }
         RowLayout {
             spacing: 0
+            ToolButton {
+                objectName: "contentsChaptersButton"
+                text: qsTr("Chapters")
+                checkable: true
+                checked: true
+                icon.source: app.iconUrl("xqt-toc")
+                icon.width: 20
+                icon.height: 20
+                ToolTip.visible: hovered
+                ToolTip.text: qsTr("Off: all pages")
+                onClicked: { checked = true; overview.pagesRequested() }
+            }
+            ToolSeparator {}
             ToolButton { text: qsTr("Expand all"); font.pixelSize: 13; onClicked: app.outline.expandAll(true) }
             ToolButton { text: qsTr("Chapters only"); font.pixelSize: 13; onClicked: app.outline.expandAll(false) }
             ToolSeparator {}

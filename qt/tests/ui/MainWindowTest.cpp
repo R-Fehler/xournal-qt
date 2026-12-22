@@ -3520,11 +3520,11 @@ TEST_F(MainWindowTest, fullScreenShowsTheToolboxFloatingOverThePage) {
     EXPECT_TRUE(find<QQuickItem>("topTools")->isVisible());
 }
 
-// Full screen from a button in the tool bar, and back out with the finger alone (no F11, no Escape)
+// Full screen from a button (the view pill's), and back out with the finger alone (no F11, no Escape)
 TEST_F(MainWindowTest, fullScreenButtonAndBackByTouch) {
-    window->setWidth(2000);  // room for the whole tool bar (it scrolls in a narrower window)
+    window->setWidth(2000);
     wait(100);
-    auto* button = findItem("fullScreenButton");
+    auto* button = findItem("pillFullScreenButton");
     ASSERT_NE(button, nullptr);
     EXPECT_TRUE(button->isVisible());
     ASSERT_LT(button->mapToScene(QPointF(button->width(), 0)).x(), window->width()) << "in sight";
@@ -3539,23 +3539,23 @@ TEST_F(MainWindowTest, fullScreenButtonAndBackByTouch) {
     until([&] { return window->property("fullScreenMode").toBool(); });
     ASSERT_TRUE(window->property("fullScreenMode").toBool()) << "the button goes full screen";
 
-    // The way back: ⋯ at the end of the floating toolbox, then "Leave full screen"
+    // The way back: the same switch, on now; ⋯ of the floating toolbox does not offer it too
+    until([&] { return button->isVisible(); });
+    ASSERT_TRUE(button->isVisible());
+    EXPECT_TRUE(button->property("checked").toBool());
     auto* more = find<QQuickItem>("toolboxMoreButton");
     ASSERT_NE(more, nullptr);
     until([&] { return more->isVisible(); });
-    ASSERT_TRUE(more->isVisible());
     tap(more);
     QObject* menu = find("toolboxMoreMenu");
     ASSERT_TRUE(waitOpened(menu, true));
-    EXPECT_FALSE(button->isVisible()) << "not twice: the menu offers \"Leave full screen\"";
     auto* leave = qobject_cast<QQuickItem*>(entryOf(menu, "toolboxLeaveFullScreenItem"));
-    ASSERT_NE(leave, nullptr);
-    ASSERT_TRUE(leave->isVisible());
-    tap(leave);
+    EXPECT_TRUE(leave == nullptr || !leave->isVisible()) << "not twice";
+    QMetaObject::invokeMethod(menu, "close");
+    wait(300);
+    tap(button);
     until([&] { return !window->property("fullScreenMode").toBool(); });
     EXPECT_FALSE(window->property("fullScreenMode").toBool()) << "left full screen by touch";
-    until([&] { return button->isVisible(); });
-    EXPECT_TRUE(button->isVisible()) << "back in the tool bar";
 }
 
 TEST_F(MainWindowTest, leavingFullScreenGoesBackToTheWindowState) {
@@ -3623,9 +3623,12 @@ TEST_F(MainWindowTest, contentsInTheSidebarAndTheOverview) {
     until([&] { return controller->pageNumber() == 5; });
     EXPECT_EQ(controller->pageNumber(), 5);
 
-    // Overview: the pages of each heading; a page opens there. One button opens it, the one in the view pill beside
-    // the page grid, and it shows whether the overview is open.
-    auto* contentsButton = find<QQuickItem>("contentsButton");
+    // Overview: the pages of each heading; a page opens there. All pages (the page number of the view pill) have its
+    // switch, "Chapters", beside Select; the overview has it on, to go back to all pages.
+    click(find<QQuickItem>("pageNumberButton"));
+    auto* grid = find<QQuickItem>("pageGrid");
+    until([&] { return grid->isVisible(); });
+    auto* contentsButton = find<QQuickItem>("pageGridContentsButton");
     ASSERT_NE(contentsButton, nullptr);
     EXPECT_FALSE(contentsButton->property("checked").toBool());
     int tocButtonsInTheSidebar = 0;
@@ -3640,7 +3643,16 @@ TEST_F(MainWindowTest, contentsInTheSidebarAndTheOverview) {
     ASSERT_NE(overview, nullptr);
     until([&] { return overview->isVisible(); });
     ASSERT_TRUE(overview->isVisible());
-    EXPECT_TRUE(contentsButton->property("checked").toBool()) << "the button shows that it is open";
+    EXPECT_FALSE(grid->isVisible()) << "in place of all pages";
+    auto* chapters = find<QQuickItem>("contentsChaptersButton");
+    ASSERT_NE(chapters, nullptr);
+    EXPECT_TRUE(chapters->property("checked").toBool()) << "its switch on";
+    click(chapters);
+    until([&] { return grid->isVisible(); });
+    EXPECT_FALSE(overview->isVisible()) << "off: all pages again";
+    EXPECT_TRUE(chapters->property("checked").toBool());
+    click(contentsButton);
+    until([&] { return overview->isVisible(); });
     auto* list = find<QQuickItem>("contentsList");
     until([&] { return itemAt(list, 1) != nullptr; });
     QQuickItem* section = itemAt(list, 1);  // Section 1.1: pages 3, 4
@@ -4347,7 +4359,7 @@ TEST_F(MainWindowTest, printingAsksWhatAndWhichPages) {
 
     // The whole way of the "Print" button in the page overview: the pages selected there must arrive as page
     // numbers in the dialog (they came through as "QVariant()1,QVariant()1" before).
-    click(find<QQuickItem>("pageGridButton"));
+    click(find<QQuickItem>("pageNumberButton"));
     until([&] { return find<QQuickItem>("pageGrid")->isVisible(); });
     auto* pagesModel = controller->property("pages").value<QObject*>();
     ASSERT_NE(pagesModel, nullptr);
@@ -6211,9 +6223,12 @@ TEST_F(MainWindowTest, aPdfWithoutXoppHasTitleAndLastPageToo) {
     controller->setTitlePage(0);
 }
 
+// All pages: the page number of the view pill (no button of their own: the author, 2026-12-22)
 TEST_F(MainWindowTest, pageGridButtonIsInTheZoomPill) {
     ASSERT_TRUE(controller->openPath(fixturePath(u8"load/pages.xopp")));
-    auto* button = find<QQuickItem>("pageGridButton");
+    EXPECT_EQ(find<QQuickItem>("pageGridButton"), nullptr);
+    EXPECT_EQ(find<QQuickItem>("contentsButton"), nullptr);
+    auto* button = find<QQuickItem>("pageNumberButton");
     ASSERT_NE(button, nullptr);
     auto* canvas = find<QQuickItem>("canvas");
     const QPointF p = button->mapToScene(QPointF(0, 0));
@@ -8420,11 +8435,11 @@ TEST_F(MainWindowTest, presentingWithoutControls) {
     EXPECT_FALSE(find<QQuickItem>("fullScreenTabs")->isVisible());
     ASSERT_TRUE(dot->isVisible()) << "the dot in the corner";
 
-    // In the lower left corner, a finger wide; what shows of it is a small dot, faint after 2 s
+    // In the lower right corner, a finger wide; what shows of it is a small dot, faint after 2 s
     const QRectF target = dot->mapRectToScene(QRectF(0, 0, dot->width(), dot->height()));
     EXPECT_GE(target.width(), 40);
     EXPECT_GE(target.height(), 40);
-    EXPECT_NEAR(target.left(), 0, 1);
+    EXPECT_NEAR(target.right(), window->contentItem()->width(), 1);
     EXPECT_NEAR(target.bottom(), window->contentItem()->height(), 1);
     auto* mark = findItem("zenDotMark");
     ASSERT_NE(mark, nullptr);
@@ -8454,13 +8469,15 @@ TEST_F(MainWindowTest, presentingWithoutControls) {
     settle();
     EXPECT_EQ(strokes(), before + 1) << "written";
 
-    // A finger taps the dot: its pill; "Show controls": the controls are back, still presenting
+    // A finger taps the dot: the view pill there, awake; its Zen switch: the controls are back, still presenting
     static QPointingDevice* finger = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
     QTest::touchEvent(window, finger).press(0, markCenter);
     QTest::touchEvent(window, finger).release(0, markCenter);
     until([&] { return pill->isVisible(); });
     ASSERT_TRUE(pill->isVisible()) << "the dot's pill";
-    auto* show = findItem("zenShowControls");
+    auto* show = findItem("pillZenButton");
+    ASSERT_NE(show, nullptr);
+    ASSERT_TRUE(show->isVisible());
     const QPoint showAt = show->mapToScene(QPointF(show->width() / 2, show->height() / 2)).toPoint();
     QTest::touchEvent(window, finger).press(0, showAt);
     QTest::touchEvent(window, finger).release(0, showAt);

@@ -5,23 +5,25 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// Zen's only mark: a small faint dot in the lower left corner of the page (10 px; faint after 2 s, clearer while the
-// mouse or the pen is near), a finger-wide target, clear of the safe area. A tap opens its pill beside it.
+// Zen's only mark: a small faint dot in the lower right corner of the page, where the view pill is (10 px; faint after
+// 2 s, clearer while the mouse or the pen is near), a finger-wide target, clear of the safe area. A tap opens the view
+// pill in its place (zenPill.opened), with Zen's switch to leave it (the author, 2026-12-22: "change the zen dot to be on
+// the right side like the pill. when pressing the dot it should now expand into the normal pill").
 // (Presenting with the controls has none: Ctrl+F5 or the floating toolbox's ⋯ hide them.)
 AbstractButton {
     id: zenDot
     objectName: "zenDot"
-    visible: win.modes.zenShown && !pageGrid.visible && !contentsOverview.visible
+    visible: win.modes.zenShown && !pageGrid.visible && !contentsOverview.visible && !zenPill.opened
     z: 91
-    x: win.layout.canvasControlsLeft
+    x: win.layout.canvasControlsRight - width
     y: win.layout.canvasControlsBottom - height
     width: 48
     height: 48
     focusPolicy: Qt.NoFocus  // (the keys stay with the page)
     hoverEnabled: true
-    Accessible.name: qsTr("Show controls, read only, the page")
+    Accessible.name: qsTr("The view pill: the page, the mode, the zoom, leave Zen")
     ToolTip.visible: hovered && !pressed && !zenPill.visible
-    ToolTip.text: qsTr("Show controls, read only, the page")
+    ToolTip.text: qsTr("Tap: the view pill (leave Zen there). Hold: the next mode")
     ToolTip.delay: 600
     /// 2 s after it showed, or after the pointer went away from it: faint
     property bool resting: false
@@ -41,7 +43,7 @@ AbstractButton {
             width: 10
             height: 10
             radius: 5
-            x: 13 - width / 2
+            x: parent.width - 13 - width / 2
             y: parent.height - 13 - height / 2
             // The document's mode (win.modes.docMode: ink red, text blue, read only grey), with a light rim: as faint
             // on a white page as on the dark around it
@@ -53,7 +55,7 @@ AbstractButton {
             Behavior on opacity { NumberAnimation { duration: 250 } }
         }
     }
-    onClicked: zenPill.opened = !zenPill.opened
+    onClicked: zenPill.opened = true
     // Held: the next mode, ink → text on the page → read only (the author, 2026-12-17: "toggle when long pressing the
     // zen mode dot"); its name shows above the dot for a moment
     onPressAndHold: {
@@ -70,7 +72,7 @@ AbstractButton {
         visible: opacity > 0
         Behavior on opacity { NumberAnimation { duration: 200 } }
         Timer { id: nameTimer; interval: 1500; onTriggered: modeName.opacity = 0 }
-        x: 4
+        x: zenDot.width - width - 4
         y: -height - 2
         text: win.modes.docModeName(win.modes.docMode)
         color: "#ffffff"

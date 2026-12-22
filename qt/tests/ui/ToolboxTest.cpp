@@ -1360,12 +1360,12 @@ TEST_F(ToolboxTest, inFullScreenTheSameToolboxFloatsAndPresentingHidesIt) {
     EXPECT_FALSE(shown(box));
     click(find("zenDot"));
     until([&] { return shown(find("zenPill")); });
-    click(find("zenShowControls"));
+    click(find("pillZenButton"));  // (the view pill in the dot's place: Zen off)
     until([&] { return shown(box); });
     EXPECT_TRUE(shown(box));
     controller->setPresenting(false);
-    click(more);
-    trigger(menu, "toolboxLeaveFullScreenItem");
+    wait(300);  // (the pill shows its full screen switch again once presenting is over)
+    click(find("pillFullScreenButton"));  // (the view pill's switch is the way out of full screen)
     until([&] { return !win("fullScreenMode").toBool(); });
     EXPECT_FALSE(win("fullScreenMode").toBool());
     until([&] { return !box->property("floating").toBool(); });
@@ -1445,9 +1445,12 @@ TEST_F(ToolboxTest, theTopBarShowsTheStoredArrangementAndScrolls) {
     EXPECT_EQ(first, (QStringList{"topApp_open", "topApp_save", "topApp_share", "topApp_print", "|", "topApp_image"}))
             << "a new document keeps no versions: the milestone is skipped";
     EXPECT_FALSE(tools()->idOfApp("milestone").isEmpty()) << "skipped, not removed";
-    for (const char* name: {"openButton", "zenButton", "settingsButton", "textModeButton"}) {
+    for (const char* name: {"openButton", "readButton", "settingsButton", "textModeButton"}) {
         EXPECT_TRUE(inside(find(name), bar)) << name;
     }
+    // (full screen and Zen: the view pill's, not on the bar where it is shown)
+    EXPECT_FALSE(shown(find("zenButton")));
+    EXPECT_FALSE(shown(find("fullScreenButton")));
     // "+" and ⋮ pinned at its end, ⋮ last
     auto* plus = find("topBarAddButton");
     auto* more = find("moreButton");
@@ -1464,7 +1467,7 @@ TEST_F(ToolboxTest, theTopBarShowsTheStoredArrangementAndScrolls) {
     tools()->resetLayout();
 
     // Narrower: it scrolls, through the middle of a cell, a fade at the end that has more; ⋮ stays in sight
-    resize(1000, 800);
+    resize(900, 800);
     until([&] { return rail(true).scrolls; });
     s = rail(true);
     SCOPED_TRACE(s.text.toStdString());
@@ -1495,9 +1498,9 @@ TEST_F(ToolboxTest, theTopBarShowsTheStoredArrangementAndScrolls) {
     EXPECT_FALSE(find<QObject>("printDialog")->property("visible").toBool()) << "and runs nothing";
     // A tap runs it
     scrollRail(1e6, true);
-    click(find("topApp_zen"));
+    click(find("topApp_read"));
     until([&] { return win("zen").toBool(); });
-    EXPECT_TRUE(win("zen").toBool()) << "Zen from the top bar";
+    EXPECT_TRUE(win("zen").toBool()) << "Read from the top bar (Zen, read only)";
     QTest::keyClick(window, Qt::Key_Escape);
     until([&] { return !win("zen").toBool(); });
 }
@@ -1627,8 +1630,8 @@ TEST_F(ToolboxTest, aGroupOfCommandsOpensItsListOnATap) {
     EXPECT_FALSE(find<QObject>("openDialog")->property("visible").toBool()) << "nothing ran";
     QMetaObject::invokeMethod(list, "close");
     until([&] { return !list->property("visible").toBool(); });
-    // Zen in a group: a tap lists, a tap in the list runs it
-    const QString zen = tools()->idOfApp("zen"), full = tools()->idOfApp("fullScreen");
+    // Read in a group: a tap lists, a tap in the list runs it
+    const QString zen = tools()->idOfApp("read"), full = tools()->idOfApp("present");
     const QString g2 = tools()->group(zen, full);
     until([&] { return shown(find("topGroup_" + g2)); });
     wait(150);
@@ -1636,8 +1639,8 @@ TEST_F(ToolboxTest, aGroupOfCommandsOpensItsListOnATap) {
     click(find("topGroup_" + g2));
     until([&] { return list->property("visible").toBool(); });
     EXPECT_FALSE(win("zen").toBool()) << "nothing ran";
-    auto* zenCell = find("topApp_zen");
-    until([&] { return shown(zenCell = find("topApp_zen")); });
+    auto* zenCell = find("topApp_read");
+    until([&] { return shown(zenCell = find("topApp_read")); });
     click(zenCell);
     until([&] { return win("zen").toBool(); });
     EXPECT_TRUE(win("zen").toBool()) << "picked in the list";
@@ -1776,8 +1779,8 @@ TEST_F(ToolboxTest, backToTheFirstLayout) {
     QMetaObject::invokeMethod(settingsPage, "close");
 }
 
-// Zen is on the top bar at every size, phones too (the author, 2026-10-06: "I think zen is helpful put it into the top
-// bar")
+// Zen at every size, phones too (the author, 2026-10-06: "I think zen is helpful put it into the top bar"): in the view
+// pill where it is shown (2026-12-22), on the top bar in the phone chrome (no view pill there)
 TEST_F(ToolboxTest, zenIsOnTheTopBarAtEverySize) {
     for (const auto& [w, h]: std::vector<std::pair<int, int>>{{1920, 1080}, {1366, 768}, {900, 1000}, {1000, 900},
                                                               {412, 915}, {915, 412}}) {
@@ -1785,12 +1788,21 @@ TEST_F(ToolboxTest, zenIsOnTheTopBarAtEverySize) {
         const std::string at = std::to_string(w) + "x" + std::to_string(h);
         auto* bar = find("topBar");
         ASSERT_TRUE(shown(bar)) << at;
+        if (!win("phoneLayout").toBool()) {
+            EXPECT_FALSE(shown(find("zenButton"))) << at << ": not on the bar, the view pill has it";
+            auto* pillZen = find("pillZenButton");
+            ASSERT_TRUE(shown(pillZen)) << at;
+            click(pillZen);
+            until([&] { return win("zen").toBool(); });
+            EXPECT_TRUE(win("zen").toBool()) << at;
+            EXPECT_FALSE(shown(bar)) << at << ": hidden in Zen";
+            QTest::keyClick(window, Qt::Key_Escape);
+            until([&] { return !win("zen").toBool(); });
+            continue;
+        }
         auto* zen = find("zenButton");
         ASSERT_TRUE(inside(zen, bar)) << at;
-        EXPECT_EQ(rail(true).order, arranged(true)) << at << ": the same order";
-        if (win("phoneLayout").toBool()) {
-            EXPECT_TRUE(inside(bar, find("phoneAppBar"))) << at << ": in the app bar";
-        }
+        EXPECT_TRUE(inside(bar, find("phoneAppBar"))) << at << ": in the app bar";
         QMetaObject::invokeMethod(bar, "reveal", Q_ARG(QVariant, QVariant::fromValue<QObject*>(find("topApp_zen"))));
         until([&] { return inSight(find("topApp_zen")); });
         ASSERT_TRUE(inSight(find("topApp_zen"))) << at << ": " << rail(true).text.toStdString();
@@ -1965,9 +1977,10 @@ TEST_F(ToolboxTest, aTextDocumentsFormatBarScrollsWithItsCommands) {
     auto* bar = find("topBar");
     until([&] { return inside(bar, commands); });
     ASSERT_TRUE(inside(bar, commands)) << "the top bar at the end of the row";
-    for (const char* name: {"searchButton", "fullScreenButton", "saveButton", "settingsButton"}) {
+    for (const char* name: {"searchButton", "saveButton", "settingsButton"}) {
         EXPECT_TRUE(inside(find(name), bar)) << name;
     }
+    EXPECT_TRUE(shown(find("pillFullScreenButton"))) << "full screen: the view pill's";
     wait(300);  // (laid out)
     auto* flick = find("formatBarFlick");
     auto* fb = find("markdownFormatBar");
@@ -2287,11 +2300,12 @@ TEST_F(ReadingTest, zenHidesEverythingButThePageAndTheDot) {
     }
     auto* dot = find("zenDot");
     ASSERT_TRUE(shown(dot));
-    // In the lower left corner of the page, a finger wide; what shows of it is a 10 px dot, faint after 2 s
+    // In the lower right corner of the page (where the view pill is), a finger wide; what shows of it is a 10 px dot,
+    // faint after 2 s
     const QRectF target = rectOf(dot);
     EXPECT_GE(target.width(), 48);
     EXPECT_GE(target.height(), 48);
-    EXPECT_NEAR(target.left(), rectOf(canvas).left(), 1);
+    EXPECT_NEAR(target.right(), rectOf(canvas).right(), 1);
     EXPECT_NEAR(target.bottom(), rectOf(canvas).bottom(), 1);
     auto* mark = find("zenDotMark");
     ASSERT_NE(mark, nullptr);
@@ -2300,13 +2314,13 @@ TEST_F(ReadingTest, zenHidesEverythingButThePageAndTheDot) {
     until([&] { return mark->opacity() <= 0.21; }, 4000);
     EXPECT_LE(mark->opacity(), 0.21) << "about 20 % after 2 s";
     // The mouse near it: clearer
-    QTest::mouseMove(window, (target.topRight() + QPointF(40, -20)).toPoint());
+    QTest::mouseMove(window, (target.topLeft() + QPointF(-40, -20)).toPoint());
     until([&] { return mark->opacity() > 0.5; }, 2000);
     EXPECT_GT(mark->opacity(), 0.5) << "brighter while the pointer is near";
     QTest::mouseMove(window, rectOf(canvas).center().toPoint());
     // Safe areas: the dot keeps clear of them
-    safeArea(0, 0, 30, 20);
-    EXPECT_NEAR(rectOf(dot).left(), rectOf(canvas).left() + 20, 1);
+    safeArea(0, 20, 30, 0);
+    EXPECT_NEAR(rectOf(dot).right(), rectOf(canvas).right() - 20, 1);
     EXPECT_NEAR(rectOf(dot).bottom(), rectOf(canvas).bottom() - 30, 1);
     safeArea(0, 0, 0, 0);
     // The pen writes, the keys take the tools
@@ -2485,8 +2499,9 @@ TEST_F(ReadingTest, presentingThePillIsFaintAndTheFirstTouchWakesIt) {
     until([&] { return !controller->presenting(); });
 }
 
-// The dot's pill (qt/docs/features/zen.md): beside the dot over the page (the page does not move); Show controls, Read
-// only, the page number (all pages), fit the width / the whole page; a tap on the page closes it and writes nothing
+// The dot's pill (qt/docs/features/zen.md): the view pill in the dot's place over the page (the page does not move):
+// the mode, the page number (all pages), the zoom, full screen and the switch that leaves Zen; a tap on the page closes
+// it and writes nothing
 TEST_F(ReadingTest, theZenDotsPillAndItsEntries) {
     resize(1280, 800);
     auto* canvas = find("canvas");
@@ -2495,65 +2510,49 @@ TEST_F(ReadingTest, theZenDotsPillAndItsEntries) {
     wait(300);  // (the page takes the room of the bars)
     const QRectF canvasBefore = rectOf(canvas);
     const double y0 = canvas->property("contentY").toDouble();
+    const QRectF dot = rectOf(find("zenDot"));
     auto* pill = openPill();
     ASSERT_TRUE(shown(pill));
-    const QRectF dot = rectOf(find("zenDot"));
-    EXPECT_GE(rectOf(pill).left(), dot.right() - 8) << "beside the dot";
-    EXPECT_NEAR(rectOf(pill).bottom(), dot.bottom(), 8);
+    auto* viewPill = find("viewPill");
+    ASSERT_TRUE(shown(viewPill)) << "the view pill";
+    EXPECT_FALSE(shown(find("zenDot"))) << "in the dot's place";
+    EXPECT_NEAR(rectOf(viewPill).right(), dot.right(), 32) << "where the dot was";
+    EXPECT_NEAR(rectOf(viewPill).bottom(), dot.bottom(), 32);
     EXPECT_EQ(rectOf(canvas), canvasBefore) << "the page does not move";
     EXPECT_EQ(canvas->property("contentY").toDouble(), y0);
-    for (const char* name: {"zenShowControls", "zenReadOnly", "zenPage", "zenFitWidth", "zenFitPage"}) {
+    for (const char* name: {"docModeButton", "pageNumberButton", "zoomButton", "pillFullScreenButton", "pillZenButton"}) {
         EXPECT_TRUE(shown(find(name))) << name;
-        EXPECT_TRUE(rectOf(pill).adjusted(-1, -1, 1, 1).contains(rectOf(find(name)))) << name << " in the pill";
+        EXPECT_TRUE(rectOf(viewPill).adjusted(-1, -1, 1, 1).contains(rectOf(find(name)))) << name << " in the pill";
     }
-    EXPECT_EQ(find("zenPage")->property("text").toString(), "1 / 3");
+    EXPECT_TRUE(find("pillZenButton")->property("checked").toBool());
+    EXPECT_EQ(find("pageNumberButton")->property("text").toString(), "1 / 3");
     // A tap on the page closes it, and writes nothing
     const size_t before = ink();
     click(canvas);
     until([&] { return !shown(pill); });
     EXPECT_FALSE(shown(pill));
+    EXPECT_FALSE(shown(viewPill));
+    EXPECT_TRUE(shown(find("zenDot")));
     EXPECT_EQ(ink(), before) << "the tap that closed it did not write";
-    // Read only: a switch
-    openPill();
-    click(find("zenReadOnly"));
-    until([&] { return readOnly(); });
-    EXPECT_TRUE(readOnly());
-    EXPECT_TRUE(zen());
-    EXPECT_TRUE(find("zenReadOnly")->property("checked").toBool());
-    click(find("zenReadOnly"));
-    until([&] { return !readOnly(); });
-    EXPECT_FALSE(readOnly());
-    window->setProperty("readOnly", true);
-    EXPECT_TRUE(find("zenReadOnly")->property("checked").toBool()) << "follows read only turned on elsewhere";
-    window->setProperty("readOnly", false);
-    // The fits
-    openPill();
-    click(find("zenFitPage"));
-    until([&] { return !shown(pill); });
-    wait(300);
-    const int whole = controller->property("zoomPercent").toInt();
-    openPill();
-    click(find("zenFitWidth"));
-    wait(300);
-    const int width = controller->property("zoomPercent").toInt();
-    EXPECT_GT(width, whole) << "the width of a portrait page in a landscape window: larger than the whole page";
     // The page number: all pages, to go to one
     openPill();
-    click(find("zenPage"));
+    click(find("pageNumberButton"));
     auto* grid = find("pageGrid");
     until([&] { return shown(grid); });
     EXPECT_TRUE(shown(grid));
     EXPECT_FALSE(shown(pill));
     QMetaObject::invokeMethod(grid, "close");
     until([&] { return !shown(grid); });
-    // Show controls: Zen ends
+    // The switch: Zen ends
     openPill();
-    click(find("zenShowControls"));
+    click(find("pillZenButton"));
     until([&] { return !zen(); });
     EXPECT_FALSE(zen());
     EXPECT_FALSE(shown(pill));
     EXPECT_FALSE(shown(find("zenDot")));
     EXPECT_TRUE(shown(find("toolbox")));
+    EXPECT_TRUE(shown(viewPill));
+    EXPECT_FALSE(find("pillZenButton")->property("checked").toBool());
 }
 
 namespace {

@@ -11,7 +11,7 @@ Pane {
     objectName: "navPill"
     visible: (app.canGoBack || app.canGoForward) && !pageGrid.visible && !win.modes.hudHidden
     anchors.left: canvas.left
-    anchors.leftMargin: (zenDot.visible ? 56 : 20) + win.layout.canvasControlsLeft - canvas.x  // (in Zen: beside the dot)
+    anchors.leftMargin: 20 + win.layout.canvasControlsLeft - canvas.x
     readonly property real clearY: win.layout.clearOfPills(navPill, win.layout.canvasControlsBottom - 24 - height, [viewPill])
     y: clearY
     padding: 2

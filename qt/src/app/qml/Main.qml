@@ -679,7 +679,7 @@ ApplicationWindow {
         topInset: presenterPill.visible ? Math.max(0, presenterPill.y + presenterPill.height + 4 - canvas.y) : 0
         // The phone chrome: the contents and the zoom are here (its page number opens the grid)
         phoneTools: win.layout.phoneChrome
-        onContentsRequested: contentsOverview.open()
+        onContentsRequested: { pageGrid.close(); contentsOverview.open() }
         onZoomRequested: Popups.openAt(viewPill.fitMenu)
     }
 
@@ -721,6 +721,7 @@ ApplicationWindow {
         bottomInset: canvas.y + canvas.height - win.layout.canvasControlsBottom
         rightInset: canvas.x + canvas.width - win.layout.canvasControlsRight
         onVisibleChanged: if (visible && pageGrid.visible) pageGrid.close()
+        onPagesRequested: { close(); pageGrid.open() }
     }
     Connections {
         target: pageGrid
@@ -868,7 +869,7 @@ ApplicationWindow {
         readonly property bool inputTransparent: true
         visible: zenDot.visible
         z: 90
-        x: zenDot.x
+        x: zenDot.x + zenDot.width - width
         y: zenDot.y + zenDot.height - height
         width: 128
         height: 128
