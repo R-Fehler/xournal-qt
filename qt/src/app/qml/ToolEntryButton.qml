@@ -37,6 +37,8 @@ AbstractButton {
     /// It has options or alternatives: the ◢ in its corner (OptionsMark), whose tap sends optionsRequested
     property bool optionsShown: false
     signal optionsRequested()
+    /// The last tap came from a finger or the pen (a mouse event Qt made of it), not from the mouse
+    property bool touchTap: false
     /// Reordering (qt/docs/features/toolbox.md, "Reordering"): held 400 ms without moving, then moved: the pointer in
     /// the scene while it moves, and where it was let go
     signal dragMoved(point scenePos)
@@ -309,7 +311,10 @@ AbstractButton {
         onClicked: function(mouse) {
             if (mouse.button === Qt.RightButton) button.secondaryClicked(Qt.point(mouse.x, mouse.y))
             else if (!armed && optionsMark.hits(mouse.x, mouse.y)) button.optionsRequested()
-            else if (!armed) button.clicked()
+            else if (!armed) {
+                button.touchTap = mouse.source !== Qt.MouseEventNotSynthesized
+                button.clicked()
+            }
         }
     }
     // (for the tests and the keyboard: what a long press does)

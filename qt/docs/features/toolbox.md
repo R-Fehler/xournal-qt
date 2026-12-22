@@ -132,6 +132,16 @@ grouping feature as well. make sure the UI/UX works with those too". One sign an
 - **The second tap** keeps what it did: a pen's editor, the next member of a group of two or three, the next kind of a
   cycling button (setsquare → compass, rectangle → lasso). So cycling and options never compete: the corner is the
   options, the rest is the tap.
+- **Two taps, with a finger or the pen** (2026-12-22: "not require hitting the triangle but instead having it open when
+  double tapping with a sensible time delay… it should not make rotating tools feel sluggish"): a second tap within
+  350 ms (`Toolbox.doubleTapMs`, `secondTap`) opens the options instead of acting again. The first tap acts at once as
+  always, so nothing waits; taps further apart cycle as before. On tools (a pen's editor), the app tools (hand, select,
+  snip, PDF text, the setsquare: their lists) and groups (their list; the second tap puts back the member the first
+  one cycled away from, so two taps change no tool). Not with the mouse (its corner is exact) and not on commands
+  (Present, Save, …: their first tap ran them; the corner only).
+- **Inside a group's list** a tap on the member in hand opens its own options, as a pen in hand opens its editor; the
+  ◢ shows on the members that have them. So select's kinds are reached in a group of select and the hand: two taps on
+  the group, a tap on select (2026-12-22: "can we use that to solve the nested grouping triangle menu problem?").
 - **The long press** only arranges (move, group, replace, remove). "Options…", "Its tools…" and "Edit…" left its menu.
 - The curtain and the spotlight stay in the setsquare's list: they lie over the page whatever tool is in hand, so the
   setsquare's floating controls (only there while it is on the page) were no place for them.

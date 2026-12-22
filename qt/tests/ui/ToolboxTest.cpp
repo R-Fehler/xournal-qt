@@ -800,6 +800,94 @@ TEST_F(ToolboxTest, theMarkInTheCornerOpensTheOptionsBesideCyclingAndGroups) {
     }
 }
 
+// With a finger or the pen two taps open the options, the ◢ need not be hit (the author, 2026-12-22: "having it open
+// when double tapping with a sensible time delay that feels good. it should not make rotating tools feel sluggish"):
+// the first tap acts at once; taps further apart still cycle. A group: two taps, its list; there a tap on the member in
+// hand opens that member's own options (select's kinds inside a group).
+TEST_F(ToolboxTest, twoTapsOfAFingerOpenTheOptions) {
+    static QPointingDevice* finger = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
+    auto tap = [&](QQuickItem* item) {
+        const QPoint at = item->mapToScene(QPointF(item->width() * 0.4, item->height() * 0.4)).toPoint();
+        QTest::touchEvent(window, finger).press(0, at);
+        QTest::touchEvent(window, finger).release(0, at);
+        wait(60);  // (well inside the double tap time)
+    };
+    auto apart = [&] { wait(500); };  // (beyond it)
+    // The setsquare: a tap takes it, a tap later cycles, two quick ones list them all (and change nothing)
+    window->setWidth(2000);
+    QQuickItem* geometry = nullptr;
+    until([&] { return shown(geometry = find("topApp_geometry")); });
+    ASSERT_TRUE(shown(geometry));
+    wait(200);
+    tap(geometry);
+    until([&] { return controller->geometryTool() == "setsquare"; });
+    EXPECT_EQ(controller->geometryTool(), "setsquare") << "the first tap at once";
+    apart();
+    tap(geometry);
+    until([&] { return controller->geometryTool() == "compass"; });
+    EXPECT_EQ(controller->geometryTool(), "compass") << "a tap later still cycles";
+    apart();
+    tap(geometry);
+    tap(geometry);
+    QObject* variants = nullptr;
+    until([&] { return (variants = window->findChild<QObject*>("geometryButtonVariants")) != nullptr; });
+    ASSERT_NE(variants, nullptr);
+    ASSERT_TRUE(waitOpened(variants, true)) << "two taps: all of them";
+    QMetaObject::invokeMethod(variants, "close");
+    until([&] { return !variants->property("visible").toBool(); });
+    controller->toggleGeometryTool("");
+    apart();
+
+    // A group of two pens: a tap takes, a tap later cycles, two quick ones: its list
+    const QString pen = nth("pen"), pen2 = nth("pen", 1);
+    const QString g = tools()->group(pen2, pen);
+    wait(200);
+    QQuickItem* face = nullptr;
+    until([&] { return shown(face = find("railGroup_" + g)); });
+    QObject* list = window->findChild<QObject*>("toolGroupFlyout");
+    ASSERT_NE(list, nullptr);
+    tap(face);
+    apart();
+    const QString first = tools()->active();
+    tap(face);
+    until([&] { return tools()->active() != first; });
+    EXPECT_NE(tools()->active(), first) << "a tap later cycles";
+    EXPECT_FALSE(list->property("visible").toBool());
+    apart();
+    const QString before = tools()->active();
+    tap(face);
+    tap(face);
+    ASSERT_TRUE(waitOpened(list, true)) << "two taps: its list";
+    EXPECT_EQ(tools()->active(), before) << "and the same pen in hand (the first tap's cycle put back)";
+    QMetaObject::invokeMethod(list, "close");
+    until([&] { return !list->property("visible").toBool(); });
+    apart();
+
+    // Select and the hand grouped: two taps, the list; select in hand there: a tap, select's kinds
+    const QString hand = tools()->idOfApp("hand"), select = tools()->idOfApp("select");
+    const QString g2 = tools()->group(select, hand);
+    wait(200);
+    QQuickItem* face2 = nullptr;
+    until([&] { return shown(face2 = find("railGroup_" + g2)); });
+    controller->selectTool("selectRect");
+    wait(100);
+    tap(face2);
+    tap(face2);
+    ASSERT_TRUE(waitOpened(list, true));
+    EXPECT_TRUE(controller->tool().startsWith("select")) << "two taps change no tool";
+    wait(200);  // (the list lays out its members; grouped, select is only there)
+    QQuickItem* selectCell = find("railApp_select");
+    ASSERT_NE(selectCell, nullptr);
+    apart();
+    tap(selectCell);
+    QObject* kinds = nullptr;
+    until([&] { return (kinds = window->findChild<QObject*>("selectButtonVariants")) != nullptr; });
+    ASSERT_NE(kinds, nullptr);
+    ASSERT_TRUE(waitOpened(kinds, true)) << "the member in hand: its own options";
+    EXPECT_TRUE(controller->tool().startsWith("select"));
+    QMetaObject::invokeMethod(kinds, "close");
+}
+
 TEST_F(ToolboxTest, aTapOnTheToolInHandOpensItsEditorAndAChangeIsTakenAtOnce) {
     const QString pen = nth("pen");
     controller->applyToolEntry(nth("highlighter"));

@@ -432,6 +432,32 @@ Rectangle {
     // --- options (qt/docs/features/toolbox.md, "Options"): the ◢ in an item's corner, a tap there opens them ---------
     /// An app item's button has options of its own (a list of its variants, a dialog: its `ownHold`)
     function appHasOptions(b) { return b !== null && b !== undefined && b.ownHold === true }
+    // --- a second tap soon after the first: the options (qt/docs/features/toolbox.md, "Options") -------------------
+    // With a finger or the pen the ◢ need not be hit: two taps on the item open its options (the author, 2026-12-22:
+    // "when using touch or pen i want that submenu to not require hitting the triangle but instead having it open when
+    // double tapping with a sensible time delay that feels good. it should not make rotating tools feel sluggish"). The
+    // first tap acts at once as always (it takes the tool, cycles); only a second one within DOUBLE_TAP_MS opens the
+    // options instead of acting again. Not the mouse (its corner is exact), not a command (its first tap already ran
+    // it: Present, Save, …: the corner only).
+    readonly property int doubleTapMs: 350
+    /// The member of a group in hand before the first of two taps on it (put back by the second)
+    property var beforeFirstTap: null
+    function groupInHand(gid) {
+        const ms = groupMembers(gid)
+        for (let i = 0; i < ms.length; ++i) if (memberInHand(ms[i])) return ms[i]
+        return null
+    }
+    property string lastTapKey: ""
+    property double lastTapAt: 0
+    /// Is this tap (`touch`: a finger's or the pen's) the second one on `key` soon after the first? A tap that is not
+    /// counts as a first one (`armed` false: the first tap opened something already, a second one is no double)
+    function secondTap(key, touch, armed) {
+        const now = Date.now()
+        const again = touch && key === lastTapKey && now - lastTapAt <= doubleTapMs
+        lastTapKey = touch && !again && armed !== false ? key : ""
+        lastTapAt = now
+        return again
+    }
     /// The ◢ of a tool entry: on a snip always (a tap cycles its shape, so its editor needs the corner), on another
     /// tool when it is in hand (the corner says what a second tap does: its options). Not on each pen of the bar.
     function entryShowsOptions(e) { return !!e && e.type !== undefined && (e.type === "snip" || inHand(e)) }
@@ -1020,6 +1046,11 @@ Rectangle {
                     else box.takeMember(e)
                     return
                 }
+                // Two taps: its options (a tool's editor). (A tap on the tool in hand opens them already: no double.)
+                if (box.secondTap(e.id, touchTap, e.type === "snip" || !box.inHand(e))) {
+                    box.openOptions(e, this)
+                    return
+                }
                 box.tap(e, this)
                 box.reveal(this)
             }
@@ -1061,7 +1092,7 @@ Rectangle {
             Behavior on scale { NumberAnimation { duration: 120 } }
             OptionsMark {
                 id: appOptions
-                shown: !appCell.inList && box.appHasOptions(appCell.button)
+                shown: box.appHasOptions(appCell.button)  // (in a group's list too: a member's own options)
                 strong: appCell.button !== null && appCell.button.checked === true
             }
             function lendButton() { box.lend(button, appCell) }
@@ -1119,6 +1150,21 @@ Rectangle {
                     else if (!armed && appOptions.hits(mouse.x, mouse.y)) box.openOptions(appCell.it.entry, appCell)
                     else if (!armed && appCell.button) {
                         const b = appCell.button
+                        const touch = mouse.source !== Qt.MouseEventNotSynthesized
+                        const tool = box.isTool(appCell.name)
+                        // In a group's list, the tool in hand: its options (as a pen in hand: its editor), so a member's
+                        // own options are reached inside a group (2026-12-22: "can we use that to solve the nested
+                        // grouping triangle menu problem?")
+                        if (appCell.inList && tool && box.memberInHand(appCell.it.entry) && box.appHasOptions(b)) {
+                            box.openOptions(appCell.it.entry, appCell)  // (over the list: it closes once one is chosen)
+                            return
+                        }
+                        // On a bar: two taps on an app tool (select, the setsquare, …): its options
+                        if (!appCell.inList && tool && box.appHasOptions(b)
+                                && box.secondTap(appCell.it.id, touch, true)) {
+                            box.openOptions(appCell.it.entry, appCell)
+                            return
+                        }
                         b.clicked()
                         if (appCell.inList) {
                             box.store.use(appCell.it.id)
@@ -1152,7 +1198,21 @@ Rectangle {
             inHand: (app.tool, app.snip, box.memberInHand(shownMember))
             ringed: box.ringId !== "" && box.ringId === gid
             towardsPage: box.towardsPage
-            onClicked: { box.tapGroup(gid, this); box.reveal(this) }
+            onClicked: {
+                // Two taps: its list (whose tool in hand opens its own options with a tap). The first tap took or
+                // cycled at once as always; the second puts back what was in hand before it, so two taps change no
+                // tool (and the list's tool in hand is the one that was)
+                if (box.secondTap("group:" + gid, touchTap, true)) {
+                    if (box.beforeFirstTap && !box.memberInHand(box.beforeFirstTap)) box.takeMember(box.beforeFirstTap)
+                    box.beforeFirstTap = null
+                    box.openGroup(gid, this)
+                    return
+                }
+                box.beforeFirstTap = box.groupInHand(gid)
+                box.tapGroup(gid, this)
+                if (groupFlyout.opened) box.lastTapKey = ""  // (the list opened already: no second tap for it)
+                box.reveal(this)
+            }
             // (its ◢: the list, also where a tap cycles through two or three members)
             optionsShown: members.length > 0
             onOptionsRequested: box.openOptions(box.store.entry(gid), this)
