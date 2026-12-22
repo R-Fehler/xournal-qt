@@ -437,8 +437,8 @@ Rectangle {
     // "when using touch or pen i want that submenu to not require hitting the triangle but instead having it open when
     // double tapping with a sensible time delay that feels good. it should not make rotating tools feel sluggish"). The
     // first tap acts at once as always (it takes the tool, cycles); only a second one within DOUBLE_TAP_MS opens the
-    // options instead of acting again. Not the mouse (its corner is exact), not a command (its first tap already ran
-    // it: Present, Save, …: the corner only).
+    // options instead of acting again. Not the mouse (its corner is exact). A command with options (Image, Sticker,
+    // Present, Save, …) can't act at once and be undone: by touch its first tap waits DOUBLE_TAP_MS (commandTap).
     readonly property int doubleTapMs: 350
     /// The member of a group in hand before the first of two taps on it (put back by the second)
     property var beforeFirstTap: null
@@ -448,6 +448,23 @@ Rectangle {
         return null
     }
     property string lastTapKey: ""
+    /// A command's first tap by touch, waiting DOUBLE_TAP_MS for a second one (which opens its options instead)
+    Timer {
+        id: commandTap
+        objectName: "commandTapTimer"
+        interval: box.doubleTapMs
+        property string key: ""
+        property var run: null
+        /// Run the waiting tap now (another item was tapped meanwhile), or when the wait is over
+        function fire() {
+            stop()
+            const f = run
+            run = null
+            key = ""
+            if (f) f()
+        }
+        onTriggered: fire()
+    }
     property double lastTapAt: 0
     /// Is this tap (`touch`: a finger's or the pen's) the second one on `key` soon after the first? A tap that is not
     /// counts as a first one (`armed` false: the first tap opened something already, a second one is no double)
@@ -1165,14 +1182,35 @@ Rectangle {
                             box.openOptions(appCell.it.entry, appCell)
                             return
                         }
-                        b.clicked()
-                        if (appCell.inList) {
-                            box.store.use(appCell.it.id)
-                            // (the list closes, unless the button opened a list of its own: the stickers, …)
-                            Qt.callLater(function() { if (!Popups.hasOpenPopup(b)) groupFlyout.close() })
-                        } else {
-                            box.reveal(appCell)
+                        const cell = appCell, inList = appCell.inList, id = appCell.it.id
+                        const run = function() {
+                            b.clicked()
+                            if (inList) {
+                                box.store.use(id)
+                                // (the list closes, unless the button opened a list of its own: the stickers, …)
+                                Qt.callLater(function() { if (!Popups.hasOpenPopup(b)) groupFlyout.close() })
+                            } else if (cell) {
+                                box.reveal(cell)
+                            }
                         }
+                        // A command with options (Image, Sticker, Present, Save, …) by touch: it waits for a second
+                        // tap, which opens its options instead (2026-12-22: "the file dialog is instantly opening on
+                        // first tap"); the mouse has the exact corner, so it runs at once
+                        if (!tool && touch && box.appHasOptions(b)) {
+                            if (commandTap.running && commandTap.key === id) {
+                                commandTap.stop()
+                                commandTap.run = null
+                                box.openOptions(appCell.it.entry, appCell)
+                            } else {
+                                commandTap.fire()
+                                commandTap.key = id
+                                commandTap.run = run
+                                commandTap.restart()
+                            }
+                            return
+                        }
+                        commandTap.fire()
+                        run()
                     }
                 }
             }

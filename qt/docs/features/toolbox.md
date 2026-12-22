@@ -137,8 +137,10 @@ grouping feature as well. make sure the UI/UX works with those too". One sign an
   350 ms (`Toolbox.doubleTapMs`, `secondTap`) opens the options instead of acting again. The first tap acts at once as
   always, so nothing waits; taps further apart cycle as before. On tools (a pen's editor), the app tools (hand, select,
   snip, PDF text, the setsquare: their lists) and groups (their list; the second tap puts back the member the first
-  one cycled away from, so two taps change no tool). Not with the mouse (its corner is exact) and not on commands
-  (Present, Save, …: their first tap ran them; the corner only).
+  one cycled away from, so two taps change no tool). Not with the mouse (its corner is exact). A command with options
+  (Image, Sticker, Present, Save, Add page, …) can't act at once and be undone, so by touch its first tap waits those
+  350 ms (`commandTap`) and a second one opens its options instead (2026-12-22: "the file dialog is instantly opening
+  on first tap"); a tap on another item meanwhile runs the waiting one first. A command without options runs at once.
 - **Inside a group's list** a tap on the member in hand opens its own options, as a pen in hand opens its editor; the
   ◢ shows on the members that have them. So select's kinds are reached in a group of select and the hand: two taps on
   the group, a tap on select (2026-12-22: "can we use that to solve the nested grouping triangle menu problem?").

@@ -886,6 +886,33 @@ TEST_F(ToolboxTest, twoTapsOfAFingerOpenTheOptions) {
     ASSERT_TRUE(waitOpened(kinds, true)) << "the member in hand: its own options";
     EXPECT_TRUE(controller->tool().startsWith("select"));
     QMetaObject::invokeMethod(kinds, "close");
+    until([&] { return !kinds->property("visible").toBool(); });
+    apart();
+
+    // A command with options (Image): its first tap can't be undone, so a finger's waits for a second one. Two quick
+    // taps: its options (named first, "Snip a picture, a picture file…") and no file dialog; one tap: the file dialog once the wait is over (2026-12-22: "the file dialog
+    // is instantly opening on first tap")
+    QQuickItem* image = nullptr;
+    until([&] { return shown(image = find("topApp_image")); });
+    ASSERT_TRUE(shown(image));
+    QObject* dialog = window->findChild<QObject*>("imageDialog");
+    ASSERT_NE(dialog, nullptr);
+    tap(image);
+    tap(image);
+    QObject* menu = nullptr;
+    until([&] { return (menu = window->findChild<QObject*>("appOptionsMenu")) != nullptr; });
+    ASSERT_NE(menu, nullptr);
+    ASSERT_TRUE(waitOpened(menu, true)) << "two taps: its options";
+    wait(500);
+    EXPECT_FALSE(dialog->property("visible").toBool()) << "and the first tap did not run it";
+    QMetaObject::invokeMethod(menu, "close");
+    until([&] { return !menu->property("visible").toBool(); });
+    apart();
+    tap(image);
+    EXPECT_FALSE(dialog->property("visible").toBool()) << "one tap waits for a second";
+    until([&] { return dialog->property("visible").toBool(); });
+    EXPECT_TRUE(dialog->property("visible").toBool()) << "then it runs";
+    QMetaObject::invokeMethod(dialog, "close");
 }
 
 TEST_F(ToolboxTest, aTapOnTheToolInHandOpensItsEditorAndAChangeIsTakenAtOnce) {

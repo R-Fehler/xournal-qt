@@ -833,6 +833,7 @@ ApplicationWindow {
 
     FileDialog {
         id: imageDialog
+        objectName: "imageDialog"
         title: qsTr("Insert image")
         nameFilters: [qsTr("Images (*.png *.jpg *.jpeg *.gif *.bmp *.webp *.svg)"), qsTr("All files (*)")]
         onAccepted: app.edit.insertImage(selectedFile)
