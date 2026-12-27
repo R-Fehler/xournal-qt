@@ -17,6 +17,7 @@
 #include "model/MarkdownText.h"
 #include "EmojiFont.h"
 #include "MdImages.h"
+#include "MdRaw.h"
 
 namespace xqt::md {
 
@@ -35,6 +36,7 @@ Style styleOf(const Text& text) {
     s.color.alpha = 0xff;
     s.width = text.getWrap() > 0 ? text.getWrap() : DEFAULT_WIDTH;
     s.plain = isPlain(text.getText());  // (a plain text's pages go on as plain text)
+    s.raw = raw::isRaw(text.getText());
     return s;
 }
 
@@ -174,8 +176,6 @@ void setWritingCursor(const Text& text, size_t active) {
     }
 }
 
-namespace {
-/// The layout a box is drawn with: while it is written on the page, as the editor draws it.
 const Layout& shownLayout(const Text& text) {
     size_t active = NO_SOURCE;
     if (text.isInEditing()) {
@@ -186,7 +186,6 @@ const Layout& shownLayout(const Text& text) {
     }
     return cachedLayout(text.getText(), styleOf(text), active);
 }
-}  // namespace
 
 std::vector<std::string> shownTexts(const Text& text) {
     std::vector<std::string> texts;

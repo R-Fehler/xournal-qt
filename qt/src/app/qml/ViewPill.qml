@@ -92,7 +92,20 @@ Pane {
         // The document's mode, one button that cycles (DocModeButton.qml)
         DocModeButton {
             objectName: "docModeButton"
-            visible: win.modes.docModeOffered && !viewPill.tight
+            visible: win.modes.docModeOffered  // (also in the narrowest pill: the one way out of read only)
+        }
+        // A .md: its source, in colours, or formatted (qt/docs/features/md-editor.md, "The source"): beside the mode, as it
+        // is for writing and for read only alike
+        IconButton {
+            objectName: "markdownSourceButton"
+            visible: win.sourceOffered && !viewPill.tight
+            iconName: "xqt-markdown"
+            checked: app.textSource
+            label: qsTr("Markdown source")
+            tip: (app.textSource ? qsTr("Show the text formatted") : qsTr("Show the Markdown source")) + win.keyNote("markdownSource")
+            implicitWidth: 40; implicitHeight: 40
+            icon.width: 22; icon.height: 22
+            onClicked: app.textSource = !app.textSource
         }
         ToolSeparator { visible: win.modes.docModeOffered && !viewPill.tight }
         // Undo and redo while the tool bar is not shown (it leads with them otherwise: one place at a time)

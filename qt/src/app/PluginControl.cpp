@@ -534,6 +534,7 @@ void PluginControl::currentChanged() {
 void PluginControl::addWindowOperations() {
     using ops::Context;
     using ops::Error;
+    operations.readingOnly = [this] { return app.isReadingMode(); };
     operations.add("selection.read", "read", false, [this](Context& c, const QVariantMap&) -> QVariant {
         CanvasView* v = window.view();
         EditSelection* sel = v ? v->getSelection() : nullptr;

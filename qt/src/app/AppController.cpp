@@ -213,6 +213,7 @@ void AppController::setUp(AppServices& services) {
     annotations = std::make_unique<AnnotationsModel>();
     versions = std::make_unique<VersionsModel>();
     layers = std::make_unique<LayersModel>();
+    layers->refused = [this] { return refuseWhileReading(); };
     // "Only pages with hits" ends with the search.
     connect(this, &AppController::searchChanged, this, [this] {
         if (searchQuery().isEmpty()) {
@@ -225,7 +226,7 @@ void AppController::setUp(AppServices& services) {
             const QVariantMap e = toolbox->entry(toolbox->active());
             // (only while the tool still has the color the entry gave it: a color changed since stays)
             if (!e.value("role").toString().isEmpty() && entryInHand(e) && color() == appliedEntryColor) {
-                applyToolEntry(toolbox->active());
+                takeToolEntry(toolbox->active());
             }
         });
     }
@@ -612,6 +613,40 @@ void AppController::shutdown() {
 }
 
 DocumentSession* AppController::session() const { return tabs->currentSession(); }
+void AppController::setReadingMode(bool on) {
+    if (on == readingMode) {
+        return;
+    }
+    if (on && canvas()) {
+        canvas()->geometryTool().hide();  // (the setsquare draws; its button is not there while reading)
+    }
+    readingMode = on;
+    referenceMode->setLocked(on);  // (both sides are read)
+    // The tool in hand before comes back with the ink: what was taken to read (the hand, a select tool, the laser)
+    // ends with the reading
+    if (on) {
+        endSnip(true);
+        endTodoStamp(true);
+        const QVariantMap e = toolbox ? toolbox->entry(toolbox->active()) : QVariantMap();
+        entryBeforeReading = !e.isEmpty() && entryInHand(e) ? toolbox->active() : QString();
+        toolBeforeReading = tool();
+    } else if (endSnip(true); tool() != toolBeforeReading) {
+        if (entryBeforeReading.isEmpty() || !takeToolEntry(entryBeforeReading)) {
+            takeTool(toolBeforeReading);
+        }
+    }
+    Q_EMIT readingModeChanged();
+    Q_EMIT titleChanged();  // (canBookmark)
+    Q_EMIT undoRedoChanged();
+}
+
+bool AppController::refuseWhileReading() {
+    if (readingMode) {
+        Q_EMIT refusedWhileReading();
+    }
+    return readingMode;
+}
+
 bool AppController::textPagesFixed() const { return session() && session()->textFile() && !session()->hasFilePath(); }
 CanvasView* AppController::canvas() const { return tabs->currentView(); }
 
@@ -639,7 +674,7 @@ bool AppController::markdownOnPage() const {
 bool AppController::writeMarkdownOnPage() {
     CanvasView* v = canvas();
     DocumentSession* s = session();
-    if (!v || !s || s->isReadOnly() || v->textMode() || s->getDocument()->getPageCount() == 0) {
+    if (!v || !s || s->isReadOnly() || v->textMode() || s->getDocument()->getPageCount() == 0 || refuseWhileReading()) {
         return false;
     }
     endMarkdown(true);
@@ -679,7 +714,7 @@ QString AppController::startMarkdown(int page, std::optional<QPointF> at) {
     endMarkdown(true);
     // The document with the keys: the reference while it is written in, else the notes
     DocumentSession* target = editedReference() ? &editedReference()->getSession() : session();
-    if (!target || target->isReadOnly() || target->textFile()) {
+    if (!target || target->isReadOnly() || target->textFile() || refuseWhileReading()) {
         return {};  // (a text file is written on its pages; one shown read-only is not edited at all)
     }
     mdSession = target;
@@ -778,6 +813,7 @@ void AppController::connectCurrentDocument() {
     // Another document: what the window shows of it
     connect(d, &CurrentDocument::changed, this, &AppController::documentChanged);
     connect(d, &CurrentDocument::changed, this, &AppController::textLayoutChanged);
+    connect(d, &CurrentDocument::textSourceChanged, this, &AppController::textLayoutChanged);
     connect(d, &CurrentDocument::changed, this, &AppController::titlePageChanged);
     // The document's
     connect(d, &CurrentDocument::modifiedChanged, this, &AppController::modifiedChanged);
@@ -939,7 +975,7 @@ void AppController::cutPages(const QList<int>& list) {
 }
 
 int AppController::pastePages(int position) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return 0;  // (a text file: its pages are its text)
     }
     if (!session() || pageClipboard->isEmpty()) {
@@ -986,7 +1022,7 @@ int AppController::pastePages(int position) {
 }
 
 bool AppController::deletePages(const QList<int>& list) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return false;  // (a text file: its pages are its text)
     }
     if (!session()) {
@@ -1007,7 +1043,7 @@ bool AppController::deletePages(const QList<int>& list) {
 }
 
 bool AppController::movePages(const QList<int>& list, int target) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return false;  // (a text file: its pages are its text)
     }
     if (!session() || target < 0) {
@@ -1038,7 +1074,7 @@ bool AppController::movePages(const QList<int>& list, int target) {
 }
 
 void AppController::duplicatePages(const QList<int>& list) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return;  // (a text file: its pages are its text)
     }
     if (!session()) {
@@ -1058,6 +1094,9 @@ void AppController::duplicatePages(const QList<int>& list) {
 }
 
 void AppController::undoPages() {
+    if (refuseWhileReading()) {
+        return;
+    }
     if (session() && session()->getPageUndoRedoHandler()->canUndo()) {
         session()->getPageUndoRedoHandler()->undo();
         pages->clearSelection();
@@ -1065,6 +1104,9 @@ void AppController::undoPages() {
 }
 
 void AppController::redoPages() {
+    if (refuseWhileReading()) {
+        return;
+    }
     if (session() && session()->getPageUndoRedoHandler()->canRedo()) {
         session()->getPageUndoRedoHandler()->redo();
         pages->clearSelection();
@@ -1361,11 +1403,17 @@ QString AppController::shownFileNote() const {
 // What undo() and redo() would do: the steps of the text being written, else the history of the document with the
 // keys (the reference while it is written in)
 bool AppController::canUndo() const {
+    if (readingMode) {
+        return false;  // (read only: nothing changes, and nothing is taken back)
+    }
     const MarkdownEditor* editor = undoneMarkdown();
     const DocumentSession* s = undoneSession();
     return (editor && editor->canUndo()) || (s && !s->isReplaying() && s->getUndoRedoHandler()->canUndo());
 }
 bool AppController::canRedo() const {
+    if (readingMode) {
+        return false;
+    }
     const MarkdownEditor* editor = undoneMarkdown();
     const DocumentSession* s = undoneSession();
     return (editor && editor->canRedo()) || (s && !s->isReplaying() && s->getUndoRedoHandler()->canRedo());
@@ -1796,6 +1844,7 @@ int AppController::pageNumber() const { return session() ? static_cast<int>(sess
 int AppController::pageCount() const { return canvas() ? static_cast<int>(canvas()->pageCount()) : 0; }
 
 void AppController::newDocument() {
+    Q_EMIT newDocumentStarted();
     inkForPaper(toQColor(context().getSettings()->getPageTemplateSettings().getBackgroundColor()));
     tabs->addTab(std::make_unique<DocumentSession>(context()));
     setHomeVisible(false);
@@ -4280,6 +4329,9 @@ DocumentSession* AppController::undoneSession() const {
 }
 
 void AppController::undo() {
+    if (refuseWhileReading()) {
+        return;
+    }
     if (pluginsControl && pluginsControl->busy()) {
         return;  // (a plugin's command gathers its steps now: qt/docs/features/plugins.md)
     }
@@ -4302,6 +4354,9 @@ void AppController::undo() {
 }
 
 void AppController::redo() {
+    if (refuseWhileReading()) {
+        return;
+    }
     if (pluginsControl && pluginsControl->busy()) {
         return;
     }
@@ -4344,7 +4399,7 @@ QStringList AppController::fontFamilies() const { return QFontDatabase::families
 // --- sticky notes ------------------------------------------------------------------------------------------------
 
 bool AppController::insertStickyNote(const QColor& color) {
-    if (textPagesFixed() || !canvas() || session()->isReadOnly()) {
+    if (textPagesFixed() || !canvas() || session()->isReadOnly() || refuseWhileReading()) {
         return false;
     }
     if (!isSelectToolType(context().getToolHandler()->getToolType())) {
@@ -4418,7 +4473,7 @@ void AppController::setGeometryHeldToStroke(bool held) {
     Q_EMIT toolChanged();
 }
 
-bool AppController::drawGeometryMarks() { return canvas() && canvas()->drawGeometryMarks(markSpacing); }
+bool AppController::drawGeometryMarks() { return canvas() && !refuseWhileReading() && canvas()->drawGeometryMarks(markSpacing); }
 
 void AppController::setGeometryMarkSpacing(qreal cm) {
     if (cm > 0 && cm != markSpacing) {
@@ -4476,6 +4531,17 @@ QString AppController::geometryTool() const {
 }
 
 void AppController::selectTool(const QString& name) {
+    const ToolType wanted = toolTypeFromString(name.toStdString());
+    const bool reads = wanted == TOOL_HAND || isSelectToolType(wanted) || xoj::tool::isPdfSelectionTool(wanted) ||
+                       wanted == TOOL_LASER_POINTER_PEN || wanted == TOOL_LASER_POINTER_HIGHLIGHTER ||
+                       wanted == TOOL_PLAY_OBJECT;
+    if (!reads && refuseWhileReading()) {
+        return;
+    }
+    takeTool(name);
+}
+
+void AppController::takeTool(const QString& name) {
     if (snip::isArmed()) {
         endSnip(false);  // (another tool chosen: the snip ends, that tool stays)
     }
@@ -4567,7 +4633,7 @@ void AppController::setZoomPercent(int percent) {
 }
 
 void AppController::addPageAfterCurrent() {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return;  // (a text file: its pages are its text)
     }
     if (session()) {
@@ -4659,7 +4725,7 @@ void AppController::clearNavigation() {
 // Upstream's page operations work on the current page: select the page first.
 bool AppController::insertPages(int position, int background, int paper, bool landscape, int count,
                                 const QColor& paperColor, int textured) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return false;  // (a text file: its pages are its text)
     }
     DocumentSession* s = session();
@@ -4742,7 +4808,7 @@ QList<int> AppController::noteSpacePages(int scope, const QList<int>& pages) con
 int AppController::applyNoteSpace(int scope, const QList<int>& pages, double left, double top, double right,
                                   double bottom, bool relative) {
     DocumentSession* s = session();
-    if (!s || textPagesFixed()) {
+    if (!s || textPagesFixed() || refuseWhileReading()) {
         return 0;
     }
     notespace::Amounts a;
@@ -4764,7 +4830,7 @@ int AppController::applyNoteSpace(int scope, const QList<int>& pages, double lef
 
 int AppController::insertBlankAfterPages(int scope, const QList<int>& pages) {
     DocumentSession* s = session();
-    if (!s || textPagesFixed()) {
+    if (!s || textPagesFixed() || refuseWhileReading()) {
         return 0;
     }
     const size_t n = notespace::insertBlankAfter(*s, pageList(noteSpacePages(scope, pages)));
@@ -4824,7 +4890,7 @@ QVariantMap AppController::pageSizePreview(const QList<int>& pages, double width
 
 int AppController::applyPageSize(const QList<int>& pages, double width, double height) {
     DocumentSession* s = session();
-    if (!s || textPagesFixed()) {
+    if (!s || textPagesFixed() || refuseWhileReading()) {
         return 0;
     }
     const size_t n = pagesize::apply(*s, pageList(pages), width, height);
@@ -4866,7 +4932,7 @@ QVariantMap AppController::rotationOf(const QList<int>& pages) const {
 
 int AppController::rotatePages(const QList<int>& pages, bool right) {
     DocumentSession* s = session();
-    if (!s || textPagesFixed()) {
+    if (!s || textPagesFixed() || refuseWhileReading()) {
         return 0;
     }
     const QVariantMap before = rotationOf(pages);
@@ -4910,7 +4976,7 @@ bool AppController::pagesHavePdfBackground(const QList<int>& pages) const {
 
 bool AppController::changePageBackground(const QList<int>& pages, int background, const QColor& paperColor,
                                          int textured) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return false;  // (a text file: its pages are its text)
     }
     DocumentSession* s = session();
@@ -4979,7 +5045,7 @@ QVariantMap AppController::currentPageFormat() const {
 }
 
 void AppController::insertPageBefore(int index) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return;  // (a text file: its pages are its text)
     }
     if (session()) {
@@ -4989,7 +5055,7 @@ void AppController::insertPageBefore(int index) {
 }
 
 void AppController::insertPageAfter(int index) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return;  // (a text file: its pages are its text)
     }
     if (session()) {
@@ -4999,7 +5065,7 @@ void AppController::insertPageAfter(int index) {
 }
 
 void AppController::duplicatePage(int index) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return;  // (a text file: its pages are its text)
     }
     if (session()) {
@@ -5009,7 +5075,7 @@ void AppController::duplicatePage(int index) {
 }
 
 void AppController::deletePage(int index) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return;  // (a text file: its pages are its text)
     }
     if (session()) {
@@ -5019,7 +5085,7 @@ void AppController::deletePage(int index) {
 }
 
 void AppController::movePageUp(int index) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return;  // (a text file: its pages are its text)
     }
     if (session()) {
@@ -5132,7 +5198,7 @@ bool AppController::exportPdf(const QUrl& url) {
 }
 
 bool AppController::addChapter(int page, const QString& title, int level) {
-    if (textPagesFixed()) {
+    if (textPagesFixed() || refuseWhileReading()) {
         return false;  // (a text file: its pages are its text)
     }
     DocumentSession* s = session();

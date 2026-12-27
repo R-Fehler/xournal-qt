@@ -5,6 +5,8 @@
 #include <fstream>
 #include <shared_mutex>
 
+#include <QCoreApplication>
+
 #include "model/Document.h"
 #include "model/Font.h"
 #include "model/Layer.h"
@@ -12,6 +14,7 @@
 #include "model/PageType.h"
 #include "model/Text.h"
 #include "model/XojPage.h"
+#include "undo/UndoAction.h"
 #include "util/Matrix.h"
 
 #include "MarkdownSession.h"
@@ -110,6 +113,17 @@ md::Style plainStyle() {
     return s;
 }
 
+md::Style sourceStyle() {
+    md::Style s = plainStyle();
+    s.raw = true;
+    return s;
+}
+
+md::Style style(const DocumentSession& session) {
+    const TextFile* file = session.textFile();
+    return !file ? style() : session.isTextSource() ? sourceStyle() : style(*file);
+}
+
 md::Style style(const TextFile& file) { return file.kind() == TextFile::Kind::Plain ? plainStyle() : style(); }
 
 namespace {
@@ -124,6 +138,63 @@ std::unique_ptr<Document> textDocument(const TextFile& file, bool continuous) {
 
 double continuousHeight(double textHeight) { return std::max(PAGE_HEIGHT, textHeight + 2 * PageMargins::FULL); }
 
+namespace {
+/// New pages with this text, as the session shows its file.
+std::vector<PageRef> pagesOf(const DocumentSession& session, const std::string& text) {
+    const md::Style s = style(session);
+    const std::unique_ptr<Document> made = session.isTextContinuous() ? continuousDocument(text, s) : document(text, s);
+    std::vector<PageRef> pages;
+    for (size_t i = 0; i < made->getPageCount(); ++i) {
+        pages.push_back(made->getPage(i));
+    }
+    return pages;
+}
+
+/// The file shown as its source, or formatted again: the pages from before and after (each kept as the steps around
+/// it left them, so those still fit).
+class SourceUndoAction final: public UndoAction {
+public:
+    SourceUndoAction(std::vector<PageRef> before, std::vector<PageRef> after, bool source):
+            UndoAction("SourceUndoAction"), before(std::move(before)), after(std::move(after)), source(source) {}
+
+    bool undo(Control* control) override { return show(control, before, !source); }
+    bool redo(Control* control) override { return show(control, after, source); }
+    std::string getText() override {
+        return QCoreApplication::translate("MarkdownFile", "Markdown source shown or hidden").toStdString();
+    }
+
+private:
+    static bool show(Control* control, const std::vector<PageRef>& pages, bool source) {
+        auto* session = dynamic_cast<DocumentSession*>(control);
+        if (!session) {
+            return false;
+        }
+        session->setTextSource(source);
+        session->applyPageOrder(pages, {});
+        session->textEdited();
+        return true;
+    }
+
+    std::vector<PageRef> before, after;
+    bool source;
+};
+}  // namespace
+
+void showSource(DocumentSession& session, bool source) {
+    if (!session.textFile() || session.textFile()->kind() != TextFile::Kind::Markdown || !session.isEditableText() ||
+        session.isTextSource() == source) {
+        return;
+    }
+    session.clearSelectionEndText();  // (the text being written ends, a step of its own)
+    std::vector<PageRef> before = session.pageOrder();
+    session.setTextSource(source);
+    std::vector<PageRef> after = pagesOf(session, session.currentText());
+    session.applyPageOrder(after, {});
+    session.getUndoRedoHandler()->addUndoAction(
+            std::make_unique<SourceUndoAction>(std::move(before), std::move(after), source));
+    session.textEdited();
+}
+
 void relayout(DocumentSession& session, bool continuous) {
     if (!session.textFile()) {
         return;
@@ -131,20 +202,14 @@ void relayout(DocumentSession& session, bool continuous) {
     session.clearSelectionEndText();  // (the text being written ends: its pages are made anew)
     const std::string text = session.currentText();
     session.setTextContinuous(continuous);
-    const md::Style s = style(*session.textFile());
-    std::unique_ptr<Document> made = continuous ? continuousDocument(text, s) : document(text, s);
-    std::vector<PageRef> pages;
-    for (size_t i = 0; i < made->getPageCount(); ++i) {
-        pages.push_back(made->getPage(i));
-    }
-    session.applyPageOrder(pages, {});
+    session.applyPageOrder(pagesOf(session, text), {});
     session.getUndoRedoHandler()->clearContents();  // (the steps before refer to the pages that went)
     session.textEdited();
 }
 
 void setText(DocumentSession& session, const std::string& text) {
     MarkdownSession md(session);
-    md.begin(0, session.textFile() ? style(*session.textFile()) : style());
+    md.begin(0, style(session));
     md.update(text);
     md.finish();
 }

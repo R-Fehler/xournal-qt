@@ -17,7 +17,8 @@ Row {
         property string slot
         readonly property Item button: toolArea.slots[slot] || null
         objectName: "moreCmd_" + slot
-        offered: button !== null && button.offered !== false
+        // (read only: not what changes the document)
+        offered: button !== null && button.offered !== false && !(win.modes.readOnlyOn && toolArea.changing.indexOf(slot) >= 0)
         text: button ? (button.label !== "" ? button.label : button.name) : ""
         icon.source: button && button.iconName !== "" ? app.iconUrl(button.iconName) : ""
         checkable: ["hand", "select", "snip", "pdfText", "geometry", "touchDrawing", "write"].indexOf(slot) >= 0
@@ -31,6 +32,7 @@ Row {
     }
     IconButton {
         objectName: "moreButton"
+        implicitWidth: win.layout.barEndButton; implicitHeight: win.layout.barEndButton
         iconName: "xqt-more"
         label: qsTr("More")
         tip: qsTr("More")
@@ -56,6 +58,19 @@ Row {
                 CommandItem { slot: "new" }
                 CommandItem { slot: "open" }
                 CommandItem { slot: "save" }
+                // A .md as its source or formatted (qt/docs/features/md-editor.md, "The source"; also on the view pill)
+                AdaptiveMenuItem {
+                    objectName: "showMarkdownSourceItem"
+                    offered: win.sourceOffered
+                    text: qsTr("Markdown source") + win.keyNote("markdownSource")
+                    icon.source: app.iconUrl("xqt-markdown")
+                    checkable: true
+                    checked: app.textSource
+                    onTriggered: {
+                        app.textSource = !app.textSource
+                        checked = Qt.binding(function() { return app.textSource })  // (it toggled itself)
+                    }
+                }
                 CommandItem { slot: "editAsNotes" }
                 CommandItem { slot: "openExternally" }
                 AdaptiveMenuItem {
@@ -91,8 +106,8 @@ Row {
                 // Its name (qt/rename): the file, and what belongs to it, as the library renames it
                 AdaptiveMenuItem { objectName: "renameDocumentItem"; text: qsTr("Rename…"); icon.source: app.iconUrl("xqt-pencil"); onTriggered: renameDocumentDialog.openFor(app.currentTab) }
                 // A password to open it (qt/docs/features/hybrid-pdf.md, "Encrypted PDFs"): AES-256, its PDF only
-                AdaptiveMenuItem { objectName: "protectDocumentItem"; offered: app.canProtect && !app.protectedDocument; text: qsTr("Protect with a password…"); icon.source: app.iconUrl("xqt-lock"); onTriggered: protectionDialogs.protectDialog.openFor(false) }
-                AdaptiveMenuItem { objectName: "changePasswordItem"; offered: app.canProtect && app.protectedDocument; text: qsTr("Change or remove the password…"); icon.source: app.iconUrl("xqt-lock-open"); onTriggered: protectionDialogs.protectDialog.openFor(true) }
+                AdaptiveMenuItem { objectName: "protectDocumentItem"; offered: !win.modes.readOnlyOn && app.canProtect && !app.protectedDocument; text: qsTr("Protect with a password…"); icon.source: app.iconUrl("xqt-lock"); onTriggered: protectionDialogs.protectDialog.openFor(false) }
+                AdaptiveMenuItem { objectName: "changePasswordItem"; offered: !win.modes.readOnlyOn && app.canProtect && app.protectedDocument; text: qsTr("Change or remove the password…"); icon.source: app.iconUrl("xqt-lock-open"); onTriggered: protectionDialogs.protectDialog.openFor(true) }
                 // Version history (qt/docs/features/hybrid-pdf.md): the sidebar's History panel (off by default; what
                 // it is and the switch are there)
                 AdaptiveMenuItem { objectName: "versionHistoryItem"; offered: !win.textDoc; text: qsTr("Version history…"); icon.source: app.iconUrl("xqt-history"); onTriggered: win.showHistory() }
@@ -121,7 +136,7 @@ Row {
                 }
                 AdaptiveMenuItem {
                     objectName: "unusedImagesItem"
-                    offered: app.textDocument === "markdown"
+                    offered: !win.modes.readOnlyOn && app.textDocument === "markdown"
                     text: qsTr("Remove unused images…")
                     icon.source: app.iconUrl("xqt-image-off")
                     onTriggered: unusedImagesDialog.show()
@@ -129,6 +144,7 @@ Row {
                 // Its tags: a PDF's keywords, without typing into it (qt/docs/features/tags.md)
                 AdaptiveMenuItem {
                     objectName: "documentTagsMenuItem"
+                    offered: !win.modes.readOnlyOn
                     text: qsTr("Tags…")
                     icon.source: app.iconUrl("xqt-tag")
                     onTriggered: documentTagsDialog.openFor(app.currentDocumentPath())
@@ -150,7 +166,7 @@ Row {
                 // Marks other apps put into the PDF made editable (qt/docs/features/adopt-annotations.md)
                 AdaptiveMenuItem {
                     objectName: "adoptAnnotationsItem"
-                    offered: !win.textDoc
+                    offered: !win.textDoc && !win.modes.readOnlyOn
                     enabled: !app.adopting
                     text: app.adoptableCount > 0 ? qsTr("Adopt annotations from other apps (%1)…").arg(app.adoptableCount)
                                                  : qsTr("Adopt annotations from other apps…")
@@ -193,26 +209,27 @@ Row {
                 title: qsTr("Page")
                 iconName: "xqt-file"
                 offered: !win.textDoc
-                AdaptiveMenuItem { objectName: "insertPagesItem"; text: qsTr("Insert pages…"); icon.source: app.iconUrl("xopp-page-add"); onTriggered: insertPagesDialog.openAt(app.pageNumber) }
+                AdaptiveMenuItem { objectName: "insertPagesItem"; offered: !win.modes.readOnlyOn; text: qsTr("Insert pages…"); icon.source: app.iconUrl("xopp-page-add"); onTriggered: insertPagesDialog.openAt(app.pageNumber) }
                 // Pages as files (qt/docs/features/page-files.md): from a file, into a new document, split
-                AdaptiveMenuItem { objectName: "insertFromFileItem"; offered: app.canInsertTemplate; text: qsTr("Insert pages from a file…"); icon.source: app.iconUrl("xqt-import"); onTriggered: pageFiles.chooseFile(app.pageNumber - 1, true) }
+                AdaptiveMenuItem { objectName: "insertFromFileItem"; offered: !win.modes.readOnlyOn && app.canInsertTemplate; text: qsTr("Insert pages from a file…"); icon.source: app.iconUrl("xqt-import"); onTriggered: pageFiles.chooseFile(app.pageNumber - 1, true) }
                 AdaptiveMenuItem { objectName: "copyPageImageItem"; text: qsTr("Copy page as image"); icon.source: app.iconUrl("xqt-copy"); onTriggered: app.copyPagesAsImage(app.pages.selectionCount > 0 ? app.pages.selectedPages() : []) }
                 AdaptiveMenuItem { objectName: "extractPagesItem"; text: qsTr("Extract to a new document…"); icon.source: app.iconUrl("xqt-file-output"); onTriggered: pageFiles.openExtract(app.pages.selectionCount > 0 ? app.pages.selectedPages() : []) }
                 AdaptiveMenuItem { objectName: "splitDocumentItem"; text: qsTr("Split the document…"); icon.source: app.iconUrl("xqt-page-break"); onTriggered: pageFiles.openSplit(app.pages.selectionCount > 0 ? app.pages.selectedPages() : []) }
                 // Page templates (qt/docs/features/templates.md): this page saved to be added again; one added
                 AdaptiveMenuItem { objectName: "saveTemplateItem"; text: qsTr("Save page as template…"); icon.source: app.iconUrl("xqt-file-plus"); onTriggered: templateSaveDialog.openForPage(app.pageNumber - 1) }
-                AdaptiveMenuItem { objectName: "insertTemplateItem"; offered: app.canInsertTemplate; text: qsTr("Add a page from a template…"); icon.source: app.iconUrl("xopp-page-add"); onTriggered: templatePicker.openToInsert(app.pageNumber) }
-                AdaptiveMenuItem { objectName: "pageBackgroundItem"; text: qsTr("Background of this page…"); icon.source: app.iconUrl("xqt-palette"); onTriggered: backgroundDialog.openFor([app.pageNumber - 1]) }
+                AdaptiveMenuItem { objectName: "insertTemplateItem"; offered: !win.modes.readOnlyOn && app.canInsertTemplate; text: qsTr("Add a page from a template…"); icon.source: app.iconUrl("xopp-page-add"); onTriggered: templatePicker.openToInsert(app.pageNumber) }
+                AdaptiveMenuItem { objectName: "pageBackgroundItem"; offered: !win.modes.readOnlyOn; text: qsTr("Background of this page…"); icon.source: app.iconUrl("xqt-palette"); onTriggered: backgroundDialog.openFor([app.pageNumber - 1]) }
                 // Another paper size for this page, the selected pages or all of them (PageSizeDialog)
-                AdaptiveMenuItem { objectName: "pageSizeItem"; text: qsTr("Page size…"); icon.source: app.iconUrl("xqt-scaling"); onTriggered: pageSizeDialog.openFor([app.pageNumber - 1]) }
+                AdaptiveMenuItem { objectName: "pageSizeItem"; offered: !win.modes.readOnlyOn; text: qsTr("Page size…"); icon.source: app.iconUrl("xqt-scaling"); onTriggered: pageSizeDialog.openFor([app.pageNumber - 1]) }
                 // Writing space beside the slides of all pages (qt/docs/features/note-space.md)
-                AdaptiveMenuItem { objectName: "noteSpaceItem"; text: qsTr("Space for notes…"); icon.source: app.iconUrl("xqt-note-space"); onTriggered: noteSpaceDialog.openFor([app.pageNumber - 1], true) }
-                AdaptiveMenuItem { objectName: "chapterItem"; text: qsTr("Start a chapter here…"); icon.source: app.iconUrl("xqt-toc"); onTriggered: chapterDialog.openFor(app.pageNumber - 1) }
+                AdaptiveMenuItem { objectName: "noteSpaceItem"; offered: !win.modes.readOnlyOn; text: qsTr("Space for notes…"); icon.source: app.iconUrl("xqt-note-space"); onTriggered: noteSpaceDialog.openFor([app.pageNumber - 1], true) }
+                AdaptiveMenuItem { objectName: "chapterItem"; offered: !win.modes.readOnlyOn; text: qsTr("Start a chapter here…"); icon.source: app.iconUrl("xqt-toc"); onTriggered: chapterDialog.openFor(app.pageNumber - 1) }
                 // A quarter turn of this page or of all pages (qt/docs/features/page-rotation.md); PDF pages of a .xopp
                 // stay, and the menu says why
                 AdaptiveMenu {
                     id: rotateMenu
                     objectName: "rotatePagesMenu"
+                    offered: !win.modes.readOnlyOn
                     title: qsTr("Rotate")
                     iconName: "xqt-rotate-right"
                     readonly property var thisPage: (app.pageNumber, app.pageCount, app.currentTab, app.modified, app.rotationOf([app.pageNumber - 1]))
@@ -320,20 +337,10 @@ Row {
                     icon.source: app.iconUrl("xqt-zen")
                     onTriggered: win.modes.setZen(!win.modes.zenShown)
                 }
-                // Read only: the pen does not write, the edges turn the pages
-                AdaptiveMenuItem {
-                    objectName: "readOnlyItem"
-                    offered: win.modes.readOnlyOffered
-                    checkable: true
-                    checked: win.modes.readOnlyOn
-                    text: qsTr("Read only")
-                    icon.source: app.iconUrl("xqt-lock")
-                    onTriggered: win.modes.readOnly = !win.modes.readOnlyOn
-                }
                 // Read: Zen and read only, in full screen
                 AdaptiveMenuItem {
                     objectName: "readItem"
-                    offered: !win.textDoc
+                    offered: win.modes.readOnlyOffered
                     text: win.withKeys(qsTr("Read (Zen, read only)"), "read")
                     icon.source: app.iconUrl("xqt-book-open")
                     onTriggered: win.modes.startReading()

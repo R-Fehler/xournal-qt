@@ -21,6 +21,7 @@ Item {
     z: 10
 
     function start(p, sourceItem) {
+        if (app.refuseWhileReading()) return
         source = sourceItem
         savedCacheBuffer = view.cacheBuffer
         count = Math.max(1, app.pages.selectionCount)

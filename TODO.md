@@ -61,6 +61,13 @@ Block B (`qt/sidebar`), built:
 - [ ] The manual UI audit (`XQT_UI_AUDIT`, `AdaptiveAuditTest`) crashes when its window closes
   (`AppController::selectionHasInk`); found on the way, not looked into. It is skipped in normal runs.
 
+- [x] **E `qt/mode-toolsets`**: a set of tools for each mode, read only that changes nothing (the mode switcher is the
+  one way back), read only for `.md` and `.txt` (their text selected and copied), a `.md` as its source, smaller bars in
+  a small window. Left:
+  text size and colour in the text mode's set (when block D is merged), the look on a real phone (the device lists of
+  [toolbox.md](qt/docs/features/toolbox.md), [zen.md](qt/docs/features/zen.md) and
+  [adaptive-layout.md](qt/docs/features/adaptive-layout.md)).
+
 ### Noted, not picked for 2027-01 (the author's notes of 2026-12-27; kept so nothing is lost)
 
 Picked or not on the author's picker page; move a point into a block when it is picked.
@@ -236,11 +243,17 @@ Remove the different cases to handle, just always on. If power consumption reall
   The crashes at start look alike: get a backtrace (`ci-container.sh jammy`, gdb) before calling them flakes.
   **One cause found** (2026-12-27, block A, a core dump on Qt 6.9.3; about 1 start in 120 under load, the app too):
   `plugins::Watchdog` starts its `thread` before the members declared after it (`engine`, `deadline`, the flags) are
-  set, so `run()` can read a garbage `engine` and interrupt it (`Watchdog.cpp:87`). To do: declare `thread` last in
-  `Watchdog.h`, then see whether the crashes above are gone.
+  set, so `run()` can read a garbage `engine` and interrupt it (`Watchdog.cpp:87`). Block E found the same in a core
+  of `PastedPdfPages` at 0.06 s; both fixed it the same way (`thread` declared last, `WatchdogTest`). Another crash at start now is a
+  new one: get its backtrace.
+  `TextPdf.picturesAreCarriedInsideAPdfTextDocument` again in 2027-01, 9 of 100 runs alone on 4 CPUs. Not looked into
+  further; a likely place: two threads (the tab, the library) open the PDF at once, and `extractPictures`
+  (`HybridOpen.cpp`) removes the unpacked folder and puts its own there while `DocumentImages::unpack` reads it.
 - [ ] Under heavy load (four agents building, 2026-10-07) `StickerToolTest.theSelectionBecomesAStickerOfTheLibraryAndIsOnTheClipboard`,
   `ToolboxTest.aToolHeldThenMovedIsCarriedToAnotherPlace`, `AdaptiveLayoutTest.theHomeScreensPlusAndViewMenusWork` and
   `ColorChooserTest.theHighlighterTakesHighlightColors` failed once each in a full suite; all pass alone.
+  The sticker one, again in 2027-01: `CanvasView::saveSticker` refuses while the job before runs, and that job tells
+  that it is done a moment before its future is ready.
 - [ ] `PageFilesTest.aProtectedDocumentIsExtractedProtectedAndNeverAsXopp` fails about 1 in 3 runs alone (6 of 20 on
   the base of `qt/compat-dead`, 2026-10-07): extracting pages of the protected `locked.pdf` reads it with the wrong key
   at times (qpdf: "/Perms field in encryption dictionary doesn't match expected value"). A race on the file's password

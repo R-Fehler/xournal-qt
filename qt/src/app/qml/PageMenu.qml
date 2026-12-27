@@ -26,6 +26,8 @@ Popup {
     bottomPadding: asSheet ? 12 + safeBottom : 6
 
     property int page: 0
+    /// The window's read only: what changes the document is not offered
+    readonly property bool reading: win.modes.readOnlyOn
     /// The document was shown beside itself at the page (the page grid closes then)
     signal referenced()
     // (the selection's count: read again when the selection changes, also for the same page)
@@ -106,11 +108,13 @@ Popup {
             }
             PageAction {
                 iconName: "xopp-edit-cut"
+                visible: !menu.reading
                 tip: qsTr("Cut %1").arg(menu.what)
                 onClicked: { app.cutPages(menu.pages); menu.close() }
             }
             PageAction {
                 objectName: "pageMenuPaste"
+                visible: !menu.reading
                 iconName: "xopp-edit-paste"
                 tip: app.copiedPages > 1 ? qsTr("Paste %1 pages after").arg(app.copiedPages) : qsTr("Paste after")
                 enabled: app.copiedPages > 0
@@ -118,11 +122,13 @@ Popup {
             }
             PageAction {
                 iconName: "xqt-duplicate"
+                visible: !menu.reading
                 tip: qsTr("Duplicate %1").arg(menu.what)
                 onClicked: { app.duplicatePages(menu.pages); menu.close() }
             }
             PageAction {
                 objectName: "pageMenuDelete"
+                visible: !menu.reading
                 iconName: "xopp-page-delete"
                 tip: qsTr("Delete %1").arg(menu.what)
                 enabled: menu.pages.length < app.pages.count
@@ -130,11 +136,13 @@ Popup {
             }
             PageAction {
                 iconName: "xopp-page-add"
+                visible: !menu.reading
                 tip: qsTr("Insert a page after this one")
                 onClicked: { app.insertPageAfter(menu.lastPage); menu.close() }
             }
             PageAction {
                 objectName: "pageMenuUp"
+                visible: !menu.reading
                 iconName: "xqt-chevron-up"
                 tip: qsTr("Move %1 up").arg(menu.what)
                 enabled: menu.pages[0] > 0
@@ -142,6 +150,7 @@ Popup {
             }
             PageAction {
                 iconName: "xqt-chevron-down"
+                visible: !menu.reading
                 tip: qsTr("Move %1 down").arg(menu.what)
                 enabled: menu.lastPage < app.pages.count - 1
                 onClicked: { app.movePages(menu.pages, menu.lastPage + 2); menu.close() }
@@ -161,6 +170,7 @@ Popup {
             // Writing space beside the slide on this page (or the selected pages): qt/docs/features/note-space.md
             PageAction {
                 objectName: "pageMenuNoteSpace"
+                visible: !menu.reading
                 iconName: "xqt-note-space"
                 tip: qsTr("Space for notes beside the slide…")
                 enabled: menu.visible && app.noteSpaceOf(menu.page).possible === true
@@ -181,11 +191,13 @@ Popup {
             PageLine {
                 text: menu.pages.length > 1 ? qsTr("Background of %1 pages…").arg(menu.pages.length)
                                             : qsTr("Background…")
+                visible: !menu.reading
                 onClicked: { app.requestPageBackground(menu.pages); menu.close() }
             }
             // Another paper size (PageSizeDialog): for the page, or the selection
             PageLine {
                 objectName: "pageMenuPageSize"
+                visible: !menu.reading
                 Layout.fillWidth: false
                 text: qsTr("Size…")
                 enabled: menu.visible && app.pageSizeOf(menu.page).possible === true
@@ -216,12 +228,14 @@ Popup {
             spacing: 0
             PageLine {
                 objectName: "insertPagesItem"
+                visible: !menu.reading
                 text: qsTr("Insert pages…")
                 onClicked: { app.requestInsertPages(menu.lastPage + 1); menu.close() }
             }
             // Pages from a file after this one (PageFiles.qml, qt/docs/features/page-files.md)
             PageAction {
                 objectName: "pageMenuInsertFile"
+                visible: !menu.reading
                 implicitHeight: menu.asSheet ? Math.max(48, menu.target) : 38
                 iconName: "xqt-import"
                 tip: qsTr("Insert pages from a file after this one…")
@@ -230,6 +244,7 @@ Popup {
             }
             PageAction {
                 objectName: "pageMenuRotateLeft"
+                visible: !menu.reading
                 implicitHeight: menu.asSheet ? Math.max(48, menu.target) : 38
                 iconName: "xqt-rotate-left"
                 tip: qsTr("Rotate %1 left").arg(menu.what)
@@ -238,6 +253,7 @@ Popup {
             }
             PageAction {
                 objectName: "pageMenuRotateRight"
+                visible: !menu.reading
                 implicitHeight: menu.asSheet ? Math.max(48, menu.target) : 38
                 iconName: "xqt-rotate-right"
                 tip: qsTr("Rotate %1 right").arg(menu.what)
@@ -247,7 +263,7 @@ Popup {
         }
         Label {
             objectName: "pageMenuRotateReason"
-            visible: (menu.rotation.reason || "") !== ""
+            visible: !menu.reading && (menu.rotation.reason || "") !== ""
             text: menu.rotation.reason || ""
             Layout.fillWidth: true
             Layout.preferredWidth: 1  // (as wide as the menu, not wider: it wraps)
@@ -271,6 +287,7 @@ Popup {
             spacing: 0
             PageLine {
                 text: qsTr("Start a chapter here…")
+                visible: !menu.reading
                 onClicked: { app.requestChapter(menu.page); menu.close() }
             }
             PageAction {

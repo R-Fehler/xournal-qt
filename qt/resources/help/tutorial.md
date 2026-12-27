@@ -180,14 +180,15 @@ Try it: open this tutorial beside itself and scroll the two sides independently.
 ## 11. Full screen, Zen and presenting
 
 - **Full screen** (the button in the tool bar, or **F11**): only the page, the toolbox floating at its edge (its ⋯:
-  present, read only, Zen, search, settings, leave full screen) and the page pill. Esc leaves it.
+  present, Zen, search, settings, leave full screen) and the page pill. Esc leaves it.
 - **Zen** (**⋮ → View → Zen**, or **Ctrl+Alt+Z**): everything around the page goes; a faint dot stays in its lower left
   corner. The pen still writes, and P, H, E and T take the pen, the highlighter, the eraser and the text box. Tap the
-  dot: **Show controls**, **Read only**, the page number (all pages, to go to one), fit the width or the whole page.
-  Esc leaves Zen too. A very small window (a split screen) is in Zen by itself.
-- **Read only** (**⋮ → View → Read only**, or the dot's pill): the pen and the fingers do not write. Tap the left or the
-  right edge of the page for the previous or the next page; a swipe still scrolls, and text of a PDF can still be
-  selected. Try to write and a short note tells you how to write again.
+  dot for the page pill, with the switch that leaves Zen. Esc leaves Zen too. A very small window (a split screen) is in Zen by itself.
+- **The mode** is the first button of the page pill: a tap goes from **ink** to **text on the page** to **read only** and
+  back to ink, and the toolbox changes its tools with it. In Zen, hold the dot instead.
+- **Read only**: nothing changes the document, and the toolbox has the tools for reading. Tap the left or the
+  right edge of the page for the previous or the next page; a swipe still scrolls, and the text of a PDF or a Markdown
+  file can still be selected and copied. Try to write and a short note tells you how to write again.
 - **Read** (**⋮ → View → Read**, or **Ctrl+Alt+R**): Zen and read only together, in full screen. Ctrl+Alt+R again or Esc
   ends it.
 - **Present** (**F5**): full screen on black, one page at a time, from the current page; the arrow keys, Page Up and
@@ -206,13 +207,14 @@ Text you type can be **Markdown**, shown formatted while you type: headings with
 
 - On any page of notes: **Write on the page** in the toolbox (or **Ctrl+Alt+M**), then type.
 - **Text box** (**T**): tap somewhere on the page and type a Markdown text box there.
-- The **formatting bar** under the tool bar does it for you if you do not know the syntax.
+- The **toolbox** does it for you if you do not know the syntax: while you write text, it has bold, headings, lists
+  and the rest where the pens are otherwise.
 
 This tutorial is Markdown too: take the text box tool (**T**), tap into this paragraph and change a word; Esc ends
 writing. (Typing without a tap goes on at the end of the text on the page in view.) Handwriting stays where you drew
 it, also when the text above it gets longer: move it yourself with Select if it should go along.
 
-> **PLACEHOLDER · SCREENSHOT:** a page with a formatted Markdown text, the formatting bar above it.
+> **PLACEHOLDER · SCREENSHOT:** a page with a formatted Markdown text, the formatting on the toolbox beside it.
 
 <div style="page-break-after: always"></div>
 
@@ -221,7 +223,8 @@ it, also when the text above it gets longer: move it yourself with Select if it 
 A Markdown text can also be a document of its own, in two ways:
 
 - **A Markdown file** (`.md`): plain text that other apps (Obsidian, Typora, VS Code, GitHub) open too. Xournal Qt
-  shows it formatted and edits it; nothing else is written into it.
+  shows it formatted and edits it; nothing else is written into it. **Markdown source** beside the mode (**Ctrl+Shift+M**)
+  shows the text as it is written, with its marks, to edit or copy it; again: formatted.
 - **A PDF text document**, like this tutorial: the text lives inside a PDF with notes. You write on it with the pen and
   keep editing the text with the keyboard; any PDF app shows it as a normal PDF, and the Markdown travels inside it
   (⋮ → Export → Export as Markdown gets it out again).

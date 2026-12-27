@@ -83,6 +83,7 @@ class CanvasTextInput;
 class RenderService;
 class StickyNotes;
 class MarkdownBoxResize;
+class DrawnTextSelection;
 
 class CanvasView final: public QObject, public XournalView, public Layout, public RasterHost, public DocumentListener {
     Q_OBJECT
@@ -120,9 +121,15 @@ public:
     size_t pageCount() const { return pages.size(); }
     CanvasPage* getPage(size_t index) const { return pages[index].get(); }
     std::optional<size_t> indexOf(const CanvasPage* page) const;
+    /// A text file: where the first line in view is in its text, and how far below the top of the view (points).
+    std::pair<size_t, double> textAtTop() const;
+    /// Scroll so that this place of the text is `below` the top of the view (points).
+    void showTextAt(size_t offset, double below);
     QRectF pageViewRect(size_t index) const;
     /// Page under a view position (nullptr between pages).
     CanvasPage* pageAt(QPointF viewPos) const;
+    /// The page nearest to a view position (0 when there is none).
+    size_t nearestPage(QPointF viewPos) const;
     /// First and last visible page (first > last if none).
     std::pair<size_t, size_t> visiblePages() const;
 
@@ -185,6 +192,13 @@ public:
     /// Upright again (the double tap, the fits, the chip): about a point of the screen, or the middle
     void resetRotation(std::optional<QPointF> screenAnchor = std::nullopt);
     bool isReadingOnly() const { return readingOnly || replaying; }
+    /// A text file (a .md, a .txt) shown for reading only: a page's text is one element there, so nothing selects
+    /// elements (lifted out of its page, the text would be missing from the file for as long); the select tools are the
+    /// hand. Its text is selected as PDF text is, to copy it (textSelection)
+    bool readsTextFile() const;
+    /// Show the Markdown file as its source, or formatted again (MarkdownFile::showSource): the same part of the text
+    /// stays in view, and the cursor where it is in it.
+    void showTextSource(bool source);
 
     // --- the replay of the timeline (qt/docs/features/timeline.md, "Replay") -----------------------------------------
     /// Shows the document as of bar time `at` of `timeline` (built from this view's document), read-only, until
@@ -407,6 +421,7 @@ public:
     std::optional<QRectF> textColumnAt(size_t page, QPointF pagePoint) const;
 
     // --- PDF text (PDF text tools; port of upstream's PdfElemSelection use and PdfFloatingToolbox) ---
+    // In a text file for reading only (readsTextFile) all of this is about the text it shows: DrawnTextSelection.
     enum class PdfTextMode { Highlight, Underline, Strikethrough, Select };
     void setPdfTextMode(PdfTextMode mode) { pdfTextMode = mode; }
     /// Color of highlights (none: the highlighter's color, as upstream)
@@ -503,6 +518,8 @@ public:
     bool markPdfText(PdfTextMode mode);
     bool copyPdfText();
     void clearPdfTextSelection();
+    /// The text or the pages of a text file changed: what is selected of it is no more (DrawnTextSelection).
+    void textFileChanged();
     bool hasPdfTextSelection() const;
 
     // --- navigation history: jumps (links, page grid, sidebar) can be gone back and forth, like a browser ---
@@ -824,6 +841,10 @@ private:
     std::unique_ptr<MarkdownBoxResize> boxResizer;
     std::unique_ptr<PdfElemSelection> pdfSelection;
     CanvasPage* pdfSelectionPage = nullptr;
+    std::unique_ptr<DrawnTextSelection> textSelection;  ///< the same in a text file for reading only
+    QPointF textSelectionFrom;                          ///< where a drag of the PDF text tool began in it (view)
+    /// Tells of the selected text of a text file (finishPdfSelection's part for it); returns `selected`.
+    bool tellTextSelection(bool selected);
     PdfTextMode pdfTextMode = PdfTextMode::Highlight;
     std::optional<Color> pdfHighlightColor;
     /// A place in the document: a page (kept even if it is moved) and the view's top-left on it (points).

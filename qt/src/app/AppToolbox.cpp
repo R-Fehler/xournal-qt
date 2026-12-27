@@ -66,6 +66,16 @@ bool AppController::entryInHand(const QVariantMap& e) const {
 }
 
 bool AppController::applyToolEntry(const QString& id) {
+    // (read only: a tool that writes is not taken)
+    const QVariantMap e = toolbox ? toolbox->entry(id) : QVariantMap();
+    if (!e.isEmpty() && !ToolboxModel::typesOf(QStringLiteral("read")).contains(e.value("type").toString()) &&
+        refuseWhileReading()) {
+        return false;
+    }
+    return takeToolEntry(id);
+}
+
+bool AppController::takeToolEntry(const QString& id) {
     if (!toolbox) {
         return false;
     }
@@ -171,6 +181,9 @@ bool AppController::applyToolEntry(const QString& id) {
 }
 
 void AppController::takeToolOfType(const QString& type) {
+    if (!ToolboxModel::typesOf(QStringLiteral("read")).contains(type) && refuseWhileReading()) {
+        return;
+    }
     const QString id = toolbox ? toolbox->recentOfType(type) : QString();
     if (!id.isEmpty() && applyToolEntry(id)) {
         return;

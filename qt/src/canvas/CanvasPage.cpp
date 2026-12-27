@@ -1178,7 +1178,10 @@ void CanvasPage::rangeChanged(Range& range) {
     }
 }
 
-void CanvasPage::pageChanged() { rerenderPage(); }
+void CanvasPage::pageChanged() {
+    view.textFileChanged();
+    rerenderPage();
+}
 
 void CanvasPage::elementChanged(const Element* elem) {
     links.reset();

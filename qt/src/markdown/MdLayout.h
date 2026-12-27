@@ -36,6 +36,8 @@ struct Style {
     /// A plain text (MdDocument.h, isPlain): paginate() starts each page's slice with the plain marker. (Drawing
     /// knows it from the source.)
     bool plain = false;
+    /// With plain: the source of a Markdown text (MdRaw.h), its slices with the raw marker.
+    bool raw = false;
 };
 
 /// A link in the text of an item: its bytes in the Pango layout's text, and the index into Layout::links.
@@ -101,6 +103,7 @@ struct Item {
     Color color;
     double lineWidth = 1;
     size_t block = 0;   ///< the top-level block it belongs to
+    bool marker = false;  ///< Text: the bullet or number of a list's item (after the item's own texts)
 };
 
 struct Layout {

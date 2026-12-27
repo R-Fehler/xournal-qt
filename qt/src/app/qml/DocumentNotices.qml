@@ -100,7 +100,7 @@ Item {
         function onLinkTargetFound(name, folder) {
             linkFoundDialog.file = name
             linkFoundDialog.folder = folder
-            linkFoundDialog.open()
+            if (!win.modes.readOnlyOn) linkFoundDialog.open()  // (read only: opened, the link stays)
         }
         function onLinkTargetMissing(name) {
             linkMissingDialog.file = name
@@ -194,12 +194,14 @@ Item {
         property string file: ""
         preferredWidth: 480
         title: qsTr("Document not found")
-        standardButtons: Dialog.Open | Dialog.Cancel
+        standardButtons: win.modes.readOnlyOn ? Dialog.Close : Dialog.Open | Dialog.Cancel
         Label {
             width: linkMissingDialog.availableWidth
             wrapMode: Text.Wrap
-            text: qsTr("\u201c%1\u201d is not where the link says, and nothing like it is in the library. Locate it? "
-                       + "The link then points to the file you choose.").arg(linkMissingDialog.file)
+            text: (win.modes.readOnlyOn
+                   ? qsTr("\u201c%1\u201d is not where the link says, and nothing like it is in the library.")
+                   : qsTr("\u201c%1\u201d is not where the link says, and nothing like it is in the library. Locate it? "
+                          + "The link then points to the file you choose.")).arg(linkMissingDialog.file)
         }
         onAccepted: locateLinkDialog.open()
     }

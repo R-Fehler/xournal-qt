@@ -39,7 +39,7 @@ Writing:
     - Editing: Backspace and Delete, Ctrl+A / C / X / V.
     - Formatting: Ctrl+B / I / E / K (bold, italic, code, link), Ctrl+1 / 2 / 3 / 0 (headings), Tab and Shift+Tab
       (list levels). Each is one undo step; the marks go again when pressed on text that has them.
-  - The formatting bar, a row under the top bar while Markdown is written, has these and the other tools (lists,
+  - The toolbox has these while Markdown is written, where the pens are otherwise, and the other tools (lists,
     check boxes, quote, code block, formula, table editor, rule, image, page break): [md-editor.md](md-editor.md),
     "Formatting bar".
   - Ctrl+Z / Ctrl+Shift+Z and the undo and redo buttons undo and redo in the text being written; once it is done, the

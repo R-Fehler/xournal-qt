@@ -160,7 +160,7 @@ QVariant documentRead(Context& c, const QVariantMap&) {
     std::shared_lock lock(*s.getDocument());
     return QVariantMap{{"pageCount", static_cast<int>(s.getDocument()->getPageCount())},
                        {"currentPage", static_cast<int>(s.getCurrentPageNo())},
-                       {"readOnly", s.isReadOnly() || s.isReplaying()},
+                       {"readOnly", s.isReadOnly() || s.isReplaying() || (c.operations.readingOnly && c.operations.readingOnly())},
                        {"file", QString::fromStdString(s.getDocument()->getFilepath().u8string().empty()
                                                                ? std::string()
                                                                : s.getDocument()->getFilepath().filename().string())}};

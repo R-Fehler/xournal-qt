@@ -17,6 +17,7 @@
 #include "MdHighlight.h"
 #include "MdImages.h"
 #include "MdMath.h"
+#include "MdRaw.h"
 #include "MdText.h"
 
 namespace xqt::md {
@@ -337,10 +338,23 @@ public:
 
 private:
     /// A plain text (Document::plain): its lines one below the other, as they are (wrapped at the box's width), in
-    /// the box's font. The line with the cursor is the raw item (its text is exactly its source).
+    /// the box's font. The line with the cursor is the raw item (its text is exactly its source). The source of a
+    /// Markdown text (Document::raw) has its colours.
     Layout runPlain(const Document& doc) {
         const auto& blocks = doc.root.children;
         out.blocks.resize(blocks.size());
+        raw::Drawn drawn;
+        const std::vector<CodeSpan>& colours = drawn.colours;
+        if (doc.raw) {
+            std::string slice;  // (the layout may be made without the source: its lines are all of it)
+            for (const Block& b: blocks) {
+                slice += (slice.empty() ? "" : "\n") + plainText(b);
+            }
+            drawn = raw::drawn(slice);
+            out.links = drawn.links;
+            out.wikiLinks = drawn.wikiLinks;
+        }
+        size_t colour = 0;  // (the first one that ends after the line's begin)
         for (size_t i = 0; i < blocks.size(); ++i) {
             top = i;
             const Block& b = blocks[i];
@@ -352,9 +366,29 @@ private:
             for (Run& r: runs) {
                 r.flags = 0;
             }
-            auto l = text(runs, {st.size, false, false, st.width, PLAIN_LINE_SPACING});
+            std::vector<CodeSpan> line;
+            const int from = static_cast<int>(b.textBegin);
+            const int to = static_cast<int>(b.textEnd);
+            while (colour < colours.size() && colours[colour].start + colours[colour].length <= from) {
+                ++colour;
+            }
+            for (size_t k = colour; k < colours.size() && colours[k].start < to; ++k) {
+                CodeSpan s = colours[k];
+                const int end = std::min(s.start + s.length, to);
+                s.start = std::max(s.start, from);
+                s.length = end - s.start;
+                s.start -= from;
+                line.push_back(s);
+            }
+            auto l = text(runs, {st.size, false, false, st.width, PLAIN_LINE_SPACING}, line);
             const double h = pangoHeight(l.get());
             const size_t index = addText(std::move(l), 0, y, st.color);
+            for (const raw::LinkPlace& p: drawn.places) {
+                if (p.begin < b.textEnd && p.end > b.textBegin) {
+                    out.items[index].links.push_back({static_cast<int>(std::max(p.begin, b.textBegin)) - from,
+                                                      static_cast<int>(std::min(p.end, b.textEnd)) - from, p.link});
+                }
+            }
             out.blocks[i] = {y, y + h, static_cast<int>(index), {}};
             const size_t next = i + 1 < blocks.size() ? blocks[i + 1].textBegin : NO_SOURCE;
             const bool withCursor = active != NO_SOURCE && active >= b.textBegin && active < next;
@@ -1002,7 +1036,7 @@ private:
                 auto l = text({Run{marker}}, {st.size});
                 const double mw = pangoWidth(l.get());
                 const double my = base - baseline(l.get());
-                addText(std::move(l), right - mw, my, c.color);
+                out.items[addText(std::move(l), right - mw, my, c.color)].marker = true;
             }
             ++n;
             if (parts) {

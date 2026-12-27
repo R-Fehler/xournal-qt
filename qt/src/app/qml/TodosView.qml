@@ -287,6 +287,7 @@ FocusScope {
                     }
                     AdaptiveMenuItem {
                         objectName: "toggleTodoItem"
+                        offered: !win.modes.readOnlyOn
                         text: row.model.done ? qsTr("Mark as open") : qsTr("Mark as done")
                         onTriggered: app.setTodoDone(row.model.path, row.model.rawText, row.model.occurrence, !row.model.done)
                     }
@@ -298,6 +299,7 @@ FocusScope {
                         id: check
                         objectName: "todoCheck"
                         checked: row.model.done
+                        enabled: !win.modes.readOnlyOn
                         // (the document is changed; the list follows the index)
                         onClicked: app.setTodoDone(row.model.path, row.model.rawText, row.model.occurrence, checked)
                         Accessible.name: row.model.done ? qsTr("Mark as open") : qsTr("Mark as done")

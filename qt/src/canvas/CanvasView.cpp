@@ -58,6 +58,7 @@
 
 #include "CanvasMemory.h"
 #include "CanvasPage.h"
+#include "DrawnTextSelection.h"
 #include "MarkdownBoxResize.h"
 #include "MarkdownEditor.h"
 #include "MarkdownFile.h"
@@ -96,6 +97,7 @@ CanvasView::CanvasView(DocumentSession& session, QObject* parent):
         renderService(*session.getApp().getRenderService()),
         viewController(&layout) {
     stickyNotes = std::make_unique<StickyNotes>(*this);
+    textSelection = std::make_unique<DrawnTextSelection>(*this);
     mixedSelection = std::make_unique<MixedSelection>(*this);
     boxResizer = std::make_unique<MarkdownBoxResize>(*this);
     pdfCache = std::make_shared<PdfCache>(session.getDocument()->getPdfDocument(), session.getSettings());
@@ -234,6 +236,7 @@ CanvasView::~CanvasView() {
     curtainLayer.hide();
     endTextEditing();
     pdfSelection.reset();
+    textSelection->clear();
     selection.reset();  // the selected elements go back into the document
     if (markdownSelection) {
         for (const Layer* note: markdownSelection->notes) {
@@ -310,6 +313,11 @@ CanvasPage* CanvasView::canvasPageOf(const XojPage* page) const {
     return nullptr;
 }
 
+size_t CanvasView::nearestPage(QPointF viewPos) const {
+    const size_t page = layout.nearestPage(viewController.viewToContent(viewPos), viewController.zoom());
+    return pages.empty() ? 0 : std::min(page, pages.size() - 1);
+}
+
 void CanvasView::cancelRenders() {
     std::unordered_set<const PageRaster*> rasters;
     for (const auto& p: pages) {
@@ -319,6 +327,7 @@ void CanvasView::cancelRenders() {
 }
 
 void CanvasView::rebuildPages() {
+    textFileChanged();
     stickyNotes->pageGoing(stickyNotes->selectedPage());
     mixedSelection->pageGoing(mixedSelection->selectedPage());
     boxResizer->pagesGoing();
@@ -1417,7 +1426,9 @@ bool CanvasView::tapAt(QPointF viewPos) {
         }
     }
     // A web address in a text on the page comes first: it lies on top of the PDF
-    if (auto text = textLinkAt(viewPos)) {
+    // (the source of a .md being written: a tap puts the cursor into an address, as into any other text; Ctrl + click
+    // follows it)
+    if (auto text = textMode() && session.isTextSource() ? std::nullopt : textLinkAt(viewPos)) {
         Q_EMIT linkTapped(text->uri, text->page, viewController.viewToScreen(text->viewRect));
         return true;
     }
@@ -1689,9 +1700,32 @@ std::optional<CanvasView::MathError> CanvasView::mathErrorAt(QPointF viewPos) co
 
 // --- PDF text ----------------------------------------------------------------------------------------------------
 
-bool CanvasView::hasPdfTextSelection() const { return pdfSelection && pdfSelection->isFinalized(); }
+bool CanvasView::hasPdfTextSelection() const {
+    return textSelection->active() || (pdfSelection && pdfSelection->isFinalized());
+}
+
+bool CanvasView::tellTextSelection(bool selected) {
+    if (!selected) {
+        Q_EMIT pdfTextSelectionCleared();
+        return false;
+    }
+    // Like upstream: the selected text becomes the primary selection (middle click paste).
+    if (QClipboard* cb = QGuiApplication::clipboard(); cb->supportsSelection()) {
+        cb->setText(QString::fromStdString(textSelection->text()), QClipboard::Selection);
+    }
+    Q_EMIT pdfTextSelected(viewController.viewToScreen(textSelection->box()));
+    return true;
+}
+
+void CanvasView::textFileChanged() {
+    if (textSelection->clear()) {
+        Q_EMIT pdfTextSelectionCleared();
+        Q_EMIT updateRequested();
+    }
+}
 
 void CanvasView::clearPdfTextSelection() {
+    textFileChanged();
     if (!pdfSelection) {
         return;
     }
@@ -1705,6 +1739,9 @@ void CanvasView::clearPdfTextSelection() {
 }
 
 bool CanvasView::selectPdfTextAt(QPointF viewPos, bool wholeLine) {
+    if (readsTextFile()) {
+        return tellTextSelection(textSelection->selectAt(viewPos, wholeLine));
+    }
     const auto idx = layout.pageAt(viewController.viewToContent(viewPos), viewController.zoom());
     if (!idx || *idx >= pages.size()) {
         return false;
@@ -1723,6 +1760,9 @@ bool CanvasView::selectPdfTextAt(QPointF viewPos, bool wholeLine) {
 }
 
 bool CanvasView::selectPdfTextBetween(QPointF from, QPointF to) {
+    if (readsTextFile()) {
+        return tellTextSelection(textSelection->selectBetween(from, to));
+    }
     const auto idx = layout.pageAt(viewController.viewToContent(from), viewController.zoom());
     if (!idx || *idx >= pages.size()) {
         return false;
@@ -1740,6 +1780,9 @@ bool CanvasView::selectPdfTextBetween(QPointF from, QPointF to) {
 }
 
 bool CanvasView::dragPdfSelection(QPointF viewPos, bool startEnd) {
+    if (textSelection->active()) {
+        return textSelection->drag(viewPos, startEnd) && tellTextSelection(true);
+    }
     if (!pdfSelection || !pdfSelectionPage) {
         return false;
     }
@@ -1767,6 +1810,9 @@ bool CanvasView::dragPdfSelection(QPointF viewPos, bool startEnd) {
 }
 
 std::string CanvasView::selectedPdfText() const {
+    if (textSelection->active()) {
+        return textSelection->text();
+    }
     return pdfSelection && pdfSelection->isFinalized() ? pdfSelection->getSelectedText() : std::string();
 }
 
@@ -1797,6 +1843,9 @@ static QRectF selectedTextOnPage(const PdfElemSelection* selection) {
 }
 
 QRectF CanvasView::pdfSelectionBox() const {
+    if (textSelection->active()) {
+        return textSelection->box();
+    }
     if (!hasPdfTextSelection() || !pdfSelectionPage) {
         return {};
     }
@@ -1811,6 +1860,12 @@ QRectF CanvasView::pdfSelectionBox() const {
 }
 
 void CanvasView::scrollToPdfSelection() {
+    // (a little air around it, so it does not sit right at the edge)
+    if (textSelection->active()) {
+        const auto [page, part] = textSelection->firstPart();
+        viewController.scrollToPageRect(page, part.adjusted(-20, -40, 20, 40));
+        return;
+    }
     if (!hasPdfTextSelection() || !pdfSelectionPage) {
         return;
     }
@@ -1819,11 +1874,13 @@ void CanvasView::scrollToPdfSelection() {
     if (!idx || onPage.isNull()) {
         return;
     }
-    // A little air around it, so it does not sit right at the edge
     viewController.scrollToPageRect(*idx, onPage.adjusted(-20, -40, 20, 40));
 }
 
 bool CanvasView::pdfTextSelectionContains(QPointF viewPos) const {
+    if (textSelection->active()) {
+        return textSelection->contains(viewPos);
+    }
     if (!hasPdfTextSelection() || !pdfSelectionPage) {
         return false;
     }
@@ -1846,6 +1903,9 @@ bool CanvasView::pdfTextSelectionContains(QPointF viewPos) const {
 }
 
 QRectF CanvasView::pdfSelectionEnds() const {
+    if (textSelection->active()) {
+        return textSelection->ends();
+    }
     if (!pdfSelection || !pdfSelectionPage) {
         return {};
     }
@@ -1883,6 +1943,10 @@ bool CanvasView::playAt(CanvasPage& page, double x, double y) {
 
 void CanvasView::pdfTextPress(CanvasPage& page, double x, double y) {
     clearPdfTextSelection();
+    if (readsTextFile()) {
+        textSelectionFrom = pageViewRect(*indexOf(&page)).topLeft() + QPointF(x, y) * viewController.zoom();
+        return;
+    }
     if (page.getPage()->getPdfPageNr() == npos) {
         return;  // no PDF on this page
     }
@@ -1894,6 +1958,11 @@ void CanvasView::pdfTextPress(CanvasPage& page, double x, double y) {
 }
 
 void CanvasView::pdfTextMove(CanvasPage& page, double x, double y) {
+    if (readsTextFile()) {
+        const QPointF to = pageViewRect(*indexOf(&page)).topLeft() + QPointF(x, y) * viewController.zoom();
+        selectPdfTextBetween(textSelectionFrom, to);
+        return;
+    }
     if (pdfSelection && pdfSelectionPage == &page && !pdfSelection->isFinalized()) {
         pdfSelection->currentPos(x, y,
                                  PdfElemSelection::selectionStyleForToolType(session.getToolHandler()->getToolType()));
@@ -1938,7 +2007,7 @@ bool CanvasView::finishPdfSelection(CanvasPage& page, XojPdfPageSelectionStyle s
 
 bool CanvasView::markPdfText(PdfTextMode mode) {
     // Port of PdfFloatingToolbox::createStrokes: marker strokes over the selected text lines.
-    if (!hasPdfTextSelection() || mode == PdfTextMode::Select || isReadingOnly()) {
+    if (!pdfSelection || !hasPdfTextSelection() || mode == PdfTextMode::Select || isReadingOnly()) {
         return false;
     }
     const auto textRects = pdfSelection->getSelectedTextRects();
@@ -2041,7 +2110,7 @@ bool CanvasView::copyPdfText() {
     if (!hasPdfTextSelection()) {
         return false;
     }
-    QGuiApplication::clipboard()->setText(QString::fromStdString(pdfSelection->getSelectedText()));
+    QGuiApplication::clipboard()->setText(QString::fromStdString(selectedPdfText()));
     return true;
 }
 
@@ -2190,6 +2259,14 @@ void CanvasView::clearNavigation() {
 }
 
 void CanvasView::selectAllOnPage() {
+    if (readsTextFile()) {
+        // All of its text, not only the page's: its pages are only where the text is broken
+        clearPdfTextSelection();
+        if (textSelection->selectAll()) {
+            Q_EMIT pdfTextSelected(viewController.viewToScreen(textSelection->box()));
+        }
+        return;
+    }
     // Port of Control::selectAllOnPage
     const size_t pageNr = currentPageNo();
     const auto scope = actingScope(pageNr);
@@ -2328,6 +2405,77 @@ bool CanvasView::markdownBoxAt(CanvasPage& page, double x, double y) const {
 
 bool CanvasView::textMode() const { return session.isEditableText() && !isReadingOnly(); }
 
+void CanvasView::showTextSource(bool source) {
+    // The place kept: what of the text is at the top of the view, and the cursor
+    const std::optional<size_t> cursor =
+            markdownEditor ? std::optional<size_t>(markdownEditor->cursorPosition()) : std::nullopt;
+    const auto [top, below] = textAtTop();
+    MarkdownFile::showSource(session, source);
+    showTextAt(top, below);
+    if (cursor && textMode() && ensureTextEditor()) {
+        markdownEditor->setCursorPosition(*cursor);
+    }
+}
+
+std::pair<size_t, double> CanvasView::textAtTop() const {
+    const double zoom = viewController.zoom();
+    const double viewTop = viewController.visibleContentRect().top();
+    Document& doc = *session.getDocument();
+    std::shared_lock lock(doc);
+    std::vector<md::Part> parts;
+    TextDocument::flowText(doc, 0, nullptr, &parts);
+    // The first line that begins in view (the next page's first one, when this page has none)
+    for (size_t i = 0; i < parts.size() && i < pages.size(); ++i) {
+        const QRectF rect = layout.pageRect(i, zoom);
+        const Text* box = rect.bottom() > viewTop ? TextDocument::pageBoxOf(doc.getPage(i)) : nullptr;
+        if (!box) {
+            continue;
+        }
+        const double top = (rect.top() - viewTop) / zoom + box->getTransformation().shift.y;
+        const md::Part& part = parts[i];
+        for (const md::Item& it: md::cachedLayout(box->getText(), md::styleOf(*box)).items) {
+            if (it.kind != md::Item::Kind::Text || it.height <= 0 || top + it.y + it.height / 2 < 0) {
+                continue;
+            }
+            for (const md::SourceMap& m: it.sources) {
+                if (m.source != md::NO_SOURCE && m.source >= part.prefix) {
+                    return {part.begin + (m.source - part.prefix), top + it.y};
+                }
+            }
+        }
+    }
+    return {parts.empty() ? 0 : parts.back().end, 0};
+}
+
+void CanvasView::showTextAt(size_t offset, double below) {
+    PageRef page;
+    double y = 0;
+    {
+        Document& doc = *session.getDocument();
+        std::shared_lock lock(doc);
+        std::vector<md::Part> parts;
+        TextDocument::flowText(doc, 0, nullptr, &parts);
+        for (size_t i = 0; i < parts.size() && !page; ++i) {
+            const Text* box = TextDocument::pageBoxOf(doc.getPage(i));
+            if (!box || (parts[i].end <= offset && i + 1 < parts.size())) {
+                continue;
+            }
+            // (from there on: a mark that is not drawn has no place of its own)
+            const size_t from = std::max(offset, parts[i].begin) - parts[i].begin + parts[i].prefix;
+            const auto drawn = md::sourceRects(*box, from, box->getText().size());
+            if (!drawn.empty() || i + 1 == parts.size()) {
+                page = doc.getPage(i);
+                y = drawn.empty() ? 0 : drawn.front().y;
+            }
+        }
+    }
+    if (page) {
+        restorePlace({page, {currentPlace().offset.x(), y - below}});
+    }
+}
+
+bool CanvasView::readsTextFile() const { return session.isEditableText() && isReadingOnly(); }
+
 void CanvasView::textPress(CanvasPage& page, double x, double y) {
     if (markdownEditor && (markdownEditor->toggleCheckBox(page, x, y) || markdownEditor->tapAnywhere(page, x, y))) {
         return;
@@ -2396,7 +2544,7 @@ void CanvasView::startMarkdown(size_t pageNo, bool pageText, double x, double y)
     if (textMode()) {
         // A text file: as it was opened (its boxes' style wins where there are boxes)
         markdownEditor = std::make_unique<MarkdownEditor>(*this, session, pageNo, true, x, y,
-                                                          MarkdownFile::style(*session.textFile()));
+                                                          MarkdownFile::style(session));
         Q_EMIT textEditingChanged(true);
         Q_EMIT updateRequested();
         return;
@@ -2653,6 +2801,9 @@ void CanvasView::updateVisibility() {
 void CanvasView::setReadingOnly(bool on) {
     if (on == readingOnly) {
         return;
+    }
+    if (readsTextFile()) {
+        textFileChanged();  // (what is selected to copy it: the text is written again)
     }
     readingOnly = on;
     if (on) {
@@ -3089,6 +3240,7 @@ void CanvasView::documentChanged(DocumentChangeType type) {
 }
 
 void CanvasView::pageSizeChanged(size_t page) {
+    textFileChanged();
     if (page < pages.size()) {
         // A page in view, or one with a picture, is rendered again; the others when they come into view
         // (updateVisibility), so that a change of many pages at once (space for notes on all of them) does not render
@@ -3108,6 +3260,7 @@ void CanvasView::pageChanged(size_t page) {
 }
 
 void CanvasView::pageInserted(size_t page) {
+    textFileChanged();
     PageRef ref;
     {
         std::shared_lock lock(*session.getDocument());
@@ -3129,6 +3282,7 @@ void CanvasView::pageInserted(size_t page) {
 }
 
 void CanvasView::pageDeleted(size_t page) {
+    textFileChanged();
     const NavPoint here = isPrimary() ? NavPoint{} : currentPlace();
     if (page < pages.size()) {
         stickyNotes->pageGoing(pages[page].get());

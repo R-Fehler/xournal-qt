@@ -3,6 +3,7 @@
 #include <cctype>
 
 #include "MdDocument.h"
+#include "MdRaw.h"
 
 namespace xqt::md::tasks {
 
@@ -104,7 +105,7 @@ std::vector<Task> find(std::string_view source) {
         source.find("[X]") == std::string_view::npos) {
         return out;
     }
-    const Document doc = parse(source);
+    const Document doc = raw::parseContent(source);
     if (doc.plain) {
         return out;
     }

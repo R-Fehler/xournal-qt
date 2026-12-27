@@ -46,6 +46,7 @@ Item {
     PillPane {
         id: undoPill
         objectName: "dockUndoPill"
+        visible: win.modes.docMode !== "read"  // (read only: nothing to undo)
         anchors.left: parent.left
         anchors.leftMargin: 10 + Math.max(0, win.layout.canvasControlsLeft - canvas.x)
         anchors.bottom: parent.bottom

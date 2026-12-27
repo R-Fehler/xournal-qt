@@ -126,7 +126,12 @@ bool CanvasActions::canUngroup() const { return shown && !readingOnly() && shown
 bool CanvasActions::groupSelection() { return shown && !readingOnly() && shown->groupSelection(); }
 bool CanvasActions::ungroupSelection() { return shown && !readingOnly() && shown->ungroupSelection(); }
 
-bool CanvasActions::copySelection() { return copiedIf(shown && shown->copySelection()); }  // (also a selected note)
+bool CanvasActions::copySelection() {
+    if (shown && !shown->hasAnySelection() && shown->hasPdfTextSelection()) {
+        return copyPdfText();
+    }
+    return copiedIf(shown && shown->copySelection());  // (also a selected note)
+}
 
 bool CanvasActions::cutSelection() {
     if (!shown || readingOnly()) {
@@ -159,10 +164,13 @@ bool CanvasActions::canPaste() const {
 }
 
 void CanvasActions::selectAllOnPage() {
-    if (shown) {
-        chooseSelectTool(TOOL_SELECT_REGION);  // (so that the selection can be moved right away)
-        shown->selectAllOnPage();
+    if (!shown) {
+        return;
     }
+    if (!shown->readsTextFile()) {  // (there it selects the text, to copy it)
+        chooseSelectTool(TOOL_SELECT_REGION);  // (so that the selection can be moved right away)
+    }
+    shown->selectAllOnPage();
 }
 
 bool CanvasActions::insertImage(const QUrl& url) {

@@ -1151,6 +1151,13 @@ std::string DocumentSession::currentText(bool lock) const {
 
 void DocumentSession::textEdited() { updateModified(); }
 
+void DocumentSession::setTextSource(bool on) {
+    if (textSource != on) {
+        textSource = on;
+        Q_EMIT textSourceChanged();
+    }
+}
+
 bool DocumentSession::textChangedOnDisk(std::string& bytes) {
     if (!text || hasFilePath() || isSaving()) {
         return false;

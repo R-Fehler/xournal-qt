@@ -76,7 +76,8 @@ the text has a bookmark of its own (the page's).
 ## Editing a PDF text document
 
 - It opens in the notes model: the flow is the page's Markdown text written on the page (WYSIWYG), the pen writes
-  ink on top, and the formatting bar is shown as for a `.md`.
+  ink on top, and the toolbox has the formatting while the text is written ([toolbox.md](toolbox.md), "A set for each
+  mode").
 - **Typing goes into the flow without a click:** a key typed while nothing is being written starts writing the
   flow at the end of what the page in view holds of it (as the writing button starts it; on the flow's last page at
   the very end of the text, and when the page in view is after the flow, there too). The formatting bar's tools do

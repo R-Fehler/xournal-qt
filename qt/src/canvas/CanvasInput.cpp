@@ -430,6 +430,12 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
             actionStart(ev);
             break;
         case QEvent::MouseMove:
+            if (linkPress && deviceClassPressed && runningDeviceClass == DeviceClass::Mouse && view.readsTextFile() &&
+                readsWithMouse(linkPress->viewPos) &&
+                std::hypot(viewPos.x() - linkPress->viewPos.x(), viewPos.y() - linkPress->viewPos.y()) >
+                        QGuiApplication::styleHints()->startDragDistance()) {
+                readPress = std::exchange(linkPress, std::nullopt);  // a link's text is selected as any other
+            }
             if (readTextDragging && deviceClassPressed && runningDeviceClass == DeviceClass::Mouse) {
                 view.selectPdfTextBetween(readPress->viewPos, viewPos);
                 break;
@@ -440,8 +446,10 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
                     break;  // (still a click)
                 }
                 lastReadClick.reset();  // (a drag is no click: the next one starts counting again)
-                // On PDF text: select from there; beside it: the hand, from where it was pressed
-                if (view.selectPdfTextAt(readPress->viewPos, false)) {
+                // On PDF text: select from there; beside it, or with the hand taken for it: scroll, from where it was
+                // pressed
+                if (view.getSession().getToolHandler()->getToolType() != TOOL_HAND &&
+                    view.selectPdfTextAt(readPress->viewPos, false)) {
                     readTextDragging = true;
                     view.selectPdfTextBetween(readPress->viewPos, viewPos);
                     break;
@@ -525,7 +533,7 @@ bool CanvasInput::readsWithMouse(QPointF viewPos) const {
         return false;  // (a read-only file or the replay: as before)
     }
     const ToolType toolType = s.getToolHandler()->getToolType();
-    if (isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType) ||
+    if ((!view.readsTextFile() && (isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType))) ||
         toolType == TOOL_LASER_POINTER_PEN || toolType == TOOL_LASER_POINTER_HIGHLIGHTER) {
         return false;  // (the select tools select as they do; the laser points)
     }
@@ -768,7 +776,7 @@ bool CanvasInput::actionStart(const Event& event) {
     const bool snipping = snip::isArmed() && isSelectToolType(toolType);
     if (view.textMode() && toolType != TOOL_HAND && !snipping) {
         this->textPress = true;
-        if ((event.state & GDK_CONTROL_MASK) && view.tapAt(event.viewPos)) {
+        if ((event.state & GDK_CONTROL_MASK) && (view.followLinkAt(event.viewPos) || view.tapAt(event.viewPos))) {
             return true;  // Ctrl + click: a link is followed (as in text editors)
         }
         if (currentPage) {
@@ -778,15 +786,18 @@ bool CanvasInput::actionStart(const Event& event) {
         return true;
     }
     // A read-only document (a Markdown file shown): every tool is the hand. A document shown for reading only (the
-    // reference beside another one): every tool but the select tools, which select to copy.
-    const bool readingTool = isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType);
+    // reference beside another one): every tool but the select tools, which select to copy
+    // (elements: not in a text file, CanvasView::readsTextFile).
+    const bool textTool = xoj::tool::isPdfSelectionTool(toolType);
+    const bool selectTool = isSelectToolType(toolType) || textTool;
+    const bool readingTool = textTool || (selectTool && !view.readsTextFile());
     // The laser pointer changes nothing: it points on documents shown for reading too
     const bool laser = toolType == TOOL_LASER_POINTER_PEN || toolType == TOOL_LASER_POINTER_HIGHLIGHTER;
     this->readOnlyPress = (view.getSession().isReadOnly() || (view.isReadingOnly() && !readingTool)) &&
                           toolType != TOOL_HAND && !laser && !snipping;  // (a snip only reads)
     // (the window's read only: a stroke tried with a writing tool is told once, CanvasView::writingRefused)
-    this->refusedPress =
-            this->readOnlyPress && view.isReadingOnly() && !view.getSession().isReadOnly() && !view.replay();
+    this->refusedPress = this->readOnlyPress && !selectTool && view.isReadingOnly() &&
+                         !view.getSession().isReadOnly() && !view.replay();
     if (view.replay() && !snipping) {
         // replaying (qt/docs/features/timeline.md): every tool scrolls, a tap goes to its moment
         this->readOnlyPress = true;

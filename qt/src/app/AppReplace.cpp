@@ -53,7 +53,7 @@ void AppController::setSearchRegex(bool on) {
     }
 }
 
-bool AppController::canReplace() const { return session() && replace::canReplace(*session()); }
+bool AppController::canReplace() const { return !readingMode && session() && replace::canReplace(*session()); }
 
 QString AppController::replaceCurrent(const QString& with) {
     DocumentSession* s = session();

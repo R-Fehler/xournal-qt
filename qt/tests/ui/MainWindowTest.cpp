@@ -73,6 +73,7 @@
 #include "canvas/CanvasView.h"
 #include "canvas/CanvasMemory.h"
 #include "canvas/CanvasPage.h"
+#include "markdown/MdBox.h"
 #include "canvas/StickyNotes.h"
 #include "markdown/MdBox.h"
 #include "markdown/MdImages.h"
@@ -1778,17 +1779,22 @@ TEST_F(HomeScreenTest, aNewTextDocumentIsAPdfInPdfFilesMode) {
     EXPECT_TRUE(xqt::HybridPdf::isHybrid(root / "Report.pdf"));
     EXPECT_FALSE(fs::exists(root / "Report.md"));
     EXPECT_TRUE(controller->textNotes());
-    auto* bar = findItem("markdownFormatBar");
-    ASSERT_NE(bar, nullptr);
-    until([&] { return bar->isVisible(); });
-    EXPECT_TRUE(bar->isVisible());
+    // (the pens on the toolbox, to write on it; its formatting there while the text is written, no bar of its own)
+    auto formatting = [&] {
+        QQuickItem* bold = findItem("railApp_mdBold");
+        return bold && bold->isVisible();
+    };
     const QString tool = controller->tool();
     type("Hello");
+    until(formatting);
+    EXPECT_TRUE(formatting()) << "while the text is written";
+    EXPECT_FALSE(findItem("markdownFormatBar")->isVisible());
     key(Qt::Key_Escape);  // (done writing)
     EXPECT_EQ(controller->tool(), tool) << "the tools stay the notes' tools";
     type(" world");  // (again, without a click)
     key(Qt::Key_Escape);
-    EXPECT_TRUE(bar->isVisible()) << "shown while nothing is written, as for a .md";
+    until([&] { return !formatting(); });
+    EXPECT_FALSE(formatting()) << "done writing: the pens again";
     EXPECT_TRUE(controller->modified());
     ASSERT_TRUE(controller->save());
     auto loaded = xqt::DocumentSession::loadFile(root / "Report.pdf");
@@ -5437,7 +5443,7 @@ TEST_F(MainWindowTest, theCanvasKeepsItsInputWhilePdfTextIsSelected) {
 
 // Reading with a mouse (qt/docs/features/zen.md, "Selecting text with the mouse"): the left button selects PDF text as
 // in any reader (a drag from a word, two clicks the word); the right one opens the menu only; the pen in hand draws
-// nothing; a tool that writes taken from the bar ends read only.
+// nothing, and none that writes is taken; the mode switcher is the way back to ink.
 TEST_F(MainWindowTest, readingTheLeftButtonSelectsTextAndTheRightOpensTheMenu) {
     ASSERT_TRUE(controller->openPath(fixturePath(u8"packaged_xopp/pdfBackground/old.xopp")));
     wait(100);
@@ -5514,11 +5520,14 @@ TEST_F(MainWindowTest, readingTheLeftButtonSelectsTextAndTheRightOpensTheMenu) {
     QMetaObject::invokeMethod(pill, "close");
     wait(100);
 
-    // The pen taken from the bar: ink again, and the left button draws
+    // A tool that writes is not taken; the mode switcher: ink again, and the left button draws
     controller->selectTool("highlighter");
-    controller->selectTool("pen");
+    wait(50);
+    EXPECT_EQ(controller->tool(), "pen");
+    EXPECT_TRUE(window->property("readOnlyOn").toBool()) << "a tool does not end read only";
+    QMetaObject::invokeMethod(find<QObject>("docModeButton"), "clicked");
     until([&] { return !window->property("readOnlyOn").toBool(); });
-    EXPECT_FALSE(window->property("readOnlyOn").toBool()) << "a tool that writes ends read only";
+    EXPECT_FALSE(window->property("readOnlyOn").toBool());
     wait(200);
     QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, beside);
     for (int k = 1; k <= 4; ++k) {
@@ -9535,16 +9544,27 @@ TEST_F(FolderChooserWindowTest, theDownloadFolderCanBeOpenedAsLibrary) {
               QString::fromStdString(xqt::Library(phone.sharedDownloads).root().string()));
 }
 
-// The formatting bar (qt/docs/features/md-editor.md): shown while Markdown is written on the page; its buttons change
-// the text at the cursor; the table editor edits cells in a grid and writes a pipe table.
+// The formatting (qt/docs/features/md-editor.md, "Formatting bar"): on the toolbox while Markdown is written on the
+// page; its buttons change the text at the cursor; the table editor edits cells in a grid and writes a pipe table.
 TEST_F(MainWindowTest, theFormattingBarAndTheTableEditor) {
     controller->setMarkdownInPanel(false);
+    // (a tool of the rail: scrolled into sight, tapped)
+    auto tap = [&](const char* name) {
+        QQuickItem* cell = findItem(QString("railApp_") + name);
+        ASSERT_NE(cell, nullptr) << name;
+        QMetaObject::invokeMethod(findItem("toolbox"), "reveal", Q_ARG(QVariant, QVariant::fromValue(cell)));
+        wait(20);
+        click(cell);
+    };
+    auto checked = [&](const char* button) { return find<QQuickItem>(button)->property("checked").toBool(); };
     auto* bar = find<QQuickItem>("markdownFormatBar");
     ASSERT_NE(bar, nullptr);
     EXPECT_FALSE(bar->isVisible()) << "not while nothing is written";
     ASSERT_TRUE(controller->writeMarkdownOnPage());
     wait(50);
-    EXPECT_TRUE(bar->isVisible()) << "while Markdown is written on the page";
+    EXPECT_FALSE(bar->isVisible()) << "one place: the toolbox";
+    until([&] { return findItem("railApp_mdBold") != nullptr; });
+    ASSERT_NE(findItem("railApp_mdBold"), nullptr) << "while Markdown is written on the page";
     auto* canvasItem = find<QQuickItem>("canvas");
     auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
     ASSERT_NE(view, nullptr);
@@ -9552,27 +9572,25 @@ TEST_F(MainWindowTest, theFormattingBarAndTheTableEditor) {
     ASSERT_NE(editor, nullptr);
     type("Title");
 
-    // The heading buttons (a wide window: no menu): Heading 1; its button is the one highlighted at the cursor
-    EXPECT_FALSE(find<QQuickItem>("mdBlockButton")->isVisible()) << "room for the kinds as buttons";
-    EXPECT_TRUE(findItem("mdParagraph")->property("highlighted").toBool());
-    click(findItem("mdHeading1"));
+    // The heading buttons: Heading 1; its button is the one checked at the cursor
+    EXPECT_TRUE(checked("toolMdParagraph"));
+    tap("mdHeading1");
     EXPECT_EQ(editor->text(), "# Title");
-    EXPECT_TRUE(findItem("mdHeading1")->property("highlighted").toBool()) << "the level at the cursor";
-    EXPECT_FALSE(findItem("mdParagraph")->property("highlighted").toBool());
+    EXPECT_TRUE(checked("toolMdHeading1")) << "the level at the cursor";
+    EXPECT_FALSE(checked("toolMdParagraph"));
     EXPECT_TRUE(canvasItem->hasActiveFocus()) << "the text keeps the keys";
 
     // Bold around the selected word, the button checked
     key(Qt::Key_Return);
     type("word");
     key(Qt::Key_Left, Qt::ControlModifier | Qt::ShiftModifier);
-    auto* bold = find<QQuickItem>("mdBold");
-    EXPECT_FALSE(bold->property("checked").toBool());
-    click(bold);
+    EXPECT_FALSE(checked("toolMdBold"));
+    tap("mdBold");
     EXPECT_EQ(editor->text(), "# Title\n\n**word**");
-    EXPECT_TRUE(bold->property("checked").toBool()) << "bold at the cursor";
+    EXPECT_TRUE(checked("toolMdBold")) << "bold at the cursor";
 
     // A new table: typed in its cells, a column removed, the pipe in a cell escaped
-    click(find<QQuickItem>("mdTable"));
+    tap("mdTable");
     auto* table = find<QObject>("tableEditor");
     ASSERT_NE(table, nullptr);
     ASSERT_TRUE(waitOpened(table, true));
@@ -9607,8 +9625,8 @@ TEST_F(MainWindowTest, theFormattingBarAndTheTableEditor) {
     // Edited again: the table at the cursor is read into the grid; its first column centered
     editor->setCursorPosition(editor->text().find("a\\|b") + 1);
     wait(20);
-    EXPECT_TRUE(find<QQuickItem>("mdTable")->property("checked").toBool()) << "in a table";
-    click(find<QQuickItem>("mdTable"));
+    EXPECT_TRUE(checked("toolMdTable")) << "in a table";
+    tap("mdTable");
     ASSERT_TRUE(waitOpened(table, true));
     auto* cell = findItem("tableCell1_0");
     ASSERT_NE(cell, nullptr);
@@ -9624,7 +9642,7 @@ TEST_F(MainWindowTest, theFormattingBarAndTheTableEditor) {
                               "|      |       |\n\n");
 
     // Cancel changes nothing
-    click(find<QQuickItem>("mdTable"));
+    tap("mdTable");
     ASSERT_TRUE(waitOpened(table, true));
     click(findItem("tableCancel"));
     ASSERT_TRUE(waitOpened(table, false));
@@ -9689,6 +9707,314 @@ TEST_F(HomeScreenMarkdownTest, aMarkdownFileHasTheFormattingBar) {
     const size_t line = text.rfind('\n', hello);
     EXPECT_EQ(text.substr(line + 1, 6), "- [ ] ") << text.substr(line + 1, 40);
     EXPECT_TRUE(find<QQuickItem>("mdTaskList")->property("checked").toBool());
+}
+
+// A .md has two modes, written and read only (qt/docs/features/zen.md, "Read only"; qt/mode-toolsets): the switcher goes
+// from one to the other; read only has reading's tools instead of the formatting, nothing typed or tapped changes the
+// text, and Zen and full screen work with it as in any document
+TEST_F(HomeScreenMarkdownTest, aMarkdownFileIsReadOnlyByTheModeSwitcher) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
+    wait(100);
+    auto* canvas = find<QQuickItem>("canvas");
+    auto* bar = find<QQuickItem>("markdownFormatBar");
+    auto* box = find<QQuickItem>("toolbox");
+    auto* mode = find<QQuickItem>("docModeButton");
+    auto text = [&] { return controller->tabManager().currentSession()->currentText(); };
+    auto reads = [&] { return window->property("readOnlyOn").toBool(); };
+    ASSERT_TRUE(mode->isVisible()) << "a text file can be read only too";
+    EXPECT_EQ(mode->property("mode").toString(), "text") << "no ink in a text file";
+    click(canvas);
+    type("Hello");
+    const std::string before = text();
+    ASSERT_NE(before.find("Hello"), std::string::npos);
+
+    click(mode);
+    wait(300);
+    ASSERT_TRUE(reads());
+    EXPECT_EQ(mode->property("mode").toString(), "read");
+    EXPECT_FALSE(bar->isVisible()) << "no formatting";
+    EXPECT_TRUE(box->isVisible()) << "reading's tools";
+    EXPECT_TRUE(find<QQuickItem>("handButton")->isVisible());
+    EXPECT_FALSE(find<QQuickItem>("toolboxUndoButton")->isVisible());
+    EXPECT_FALSE(controller->canUndo());
+    // Clicked and typed: nothing (the click is a reader's)
+    click(canvas);
+    type("World");
+    key(Qt::Key_Return);
+    key(Qt::Key_Backspace);
+    controller->formatMarkdown("bold", "");
+    EXPECT_FALSE(controller->writeMarkdownTable({QVariant(QStringList{"a", "b"})}, {}));
+    EXPECT_FALSE(controller->insertMarkdownImages({QUrl::fromLocalFile("/nowhere.png")}));
+    controller->undo();
+    EXPECT_EQ(text(), before);
+    // The page's text is no element to select: lifted out, it would be missing from the file
+    controller->selectTool("selectRect");
+    ASSERT_EQ(controller->tool(), "selectRect");
+    click(canvas);
+    EXPECT_EQ(text(), before);
+    controller->selectAllOnPage();
+    EXPECT_EQ(text(), before);
+    // The edges: a screen on, on one continuous page; the next page, on pages
+    controller->firstPage();
+    wait(100);
+    auto* next = find<QQuickItem>("readingNextField");
+    ASSERT_TRUE(next->isVisible());
+    const bool continuous = controller->textContinuous();
+    controller->setTextContinuous(true);
+    wait(300);
+    const double top = canvas->property("contentY").toDouble();
+    click(next);
+    wait(300);
+    EXPECT_GT(canvas->property("contentY").toDouble(), top + canvas->height() * 0.5);
+    controller->setTextContinuous(false);
+    wait(300);
+    ASSERT_GT(controller->pageCount(), 1);
+    controller->firstPage();
+    wait(100);
+    click(next);
+    wait(300);
+    EXPECT_EQ(controller->pageNumber(), 2);
+    EXPECT_EQ(text(), before) << "(pages or one page: the same text)";
+    controller->setTextContinuous(continuous);
+    // Zen and full screen
+    QMetaObject::invokeMethod(window, "setZen", Q_ARG(QVariant, true));
+    wait(100);
+    EXPECT_FALSE(box->isVisible());
+    EXPECT_TRUE(find<QQuickItem>("zenDot")->isVisible());
+    EXPECT_TRUE(reads());
+    QMetaObject::invokeMethod(window, "setZen", Q_ARG(QVariant, false));
+    window->setProperty("fullScreenMode", true);
+    wait(300);
+    EXPECT_TRUE(box->isVisible());
+    EXPECT_TRUE(box->property("floating").toBool());
+    EXPECT_FALSE(bar->isVisible());
+    EXPECT_TRUE(reads());
+    window->setProperty("fullScreenMode", false);
+    wait(300);
+    // Read: the three together; Esc ends them
+    EXPECT_TRUE(find<QObject>("readItem")->property("offered").toBool());
+
+    click(mode);
+    wait(300);
+    EXPECT_FALSE(reads()) << "the one other mode";
+    EXPECT_EQ(mode->property("mode").toString(), "text");
+    EXPECT_TRUE(bar->isVisible());
+    EXPECT_FALSE(box->isVisible());
+    controller->firstPage();
+    wait(100);
+    click(canvas);
+    type("Again");
+    EXPECT_NE(text().find("Again"), std::string::npos) << "written again";
+}
+
+// The text of a .md is selected with the mouse while read only, as a PDF's is, and copied: from its pill, with the
+// keys, from the menu of the right button (qt/docs/features/zen.md, "Selecting text with the mouse")
+TEST_F(HomeScreenMarkdownTest, theTextOfAMarkdownFileIsSelectedAndCopiedWhileReadOnly) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
+    wait(100);
+    auto* canvas = find<QQuickItem>("canvas");
+    auto* view = qobject_cast<xqt::CanvasView*>(canvas->property("view").value<QObject*>());
+    ASSERT_NE(view, nullptr);
+    const std::string before = controller->tabManager().currentSession()->currentText();
+    const auto shown = [&](const std::string& what) {
+        const auto found = xqt::md::findText(*xqt::md::boxesOf(*view->getPage(0)->getPage()).front(), what);
+        EXPECT_FALSE(found.empty()) << what;
+        const xqt::md::Rect r = found.empty() ? xqt::md::Rect{} : found.front();
+        const double zoom = view->getViewController().zoom();
+        return QRectF(view->pageViewRect(0).topLeft() + QPointF(r.x, r.y) * zoom, QSizeF(r.width, r.height) * zoom);
+    };
+    const auto at = [&](QPointF p) { return canvas->mapToScene(p).toPoint(); };
+    const auto copied = [] { return QGuiApplication::clipboard()->text().toStdString(); };
+    const auto selected = [&] { return controller->edit().pdfTextIsSelected(); };
+    window->setProperty("readOnly", true);
+    until([&] { return window->property("readOnlyOn").toBool(); });
+    wait(300);  // (the bars of the mode)
+
+    // Two clicks: the word, with its pill (nothing that marks) and its knobs
+    QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, at(shown("prediction").center()));
+    until(selected);
+    ASSERT_TRUE(selected());
+    EXPECT_EQ(view->selectedPdfText(), "prediction");
+    auto* pill = find<QQuickItem>("pdfTextBar");
+    EXPECT_TRUE(pill->isVisible());
+    EXPECT_FALSE(find<QQuickItem>("pdfHighlightButton")->isVisible());
+    EXPECT_TRUE(find<QQuickItem>("pdfTextHandles")->isVisible());
+    click(find<QQuickItem>("pdfCopyTextButton"));
+    EXPECT_EQ(copied(), "prediction");
+    EXPECT_FALSE(selected()) << "copied: unselected, as on a PDF";
+
+    // A drag from the word to the end of its line, copied with the keys: with the tool in hand when read only began;
+    // the hand taken for it scrolls, and the text tool beside it selects again
+    for (const char* button: {"", "handButton", "pdfTextButton"}) {
+        SCOPED_TRACE(button);
+        if (*button) {
+            auto* tool = findItem(button);
+            ASSERT_NE(tool, nullptr);
+            ASSERT_TRUE(tool->isVisible()) << "on the rail";
+            click(tool);
+            click(tool);  // (again: it stays, there is no ink to copy as text)
+            EXPECT_TRUE(tool->property("checked").toBool());
+        }
+        const bool scrolls = controller->tool() == "hand";
+        const double top = canvas->property("contentY").toDouble();
+        const QRectF word = shown("prediction");  // (each time: the hand moved the page)
+        const QRectF filter = shown("step of the filter");
+        const QPoint from = at(QPointF(word.left() + 1, word.center().y()));
+        const QPoint to = at(QPointF(filter.right() - 1, filter.center().y()));
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from);
+        for (int k = 1; k <= 5; ++k) {
+            QTest::mouseMove(window, from + (to - from) * k / 5);
+            wait(10);
+        }
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, to);
+        wait(50);
+        if (scrolls) {
+            EXPECT_FALSE(selected()) << "the hand scrolls";
+            controller->firstPage();
+            wait(100);
+            continue;
+        }
+        ASSERT_TRUE(selected());
+        EXPECT_DOUBLE_EQ(canvas->property("contentY").toDouble(), top) << "not scrolled";
+        const std::string text = view->selectedPdfText();
+        EXPECT_EQ(text.rfind("prediction", 0), 0u) << text;
+        EXPECT_EQ(text.substr(text.size() - 6), "filter") << text;
+        key(Qt::Key_C, Qt::ControlModifier);
+        EXPECT_EQ(copied(), text);
+    }
+
+    // The menu of the right button: all of the text; Esc unselects it
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, at(shown("prediction").center()));
+    QObject* menu = window->findChild<QObject*>("contextPill");
+    ASSERT_NE(menu, nullptr);
+    until([&] { return menu->property("opened").toBool(); });
+    EXPECT_FALSE(selected());
+    click(find<QQuickItem>("contextSelectAll"));
+    ASSERT_TRUE(selected());
+    EXPECT_NE(view->selectedPdfText().find("Another needle at the end."), std::string::npos) << "the last page's too";
+    until([&] { return !menu->property("visible").toBool(); });
+    key(Qt::Key_Escape);
+    EXPECT_FALSE(selected());
+    EXPECT_TRUE(window->property("readOnlyOn").toBool());
+    key(Qt::Key_A, Qt::ControlModifier);
+    EXPECT_TRUE(selected());
+
+    // Written again: nothing selected, nothing changed
+    window->setProperty("readOnly", false);
+    until([&] { return !selected(); });
+    EXPECT_FALSE(selected());
+    EXPECT_EQ(controller->tabManager().currentSession()->currentText(), before);
+}
+
+// On a phone a .md has its switch in the dock beside the page number, held sideways too
+// A .md as its source (qt/docs/features/md-editor.md, "The source"): the button beside the mode and Ctrl+Shift+M switch,
+// the formatting bar works in it, and read only copies the Markdown as it is in the file
+TEST_F(HomeScreenMarkdownTest, aMarkdownFileIsWrittenAndCopiedAsItsSource) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
+    wait(100);
+    auto* canvas = find<QQuickItem>("canvas");
+    auto* bar = find<QQuickItem>("markdownFormatBar");
+    auto* button = find<QQuickItem>("markdownSourceButton");
+    const auto text = [&] { return controller->tabManager().currentSession()->currentText(); };
+    const auto lines = [&] {
+        auto* view = qobject_cast<xqt::CanvasView*>(canvas->property("view").value<QObject*>());
+        return xqt::md::shownTexts(*xqt::md::boxesOf(*view->getPage(0)->getPage()).front());
+    };
+    const std::string before = text();
+    const std::string first = before.substr(0, before.find('\n'));
+    ASSERT_EQ(first.substr(0, 2), "# ");
+    ASSERT_TRUE(button->isVisible());
+    EXPECT_FALSE(button->property("checked").toBool());
+    EXPECT_EQ(lines().front(), first.substr(2));
+
+    click(button);
+    wait(100);
+    EXPECT_TRUE(controller->textSource());
+    EXPECT_TRUE(button->property("checked").toBool());
+    EXPECT_EQ(lines().front(), first) << "the line with its mark";
+    EXPECT_EQ(text(), before);
+    EXPECT_FALSE(controller->modified());
+    ASSERT_TRUE(bar->isVisible()) << "the formatting works in the source";
+    click(canvas);
+    key(Qt::Key_Home, Qt::ControlModifier);
+    ASSERT_TRUE(controller->formatMarkdown("bulletList", ""));
+    EXPECT_EQ(text().substr(0, 4), "- " + first.substr(2, 2)) << "the list button, in place of the heading's mark";
+    EXPECT_TRUE(controller->markdownFormat().value("list").toString() == "bullet");
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_EQ(text(), before);
+
+    // Read only: the source stays, all of it is copied as it is; the keys switch there as well
+    window->setProperty("readOnly", true);
+    until([&] { return window->property("readOnlyOn").toBool(); });
+    wait(300);
+    EXPECT_TRUE(controller->textSource());
+    ASSERT_TRUE(button->isVisible());
+    canvas->forceActiveFocus();
+    key(Qt::Key_A, Qt::ControlModifier);
+    key(Qt::Key_C, Qt::ControlModifier);
+    std::string all = before;
+    while (!all.empty() && all.back() == '\n') {
+        all.pop_back();
+    }
+    std::string copied = QGuiApplication::clipboard()->text().toStdString();
+    while (!copied.empty() && copied.back() == '\n') {
+        copied.pop_back();
+    }
+    EXPECT_EQ(copied, all);
+    key(Qt::Key_M, Qt::ControlModifier | Qt::ShiftModifier);
+    wait(100);
+    EXPECT_FALSE(controller->textSource());
+    EXPECT_FALSE(button->property("checked").toBool());
+    EXPECT_EQ(lines().front(), first.substr(2));
+    EXPECT_EQ(text(), before);
+    window->setProperty("readOnly", false);
+    wait(300);
+
+    // A phone: ⋮ → Document has it, while writing and in read only
+    window->resize(412, 915);
+    wait(400);
+    auto* item = find<QObject>("showMarkdownSourceItem");
+    for (const bool reads: {false, true}) {
+        window->setProperty("readOnly", reads);
+        wait(300);
+        ASSERT_TRUE(item->property("offered").toBool());
+        QMetaObject::invokeMethod(item, "triggered");
+        EXPECT_TRUE(controller->textSource());
+        EXPECT_TRUE(item->property("checked").toBool());
+        QMetaObject::invokeMethod(item, "triggered");
+        EXPECT_FALSE(controller->textSource());
+        EXPECT_FALSE(item->property("checked").toBool());
+    }
+    window->setProperty("readOnly", false);
+    window->resize(1280, 900);
+    wait(400);
+
+    // A plain text file is its source already
+    std::ofstream(root / "plain.txt", std::ios::binary) << "# text\n";
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "plain.txt").string())));
+    wait(100);
+    EXPECT_FALSE(button->isVisible());
+    EXPECT_FALSE(item->property("offered").toBool());
+}
+
+TEST_F(HomeScreenMarkdownTest, aPhoneSwitchesAMarkdownFileToReadOnly) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
+    for (const QSize& size: {QSize(412, 915), QSize(915, 412)}) {
+        SCOPED_TRACE(size.width());
+        window->resize(size);
+        wait(400);
+        auto* written = find<QQuickItem>("dockModeButton");
+        ASSERT_TRUE(written->isVisible());
+        click(written);
+        wait(300);
+        EXPECT_TRUE(window->property("readOnlyOn").toBool());
+        EXPECT_FALSE(find<QQuickItem>("dockUndoButton")->isVisible());
+        auto* back = find<QQuickItem>(size.width() < size.height() ? "dockPillMode" : "phoneModeButton");
+        ASSERT_TRUE(back->isVisible());
+        click(back);
+        wait(300);
+        EXPECT_FALSE(window->property("readOnlyOn").toBool());
+    }
 }
 
 // Pictures in a .md (qt/docs/features/md-images.md): the formatting bar's image opens a file picker, a picked file is

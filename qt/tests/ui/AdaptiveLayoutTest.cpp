@@ -2332,9 +2332,9 @@ TEST_F(AdaptiveLayoutTest, sidebarDrawerKeysAndPhoneWidth) {
 }
 
 // The format bar of a text document holds its commands (the top bar, at the end of its row; qt/top-bar): nothing folds,
-// the formatting first, then the commands, the row scrolls as the bars do; undo and redo at its start. Markdown written
-// on a page (no commands) keeps the ladder: the inserts in "Insert" where the room is short. On a phone the row scrolls,
-// with a fading edge
+// the formatting first, then the commands, the row scrolls as the bars do; undo and redo at its start. Without its
+// commands (the top bar put away) it keeps the ladder: the inserts in "Insert" where the room is short. On a phone the
+// row scrolls, with a fading edge
 TEST_F(AdaptiveLayoutTest, formatBarFoldsIntoInsertInsteadOfScrolling) {
     std::ofstream(root / "kalman.md") << "# Lecture 3\n\n## Kalman filter\n\nThe **prediction** step.\n";
     ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
@@ -2360,10 +2360,9 @@ TEST_F(AdaptiveLayoutTest, formatBarFoldsIntoInsertInsteadOfScrolling) {
             EXPECT_TRUE(scrolls()) << at << ": the row scrolls";
         }
     }
-    // Markdown on a page of notes (no commands): the ladder, the inserts in "Insert" at 800
-    openDocument();
+    // The top bar put away (no commands): the ladder, the inserts in "Insert" at 800
+    controller->setProperty("toolbarHidden", true);
     resize(800, 600);
-    controller->writeMarkdownOnPage();
     until([&] { return bar->isVisible() && !bar->property("holdsCommands").toBool(); });
     wait(200);
     ASSERT_TRUE(bar->property("insertsInMenu").toBool()) << "800 px: the inserts in a menu";
@@ -2383,6 +2382,7 @@ TEST_F(AdaptiveLayoutTest, formatBarFoldsIntoInsertInsteadOfScrolling) {
     EXPECT_GE(named("mdHeading1")->width(), 40);
     QMetaObject::invokeMethod(settings, "set", Q_ARG(QString, "touchProfile"), Q_ARG(QVariant, "auto"));
     // A phone: the row scrolls, its right edge fades
+    controller->setProperty("toolbarHidden", false);
     resize(412, 915);
     EXPECT_FALSE(bar->property("insertsInMenu").toBool()) << "a phone: nothing in menus";
     EXPECT_TRUE(scrolls());
@@ -2527,10 +2527,10 @@ TEST_F(AdaptiveLayoutTest, toolBarPictures) {
 TEST_F(AdaptiveLayoutTest, moreMenuRepeatsNoButton) {
     openDocument();
     for (const char* gone: {"settingsItem", "fullScreenItem", "presentItem", "allPagesItem", "insertImageItem",
-                            "insertStickyNoteItem", "openExternallyItem", "editAsNotesItem", "hideToolbarItem"}) {
+                            "insertStickyNoteItem", "openExternallyItem", "editAsNotesItem", "hideToolbarItem", "readOnlyItem"}) {
         EXPECT_EQ(window->findChild<QObject*>(gone), nullptr) << gone << " is a button: not in ⋮ too";
     }
-    for (const char* kept: {"presentCleanItem", "insertPagesItem", "readItem", "zenItem", "readOnlyItem", "allDocumentsItem",
+    for (const char* kept: {"presentCleanItem", "insertPagesItem", "readItem", "zenItem", "allDocumentsItem",
                             "toolboxPositionMenu"}) {
         EXPECT_NE(window->findChild<QObject*>(kept), nullptr) << kept << " differs from any button: kept";
     }
@@ -2635,6 +2635,63 @@ TEST_F(PhoneChromeTest, theAppBarAndTheDockAtAPhonesSizes) {
         expectInside("doc");
     }
     window->setProperty("safeBottom", 0);
+}
+
+// A smaller tool bar in a small window (qt/docs/features/adaptive-layout.md, "Smaller bars in a small window";
+// qt/mode-toolsets): a phone held sideways and a window under 840 px have cells of 40 px, never less, also with the
+// fingers in use; larger windows and a phone upright keep theirs
+TEST_F(AdaptiveLayoutTest, aSmallWindowHasSmallerBars) {
+    openDocument();
+    struct Case {
+        WindowSize size;
+        bool small;
+    };
+    for (const char* touch: {"off", "on"}) {
+        QMetaObject::invokeMethod(settings, "set", Q_ARG(QString, "touchProfile"), Q_ARG(QVariant, QString(touch)));
+        const double normal = QString(touch) == "on" ? 48 : 44;
+        for (const Case& c: {Case{{915, 412, ""}, true}, Case{{800, 600, ""}, true}, Case{{600, 800, ""}, true},
+                             Case{{1024, 700, ""}, false}, Case{{1280, 800, ""}, false}, Case{{900, 1000, ""}, false},
+                             Case{{412, 915, ""}, false}}) {
+            resize(c.size.w, c.size.h);
+            const std::string at = std::to_string(c.size.w) + "x" + std::to_string(c.size.h) + " touch " + touch;
+            auto* rail = named("toolbox");
+            until([&] { return (rail->property("cell").toDouble() == 40) == c.small; });
+            const double cell = c.small ? 40 : normal;
+            const double bar = cell + (c.small ? 4 : 8);
+            for (QQuickItem* box: {rail, topBar()}) {
+                EXPECT_EQ(box->property("cell").toDouble(), cell) << at << " " << box->objectName().toStdString();
+                EXPECT_EQ(box->property("thickness").toDouble(), bar) << at << " " << box->objectName().toStdString();
+            }
+            // The targets: as large as the cells, none under 40 px
+            for (const char* name: {"handButton", "selectButton", "zenButton", "moreButton", "phoneHomeButton", "phoneTabCount",
+                                    "phoneModeButton", "phonePageButton", "toolboxUndoButton"}) {
+                auto* button = named(name);
+                if (!button || !button->isVisible()) {
+                    continue;
+                }
+                EXPECT_GE(button->width(), 40) << at << " " << name;
+                EXPECT_GE(button->height(), 40) << at << " " << name;
+            }
+            // ⋮ in its bar, and the tool in hand in sight on the rail although its cells changed
+            const QRectF row = sceneRect(phoneChrome() ? named("phoneAppBar") : named("topTools"));
+            EXPECT_TRUE(row.adjusted(-0.5, -0.5, 0.5, 0.5).contains(sceneRect(named("moreButton")))) << at;
+            auto* inHand = findItem(("toolEntry_" + controller->toolboxModel()->active()).toUtf8().constData());
+            ASSERT_NE(inHand, nullptr) << at;
+            until([&] { return shownInWindow(inHand) && sceneRect(rail).adjusted(-1, -1, 1, 1).contains(sceneRect(inHand)); });
+            EXPECT_TRUE(sceneRect(rail).adjusted(-1, -1, 1, 1).contains(sceneRect(inHand))) << at;
+            if (sizeClass() == "phoneShort") {
+                // The page keeps what the bars gave
+                EXPECT_LE(sceneRect(named("phoneAppBar")).height(), 44.5) << at;
+                EXPECT_LE(sceneRect(named("phoneDock")).width(), 44.5) << at;
+                EXPECT_GE(sceneRect(named("canvas")).height(), c.size.h - 45) << at;
+            } else if (!phoneChrome()) {
+                EXPECT_LE(sceneRect(named("sideTools")).width(), bar + 0.5) << at;
+                EXPECT_LE(sceneRect(named("topTools")).height(), c.small ? 44.5 : 56.5) << at;
+            }
+            expectInside("doc");
+        }
+    }
+    QMetaObject::invokeMethod(settings, "set", Q_ARG(QString, "touchProfile"), Q_ARG(QVariant, "auto"));
 }
 
 // A swipe along the app bar goes to the next document (to the left) or the previous one (to the right); on the page it
@@ -3275,9 +3332,9 @@ TEST_F(SafeAreasKeyboardTest, theFormatBarDocksAboveTheKeyboardAndTheCursorStays
     auto* canvas = writeOnPage();
     auto* bar = named("markdownFormatBar");
     ASSERT_NE(bar, nullptr);
-    ASSERT_TRUE(bar->isVisible());
-    EXPECT_LT(sceneRect(bar).top(), 200) << "without the keyboard: at the top";
+    EXPECT_FALSE(bar->isVisible()) << "without the keyboard: the formatting is in the dock";
     EXPECT_TRUE(named("phoneDock")->isVisible());
+    EXPECT_TRUE(shownInWindow(findItem("railApp_mdBold")));
 
     setKeyboard(360);
     const double kb = keyboardTop();

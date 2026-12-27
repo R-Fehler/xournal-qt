@@ -17,30 +17,67 @@ Item {
     visible: false
     Material.foreground: "#303030"
     /// The buttons by their names (the app items' names of ToolboxModel, and the buttons of the moment)
-    readonly property var slots: Object.assign({}, baseSlots, pluginSlots)
+    readonly property var slots: Object.assign({}, baseSlots, formatSlots, pluginSlots)
     /// The buttons of the plugins' commands (qt/docs/features/plugins.md), by their keys ("plugin:<id>/<command>")
     property var pluginSlots: ({})
+    /// The formatting of the text on the page (text mode's items: the format bar's tools, qt/docs/features/toolbox.md,
+    /// "A set for each mode"), by their names ("mdBold", …)
+    property var formatSlots: ({})
     readonly property var baseSlots: ({
         hand: handTool, touchDrawing: touchDrawingTool, select: selectTool, snip: snipTool, write: writeButton,
         geometry: geometryTool, pdfText: pdfTextTool, emoji: emojiButton, image: imageTool, sticker: stickerTool,
         record: recordTool, addPage: addPageTool, search: searchTool,
         fullScreen: fullScreenTool, present: presentTool, read: readTool, zen: zenTool, replay: replayTool,
-        curtain: curtainTool, spotlight: spotlightTool, settings: settingsTool,
+        zoom: zoomTool, curtain: curtainTool, spotlight: spotlightTool, settings: settingsTool,
         new: newTool, open: openTool, save: saveTool, milestone: milestoneTool, editAsNotes: editAsNotesTool,
         openExternally: openExternallyTool,
         share: shareTool, print: printTool, bookmark: bookmarkTool, favourite: favouriteTool, tags: tagsTool
     })
+    /// What changes the document: not for the time of read only (⋮; the bars of reading hold none of them,
+    /// ToolboxModel::appItemNamesOf)
+    readonly property var changing: ["image", "sticker", "addPage", "write", "geometry", "touchDrawing", "record", "tags"]
     /// The buttons of the moment: not items of the arrangement; at the top bar's end while they are offered
     readonly property var momentary: ["emoji", "editAsNotes", "openExternally"]
     Component.onCompleted: {
+        const format = {}
+        for (let i = 0; i < formatTools.count; ++i) format[formatTools.objectAt(i).modelData] = formatTools.objectAt(i)
+        formatSlots = format
         momentary.forEach(function(n) {
             const b = slots[n]
             b.parent = topBarPane.leadingTail
             b.visible = Qt.binding(function() { return b.offered !== false })
+            b.implicitWidth = Qt.binding(function() { return win.layout.barEndButton })
+            b.implicitHeight = Qt.binding(function() { return win.layout.barEndButton })
         })
     }
     // (the buttons on neither bar, and those not offered for this document)
     Item { id: toolBank; visible: false }
+    // The formatting tools: the format bar's own buttons on a bar (its icon, its name, what is at the cursor, what it
+    // does), not where that bar is shown itself (a text document)
+    Instantiator {
+        id: formatTools
+        model: formatBar.toolNames
+        delegate: IconButton {
+            required property string modelData
+            readonly property Item source: formatBar.toolNamed(modelData)
+            objectName: "tool" + modelData.charAt(0).toUpperCase() + modelData.slice(1)
+            parent: toolBank
+            property bool offered: !win.textDoc
+            focusPolicy: Qt.NoFocus  // (the text keeps the keys and the keyboard)
+            iconName: source.iconName
+            icon.width: 22
+            icon.height: 22
+            label: source.label
+            tip: source.tip
+            enabled: source.enabled
+            checked: source.checked || source.highlighted
+            onClicked: {
+                if (!enabled) return
+                if (modelData === "mdCodeBlock") formatBar.codeMenu.openMenu(undefined, this)
+                else source.clicked()
+            }
+        }
+    }
     // The plugins' commands that may be items of the bars (made and gone with the plugins)
     Instantiator {
         model: app.plugins.commands.filter(function(c) { return c.toolbox })
@@ -76,7 +113,7 @@ Item {
             id: handTool
             objectName: "handButton"
             parent: toolBank
-            property bool offered: !win.textDoc
+            property bool offered: win.layout.toolboxFits
             iconName: "xopp-hand"
             label: qsTr("Hand")
             tip: qsTr("Hand: scroll with the pen or the mouse (A)")
@@ -155,26 +192,31 @@ Item {
             id: pdfTextTool
             objectName: "pdfTextButton"
             parent: toolBank
-            property bool offered: !win.textDoc
+            /// A text file read only: it selects the file's text, and nothing else (no ink to copy, no list)
+            readonly property bool ofTextFile: win.textDoc
+            property bool offered: !ofTextFile || (reads && app.textEditable)
             readonly property var icons: ({ "highlight": "xqt-mark-text", "underline": "xqt-underline",
                                             "strikethrough": "xqt-strikethrough", "select": "xopp-select-pdf-text-area" })
             readonly property string currentKey: win.toolGroups.current("text")
-            readonly property bool copies: currentKey === "copyInkText"
-            iconName: copies ? "xqt-copy-ink-text" : icons[app.pdfTextMode] || "xqt-mark-text"
-            label: win.toolGroups.variant("text", currentKey).name
-            tip: copies ? qsTr("Copy handwriting as text (sweep over the words; tap again: mark PDF text; hold: more)")
+            readonly property bool copies: currentKey === "copyInkText" && !ofTextFile
+            /// Read only: it selects (to copy), whatever it marks with otherwise
+            readonly property bool reads: win.modes.docMode === "read"
+            iconName: copies ? "xqt-copy-ink-text" : icons[reads ? "select" : app.pdfTextMode] || "xqt-mark-text"
+            label: ofTextFile ? qsTr("Select text") : reads && !copies ? qsTr("Select PDF text") : win.toolGroups.variant("text", currentKey).name
+            tip: ofTextFile ? qsTr("Select text to copy it") : reads && !copies ? qsTr("Select PDF text to copy it (tap again: copy handwriting as text)") : copies ? qsTr("Copy handwriting as text (sweep over the words; tap again: mark PDF text; hold: more)")
                         : qsTr("Mark PDF text (drag over the text; tap again: copy handwriting as text; hold: how it marks)")
             checked: win.toolGroups.isActive("text")
-            ownHold: true
-            onClicked: win.toolGroups.tap("text")
-            onPressAndHold: Popups.openAt(pdfTextMenu)
+            ownHold: !ofTextFile
+            onClicked: ofTextFile ? app.selectTool("selectPdfTextLinear") : win.toolGroups.tap("text")
+            onPressAndHold: if (!ofTextFile) Popups.openAt(pdfTextMenu)
             TapHandler {
                 acceptedButtons: Qt.RightButton
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
-                onTapped: function(point) { Popups.openAt(pdfTextMenu, point.position) }
+                onTapped: function(point) { if (!pdfTextTool.ofTextFile) Popups.openAt(pdfTextMenu, point.position) }
             }
             // (two variants: the dots of a cycling button)
             Row {
+                visible: !pdfTextTool.ofTextFile
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Math.max(2, (parent.height - pdfTextTool.icon.height) / 2 - 8)
@@ -194,11 +236,12 @@ Item {
             AdaptiveMenu {
                 id: pdfTextMenu
                 objectName: "pdfTextMenu"
-                title: qsTr("Mark PDF text")
+                title: pdfTextTool.reads ? qsTr("Select PDF text") : qsTr("Mark PDF text")
                 titleShown: true
                 minimumWidth: 320
                 component ModeItem: AdaptiveMenuItem {
                     property string mode
+                    offered: !pdfTextTool.reads  // (read only marks nothing)
                     checkable: true
                     checked: app.pdfTextMode === mode
                     onTriggered: {
@@ -210,6 +253,9 @@ Item {
                 // The highlight color: three presets
                 RowLayout {
                     objectName: "highlightColors"
+                    property bool offered: !pdfTextTool.reads
+                    visible: offered
+                    height: offered ? implicitHeight : 0
                     width: parent ? parent.width : implicitWidth
                     Label { text: qsTr("Highlight color"); Layout.leftMargin: 16; Layout.fillWidth: true; color: "#5f6368" }
                     HighlightColors { Layout.rightMargin: 8 }
@@ -217,7 +263,7 @@ Item {
                 ModeItem { text: qsTr("Underline"); mode: "underline"; icon.source: app.iconUrl("xqt-underline") }
                 ModeItem { text: qsTr("Strike through"); mode: "strikethrough"; icon.source: app.iconUrl("xqt-strikethrough") }
                 ModeItem { text: qsTr("Select (then copy or mark)"); mode: "select"; icon.source: app.iconUrl("xopp-select-pdf-text-area") }
-                MenuSeparator {}
+                MenuSeparator { property bool offered: !pdfTextTool.reads; visible: offered; height: offered ? implicitHeight : 0 }
                 AdaptiveMenuItem {
                     text: qsTr("Select by area (columns, tables)")
                     checkable: true
@@ -583,7 +629,7 @@ Item {
             id: readTool
             objectName: "readButton"
             parent: toolBank
-            property bool offered: !win.textDoc
+            property bool offered: win.modes.readOnlyOffered
             iconName: "xqt-book-open"
             label: qsTr("Read")
             tip: win.withKeys(qsTr("Read: Zen and read only, in full screen (the edges turn the pages)"), "read")
@@ -600,6 +646,21 @@ Item {
             label: qsTr("Zen")
             tip: win.withKeys(qsTr("Zen: only the page (the dot in the lower right corner brings the controls back)"), "zen")
             onClicked: win.modes.setZen(true)
+        }
+        // The zoom's fits. Where the view pill is shown it has them itself: only the phone chrome's bar shows this one
+        // (as full screen and Zen)
+        IconButton {
+            id: zoomTool
+            objectName: "zoomToolButton"
+            parent: toolBank
+            property bool offered: win.layout.phoneChrome
+            iconName: "xqt-zoom"
+            text: app.zoomPercent + " %"
+            display: AbstractButton.TextOnly
+            font.pixelSize: 13
+            label: qsTr("Zoom")
+            tip: qsTr("Zoom: the width, the height, the whole page, 100 %")
+            onClicked: viewPill.fitMenu.openMenu(undefined, this)
         }
         // The curtain and the spotlight (qt/docs/features/curtain.md): on no bar at a first start, the catalog
         // offers them (testers found no button for them, xournalpp#7770); checked while out

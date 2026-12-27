@@ -9,6 +9,8 @@
 //   tail   "+" (the catalog: a new tool, or an item not placed), ⋯ (full screen: what the top bar holds there); a
 //          phone's dock: the page number ("+" at the end of its items there); the top bar: what Main puts there (the
 //          buttons of the moment, ⋮) (pinned)
+// Each mode of the document (ink, text on the page, read only) has its own two bars (`mode`; ToolboxModel::barOfMode):
+// switching modes shows the other set, which fades in ("hide, don't grey out": the author, 2027-01).
 // An item is carried between the two bars (`peer`): held until it lifts, over the other bar it shows a drop line there;
 // let go away from both, it leaves the bars (a tool is removed, an app item goes back into the catalog).
 // The middle scrolls when its items do not fit (qt/rail-scroll; before, sections folded into stacks): the same order on
@@ -30,6 +32,20 @@ Rectangle {
     /// The list of the arrangement it shows: "rail" (beside the page) or "top" (the top bar)
     property string bar: "rail"
     readonly property bool isTop: bar === "top"
+    /// The document's mode whose set it shows: "ink", "text", "read" (win.modes.docMode)
+    property string mode: "ink"
+    /// The bar's name in the arrangement ("rail", "read.top", …)
+    readonly property string barKey: store.barOfMode(mode, bar)
+    // The other set: nothing carried or listed of the one before, scrolled to its own place, and it fades in
+    onModeChanged: {
+        endDrag()
+        groupFlyout.close()
+        commandTap.fire()
+        lastTapKey = ""
+        Qt.callLater(restoreScroll)
+        if (visible) modeFade.restart()
+    }
+    NumberAnimation { id: modeFade; objectName: box.named("toolboxModeFade"); target: middle; property: "opacity"; from: 0; to: 1; duration: 180 }
     /// The other bar (an item carried over it goes there)
     property Item peer: null
     /// Undo and redo at its head (the rail: always; the top bar: only where no rail is shown)
@@ -58,10 +74,14 @@ Rectangle {
     property var appButtons: ({})
     /// It is shown: the buttons of its app items are its own (the command bar leaves them out)
     property bool lending: false
-    /// The size of a tool's cell: a finger's target in the touch profile
-    property real cell: win.adaptive.touchProfile ? win.adaptive.minTarget : 44
+    /// A small window's bar (win.layout.smallBars): smaller cells, less room around them and at its lines
+    property bool small: win.layout.smallBars
+    /// The size of a tool's cell: a finger's target in the touch profile; in a small window 40, the least there is
+    property real cell: small ? 40 : win.adaptive.touchProfile ? win.adaptive.minTarget : 44
     /// Its thickness across the edge
-    readonly property real thickness: cell + 8
+    readonly property real thickness: cell + (small ? 4 : 8)
+    /// The room a line between items takes along it
+    readonly property real lineRoom: small ? 5 : 9
     /// Room at its ends that is not its own (a navigation bar under a rail's end, a cut-out)
     property real startInset: 0
     property real endInset: 0
@@ -139,7 +159,7 @@ Rectangle {
     }
     /// The rail's items as the arrangement has them: {kind: "entry" | "app" | "group" | "divider", key, id, entry, name}
     /// The bar's list in the arrangement
-    readonly property var barList: (store.revision, isTop ? store.top : store.rail)
+    readonly property var barList: (store.revision, store.items(barKey))
     readonly property var itemsNow: {
         const out = []
         const list = barList
@@ -259,18 +279,18 @@ Rectangle {
     readonly property real length: vertical ? height : width
     /// Where the middle begins along the rail (after the grip, the head and its line; without a head, after the grip or
     /// the inset)
-    readonly property real middleStart: headShown ? (vertical ? headGrid.y + headGrid.height : headGrid.x + headGrid.width) + 9
+    readonly property real middleStart: headShown ? (vertical ? headGrid.y + headGrid.height : headGrid.x + headGrid.width) + lineRoom
                                                   : (grip.visible ? (vertical ? grip.y + grip.height : grip.x + grip.width)
                                                                   : startInset) + 4
     /// What the rail takes along its length besides the middle (none of it depends on the rail's length)
-    readonly property real overhead: middleStart + 9 + (vertical ? tailGrid.height : tailGrid.width) + 4 + endInset
+    readonly property real overhead: middleStart + lineRoom + (vertical ? tailGrid.height : tailGrid.width) + 4 + endInset
     /// The room of the middle as laid out now
     readonly property real middleRoom: length - overhead
     /// The length the middle's items take (and a little room after the last, for the mark of a place there)
     readonly property real contentLength: itemsLength(items) + (addInline ? cell : 0) + 4
     function itemsLength(list) {
         let n = 0
-        for (let i = 0; i < list.length; ++i) n += list[i].kind === "divider" ? 9 : cell
+        for (let i = 0; i < list.length; ++i) n += list[i].kind === "divider" ? lineRoom : cell
         return n
     }
     /// The middle's length in `room`: all of it when everything fits; else cut through the middle of a cell, so that
@@ -281,7 +301,7 @@ Rectangle {
         let at = 0, best = room
         for (let i = 0; i < items.length; ++i) {
             if (items[i].kind !== "divider" && at + cell / 2 <= room) best = at + cell / 2
-            at += items[i].kind === "divider" ? 9 : cell
+            at += items[i].kind === "divider" ? lineRoom : cell
         }
         if (addInline && at + cell / 2 <= room) best = at + cell / 2
         return best
@@ -374,7 +394,8 @@ Rectangle {
     // (within the contents still, and the tool in hand in sight: a window made smaller, the keyboard, the insets)
     onViewLengthChanged: { scrollBy(0); Qt.callLater(revealInHand) }
     /// (the tool in hand in sight still: it matters more than the place of before)
-    readonly property string scrollKey: isTop ? "topBarScroll" : "toolboxScroll"
+    readonly property string scrollKey: (isTop ? "topBarScroll" : "toolboxScroll")
+                                        + (mode === "text" ? "Text" : mode === "read" ? "Read" : "")
     function restoreScroll() {
         const v = parseFloat(win.layoutChoice(scrollKey))
         scrollTo(isNaN(v) ? 0 : v)
@@ -644,7 +665,7 @@ Rectangle {
             const g = store.group(e.id, ringId)
             if (g !== "") grouped(g, before)
         } else if (dropIndex >= 0) {
-            store.moveTo(e.id, bar, dropIndex)
+            store.moveTo(e.id, barKey, dropIndex)
         }
         clearDrop()
     }
@@ -813,9 +834,10 @@ Rectangle {
                 // (a laser pointer of its own on the rail, kept also when not presenting: this one goes then)
                 AdaptiveMenuItem {
                     objectName: "presentLaserKeep"
+                    offered: box.store.typesOf(box.mode).indexOf("laser") >= 0
                     text: qsTr("Keep it on the rail")
                     onTriggered: {
-                        const id = box.store.add(box.store.prefill("laser"))
+                        const id = box.store.add(box.store.prefill("laser"), -1, box.barKey)
                         if (id !== "") app.applyToolEntry(id)
                     }
                 }
@@ -830,8 +852,8 @@ Rectangle {
     Rectangle {  // (between the head and the tools)
         visible: box.headShown
         color: "#e3e5e8"
-        x: box.vertical ? 10 : headGrid.x + headGrid.width + 4
-        y: box.vertical ? headGrid.y + headGrid.height + 4 : 10
+        x: box.vertical ? 10 : headGrid.x + headGrid.width + Math.floor(box.lineRoom / 2)
+        y: box.vertical ? headGrid.y + headGrid.height + Math.floor(box.lineRoom / 2) : 10
         width: box.vertical ? box.width - 20 : box.hair
         height: box.vertical ? box.hair : box.height - 20
     }
@@ -1029,8 +1051,8 @@ Rectangle {
     Component {
         id: dividerComponent
         Item {
-            width: box.vertical ? box.cell : 9
-            height: box.vertical ? 9 : box.cell
+            width: box.vertical ? box.cell : box.lineRoom
+            height: box.vertical ? box.lineRoom : box.cell
             Rectangle {
                 anchors.centerIn: parent
                 width: box.vertical ? box.cell - 16 : box.hair

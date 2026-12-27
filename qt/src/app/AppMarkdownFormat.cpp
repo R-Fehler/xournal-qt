@@ -178,7 +178,7 @@ std::optional<std::string> AppController::pictureLinkFor(const QString& arg) {
 
 bool AppController::insertMarkdownImages(const QList<QUrl>& files) {
     CanvasView* v = canvas();
-    if (!v || files.isEmpty()) {
+    if (!v || files.isEmpty() || refuseWhileReading()) {
         return false;
     }
     if (!v->getMarkdownEditor() && (textDocument() == "markdown" || v->typesIntoFlow())) {
@@ -211,7 +211,7 @@ bool AppController::formatMarkdown(const QString& action, const QString& arg) {
     }
     const auto a = md::format::actionNamed(action.toStdString());
     CanvasView* v = canvas();
-    if (!a || !v) {
+    if (!a || !v || refuseWhileReading()) {
         return false;
     }
     if (!v->getMarkdownEditor() && (textDocument() == "markdown" || v->typesIntoFlow())) {
@@ -266,7 +266,7 @@ QVariantMap AppController::markdownTableIn(const QString& text, int caret) const
 
 bool AppController::writeMarkdownTable(const QVariantList& cells, const QStringList& aligns) {
     CanvasView* v = canvas();
-    if (!v || cells.isEmpty()) {
+    if (!v || cells.isEmpty() || refuseWhileReading()) {
         return false;
     }
     if (!v->getMarkdownEditor() && textDocument() == "markdown") {

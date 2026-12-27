@@ -8,6 +8,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <vector>
 
 #include <QAbstractListModel>
@@ -61,11 +62,14 @@ public:
     /// Put the layer into the one below it.
     Q_INVOKABLE void mergeDown(int row);
     Q_INVOKABLE void rename(int row, const QString& name);
+    /// Asked before a layer is changed: true, it is not (the window's read only)
+    std::function<bool()> refused;
 
 Q_SIGNALS:
     void changed();
 
 private:
+    bool mayNot() const;
     // DocumentListener
     void documentChanged(DocumentChangeType type) override;
     void pageSelected(size_t page) override;

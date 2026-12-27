@@ -8,6 +8,7 @@
 
 #include "md4c.h"
 
+#include "MdRaw.h"
 #include "MdTexDelimiters.h"
 #include "MdText.h"
 
@@ -558,7 +559,7 @@ bool isPlain(std::string_view source) {
         return source.substr(0, marker.size()) == marker &&
                (source.size() == marker.size() || source[marker.size()] == '\n');
     };
-    return startsWithLine(PLAIN_MARKER) || startsWithLine(PLAIN_CONTINUATION);
+    return startsWithLine(PLAIN_MARKER) || startsWithLine(PLAIN_CONTINUATION) || raw::isRaw(source);
 }
 
 namespace {
@@ -567,6 +568,7 @@ Document parsePlain(std::string_view source) {
     using namespace text;
     Document doc;
     doc.plain = true;
+    doc.raw = raw::isRaw(source);
     Block marker;
     marker.kind = BlockKind::Html;
     const std::string_view first = lineAt(source, 0);

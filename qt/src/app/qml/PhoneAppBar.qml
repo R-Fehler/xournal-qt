@@ -30,13 +30,14 @@ Rectangle {
     /// The top bar in a row of its own under the title (a narrow bar: a phone upright)
     readonly property bool twoRows: width < 600
     /// The title's row: as tall as the top bar where that sits in it
-    readonly property real rowHeight: toolsShown && !twoRows ? Math.max(48, toolsHeight) : 48
+    readonly property real rowHeight: toolsShown && !twoRows ? Math.max(target, toolsHeight) : win.layout.smallBars ? 44 : 48
     signal overviewRequested()
     signal recentRequested()
     /// The page number in the bar (a phone held sideways), and its tap: all pages
     property bool pageShown: false
     signal pagesRequested()
-    readonly property int target: win.adaptive.touchProfile ? win.adaptive.minTarget : 44
+    /// (a phone held sideways: win.layout.smallBars)
+    readonly property int target: win.layout.smallBars ? 40 : win.adaptive.touchProfile ? win.adaptive.minTarget : 44
     implicitHeight: rowHeight + topInset + (toolsShown && twoRows ? toolsHeight : 0)
     color: "#f1f3f4"
 
@@ -162,6 +163,11 @@ Rectangle {
             visible: bar.toolsShown && !bar.twoRows
             Layout.fillWidth: true
             Layout.fillHeight: true
+        }
+        // The document's mode, beside the page number as in the pills (DocModeButton.qml)
+        DocModeButton {
+            objectName: "phoneModeButton"
+            visible: bar.pageShown && win.modes.docModeOffered
         }
         // The page number (a phone held sideways: the dock at the side gives its room to the tools): all pages
         ToolButton {

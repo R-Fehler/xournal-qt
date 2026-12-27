@@ -166,6 +166,7 @@ Item {
             }
             Button {
                 objectName: "adoptBannerButton"
+                visible: !win.modes.readOnlyOn
                 flat: true
                 enabled: !app.adopting
                 text: qsTr("Make editable")

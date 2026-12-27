@@ -295,6 +295,92 @@ TEST(ToolboxModel, theTopBarHasItsFirstLayout) {
 }
 
 // JSON that is broken, without tools, or of another version: the first layout
+// Each mode of the document has two bars of its own (the author, 2027-01: "hide, don't grey out"): ink's as ever, the
+// formatting where the pens are while text is written, nothing that writes or marks while the document is only read
+TEST(ToolboxModel, eachModeHasItsOwnBars) {
+    ToolboxModel m(nullptr, nullptr);
+    EXPECT_EQ(ToolboxModel::barOfMode("ink", "rail"), "rail");
+    EXPECT_EQ(ToolboxModel::barOfMode("read", "top"), "read.top");
+    const QStringList read = typesOf(m.items("read.rail"));
+    EXPECT_EQ(read, QStringList({"@hand", "@pdfText", "|", "@search", "@bookmark", "|", "@zoom", "@present"}));
+    const QStringList text = typesOf(m.items("text.rail"));
+    for (const char* name: {"@mdBold", "@mdItalic", "@mdHeading1", "@mdBulletList", "@mdLink", "@mdImage"}) {
+        EXPECT_TRUE(text.contains(name)) << name;
+    }
+    // Neither has a tool of the user's: no pens, no markers
+    for (const char* bar: {"text.rail", "text.top", "read.rail", "read.top"}) {
+        for (const QVariant& v: m.items(bar)) {
+            EXPECT_FALSE(v.toMap().contains("type")) << bar << ": " << v.toMap().value("type").toString().toStdString();
+        }
+    }
+    const QStringList readTop = typesOf(m.items("read.top"));
+    for (const char* edits: {"@image", "@sticker", "@addPage", "@write", "@geometry", "@touchDrawing", "@record",
+                             "@milestone", "@tags"}) {
+        EXPECT_FALSE(readTop.contains(edits)) << edits;
+        EXPECT_FALSE(m.unplaced("read").contains(QString(edits).mid(1))) << edits << ": not in its catalog either";
+        EXPECT_EQ(m.place(QString(edits).mid(1), "read.top"), "") << edits;
+    }
+    // One home per item in each mode
+    QSet<QString> ids;
+    for (const char* bar: {"rail", "top", "text.rail", "text.top", "read.rail", "read.top"}) {
+        for (const QString& id: idsOf(m.items(bar))) {
+            EXPECT_FALSE(ids.contains(id)) << id.toStdString();
+            ids << id;
+        }
+    }
+    EXPECT_NE(m.idOfApp("search", "read"), m.idOfApp("search"));
+    EXPECT_EQ(m.barOf(m.idOfApp("search", "read")), "read.rail");
+    EXPECT_EQ(m.barOf(m.idOfApp("search")), "top");
+
+    // Arranged apart: a mode's change leaves the others, and nothing goes from one mode into another
+    const QVariantList ink = m.entries();
+    const QString hand = m.idOfApp("hand", "read");
+    EXPECT_TRUE(m.moveTo(hand, "read.top", 0));
+    EXPECT_EQ(m.items("read.top").first().toMap().value("id"), hand);
+    EXPECT_EQ(m.entries(), ink);
+    EXPECT_FALSE(m.moveTo(hand, "rail", 0));
+    EXPECT_FALSE(m.moveTo(m.active(), "read.rail", 0)) << "no pen while reading";
+    EXPECT_EQ(m.group(m.idOfApp("save"), hand), "");
+    EXPECT_TRUE(m.remove(hand));
+    EXPECT_TRUE(m.unplaced("read").contains("hand"));
+    EXPECT_FALSE(m.unplaced().contains("hand")) << "ink's hand stays";
+    // What a mode can hold: reading the laser and a snip, text no tool
+    EXPECT_EQ(m.add({{"type", "highlighter"}}, -1, "read.rail"), "");
+    EXPECT_EQ(m.add({{"type", "pen"}}, -1, "text.rail"), "");
+    const QString laser = m.add({{"type", "laser"}}, 1, "read.rail");
+    ASSERT_FALSE(laser.isEmpty());
+    EXPECT_EQ(m.indexOf(laser), 1);
+    EXPECT_FALSE(m.replace(laser, {{"type", "pen"}}));
+
+    // Stored with the rest, and back
+    ToolboxModel again(nullptr, nullptr);
+    ASSERT_TRUE(again.fromJson(m.toJson()));
+    for (const char* bar: {"rail", "top", "text.rail", "text.top", "read.rail", "read.top"}) {
+        EXPECT_EQ(again.items(bar), m.items(bar)) << bar;
+    }
+    // Back to the first layout: every mode's
+    again.resetLayout();
+    EXPECT_EQ(typesOf(again.items("read.rail")), read);
+}
+
+// An arrangement stored before the modes had bars of their own: kept as ink's, the other modes get their first layout; a
+// pen written into the reading tools by hand is dropped
+TEST(ToolboxModel, anArrangementWithoutModesIsInks) {
+    ToolboxModel m(nullptr, nullptr);
+    ASSERT_TRUE(m.fromJson(R"({"version":2,"active":"e7","rail":[{"id":"e7","type":"pen","color":"#112233"},
+                               {"id":"a9","app":"search"}],"top":[{"id":"a1","app":"save"}]})"));
+    EXPECT_EQ(typesOf(m.items("rail")), QStringList({"pen", "eraser", "@search"}));
+    EXPECT_EQ(m.active(), "e7");
+    EXPECT_EQ(typesOf(m.items("read.rail")),
+              QStringList({"@hand", "@pdfText", "|", "@search", "@bookmark", "|", "@zoom", "@present"}));
+    EXPECT_FALSE(m.items("text.rail").isEmpty());
+    ASSERT_TRUE(m.fromJson(R"({"version":2,"rail":[{"id":"e1","type":"eraser"}],"top":[],
+                               "modes":{"read":{"rail":[{"id":"e1","type":"highlighter"},{"id":"a1","app":"image"},
+                                                        {"id":"a2","app":"hand"}],"top":[]}}})"));
+    EXPECT_EQ(typesOf(m.items("read.rail")), QStringList({"@hand"})) << "nothing that writes";
+    EXPECT_TRUE(m.items("read.top").isEmpty()) << "emptied by hand: it stays empty";
+}
+
 TEST(ToolboxModel, unknownJsonGivesTheFirstLayout) {
     for (const char* json: {"{nonsense", R"({"version":2})", R"({"version":2,"rail":[{"app":"hand"}],"top":[]})",
                             R"({"version":3,"rail":[{"type":"pen"}]})", R"({"version":1,"entries":[{"type":"pen"}]})"}) {

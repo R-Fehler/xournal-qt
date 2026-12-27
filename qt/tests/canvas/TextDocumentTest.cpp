@@ -11,8 +11,10 @@
 #include <shared_mutex>
 #include <string>
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -454,6 +456,116 @@ TEST_F(TextDocumentTest, aContinuousPageGrowsWithTheTextAndSwitchesToPagesAndBac
     EXPECT_EQ(session->currentText(), expected);
 }
 
+// --- a .md as its source (qt/docs/features/md-editor.md, "The source") -----------------------------------------------
+
+TEST_F(TextDocumentTest, aMarkdownFileIsShownAsItsSourceAndFormattedAgain) {
+    const std::string bytes = longMarkdown("\n");
+    const fs::path p = file("source.md", bytes);
+    open(p);
+    view->showTextSource(true);
+    EXPECT_TRUE(session->isTextSource());
+    EXPECT_EQ(session->currentText(), bytes) << "the same text";
+    EXPECT_FALSE(session->isModified());
+    ASSERT_GT(session->getDocument()->getPageCount(), 2u);
+    // Written in: the Markdown keys work, Enter is a line and goes on with a list
+    cursorBefore("Paragraph 3 ");
+    key(Qt::Key_1, "1", Qt::ControlModifier);
+    EXPECT_NE(session->currentText().find("\n# Paragraph 3 with"), std::string::npos);
+    cursorBefore("The end.");
+    type("first");
+    key(Qt::Key_Return, "\r");
+    type("- a");
+    key(Qt::Key_Return, "\r");
+    type("b");
+    EXPECT_NE(session->currentText().find("\nfirst\n- a\n- bThe end.\n"), std::string::npos)
+            << "a line break without spaces, the next item";
+    // Saved: the text, nothing of how it is shown
+    const std::string written = session->currentText();
+    ASSERT_TRUE(session->save().ok);
+    EXPECT_EQ(readFile(p), written);
+    // Formatted again, with the cursor where it was; undo goes back over the switches to the steps before
+    const size_t cursor = view->getMarkdownEditor()->cursorPosition();
+    view->showTextSource(false);
+    EXPECT_FALSE(session->isTextSource());
+    EXPECT_EQ(session->currentText(), written);
+    ASSERT_NE(view->getMarkdownEditor(), nullptr);
+    EXPECT_EQ(view->getMarkdownEditor()->cursorPosition(), cursor);
+    view->endTextEditing();
+    UndoRedoHandler* undo = session->getUndoRedoHandler();
+    undo->undo();
+    EXPECT_TRUE(session->isTextSource()) << "the switch back";
+    EXPECT_EQ(session->currentText(), written);
+    undo->undo();
+    EXPECT_EQ(session->currentText(), bytes) << "what was typed";
+    EXPECT_TRUE(session->isTextSource());
+    undo->undo();
+    EXPECT_FALSE(session->isTextSource());
+    EXPECT_EQ(session->currentText(), bytes);
+    EXPECT_FALSE(undo->canUndo());
+    while (undo->canRedo()) {
+        undo->redo();
+    }
+    EXPECT_FALSE(session->isTextSource());
+    EXPECT_EQ(session->currentText(), written);
+}
+
+TEST_F(TextDocumentTest, theSourceIsCopiedAsItIsInTheFile) {
+    const std::string bytes = longMarkdown("\n");
+    open(file("copy.md", bytes));
+    view->showTextSource(true);
+    view->setReadingOnly(true);
+    EXPECT_TRUE(view->readsTextFile());
+    view->selectAllOnPage();
+    ASSERT_TRUE(view->hasPdfTextSelection());
+    // (the last line break is no text to select)
+    EXPECT_EQ(view->selectedPdfText() + "\n", bytes) << "every mark, blank line and indentation, over all pages";
+    view->showTextSource(false);
+    EXPECT_FALSE(view->hasPdfTextSelection());
+    EXPECT_FALSE(session->isTextSource()) << "switched while read only";
+}
+
+TEST_F(TextDocumentTest, switchingToTheSourceKeepsThePlace) {
+    const std::string bytes = longMarkdown("\n");
+    for (const bool continuous: {false, true}) {
+        open(file("place.md", bytes), TextFile::Kind::Markdown, continuous);
+        // The heading of a section in the middle at the top of the view
+        const auto top = [&](const std::string& what) {
+            for (size_t i = 0; i < session->getDocument()->getPageCount(); ++i) {
+                const Text* box = TextDocument::pageBoxOf(session->getDocument()->getPage(i));
+                const size_t at = box ? box->getText().find(what) : std::string::npos;
+                if (at == std::string::npos) {
+                    continue;
+                }
+                const auto rects = md::sourceRects(*box, at + 3, at + what.size() - 1);  // (without "## ")
+                EXPECT_FALSE(rects.empty());
+                return view->pageViewRect(i).top() + rects.front().y * view->getViewController().zoom();
+            }
+            ADD_FAILURE() << what;
+            return 0.0;
+        };
+        const std::string heading = "## Section 20\n";
+        auto& controller = view->getViewController();
+        controller.setScrollPosition(controller.scrollPosition() + QPointF(0, top(heading) - 10));
+        processEvents();
+        ASSERT_NEAR(top(heading), 10, 3) << continuous;
+        view->showTextSource(true);
+        processEvents();
+        EXPECT_NEAR(top(heading), 10, 25) << continuous;
+        view->showTextSource(false);
+        processEvents();
+        EXPECT_NEAR(top(heading), 10, 25) << continuous;
+        view.reset();
+        session.reset();
+    }
+}
+
+TEST_F(TextDocumentTest, aPlainTextHasNoSourceToShow) {
+    open(file("plain.txt", "# text\n"), TextFile::Kind::Plain);
+    view->showTextSource(true);
+    EXPECT_FALSE(session->isTextSource());
+    EXPECT_FALSE(session->getUndoRedoHandler()->canUndo());
+}
+
 // --- bookmarks in a .md (qt/docs/features/bookmarks.md, "Markdown") --------------------------------------------------
 
 namespace {
@@ -639,23 +751,111 @@ TEST_F(TextDocumentTest, aBookmarkLineIsSavedByteForByte) {
     EXPECT_EQ(readFile(p), expected);
 }
 
+// Read only, the text of a .md is selected as PDF text is (DrawnTextSelection; qt/docs/features/zen.md): on one page and
+// from one page to another, by its ends, all of it; it goes when the text changes or is written again
+TEST_F(TextDocumentTest, theTextIsSelectedAndCopiedWhileReadOnly) {
+    const std::string bytes = longMarkdown("\n");
+    open(file("read.md", bytes));
+    ASSERT_GT(view->pageCount(), 2u);
+    // Where a text is shown on a page (view coordinates)
+    const auto shown = [&](size_t page, const std::string& what, bool last = false) {
+        const auto found = md::findText(*md::boxesOf(*view->getPage(page)->getPage()).front(), what);
+        EXPECT_FALSE(found.empty()) << what;
+        const md::Rect r = found.empty() ? md::Rect{} : last ? found.back() : found.front();
+        const double zoom = view->getViewController().zoom();
+        return QRectF(view->pageViewRect(page).topLeft() + QPointF(r.x, r.y) * zoom, QSizeF(r.width, r.height) * zoom);
+    };
+    const auto leftOf = [](const QRectF& r) { return QPointF(r.left() + 0.5, r.center().y()); };
+    const auto rightOf = [](const QRectF& r) { return QPointF(r.right() - 0.5, r.center().y()); };
+
+    EXPECT_FALSE(view->selectPdfTextAt(shown(0, "bold").center(), false)) << "written, not read only";
+    view->setReadingOnly(true);
+    QSignalSpy selected(view.get(), &CanvasView::pdfTextSelected);
+    QSignalSpy cleared(view.get(), &CanvasView::pdfTextSelectionCleared);
+    ASSERT_TRUE(view->selectPdfTextAt(shown(0, "bold").center(), false));
+    EXPECT_EQ(view->selectedPdfText(), "bold");
+    EXPECT_EQ(view->selectedText(), "bold") << "(to look it up)";
+    EXPECT_EQ(selected.size(), 1);
+    EXPECT_TRUE(view->hasPdfTextSelection());
+    EXPECT_TRUE(view->getPage(0)->hasOverlays()) << "it is marked";
+    const QRectF bold = shown(0, "bold");
+    EXPECT_TRUE(view->pdfTextSelectionContains(bold.center()));
+    EXPECT_FALSE(view->pdfTextSelectionContains(bold.center() + QPointF(0, 200)));
+    EXPECT_NEAR(view->pdfSelectionBox().left(), bold.left(), 1.5);
+    EXPECT_NEAR(view->pdfSelectionEnds().right(), bold.right(), 1.5);
+    EXPECT_FALSE(view->markPdfText(CanvasView::PdfTextMode::Highlight)) << "nothing is written";
+    // The knobs: an end goes on, the other stays; it stops at the other one
+    const QRectF italic = shown(0, "italic");
+    ASSERT_TRUE(view->dragPdfSelection(italic.bottomRight(), false));
+    EXPECT_EQ(view->selectedPdfText(), "bold, italic");
+    ASSERT_TRUE(view->dragPdfSelection(italic.topLeft(), true));
+    EXPECT_EQ(view->selectedPdfText(), "italic");
+    EXPECT_FALSE(view->dragPdfSelection(bold.topLeft(), false));
+    EXPECT_EQ(view->selectedPdfText(), "italic");
+
+    // From one page to the next
+    ASSERT_TRUE(view->selectPdfTextBetween(leftOf(shown(0, "Section", true)), rightOf(shown(1, "Section"))));
+    std::string text = view->selectedPdfText();
+    EXPECT_EQ(text.rfind("Section ", 0), 0u) << text;
+    EXPECT_EQ(text.substr(text.size() - 9), "\n\nSection") << text;
+    EXPECT_EQ(text.find("**"), std::string::npos) << "no marks: " << text;
+    EXPECT_EQ(text.find("xqt:"), std::string::npos) << text;
+    EXPECT_TRUE(view->getPage(0)->hasOverlays());
+    EXPECT_TRUE(view->getPage(1)->hasOverlays());
+    // (backwards the same)
+    ASSERT_TRUE(view->selectPdfTextBetween(rightOf(shown(1, "Section")), leftOf(shown(0, "Section", true))));
+    EXPECT_EQ(view->selectedPdfText(), text);
+    ASSERT_TRUE(view->copyPdfText());
+    EXPECT_EQ(QGuiApplication::clipboard()->text().toStdString(), text);
+
+    view->clearPdfTextSelection();
+    EXPECT_FALSE(view->hasPdfTextSelection());
+    EXPECT_FALSE(view->getPage(0)->hasOverlays());
+    EXPECT_FALSE(view->getPage(1)->hasOverlays());
+    EXPECT_GE(cleared.size(), 1);
+
+    // All of it, not only the page's; no element is lifted out of its page
+    view->selectAllOnPage();
+    text = view->selectedPdfText();
+    EXPECT_EQ(text.rfind("A long file\n\nSection 0\n\nParagraph 0 with bold", 0), 0u) << text.substr(0, 80);
+    EXPECT_EQ(text.substr(text.size() - 8), "The end.");
+    EXPECT_NE(text.find("a\tb\n1\t2\n3\t4"), std::string::npos);
+    EXPECT_FALSE(view->hasAnySelection());
+    EXPECT_EQ(session->currentText(), bytes);
+
+    // Written again: nothing selected; and it does not outlive a change of the text (another program's)
+    view->setReadingOnly(false);
+    EXPECT_FALSE(view->hasPdfTextSelection());
+    view->setReadingOnly(true);
+    view->selectAllOnPage();
+    ASSERT_TRUE(view->hasPdfTextSelection());
+    MarkdownFile::setText(*session, "Short.\n");
+    processEvents();
+    EXPECT_FALSE(view->hasPdfTextSelection());
+    view->selectAllOnPage();
+    EXPECT_EQ(view->selectedPdfText(), "Short.");
+}
+
 // XQT_BENCH_TEXT=1: typing into a long .md on pages and on one continuous page (which lays out all of the text on
 // every key: see qt/docs/features/md-editor.md)
 TEST_F(TextDocumentTest, benchTyping) {
     if (!qEnvironmentVariableIsSet("XQT_BENCH_TEXT")) {
         GTEST_SKIP() << "XQT_BENCH_TEXT not set";
     }
-    for (bool continuous: {false, true}) {
+    for (int mode = 0; mode < 4; ++mode) {
+        const bool continuous = mode % 2;
+        const bool source = mode >= 2;
         const fs::path p = file(continuous ? "b1.md" : "b2.md", longMarkdown("\n") + longMarkdown("\n"));
         QElapsedTimer t;
         t.start();
         open(p, TextFile::Kind::Markdown, continuous);
+        view->showTextSource(source);
         const qint64 opened = t.restart();
         cursorBefore("Paragraph 30");
         const qint64 started = t.restart();
         type("abcdefghijklmnopqrst");
         const qint64 typed = t.elapsed();
-        std::cerr << (continuous ? "continuous" : "pages") << ": open " << opened << " ms, start " << started
+        std::cerr << (source ? "source, " : "") << (continuous ? "continuous" : "pages") << ": open " << opened << " ms, start " << started
                   << " ms, 20 keys " << typed << " ms, pages " << session->getDocument()->getPageCount() << "\n";
         view.reset();
         session.reset();

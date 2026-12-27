@@ -102,7 +102,7 @@ Item {
         onActivated: windowShortcuts.takeStep(windowShortcuts.backStep, true)
     }
     // Read (Zen, read only, full screen) and Zen: their keys (changeable)
-    Shortcut { sequences: win.keysOf("read"); enabled: !app.homeVisible && !win.textDoc && !win.modes.replaying; onActivated: win.modes.toggleReading() }
+    Shortcut { sequences: win.keysOf("read"); enabled: win.modes.readOnlyOffered; onActivated: win.modes.toggleReading() }
     Shortcut { sequences: win.keysOf("zen"); enabled: !app.homeVisible; onActivated: win.modes.setZen(!win.modes.zenShown) }
     Shortcut { sequence: "Space"; enabled: win.modes.replaying && !app.homeVisible; onActivated: app.timeline.toggle() }
     Shortcut { sequence: "Left"; enabled: win.modes.replaying && !app.homeVisible; onActivated: app.timeline.skip(-5000) }
@@ -112,7 +112,7 @@ Item {
     // (A is the hand's key otherwise: the tools' keys are off while replaying)
     Shortcut { objectName: "replayAudioShortcut"; sequence: "A"; enabled: win.modes.replaying && !app.homeVisible && app.timeline.hasRecordings; onActivated: app.timeline.toggleAudio() }
     // Recording (qt/docs/features/audio.md): starts or stops it for this document
-    Shortcut { sequences: win.keysOf("record"); enabled: app.audio.available && !app.homeVisible; onActivated: app.audio.toggleRecording() }
+    Shortcut { sequences: win.keysOf("record"); enabled: app.audio.available && !app.homeVisible; onActivated: if (app.audio.recording || !app.refuseWhileReading()) app.audio.toggleRecording() }
     // Document shortcuts do nothing while the home screen is shown.
     readonly property bool docKeys: !app.homeVisible && !app.markdownActive && !win.modes.replaying
     Shortcut { sequences: win.keysOf("undo"); enabled: docKeys; onActivated: app.undo() }
@@ -203,7 +203,7 @@ Item {
     Shortcut { sequences: win.keysOf("snipLasso"); enabled: toolKeys; onActivated: app.startSnip("lasso") }
     Shortcut { sequences: win.keysOf("copyInkText"); enabled: toolKeys; onActivated: win.toolGroups.activate("text", "copyInkText") }
     Shortcut { sequences: win.keysOf("toolHand"); enabled: toolKeys; onActivated: app.selectTool("hand") }
-    Shortcut { sequences: win.keysOf("insertImage"); enabled: toolKeys; onActivated: imageDialog.open() }
+    Shortcut { sequences: win.keysOf("insertImage"); enabled: toolKeys; onActivated: if (!app.refuseWhileReading()) imageDialog.open() }
     // The curtain: out or away again (whatever is out); Esc hides its handles first (escapeStep)
     Shortcut { sequences: win.keysOf("curtain"); enabled: toolKeys && !win.textDoc; onActivated: app.toggleCurtain(app.curtain !== "" ? "" : "curtain") }
     Shortcut { sequences: win.keysOf("spotlight"); enabled: toolKeys && !win.textDoc; onActivated: app.toggleCurtain("spotlight") }
@@ -299,6 +299,8 @@ Item {
             else markdownPanel.openBox(onPage.page, onPage.x, onPage.y)
         }
     }
+    // A .md as its source or formatted (in read only as well: nothing changes in the text)
+    Shortcut { sequences: win.keysOf("markdownSource"); enabled: docKeys && win.sourceOffered; onActivated: app.textSource = !app.textSource }
     Shortcut { sequences: win.keysOf("find"); onActivated: app.homeVisible ? homeView.focusSearch() : searchBar.openBar() }
     // Find and replace: the search bar with its replace row (where text can be written; elsewhere the search alone)
     Shortcut { sequences: win.keysOf("replace"); onActivated: app.homeVisible ? homeView.focusSearch() : searchBar.openReplace() }

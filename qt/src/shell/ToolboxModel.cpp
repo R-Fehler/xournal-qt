@@ -62,6 +62,11 @@ const QStringList ERASERS{"default", "whiteout", "deleteStroke"};
 const QStringList BASES{"pen", "highlighter"};
 const QStringList SNIPS{"rect", "lasso"};
 
+const QString RAIL = QStringLiteral("rail");
+const QString TOP = QStringLiteral("top");
+/// Every bar of every mode, ink's first (ids are unique among all of them)
+const QStringList BARS{RAIL, TOP, "text.rail", "text.top", "read.rail", "read.top"};
+
 QVariantMap divider(const QString& id) { return QVariantMap{{"id", id}, {"divider", true}}; }
 QVariantMap appItem(const QString& id, const QString& name) { return QVariantMap{{"id", id}, {"app", name}}; }
 bool isDivider(const QVariant& v) { return v.toMap().value("divider").toBool(); }
@@ -70,6 +75,7 @@ bool isApp(const QVariant& v) { return v.toMap().contains("app"); }
 bool isTool(const QVariant& v) { return !isDivider(v) && !isGroup(v) && !isApp(v); }
 QString idOf(const QVariant& v) { return v.toMap().value("id").toString(); }
 QVariantList membersOf(const QVariant& v) { return v.toMap().value("members").toList(); }
+bool isEraser(const QVariant& v) { return isTool(v) && v.toMap().value("type") == "eraser"; }
 /// A bar's items from names ("|": a divider), ids from `n` on
 QVariantList layoutOf(const QStringList& names, int& n) {
     QVariantList l;
@@ -249,9 +255,68 @@ bool ToolboxModel::isAppTool(const QString& name) {
     return TOOLS.contains(name);
 }
 
-QStringList ToolboxModel::defaultRailApps() { return {"hand", "select", "snip", "pdfText"}; }
+QStringList ToolboxModel::formatItemNames() {
+    return {"mdParagraph", "mdHeading1", "mdHeading2", "mdHeading3", "mdBold", "mdItalic", "mdStrike",
+            "mdCode", "mdLink", "mdMath", "mdBulletList", "mdNumberedList", "mdTaskList", "mdQuote",
+            "mdCodeBlock", "mdTable", "mdMathBlock", "mdImage", "mdRule", "mdPageBreak"};
+}
 
-QStringList ToolboxModel::defaultTopLayout() {
+QStringList ToolboxModel::modes() { return {"ink", "text", "read"}; }
+
+QString ToolboxModel::barOfMode(const QString& mode, const QString& bar) {
+    return mode == "text" || mode == "read" ? mode + "." + bar : bar;
+}
+
+QString ToolboxModel::modeOfBar(const QString& bar) {
+    const int dot = bar.indexOf('.');
+    return dot < 0 ? QStringLiteral("ink") : bar.left(dot);
+}
+
+QStringList ToolboxModel::appItemNamesOf(const QString& mode) {
+    if (mode == "read") {
+        // (nothing that changes the document; copying from it, moving in it and showing it)
+        return {"hand",    "select", "snip",   "pdfText",    "search", "bookmark", "zoom",      "present",
+                "read",    "replay", "fullScreen", "zen",    "open",   "save",     "share",     "print",
+                "favourite", "settings", "new", "curtain",   "spotlight"};
+    }
+    QStringList names = appItemNames();
+    if (mode == "text") {
+        // (the text is written with the keyboard: no tool of the ink, nor the picture put on the page beside mdImage)
+        for (const char* ink: {"hand", "select", "snip", "pdfText", "geometry", "touchDrawing", "image"}) {
+            names.removeAll(QString::fromLatin1(ink));
+        }
+        return formatItemNames() + names;
+    }
+    return names;
+}
+
+QStringList ToolboxModel::typesOf(const QString& mode) {
+    return mode == "ink" ? types() : mode == "read" ? QStringList{"laser", "snip"} : QStringList{};
+}
+
+QStringList ToolboxModel::defaultRailApps(const QString& mode) {
+    if (mode == "text") {
+        return {"mdBold",   "mdItalic",       "|",          "mdParagraph", "mdHeading1", "mdHeading2",  "mdHeading3", "|",
+                "mdBulletList", "mdNumberedList", "mdTaskList", "|",       "mdLink",     "mdImage",     "mdTable",    "|",
+                "mdStrike", "mdCode",         "mdMath",     "mdQuote",     "mdCodeBlock", "mdMathBlock", "mdRule",
+                "mdPageBreak"};
+    }
+    if (mode == "read") {
+        return {"hand", "pdfText", "|", "search", "bookmark", "|", "zoom", "present"};
+    }
+    return {"hand", "select", "snip", "pdfText"};
+}
+
+QStringList ToolboxModel::defaultTopLayout(const QString& mode) {
+    if (mode == "text") {
+        return {"open", "save", "milestone", "share", "print", "|", "sticker", "addPage", "write", "|", "record", "|",
+                "search", "read", "replay", "present", "fullScreen", "zen", "|", "tags", "favourite", "bookmark", "|",
+                "settings"};
+    }
+    if (mode == "read") {
+        return {"open", "save", "share", "print", "|", "read", "replay", "fullScreen", "zen", "|", "favourite", "|",
+                "settings"};
+    }
     return {"open",   "save",   "milestone", "share",      "print", "|",   "image",    "sticker", "addPage",
             "write",  "|",      "geometry",  "touchDrawing", "record", "|", "search",   "read",    "replay",
             "present", "fullScreen", "zen",  "|",          "tags",  "favourite", "bookmark", "|", "settings"};
@@ -283,8 +348,8 @@ ToolboxModel::Place ToolboxModel::locate(const QString& id) const {
     if (id.isEmpty()) {
         return {};
     }
-    for (const QString& bar: {QStringLiteral("rail"), QStringLiteral("top")}) {
-        const QVariantList& l = listOf(bar);
+    for (const QString& bar: BARS) {
+        const QVariantList l = listOf(bar);
         for (int i = 0; i < l.size(); ++i) {
             if (idOf(l[i]) == id) {
                 return {bar, i, -1};
@@ -304,12 +369,18 @@ ToolboxModel::Place ToolboxModel::locate(const QString& id) const {
 
 QVariantList ToolboxModel::allItems() const {
     QVariantList all;
-    for (const QVariantList* l: {&railList, &topList}) {
-        for (const QVariant& v: *l) {
-            all.append(v);
-            if (isGroup(v)) {
-                all.append(membersOf(v));
-            }
+    for (const QString& bar: BARS) {
+        all.append(itemsOn(bar));
+    }
+    return all;
+}
+
+QVariantList ToolboxModel::itemsOn(const QString& bar) const {
+    QVariantList all;
+    for (const QVariant& v: listOf(bar)) {
+        all.append(v);
+        if (isGroup(v)) {
+            all.append(membersOf(v));
         }
     }
     return all;
@@ -320,7 +391,7 @@ QVariantMap ToolboxModel::entry(const QString& id) const {
     if (!at.valid()) {
         return {};
     }
-    const QVariant& v = listOf(at.bar)[at.index];
+    const QVariant v = listOf(at.bar)[at.index];
     return at.member < 0 ? v.toMap() : membersOf(v)[at.member].toMap();
 }
 
@@ -351,7 +422,7 @@ QVariantList ToolboxModel::tools() const {
 QVariantList ToolboxModel::sections() const {
     QVariantList all;
     QVariantList section;
-    for (const QVariant& v: railList) {
+    for (const QVariant& v: listOf(RAIL)) {
         if (isDivider(v)) {
             if (!section.isEmpty()) {
                 all.append(QVariant(section));
@@ -379,42 +450,32 @@ QString ToolboxModel::newId(const QString& prefix) const {
     return prefix + QString::number(n + 1);
 }
 
-QString ToolboxModel::add(const QVariantMap& in, int at) {
+QString ToolboxModel::add(const QVariantMap& in, int at, const QString& bar) {
     QVariantMap e = normalized(in);
-    if (e.isEmpty()) {
+    if (e.isEmpty() || !BARS.contains(bar) || !typesOf(modeOfBar(bar)).contains(e.value("type").toString())) {
         return {};
     }
     const QString id = newId("e");
     e["id"] = id;
-    if (at < 0 || at > railList.size()) {
-        // (after the user's last tool: before the app's items that end the rail)
-        at = railList.size();
-        for (int i = railList.size() - 1; i >= 0; --i) {
-            if (isTool(railList[i]) || isGroup(railList[i])) {
+    QVariantList& l = listOf(bar);
+    if (at < 0 || at > l.size()) {
+        at = l.size();
+        // (a rail: after the user's last tool, before the app's items that end it)
+        for (int i = bar.endsWith(TOP) ? -1 : l.size() - 1; i >= 0; --i) {
+            if (isTool(l[i]) || isGroup(l[i])) {
                 at = i + 1;
                 break;
             }
         }
     }
-    railList.insert(at, e);
+    l.insert(at, e);
     changedNow();
     return id;
 }
 
 QString ToolboxModel::addAfter(const QString& id, const QVariantMap& in) {
     const Place at = locate(id);
-    if (!at.valid() || at.bar == "rail") {
-        return add(in, at.valid() ? at.index + 1 : -1);
-    }
-    QVariantMap e = normalized(in);
-    if (e.isEmpty()) {
-        return {};
-    }
-    const QString fresh = newId("e");
-    e["id"] = fresh;
-    topList.insert(at.index + 1, e);
-    changedNow();
-    return fresh;
+    return at.valid() ? add(in, at.index + 1, at.bar) : add(in);
 }
 
 namespace {
@@ -476,7 +537,7 @@ bool ToolboxModel::replace(const QString& id, const QVariantMap& in) {
     const Place at = locate(id);
     QVariantMap e = normalized(in);
     const QVariantMap old = entry(id);
-    if (!at.valid() || !isTool(old) || e.isEmpty()) {
+    if (!at.valid() || !isTool(old) || e.isEmpty() || !typesOf(modeOfBar(at.bar)).contains(e.value("type").toString())) {
         return false;
     }
     if (old.value("type") == "eraser" && e.value("type") != "eraser" && !canRemove(id)) {
@@ -524,7 +585,7 @@ bool ToolboxModel::canRemove(const QString& id) const {
     }
     int erasers = 0;
     for (const QVariant& v: allItems()) {
-        erasers += isTool(v) && v.toMap().value("type") == "eraser" ? 1 : 0;
+        erasers += isEraser(v) ? 1 : 0;
     }
     return erasers > 1;
 }
@@ -558,10 +619,9 @@ bool ToolboxModel::remove(const QString& id) {
     if (isGroup(v)) {
         // Its members go (an app item into the catalog); the last eraser stays in the group's place
         const QVariantList left = allItems();
-        bool erases = std::any_of(left.begin(), left.end(),
-                                  [](const QVariant& o) { return isTool(o) && o.toMap().value("type") == "eraser"; });
+        bool erases = std::any_of(left.begin(), left.end(), isEraser);
         for (const QVariant& m: membersOf(v)) {
-            if (!erases && isTool(m) && m.toMap().value("type") == "eraser") {
+            if (!erases && isEraser(m)) {
                 listOf(at.bar).insert(at.index, m);
                 erases = true;
             } else {
@@ -581,7 +641,7 @@ bool ToolboxModel::move(const QString& id, int to) {
 
 bool ToolboxModel::moveTo(const QString& id, const QString& bar, int to) {
     const Place from = locate(id);
-    if (!from.valid() || (bar != "rail" && bar != "top")) {
+    if (!from.valid() || !BARS.contains(bar) || modeOfBar(bar) != modeOfBar(from.bar)) {
         return false;
     }
     QVariantList& dst = listOf(bar);
@@ -636,7 +696,7 @@ bool ToolboxModel::moveBy(const QString& id, int delta) {
 
 bool ToolboxModel::hasDividerAfter(const QString& id) const {
     const Place at = locate(id);
-    const QVariantList& l = listOf(at.bar);
+    const QVariantList l = listOf(at.bar);
     return at.valid() && at.index + 1 < l.size() && isDivider(l[at.index + 1]);
 }
 
@@ -662,7 +722,7 @@ void ToolboxModel::setDividerAfter(const QString& id, bool on) {
 QString ToolboxModel::group(const QString& id, const QString& onto) {
     const Place a = locate(id);
     Place b = locate(onto);
-    if (!a.valid() || !b.valid() || id == onto) {
+    if (!a.valid() || !b.valid() || id == onto || modeOfBar(a.bar) != modeOfBar(b.bar)) {
         return {};
     }
     const QVariant carried = entry(id);
@@ -762,8 +822,8 @@ void ToolboxModel::use(const QString& id) {
 
 // --- the app's items ---------------------------------------------------------------------------------------------------
 
-QString ToolboxModel::idOfApp(const QString& name) const {
-    for (const QVariant& v: allItems()) {
+QString ToolboxModel::idOfApp(const QString& name, const QString& mode) const {
+    for (const QVariant& v: itemsOn(barOfMode(mode, RAIL)) + itemsOn(barOfMode(mode, TOP))) {
         if (isApp(v) && v.toMap().value("app") == name) {
             return idOf(v);
         }
@@ -771,10 +831,11 @@ QString ToolboxModel::idOfApp(const QString& name) const {
     return {};
 }
 
-QStringList ToolboxModel::unplaced() const {
+QStringList ToolboxModel::unplaced(const QString& mode) const {
     QStringList out;
-    for (const QString& name: appItemNames() + pluginItems) {
-        if (idOfApp(name).isEmpty()) {
+    // (a plugin's command may change the document: not while it is only read)
+    for (const QString& name: appItemNamesOf(mode) + (mode == "read" ? QStringList() : pluginItems)) {
+        if (idOfApp(name, mode).isEmpty()) {
             out << name;
         }
     }
@@ -791,8 +852,7 @@ void ToolboxModel::setPluginItems(const QStringList& names) {
 }
 
 QString ToolboxModel::place(const QString& name, const QString& bar, int to) {
-    if ((!appItemNames().contains(name) && !pluginItems.contains(name)) || !idOfApp(name).isEmpty() ||
-        (bar != "rail" && bar != "top")) {
+    if (!BARS.contains(bar) || !unplaced(modeOfBar(bar)).contains(name)) {
         return {};
     }
     QVariantList& l = listOf(bar);
@@ -838,19 +898,25 @@ QString ToolboxModel::recentOfType(const QString& type) const {
     return {};
 }
 
-void ToolboxModel::reset() {
-    railList = defaultEntries();
-    topList.clear();
+void ToolboxModel::layOut(const QVariantList& tools) {
+    bars.clear();
+    listOf(RAIL) = tools;
+    tidy();  // (the dividers that divided only app items go)
     int n = 0;
-    for (const QVariant& v: railList) {
+    for (const QVariant& v: allItems()) {
         n = std::max(n, idOf(v).mid(1).toInt());
     }
-    railList.append(divider(QString("d%1").arg(++n)));
-    railList.append(layoutOf(defaultRailApps(), n));
-    topList = layoutOf(defaultTopLayout(), n);
+    listOf(RAIL).append(divider(QString("d%1").arg(++n)));
+    for (const QString& mode: modes()) {
+        listOf(barOfMode(mode, RAIL)).append(layoutOf(defaultRailApps(mode), n));
+        listOf(barOfMode(mode, TOP)) = layoutOf(defaultTopLayout(mode), n);
+    }
+}
+
+void ToolboxModel::reset() {
     recent.clear();
     activeId.clear();
-    tidy();
+    layOut(defaultEntries());
     changedNow();
     Q_EMIT activeChanged();
 }
@@ -858,10 +924,10 @@ void ToolboxModel::reset() {
 void ToolboxModel::resetLayout() {
     // The user's tools in their order (the rail's dividers between them kept), out of their groups; then the app tools
     QVariantList mine;
-    for (const QVariantList* l: {&railList, &topList}) {
-        for (const QVariant& v: *l) {
+    for (const QString& bar: {RAIL, TOP}) {
+        for (const QVariant& v: listOf(bar)) {
             if (isDivider(v)) {
-                if (l == &railList) {
+                if (bar == RAIL) {
                     mine.append(v);
                 }
             } else if (isGroup(v)) {
@@ -875,16 +941,7 @@ void ToolboxModel::resetLayout() {
             }
         }
     }
-    railList = mine;
-    topList.clear();
-    tidy();  // (the dividers that divided only app items go)
-    int n = 0;
-    for (const QVariant& v: allItems()) {
-        n = std::max(n, idOf(v).mid(1).toInt());
-    }
-    railList.append(divider(QString("d%1").arg(++n)));
-    railList.append(layoutOf(defaultRailApps(), n));
-    topList = layoutOf(defaultTopLayout(), n);
+    layOut(mine);
     changedNow();
 }
 
@@ -906,9 +963,13 @@ bool ToolboxModel::restore(const QString& json) {
 }
 
 void ToolboxModel::tidy() {
-    QStringList apps;  // (one home per app item: the first place it has)
-    const QStringList known = appItemNames();
+    QStringList apps;  // (one home per app item in each mode: the first place it has)
+    QStringList known;
+    QStringList kinds;
     auto keepItem = [&](const QVariant& v) {
+        if (isTool(v)) {
+            return kinds.contains(v.toMap().value("type").toString());
+        }
         if (!isApp(v)) {
             return true;
         }
@@ -920,9 +981,14 @@ void ToolboxModel::tidy() {
         apps << name;
         return true;
     };
-    for (QVariantList* bar: {&railList, &topList}) {
+    for (const QString& bar: BARS) {
+        if (!bar.endsWith(TOP)) {  // (the next mode)
+            apps.clear();
+            known = appItemNamesOf(modeOfBar(bar));
+            kinds = typesOf(modeOfBar(bar));
+        }
         QVariantList l;
-        for (const QVariant& v: *bar) {
+        for (const QVariant& v: listOf(bar)) {
             if (isGroup(v)) {
                 // Members: tools and app items (a group in a group gives its members), at least two
                 QVariantList m;
@@ -954,12 +1020,12 @@ void ToolboxModel::tidy() {
         while (!l.isEmpty() && isDivider(l.last())) {
             l.removeLast();
         }
-        *bar = l;
+        listOf(bar) = l;
     }
     // A way to erase: after the last of the user's tools on the rail
     const QVariantList all = allItems();
-    if (std::none_of(all.begin(), all.end(),
-                     [](const QVariant& v) { return isTool(v) && v.toMap().value("type") == "eraser"; })) {
+    if (std::none_of(all.begin(), all.end(), isEraser)) {
+        QVariantList& railList = listOf(RAIL);
         QVariantMap e = defaultOf("eraser");
         e["id"] = newId("e");
         int at = 0;
@@ -982,7 +1048,8 @@ void ToolboxModel::tidy() {
         }
         seen << e.value("id").toString();
     };
-    for (QVariantList* bar: {&railList, &topList}) {
+    for (const QString& name: BARS) {
+        QVariantList* bar = &listOf(name);
         for (int i = 0; i < bar->size(); ++i) {
             QVariant v = (*bar)[i];
             fresh(v);
@@ -1034,8 +1101,16 @@ QString ToolboxModel::toJson() const {
     root["version"] = VERSION;
     root["active"] = activeId;
     root["recent"] = QJsonArray::fromStringList(recent);
-    root["rail"] = QJsonArray::fromVariantList(railList);
-    root["top"] = QJsonArray::fromVariantList(topList);
+    root["rail"] = QJsonArray::fromVariantList(listOf(RAIL));
+    root["top"] = QJsonArray::fromVariantList(listOf(TOP));
+    QJsonObject others;
+    for (const QString& mode: modes()) {
+        if (mode != "ink") {
+            others[mode] = QJsonObject{{RAIL, QJsonArray::fromVariantList(listOf(barOfMode(mode, RAIL)))},
+                                       {TOP, QJsonArray::fromVariantList(listOf(barOfMode(mode, TOP)))}};
+        }
+    }
+    root["modes"] = others;
     return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact));
 }
 
@@ -1100,8 +1175,24 @@ bool ToolboxModel::fromJson(const QString& json) {
     if (!hasTool(rail) && !hasTool(top)) {
         return false;  // (no tools at all: the first layout instead)
     }
-    railList = rail;
-    topList = top;
+    bars.clear();
+    listOf(RAIL) = rail;
+    listOf(TOP) = top;
+    int n = 0;
+    for (const QVariant& v: allItems()) {
+        n = std::max(n, idOf(v).mid(1).toInt());
+    }
+    const QJsonObject others = root.value("modes").toObject();
+    for (const QString& mode: modes()) {
+        if (mode == "ink") {
+            continue;
+        }
+        // (an arrangement of before the modes had sets of their own: their first layout)
+        const QJsonObject o = others.value(mode).toObject();
+        const bool stored = o.value(RAIL).isArray() && o.value(TOP).isArray();
+        listOf(barOfMode(mode, RAIL)) = stored ? read(o.value(RAIL).toArray()) : layoutOf(defaultRailApps(mode), n);
+        listOf(barOfMode(mode, TOP)) = stored ? read(o.value(TOP).toArray()) : layoutOf(defaultTopLayout(mode), n);
+    }
     recent.clear();
     for (const QJsonValue& v: root.value("recent").toArray()) {
         recent << v.toString();

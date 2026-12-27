@@ -78,7 +78,7 @@ void AppController::endSnip(bool restore) {
     const bool wasArmed = snip::isArmed();
     snip::disarm();
     if (restore && !previous.isEmpty() && context().getToolHandler()->getToolType() == snipTool) {
-        selectTool(previous);
+        takeTool(previous);
     }
     if (wasArmed || restore) {
         Q_EMIT snipChanged();

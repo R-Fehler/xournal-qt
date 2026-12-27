@@ -341,6 +341,10 @@ public:
     /// The text is on one continuous page that grows with it (else on pages; MarkdownFile::relayout switches).
     bool isTextContinuous() const { return textContinuous; }
     void setTextContinuous(bool on) { textContinuous = on; }
+    /// A Markdown file shown as its source, line by line and in colours, not formatted (MdRaw.h;
+    /// MarkdownFile::showSource switches).
+    bool isTextSource() const { return textSource; }
+    void setTextSource(bool on);
     /// The text file was renamed or moved (the library): it is `file` now.
     void relocateTextFile(const fs::path& file);
     /// The text file changed on disk since it was read or written (by another program). `bytes`: what it holds now.
@@ -569,6 +573,8 @@ Q_SIGNALS:
     /// A page change was undone (or redone): its text ("Insert page", ...).
     void pageActionUndone(const QString& text, bool undone);
     void filePathChanged();
+    /// A Markdown file is shown as its source from now on, or formatted again (isTextSource)
+    void textSourceChanged();
     void currentPageChanged(qulonglong page);
     /// Reused upstream code wants a page to be shown (e.g. after undoing a page deletion).
     void scrollToPageRequested(qulonglong page);
@@ -690,6 +696,7 @@ private:
     void updateImageRoot();
     bool textModified = false;
     bool textContinuous = false;
+    bool textSource = false;
     fs::path madeSuggestion;  ///< setMadeFrom
     std::string untitled;     ///< setUntitledName
     bool madeUnsaved = false;

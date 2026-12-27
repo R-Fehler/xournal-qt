@@ -141,56 +141,58 @@ bool LayersModel::makeCurrent(int row) {
     return true;
 }
 
+bool LayersModel::mayNot() const { return refused && refused(); }
+
 void LayersModel::setVisible(int row, bool visible) {
-    if (session && row >= 0 && row < rowCount()) {
+    if (session && row >= 0 && row < rowCount() && !mayNot()) {
         session->getLayerController()->setLayerVisible(idOf(row), visible);
     }
 }
 
 void LayersModel::showAll(bool show) {
-    if (session) {
+    if (session && !mayNot()) {
         session->getLayerController()->showOrHideAllLayer(show);
     }
 }
 
 void LayersModel::addLayer(bool below) {
-    if (session) {
+    if (session && !mayNot()) {
         session->getLayerController()->addNewLayer(below);
     }
 }
 
 void LayersModel::duplicate(int row) {
-    if (makeCurrent(row)) {
+    if (!mayNot() && makeCurrent(row)) {
         session->getLayerController()->copyCurrentLayer();
     }
 }
 
 void LayersModel::remove(int row) {
-    if (makeCurrent(row)) {
+    if (!mayNot() && makeCurrent(row)) {
         session->getLayerController()->deleteCurrentLayer();
     }
 }
 
 void LayersModel::moveUp(int row) {
-    if (makeCurrent(row)) {
+    if (!mayNot() && makeCurrent(row)) {
         session->getLayerController()->moveCurrentLayer(true);
     }
 }
 
 void LayersModel::moveDown(int row) {
-    if (makeCurrent(row)) {
+    if (!mayNot() && makeCurrent(row)) {
         session->getLayerController()->moveCurrentLayer(false);
     }
 }
 
 void LayersModel::mergeDown(int row) {
-    if (makeCurrent(row)) {
+    if (!mayNot() && makeCurrent(row)) {
         session->getLayerController()->mergeCurrentLayerDown();
     }
 }
 
 void LayersModel::rename(int row, const QString& name) {
-    if (makeCurrent(row) && !name.trimmed().isEmpty()) {
+    if (!mayNot() && makeCurrent(row) && !name.trimmed().isEmpty()) {
         session->getLayerController()->setCurrentLayerName(name.trimmed().toStdString());
     }
 }

@@ -6,6 +6,7 @@
 
 #include <pango/pango.h>
 
+#include "MdRaw.h"
 #include "MdText.h"
 
 namespace xqt::md {
@@ -287,6 +288,11 @@ unsigned startOf(std::string_view markerLine) {
                                         : static_cast<unsigned>(std::strtoul(markerLine.data() + at + 6, nullptr, 10));
 }
 
+/// The line a text's first page starts with: a plain text's marker, or none.
+std::string firstMarker(const Style& style) {
+    return style.plain ? std::string(style.raw ? raw::MARKER : PLAIN_MARKER) + "\n" : std::string();
+}
+
 bool blankText(std::string_view s) { return s.find_first_not_of(" \t\r\n") == std::string_view::npos; }
 
 }  // namespace
@@ -298,7 +304,7 @@ Pagination paginate(const std::string& source, Style style, const std::function<
     Pagination out;
     size_t pos = 0;      // where the rest of the text starts in the source
     // the lines the next page starts with (marker, fence, table header); a plain text: its marker on every page
-    std::string prefix = style.plain ? std::string(PLAIN_MARKER) + "\n" : std::string();
+    std::string prefix = firstMarker(style);
     const std::string plainNext = std::string(PLAIN_CONTINUATION) + "\n";
     size_t page = 0;
     // After a change: the pages before the one with the change are as they were (its first block could go back onto
@@ -408,7 +414,8 @@ Pagination paginate(const std::string& source, Style style, const std::function<
                                          style.size).find();
         if (style.plain) {
             split.close.clear();
-            split.next = plainNext;  // (lines as they are: nothing added, only the marker)
+            // (lines as they are: nothing added, only the marker)
+            split.next = style.raw ? raw::continuation(std::string_view(rest).substr(0, split.at)) : plainNext;
         }
         out.overflow = std::max(out.overflow, split.overflow);
         const size_t next = pos + (split.at - prefix.size());
@@ -429,7 +436,7 @@ Pagination paginate(const std::string& source, Style style, const std::function<
 }
 
 Pagination onePage(const std::string& source, const Style& style) {
-    const std::string prefix = style.plain ? std::string(PLAIN_MARKER) + "\n" : std::string();
+    const std::string prefix = firstMarker(style);
     Pagination out;
     out.slices.push_back(prefix + source);
     out.parts.push_back({0, source.size(), prefix.size(), 0});

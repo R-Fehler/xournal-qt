@@ -57,13 +57,23 @@ The pen changes nothing (a 2-in-1 user writes with the pen and scrolls with a fi
 let go, never under it. The setting **Settings → Touch → Buttons sized for fingers** (`touchProfile`: auto / on /
 off) overrides it.
 
-`minTarget` is 48 with the touch profile and 40 without. It sizes the page sidebar's switch (Pages, Layers,
+`minTarget` is 48 with the touch profile and 40 without (the tool bars of a small window: 40, below). It sizes the page sidebar's switch (Pages, Layers,
 Contents, Annotations, Version history), the full-screen tab bar (36 px high, arrows 48 wide), the title row and stacked buttons of
 the dialogs (below), the sidebar's arrow and the target of the tab that puts the top bar away, the tab strip's
 overview, ‹ ›, + and the tabs' × (the strip grows
 to 54 px with the touch profile), the tab overview's card buttons (×, the star, the reference; the star shows on every
 card with the touch profile: no hover), the layer list's eye, ⋮ and "show all", the annotations' filter and export,
 the fuzzy and names toggles of the library and the overview, and the document search's button.
+
+### Smaller bars in a small window
+
+A phone held sideways has 412 px of height, and the bars took 56 of them above the page and 56 of its width. In
+`phoneShort`, `tiny` and a desktop window under 840 px wide (`win.layout.smallBars`) the rail, the phone's dock, the top bar and
+the app bar beside it have cells of **40 px** (44 or, with the touch profile, 48 elsewhere), 2 px around them instead of 4, and
+5 px at a line between items instead of 9: each bar is 44 px thick. 40 px is the least, also for the fingers. At 915 × 412
+the page gets 12 px more both ways, and the rail shows about two tools more. Only the bars: menus, sheets and dialogs keep `minTarget`.
+A phone upright and a tablet keep their cells (their height is not short, and the thumb reaches the dock at the
+bottom). `Toolbox.small`, `PhoneDock.barSize`, `PhoneAppBar.target`; `AdaptiveLayoutTest.aSmallWindowHasSmallerBars`.
 
 ## Choices made by hand, per class
 
@@ -227,11 +237,11 @@ whether a bar shows it or not (the bars are the user's to arrange, ⋮ is not; [
 | Share… | |
 | Print… (Ctrl+Shift+P) | |
 | Find and replace (where text can be written) | |
-| **Document ▸** | New document, Open…, Save, Edit as notes / Open externally (where offered), Bookmark this page / Remove the bookmark, Add to / Remove from favourites, Quick note, Rename…, the password, Version history…, Save with a message… (the milestone), Edit anyway…, Open as PDF document, Remove unused images…, Tags…, Handwriting language ▸, Adopt annotations…, Linked from…, Copy link to this page |
+| **Document ▸** | New document, Open…, Save, Markdown source (a `.md`) / Edit as notes / Open externally (where offered), Bookmark this page / Remove the bookmark, Add to / Remove from favourites, Quick note, Rename…, the password, Version history…, Save with a message… (the milestone), Edit anyway…, Open as PDF document, Remove unused images…, Tags…, Handwriting language ▸, Adopt annotations…, Linked from…, Copy link to this page |
 | **Export ▸** | Export as plain PDF…, Export pages as pictures…, Export for the archive…, Export as Markdown |
 | **Page ▸** (not for text files) | Insert pages…, Background of this page…, Page size…, Space for notes…, Start a chapter here…, Rotate ▸, … |
 | **Tools ▸** (not for text files) | Hand, Select, Snip, Mark PDF text, Write on the page, Setsquare / compass, The finger draws; Image, Stickers, Add a page, Record audio (the bars' buttons: `moreCmd_<name>`) |
-| **View ▸** | Search, Full screen, Present, All open documents (not in the phone chrome), Page layout… (where the view pill has no button for it), Curtain, Spotlight, Present without controls (Ctrl+F5), Zen, Read only, Read, Dark pages ▸, Replay the writing, Toolbox position ▸ (not in the phone classes) |
+| **View ▸** | Search, Full screen, Present, All open documents (not in the phone chrome), Page layout… (where the view pill has no button for it), Curtain, Spotlight, Present without controls (Ctrl+F5), Zen, Read, Dark pages ▸, Replay the writing, Toolbox position ▸ (not in the phone classes) |
 | **Help ▸** | Introduction, Tutorial, Keyboard shortcuts |
 | **Settings** | |
 
@@ -400,8 +410,8 @@ first key, " (Ctrl+Shift+P)", for the other tips, the menus and sentences). No l
 text; the keys that cannot be changed (Esc, Enter, Space, the format bar's Ctrl+B …) are written as they are.
 
 Zen hides everything; its dot and the dot's pill bring the controls back ([zen.md](zen.md)). Zen: the top bar (on every
-screen, phones too), ⋮ → View → Zen, Ctrl+Alt+Z, the floating toolbox's ⋯; Android's Back leaves it. Read only: ⋮ →
-View → Read only, the dot's pill, the floating toolbox's ⋯.
+screen, phones too), ⋮ → View → Zen, Ctrl+Alt+Z, the floating toolbox's ⋯; Android's Back leaves it. Read only: the
+mode switcher (the view pill's, on a phone the page pill's or, held sideways, the app bar's; the Zen dot held).
 
 ## Panels
 
@@ -439,8 +449,10 @@ reference's pill is its page number and a ⋮ with the rest (`referenceMoreButto
 the formatting as buttons, then the top bar itself at the end of the same row (`formatCommands`), ⋮ pinned at its end;
 nothing folds, and the row scrolls as the bars do (its view ends through the middle of a button, a fade at the end
 that has more, the wheel scrolls it; `holdsCommands`, `scrollsAsBar`). At 1366 px the formatting and the first
-commands are in sight, at about 1800 px everything. Markdown on a page and the panel's bar (no commands) keep the ladder:
-on a desktop and a tablet they take the richest form that fits, in this order:
+commands are in sight, at about 1800 px everything. Markdown on a page has its formatting on the toolbox
+([toolbox.md](toolbox.md), "A set for each mode"), but for a phone with the soft keyboard open. A bar without commands
+(the panel's; a text document's with the top bar put away or in full screen) keeps the ladder: on a desktop and a
+tablet it takes the richest form that fits, in this order:
 
 1. everything as buttons: ¶ H1 H2 H3 | the six marks | the four lists | code block, table, formula block, image, rule,
    page break;
@@ -620,7 +632,7 @@ bar and the docked toolbox), and very small or slim desktop windows of the same 
 In the phone classes (`win.layout.phoneLayout`: phone portrait, phone short, tiny, by the layout class) the full chrome is the
 **phone chrome** (`win.layout.phoneChrome`): no tab strip, no bar of its own for the top bar and no view pill, but
 
-**The app bar** (`PhoneAppBar.qml`, `phoneAppBar`, 48 px below the status bar, `safeTop`; with the top bar under it
+**The app bar** (`PhoneAppBar.qml`, `phoneAppBar`, 48 px, held sideways 44, below the status bar, `safeTop`; with the top bar under it
 upright):
 
 | Where | What |
@@ -628,7 +640,7 @@ upright):
 | left | the library (`phoneHomeButton`) |
 | middle | the document's title (`phoneTitle`, elided in the middle, ● when it has changes) with small dots for the open documents under it (`phoneTabDots`; more than 12: "3 / 14"). A **swipe along the title** (`phoneTabSwipe`, 40 px): to the left the next document, to the right the previous one (round the ends); only there, the page keeps every touch and the top bar scrolls |
 | the top bar | **the same top bar as on a larger screen** (its items in the user's order, scrolling, "+" at its end; `phoneToolsSlot`): upright (a bar narrower than 600 px) a row of its own under the title (the app bar is then 48 px + the top bar's 56 taller); held sideways in the row between the title (a quarter of the width) and the tab count. Zen is on it |
-| held sideways | the page number (`phonePageButton`: all pages), before the tab count: the dock at the side gives its room to the tools |
+| held sideways | the document's mode (`phoneModeButton`) and the page number (`phonePageButton`: all pages), before the tab count: the dock at the side gives its room to the tools |
 | right | the **tab count** (`phoneTabCount`, the number in a square): a tap shows all open documents (after the double-tap time, like the zoom %, so a double tap does not flash them); a **double tap** goes back to the document used before (Alt+Tab: `app.previousUsedTab()`, the order of use kept by `TabManager::usedOrder`); a **long press** lists the documents used lately, the current one first (`recentTabsMenu`, a sheet) |
 | far right | ⋮, the top bar's own (`toolEnd` goes into `phoneAppBar.moreSlot`) |
 
@@ -649,8 +661,8 @@ pill?"; the pill takes the mode's hue, see-through; `dockPillPage`: all pages; t
 a finger or the mouse is on the page (`DocumentCanvas.inking`: the canvas holds it) both fade almost away, so they
 neither hide the writing nor take a palm's touch at the edge, and come back when it lifts (`DockPills.qml`). Held
 sideways the rail keeps undo and redo at its head (`toolboxUndoButton`, `toolboxRedoButton`). While the soft keyboard is open (the dock gone) undo and redo are at the end of the format bar above it
-(`keyboardUndoButton`, `keyboardRedoButton`). A text document (no ink tools) keeps the dock's own cells: undo, redo
-(`dockUndoButton`, `dockRedoButton`) and the page number (`dockPageButton`); its commands are the top bar's and ⋮'s.
+(`keyboardUndoButton`, `keyboardRedoButton`). A text document while it is written (no ink tools) keeps the dock's own cells: undo, redo
+(`dockUndoButton`, `dockRedoButton`), its mode (`dockModeButton`) and the page number (`dockPageButton`); its commands are the top bar's and ⋮'s.
 
 - Phone portrait: at the bottom, above the navigation bar (`win.insets.bottom`), in the window's footer: the page ends
   above it and keeps the whole width.
@@ -875,6 +887,7 @@ What only a real device, screen or another app can show; walked before a release
 - [ ] Android, folded (412 × 915) and unfolded (900 × 1000), upright and sideways: nothing to tap under the status
       bar, the cut-out or the gesture bar; the rail and the top bar use their room and scroll to their ends (TODO.md:
       the top bar's blank end).
+- [ ] A phone held sideways: the smaller tools are hit at the first try with a finger, the narrower bars look calm.
 - [ ] The soft keyboard: dialogs and the format bar move above it; the text cursor stays in view; Settings stays
       above it while a field in it has the keys.
 - [ ] On the Fold (folded and unfolded) and a desktop: the Zen dot and its pill, the view pill, the full-screen tab

@@ -36,6 +36,7 @@
 #include "audio/AudioFiles.h"
 #include "audio/FakeAudio.h"
 #include "canvas/CanvasView.h"
+#include "canvas/MarkdownEditor.h"
 #include "model/Document.h"
 #include "model/Layer.h"
 #include "model/XojPage.h"
@@ -2263,7 +2264,7 @@ protected:
         EXPECT_EQ(ink(), before) << "no ink by accident";
         until([&] { return shown(qobject_cast<QQuickItem*>(note())); });
         EXPECT_TRUE(shown(qobject_cast<QQuickItem*>(note()))) << "the note";
-        EXPECT_EQ(find("readOnlyNoteText")->property("text").toString(), "Read only — tap the dot to write");
+        EXPECT_EQ(find("readOnlyNoteText")->property("text").toString(), "Read only — to write, hold the dot (the mode switcher)");
         EXPECT_LT(QLineF(rectOf(qobject_cast<QQuickItem*>(note())).center(),
                          rectOf(canvas).center() + QPointF(60, 48)).length(), 200) << "at the pen";
         stroke(QPoint(-100, 0));
@@ -2364,55 +2365,53 @@ TEST_F(ReadingPhoneTest, onAPhoneReadIsZenReadOnlyInFullScreen) {
     EXPECT_TRUE(find("toolbox")->property("compact").toBool()) << "the phone's dock again";
 }
 
-// Read only is a switch of its own: in a window with every tool shown (⋮ → View → Read only), in full screen (the
-// floating toolbox's ⋯), while presenting (Read: Zen and read only); no lock, the first stroke says so once
-TEST_F(ReadingTest, readOnlyIsASwitchOfItsOwn) {
+// Read only is a mode of its own (the mode switcher): in a window with reading's tools shown, in full screen, while
+// presenting (Read: Zen and read only); no lock, the first stroke says so once. The switcher is the one way back: neither
+// ⋮ nor the floating toolbox's ⋯ has a second one
+TEST_F(ReadingTest, readOnlyIsAModeOfItsOwn) {
     auto* box = find("toolbox");
-    // In the window: the tools stay, the pen writes nothing, a note says how to write again
-    QObject* item = find<QObject>("readOnlyItem");
-    ASSERT_NE(item, nullptr);
-    EXPECT_TRUE(item->property("checkable").toBool());
-    QMetaObject::invokeMethod(item, "triggered");
-    until([&] { return readOnly(); });
-    ASSERT_TRUE(readOnly());
+    auto toggle = [&](bool on) {
+        auto* mode = find("docModeButton");
+        for (int i = 0; i < 3 && readOnly() != on; ++i) {
+            click(mode);
+            wait(50);
+        }
+        ASSERT_EQ(readOnly(), on);
+    };
+    EXPECT_EQ(find<QObject>("readOnlyItem"), nullptr) << "not in ⋮ → View too";
+    EXPECT_EQ(find<QObject>("toolboxReadOnlyItem"), nullptr) << "nor in the floating toolbox's ⋯";
+    // In the window: reading's tools, the pen writes nothing, a note says how to write again
+    toggle(true);
     EXPECT_FALSE(win("fullScreenMode").toBool()) << "not full screen";
     EXPECT_FALSE(zen()) << "not Zen";
-    EXPECT_TRUE(shown(box)) << "the tools stay";
-    EXPECT_TRUE(item->property("checked").toBool());
+    EXPECT_TRUE(shown(box));
     EXPECT_TRUE(shown(find("readingNextField"))) << "the edges turn the pages";
     const size_t before = ink();
     stroke();
     EXPECT_EQ(ink(), before);
     until([&] { return shown(qobject_cast<QQuickItem*>(note())); });
-    EXPECT_EQ(find("readOnlyNoteText")->property("text").toString(), "Read only — ⋮ → View → Read only to write");
+    EXPECT_EQ(find("readOnlyNoteText")->property("text").toString(),
+              "Read only — to write, tap the mode switcher (the eye by the page number)");
     stroke(QPoint(-100, 0));
     EXPECT_EQ(note()->property("toldCount").toInt(), 1) << "once";
-    QMetaObject::invokeMethod(item, "triggered");
-    until([&] { return !readOnly(); });
+    toggle(false);
+    EXPECT_FALSE(shown(qobject_cast<QQuickItem*>(note())));
     stroke();
     EXPECT_GT(ink(), before) << "writes again";
     // Turned on again: a new read-only time, the note again
-    QMetaObject::invokeMethod(item, "triggered");
-    until([&] { return readOnly(); });
+    toggle(true);
     stroke(QPoint(-100, -60));
     EXPECT_EQ(note()->property("toldCount").toInt(), 2) << "said again after read only was off";
-    QMetaObject::invokeMethod(item, "triggered");
-    until([&] { return !readOnly(); });
+    toggle(false);
 
-    // Full screen: the floating toolbox's ⋯
+    // Full screen: the view pill's switcher is there too
     window->setProperty("fullScreenMode", true);
     fullScreenSettled();
     until([&] { return shown(box) && box->property("floating").toBool(); });
-    click(find("toolboxMoreButton"));
-    trigger(find<QObject>("toolboxMoreMenu"), "toolboxReadOnlyItem");
-    until([&] { return readOnly(); });
-    ASSERT_TRUE(readOnly());
+    toggle(true);
     EXPECT_TRUE(shown(box)) << "the floating toolbox stays (Zen hides it)";
     EXPECT_TRUE(win("fullScreenMode").toBool());
-    click(find("toolboxMoreButton"));
-    trigger(find<QObject>("toolboxMoreMenu"), "toolboxReadOnlyItem");
-    until([&] { return !readOnly(); });
-    EXPECT_FALSE(readOnly());
+    toggle(false);
     // Presenting: Read (the keys) is presenting in Zen with read only; page by page
     QMetaObject::invokeMethod(window, "startPresenting", Q_ARG(QVariant, false));
     until([&] { return controller->presenting(); });
@@ -2438,6 +2437,120 @@ TEST_F(ReadingTest, readOnlyIsASwitchOfItsOwn) {
     controller->setPresenting(false);
     window->setProperty("fullScreenMode", false);
     until([&] { return !box->property("floating").toBool(); });
+}
+
+// Read only locks the document (qt/docs/features/zen.md, "Read only"): the keys of the tools that write take none and
+// say where the way back is, every time; nothing that changes the document does anything or is offered; the tool in
+// hand before is back with the ink
+TEST_F(ReadingTest, readOnlyLocksTheDocumentAndTheSwitcherIsTheWayBack) {
+    resize(1280, 800);
+    auto* session = controller->tabManager().currentSession();
+    controller->selectTool("highlighter");
+    stroke();
+    ASSERT_TRUE(controller->canUndo());
+    const size_t before = ink();
+    const int pages = controller->pageCount();
+    click(find("docModeButton"));
+    until([&] { return find("viewPill")->property("docMode").toString() == "text"; });
+    click(find("docModeButton"));
+    until([&] { return readOnly(); });
+    ASSERT_TRUE(readOnly());
+    const auto steps = [&] { return session->getUndoRedoHandler()->undoDescription(); };
+    const auto last = steps();
+    auto* text = find("readOnlyNoteText");
+    int said = note()->property("toldCount").toInt();
+    auto refused = [&](const char* what) {
+        until([&] { return note()->property("toldCount").toInt() > said; });
+        EXPECT_GT(note()->property("toldCount").toInt(), said) << what << ": said";
+        said = note()->property("toldCount").toInt();
+        EXPECT_TRUE(readOnly()) << what << " does not end read only";
+        EXPECT_EQ(steps(), last) << what << " changes nothing";
+    };
+    // The keys of the writing tools: none is taken, the note names the switcher, each time
+    for (const auto& [key, tool]: {std::pair{Qt::Key_P, "pen"}, {Qt::Key_E, "eraser"}, {Qt::Key_T, "text"}}) {
+        QTest::keyClick(window, key);
+        refused(tool);
+        EXPECT_NE(controller->tool(), tool);
+    }
+    EXPECT_TRUE(text->property("text").toString().contains("mode switcher")) << text->property("text").toString().toStdString();
+    // The keys that change the document
+    QTest::keyClick(window, Qt::Key_Z, Qt::ControlModifier);
+    refused("Ctrl+Z");
+    EXPECT_EQ(ink(), before);
+    QTest::keyClick(window, Qt::Key_N, Qt::ControlModifier);
+    refused("Ctrl+N");
+    EXPECT_FALSE(controller->canUndo());
+    // What the panels and dialogs do
+    controller->deletePages({0});
+    controller->movePages({0}, 2);
+    controller->duplicatePages({0});
+    controller->copyPages({0});
+    EXPECT_EQ(controller->pastePages(-1), 0);
+    controller->insertPageAfter(0);
+    EXPECT_FALSE(controller->insertStickyNote());
+    EXPECT_EQ(controller->rotatePages({0}, true), 0);
+    EXPECT_FALSE(controller->addChapter(0, "A chapter", 0));
+    EXPECT_EQ(controller->applyPageSize({0}, 300, 300), 0);
+    EXPECT_FALSE(controller->writeMarkdownOnPage());
+    EXPECT_EQ(controller->beginMarkdown(0), "");
+    EXPECT_FALSE(controller->edit().pasteElements());
+    auto* layers = qobject_cast<QAbstractItemModel*>(controller->layersModel());
+    const int layerCount = layers->rowCount();
+    QMetaObject::invokeMethod(layers, "addLayer", Q_ARG(bool, false));
+    EXPECT_EQ(layers->rowCount(), layerCount);
+    refused("the pages and layers");
+    EXPECT_EQ(controller->pageCount(), pages);
+    EXPECT_EQ(ink(), before);
+    // ⋮ offers nothing of it
+    for (const char* item: {"insertPagesItem", "pageBackgroundItem", "pageSizeItem", "noteSpaceItem", "chapterItem", "rotatePagesMenu",
+                            "adoptAnnotationsItem", "documentTagsMenuItem", "protectDocumentItem", "replaceItem",
+                            "moreCmd_write", "moreCmd_image", "moreCmd_sticker", "moreCmd_addPage", "moreCmd_geometry"}) {
+        ASSERT_NE(find<QObject>(item), nullptr) << item;
+        EXPECT_FALSE(find<QObject>(item)->property("offered").toBool()) << item;
+    }
+    for (const char* item: {"saveAsItem", "copyPageImageItem", "extractPagesItem", "zenItem"}) {
+        EXPECT_TRUE(find<QObject>(item)->property("offered").toBool()) << item << " changes nothing";
+    }
+    // Reading's tools: taken, and the highlighter in hand before is back with the ink
+    QTest::keyClick(window, Qt::Key_A);
+    until([&] { return controller->tool() == "hand"; });
+    EXPECT_EQ(controller->tool(), "hand");
+    EXPECT_TRUE(readOnly());
+    click(find("docModeButton"));
+    until([&] { return !readOnly(); });
+    EXPECT_FALSE(readOnly());
+    EXPECT_EQ(controller->tool(), "highlighter");
+    EXPECT_TRUE(controller->canUndo());
+    EXPECT_TRUE(find<QObject>("insertPagesItem")->property("offered").toBool());
+    stroke(QPoint(-120, -80));
+    EXPECT_EQ(ink(), before + 1) << "writes again";
+    // A new document is made to be written in
+    click(find("docModeButton"));
+    click(find("docModeButton"));
+    until([&] { return readOnly(); });
+    ASSERT_TRUE(readOnly());
+    controller->newDocument();
+    until([&] { return !readOnly(); });
+    EXPECT_FALSE(readOnly()) << "a new document: ink";
+}
+
+// A phone held sideways has no page pill: the switcher is beside the page number in the app bar (qt/mode-toolsets: read
+// only had no way back there)
+TEST_F(ReadingTest, aPhoneHeldSidewaysHasTheSwitcherInItsAppBar) {
+    resize(915, 412);
+    auto* mode = find("phoneModeButton");
+    ASSERT_TRUE(shown(mode));
+    click(mode);
+    click(mode);
+    until([&] { return readOnly(); });
+    ASSERT_TRUE(readOnly());
+    ASSERT_TRUE(shown(mode));
+    click(mode);
+    until([&] { return !readOnly(); });
+    EXPECT_FALSE(readOnly());
+    resize(412, 915);
+    EXPECT_FALSE(shown(mode)) << "upright: in the page pill";
+    EXPECT_TRUE(shown(find("dockPillMode")));
 }
 
 // Zen (qt/docs/features/zen.md): only the page and a faint dot in the lower left corner; the pen writes, P/H/E/T take
@@ -2584,6 +2697,140 @@ TEST_F(ReadingTest, theModeSwitcherInThePillAndOnTheDot) {
     EXPECT_FALSE(readOnly()) << "read only → ink";
     EXPECT_FALSE(controller->markdownOnPage());
     EXPECT_TRUE(zen()) << "still Zen";
+}
+
+// A set of tools for each mode (qt/docs/features/toolbox.md, "A set for each mode"): the pens while writing, the
+// formatting while text is written on the page (no format bar besides), what reads while the document is only read; the
+// bars fade over; each mode's arrangement is its own
+TEST_F(ReadingTest, eachModeHasItsOwnTools) {
+    resize(1280, 800);
+    auto* box = find("toolbox");
+    auto* middle = find("toolboxMiddle");
+    const QString pen = nth("pen"), marker = nth("highlighter"), eraser = nth("eraser");
+    auto mode = [&](const char* m) {
+        for (int i = 0; i < 3 && find("viewPill")->property("docMode").toString() != m; ++i) {
+            click(find("docModeButton"));
+            wait(50);
+        }
+        until([&] { return box->property("mode").toString() == m && middle->opacity() == 1; });
+        EXPECT_EQ(box->property("mode").toString(), m);
+    };
+    ASSERT_TRUE(shown(entry(pen)));
+    EXPECT_FALSE(shown(find("railApp_mdBold"))) << "no formatting among the pens";
+    EXPECT_TRUE(shown(find("toolboxUndoButton")));
+
+    // Text on the page: the formatting where the pens were, one place
+    click(find("docModeButton"));
+    until([&] { return box->property("mode").toString() == "text"; });
+    EXPECT_LT(middle->opacity(), 1) << "the other set fades in";
+    until([&] { return middle->opacity() == 1; });
+    EXPECT_EQ(middle->opacity(), 1);
+    EXPECT_FALSE(entry(pen)) << "no pens";
+    EXPECT_FALSE(shown(find("markdownFormatBar"))) << "one place: the rail";
+    EXPECT_FALSE(shown(find("geometryButton"))) << "the top bar's ink tools go too";
+    for (const char* name: {"railApp_mdBold", "railApp_mdItalic", "railApp_mdHeading1", "railApp_mdBulletList"}) {
+        EXPECT_TRUE(shown(find(name))) << name;
+    }
+    auto* view = qobject_cast<xqt::CanvasView*>(find("canvas")->property("view").value<QObject*>());
+    ASSERT_NE(view, nullptr);
+    until([&] { return view->getMarkdownEditor() != nullptr; });
+    ASSERT_NE(view->getMarkdownEditor(), nullptr);
+    for (const char c: std::string("Title")) {
+        QTest::keyClick(window, c);
+    }
+    click(find("railApp_mdHeading1"));
+    EXPECT_EQ(view->getMarkdownEditor()->text(), "# Title");
+    EXPECT_TRUE(find("toolMdHeading1")->property("checked").toBool()) << "what is at the cursor";
+    EXPECT_TRUE(find("canvas")->hasActiveFocus()) << "the text keeps the keys";
+    // (the languages of a code block open beside the rail)
+    auto* code = find("railApp_mdCodeBlock");
+    ASSERT_NE(code, nullptr);
+    QMetaObject::invokeMethod(box, "reveal", Q_ARG(QVariant, QVariant::fromValue(code)));
+    wait(50);
+    click(code);
+    auto* codeMenu = find<QObject>("mdCodeBlockMenu");
+    ASSERT_NE(codeMenu, nullptr);
+    until([&] { return codeMenu->property("opened").toBool(); });
+    EXPECT_TRUE(codeMenu->property("opened").toBool());
+    QMetaObject::invokeMethod(codeMenu, "close");
+    until([&] { return !codeMenu->property("visible").toBool(); });
+
+    // Read only: what reads; nothing that writes or marks, nothing to undo
+    mode("read");
+    for (const char* name: {"railApp_hand", "railApp_pdfText", "railApp_search", "railApp_bookmark", "railApp_present"}) {
+        EXPECT_TRUE(shown(find(name))) << name;
+    }
+    EXPECT_FALSE(find("railApp_zoom")) << "the view pill has the zoom";
+    for (const QString& id: {pen, marker, eraser}) {
+        EXPECT_FALSE(entry(id)) << id.toStdString();
+    }
+    for (const char* name: {"imageButton", "stickerButton", "addPageButton", "textModeButton", "geometryButton",
+                            "touchDrawingButton", "recordButton", "milestoneButton", "tagsButton", "toolboxUndoButton",
+                            "toolboxRedoButton", "undoButton", "railApp_mdBold"}) {
+        EXPECT_FALSE(shown(find(name))) << name;
+    }
+    // Its catalog offers nothing that writes either
+    click(find("toolboxAddButton"));
+    auto* catalog = find<QObject>("toolTypeMenu");
+    until([&] { return catalog->property("opened").toBool(); });
+    EXPECT_FALSE(entryOf(catalog, "toolType_pen")->property("offered").toBool());
+    EXPECT_FALSE(entryOf(catalog, "toolType_highlighter")->property("offered").toBool());
+    EXPECT_TRUE(entryOf(catalog, "toolType_laser")->property("offered").toBool());
+    EXPECT_NE(entryOf(catalog, "catalog_select"), nullptr);
+    EXPECT_EQ(entryOf(catalog, "catalog_image"), nullptr);
+    trigger(catalog, "catalog_select");
+    until([&] { return shown(find("railApp_select")); });
+    EXPECT_EQ(tools()->barOf(tools()->idOfApp("select", "read")), "read.rail");
+    // The PDF text tool selects, whatever it marks with otherwise
+    controller->setPdfTextMode("highlight");
+    EXPECT_EQ(find("pdfTextButton")->property("label").toString(), "Select PDF text");
+
+    // The hand, taken for it, scrolls with the mouse too
+    click(find("railApp_hand"));
+    until([&] { return controller->tool() == "hand"; });
+    ASSERT_EQ(controller->tool(), "hand");
+    auto* canvas = find("canvas");
+    const double y0 = canvas->property("contentY").toDouble();
+    const QPoint at = rectOf(canvas).center().toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at);
+    for (int k = 1; k <= 6; ++k) {
+        QTest::mouseMove(window, at - QPoint(0, 25 * k));
+        wait(10);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at - QPoint(0, 150));
+    until([&] { return canvas->property("contentY").toDouble() > y0 + 50; });
+    EXPECT_GT(canvas->property("contentY").toDouble(), y0 + 50);
+
+    // Ink again: the pens in their places, the select tool put on the reading rail is not ink's change
+    mode("ink");
+    EXPECT_TRUE(shown(entry(pen)));
+    EXPECT_TRUE(shown(find("toolboxUndoButton")));
+    EXPECT_EQ(tools()->items("rail").size(), xqt::ToolboxModel(nullptr, nullptr).items("rail").size());
+}
+
+// The same on a phone upright: the dock takes the mode's set, the zoom is among the reading tools (no view pill), undo
+// and redo go while the document is only read
+TEST_F(ReadingTest, eachModeHasItsOwnToolsInAPhonesDock) {
+    resize(412, 915);
+    auto* box = find("toolbox");
+    until([&] { return box->property("compact").toBool(); });
+    ASSERT_TRUE(shown(find("dockUndoPill")));
+    click(find("dockPillMode"));
+    until([&] { return box->property("mode").toString() == "text"; });
+    EXPECT_TRUE(shown(find("railApp_mdBold")));
+    EXPECT_FALSE(shown(find("markdownFormatBar"))) << "the dock has the formatting (no keyboard open)";
+    click(find("dockPillMode"));
+    until([&] { return box->property("mode").toString() == "read"; });
+    EXPECT_FALSE(shown(find("dockUndoPill")));
+    auto* zoom = find("railApp_zoom");
+    ASSERT_TRUE(shown(zoom));
+    click(zoom);
+    auto* menu = find<QObject>("fitMenu");
+    auto* sheet = find<QObject>("menuSheet");
+    until([&] { return sheet->property("opened").toBool(); });
+    EXPECT_EQ(sheet->property("menu").value<QObject*>(), menu) << "the fits";
+    QTest::keyClick(window, Qt::Key_Escape);
+    until([&] { return !sheet->property("visible").toBool(); });
 }
 
 // The keys of a PDF reader, up and down (qt/docs/features/toolbox.md, "Keys"): ← → the page before / after, ↑ ↓ a step,

@@ -69,3 +69,7 @@ bar (qt/docs/features/timeline.md).
 
 `xqt-paper-blank`, `xqt-paper-lined`, `xqt-paper-squared` and `xqt-paper-dotted` (a page with its paper: which page "Add page"
 adds, qt/docs/features/add-page.md) are drawn in the same style.
+
+`xqt-pilcrow`, `xqt-heading-1`, `xqt-heading-2`, `xqt-heading-3` and `xqt-zoom` are Lucide's `pilcrow`, `heading-1` to
+`heading-3` and `zoom-in`: the block's kinds on the rail while text is written on the page, and the zoom of a phone's
+reading tools (qt/docs/features/toolbox.md, "A set for each mode").

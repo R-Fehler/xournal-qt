@@ -48,6 +48,7 @@ Q_SIGNALS:
     void savingChanged();
     void undoRedoChanged();
     void fileChanged();
+    void textSourceChanged();
     void bookmarksChanged();
     void pageChanged();
     void searchChanged();

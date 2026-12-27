@@ -1,5 +1,6 @@
 #include "MdBookmarks.h"
 
+#include "MdRaw.h"
 #include "MdText.h"
 
 namespace xqt::md::bookmarks {
@@ -114,7 +115,7 @@ std::vector<Mark> find(std::string_view source) {
     if (!mayContain(source)) {
         return {};
     }
-    return find(source, parse(source));
+    return find(source, raw::parseContent(source));
 }
 
 std::string cleanLabel(std::string_view label) {
@@ -135,7 +136,7 @@ std::optional<PageMark> ofPage(std::string_view slice) {
     if (!mayContain(slice)) {
         return std::nullopt;
     }
-    const Document doc = parse(slice);
+    const Document doc = raw::parseContent(slice);
     const std::vector<Mark> marks = find(slice, doc);
     if (marks.empty()) {
         return std::nullopt;

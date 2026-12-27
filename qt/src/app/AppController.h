@@ -182,6 +182,8 @@ class AppController: public QObject {
     /// Text files are shown on one continuous page (growing with the text) instead of A4 pages. A setting for all
     /// text documents; switching it lays the current one out again.
     Q_PROPERTY(bool textContinuous READ textContinuous WRITE setTextContinuous NOTIFY textLayoutChanged)
+    /// The current .md is shown as its source, in colours, not formatted (qt/docs/features/md-editor.md, "The source")
+    Q_PROPERTY(bool textSource READ textSource WRITE setTextSource NOTIFY textLayoutChanged)
     /// The document is saved as a hybrid PDF (Ctrl+S writes it again).
     Q_PROPERTY(bool isHybrid READ isHybrid NOTIFY titleChanged)
     // --- encrypted PDFs (AppEncryption.cpp; qt/docs/features/hybrid-pdf.md, "Encrypted PDFs")
@@ -196,6 +198,9 @@ class AppController: public QObject {
     Q_PROPERTY(QString adoptableApp READ adoptableApp NOTIFY adoptableChanged)
     /// Making them editable runs (on a worker).
     Q_PROPERTY(bool adopting READ adopting NOTIFY adoptableChanged)
+    /// The window's read only (ViewModes.qml sets it; qt/docs/features/zen.md, "Read only"): nothing here changes the
+    /// document, and no tool that writes is taken (refuseWhileReading)
+    Q_PROPERTY(bool readingMode READ isReadingMode WRITE setReadingMode NOTIFY readingModeChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoRedoChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY undoRedoChanged)
     Q_PROPERTY(QString tool READ tool NOTIFY toolChanged)
@@ -410,6 +415,8 @@ public:
     bool canOpenExternally() const;
     bool textContinuous() const;
     void setTextContinuous(bool on);
+    bool textSource() const;
+    void setTextSource(bool on);
     /// Hand the current document's file to the app the system has for it (SystemApps). Unsaved changes are the
     /// window's business (it asks to save first). When the file comes back changed, the tab reads it again.
     Q_INVOKABLE bool openExternally();
@@ -445,6 +452,10 @@ public:
     /// Read a document again from its files (changed by another program): the tab keeps its place and page. False if
     /// it could not be read (the tab stays as it was, with a message).
     bool reloadDocument(xqt::DocumentSession* s);
+    bool isReadingMode() const { return readingMode; }
+    void setReadingMode(bool on);
+    /// Read only is on: true, and the window says so (refusedWhileReading). What changes the document asks this first.
+    Q_INVOKABLE bool refuseWhileReading();
     bool canUndo() const;
     bool canRedo() const;
     QString tool() const;
@@ -1636,6 +1647,11 @@ Q_SIGNALS:
     void savingChanged();
     void anySavingChanged();
     void undoRedoChanged();
+    void readingModeChanged();
+    /// Something that changes the document was tried while read only is on (a key, a tool): the window names the way back
+    void refusedWhileReading();
+    /// A new document is made to be written in (a new document, a quick note): the window leaves read only
+    void newDocumentStarted();
     void toolChanged();
     /// The curtain came or went, or its handles did (also: another tab)
     void curtainChanged();
@@ -1797,6 +1813,12 @@ private:
     mutable std::shared_ptr<const xqt::FuzzyQuery> fuzzyParsed;
     xqt::DocumentSession* session() const;
     xqt::CanvasView* canvas() const;
+    bool readingMode = false;
+    QString toolBeforeReading;   ///< the tool in hand when read only began, back in hand when it ends
+    QString entryBeforeReading;  ///< its toolbox entry ("": none)
+    /// Takes a tool, or the toolbox's entry, also while reading (selectTool and applyToolEntry refuse those that write)
+    void takeTool(const QString& tool);
+    bool takeToolEntry(const QString& id);
     /// The current document is a text file: its pages follow its text (no page operations, no ink, no images).
     bool textPagesFixed() const;
     /// Presenting: the view that presents (the current one; another tab takes it over)
