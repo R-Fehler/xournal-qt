@@ -89,6 +89,9 @@ class LibraryModel final: public QAbstractListModel {
     Q_PROPERTY(QVariantMap show READ show NOTIFY showChanged)
     /// The filter is not the default one (the "Show" button is marked)
     Q_PROPERTY(bool showFiltered READ showFiltered NOTIFY showChanged)
+    /// "Files" in the sidebar instead of "Folders": every file in the folders is shown, whatever the "Show" filter says
+    /// (which is kept for "Folders"). A setting of each library
+    Q_PROPERTY(bool allFiles READ allFiles WRITE setAllFiles NOTIFY showChanged)
 public:
     enum Roles {
         NameRole = Qt::UserRole + 1,
@@ -246,12 +249,15 @@ public:
     Q_PROPERTY(bool canTrash READ canTrash CONSTANT)
     static bool canTrash();
 
+    /// What is shown now ("Files": everything)
     const ShowFilter& showFilter() const { return filter; }
     /// The filter shows it (a PDF's kind from the index, when the filter asks for it)
     bool shown(const DocumentItem& item) const;
     /// Show these kinds of files (kept as the library's setting).
     void setShowFilter(const ShowFilter& f);
     QVariantMap show() const;
+    bool allFiles() const { return everyFile; }
+    void setAllFiles(bool on);
     bool showFiltered() const { return !filter.isDefault(); }
     /// Show a kind of files or not: "notes", "pdfs", "onlyPdfsWithNotes", "onlyTextDocuments", "markdown", "images",
     /// "text", "other".
@@ -378,7 +384,11 @@ private:
     CacheFolders::Usage cacheUsage{-1, 0};
     quint64 cacheCounts = 0;  ///< (only the last count counts)
     bool cachesRemoved = false;
+    /// The "Show" filter chosen, and what it comes to with "Files"
+    ShowFilter chosen;
+    bool everyFile = false;
     ShowFilter filter;
+    void applyShowFilter();
 };
 
 }  // namespace xqt

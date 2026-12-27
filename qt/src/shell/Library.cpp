@@ -237,6 +237,18 @@ void Library::setShowFilter(const ShowFilter& f) const {
     });
 }
 
+bool Library::allFiles() const { return settings().value("files").toBool(); }
+
+void Library::setAllFiles(bool on) const {
+    changeSettings([on](QJsonObject& settings) {
+        if (on) {
+            settings["files"] = true;
+        } else {
+            settings.remove("files");
+        }
+    });
+}
+
 fs::path Library::placesFile() const { return configDir() / "pages.json"; }
 
 bool Library::contains(const fs::path& p) const { return DocumentFiles::remap(p, rootDir, "/") != p; }

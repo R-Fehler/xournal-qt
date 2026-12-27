@@ -142,6 +142,37 @@ TEST_F(LibraryTreeTest, followsTheFilesAndTheFilter) {
     EXPECT_EQ(rows(), QStringList({"Lectures/"}));
 }
 
+// "Files": every file on disk, whatever "Show" says, which is kept for "Folders"; the choice stays with the library
+TEST_F(LibraryTreeTest, filesShowsEverythingAndIsKept) {
+    touch(root / "main.py");
+    touch(root / ".hidden");
+    touch(root / "paper.pdf~");
+    tree.setActive(true);
+    library.setShown("pdfs", false);
+    QSignalSpy shown(&library, &LibraryModel::showChanged);
+    library.setAllFiles(true);
+    EXPECT_EQ(shown.count(), 1);
+    EXPECT_EQ(rows(), QStringList({"Lectures/", "Projects/", "main.py", "paper.pdf", "table.xlsx"}));
+    QStringList grid;
+    for (int i = 0; i < library.rowCount(); ++i) {
+        grid << QString::fromStdString(
+                fs::path(library.data(library.index(i), LibraryModel::PathRole).toString().toStdString()).filename().string());
+    }
+    grid.sort();
+    EXPECT_EQ(grid, QStringList({"Lectures", "Projects", "main.py", "paper.pdf", "table.xlsx"})) << "the grid the same";
+    EXPECT_TRUE(library.showFiltered());
+    // Another window of the library, and the next start
+    LibraryModel again;
+    again.setLibrary(std::make_unique<Library>(root));
+    EXPECT_TRUE(again.allFiles());
+    EXPECT_TRUE(again.showFilter().other);
+    library.setAllFiles(false);
+    EXPECT_EQ(rows(), QStringList({"Lectures/", "Projects/"})) << "the kinds chosen for Folders are as they were";
+    EXPECT_FALSE(library.show()["pdfs"].toBool());
+    again.setLibrary(std::make_unique<Library>(root));
+    EXPECT_FALSE(again.allFiles());
+}
+
 // The numbers beside the sections: the tags and the open to-dos of the whole library, whatever their pages filter
 TEST_F(LibraryTreeTest, countsTagsAndOpenTodos) {
     std::ofstream(root / "Projects" / "plan.md") << "#thesis and #thesis/draft\n\n- [ ] todo: write\n- [x] todo: read\n- [ ] milk\n";

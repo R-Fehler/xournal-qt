@@ -152,18 +152,34 @@ Rectangle {
             implicitHeight: 1
             color: "#d5d8dc"
         }
-        Label {
-            objectName: "librarySidebarFolders"
+        // Folders: the documents the library shows. Files: everything on disk (kept per library; the grid the same)
+        Rectangle {
             visible: app.library.available
             Layout.fillWidth: true
-            Layout.leftMargin: 14
-            Layout.rightMargin: 14
+            Layout.leftMargin: 10
+            Layout.rightMargin: 10
             Layout.topMargin: 8
-            Layout.bottomMargin: 2
-            text: qsTr("Folders")
-            elide: Text.ElideRight
-            font.pixelSize: 12
-            color: "#5f6368"
+            Layout.bottomMargin: 4
+            implicitHeight: side.touch ? 44 : 30
+            radius: height / 2
+            color: "#e1e4e8"
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 2
+                spacing: 2
+                ListedTab {
+                    objectName: "librarySidebarFolders"
+                    text: qsTr("Folders")
+                    files: false
+                    tip: qsTr("The folders with the documents the library shows")
+                }
+                ListedTab {
+                    objectName: "librarySidebarFiles"
+                    text: qsTr("Files")
+                    files: true
+                    tip: qsTr("Every file in the folders; one that is not a document opens with its app")
+                }
+            }
         }
         ListView {
             id: list
@@ -191,7 +207,7 @@ Rectangle {
                 wrapMode: Text.Wrap
                 font.pixelSize: 13
                 color: "#6b6f75"
-                text: qsTr("No folders or documents yet")
+                text: app.library.allFiles ? qsTr("No folders or files yet") : qsTr("No folders or documents yet")
             }
         }
     }
@@ -242,6 +258,38 @@ Rectangle {
         }
     }
 
+    // One side of the switch Folders | Files
+    component ListedTab: AbstractButton {
+        id: listed
+        property bool files: false
+        property string tip
+        readonly property bool active: app.library.allFiles === files
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        Layout.preferredWidth: 1
+        focusPolicy: Qt.TabFocus
+        Accessible.name: text
+        Accessible.checkable: true
+        Accessible.checked: active
+        onClicked: app.library.allFiles = files
+        ToolTip.visible: hovered
+        ToolTip.text: tip
+        ToolTip.delay: 600
+        background: Rectangle {
+            radius: height / 2
+            color: listed.active ? "#ffffff" : listed.pressed ? "#d5d8dc" : "transparent"
+        }
+        contentItem: Label {
+            text: listed.text
+            elide: Text.ElideRight
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            font.pixelSize: 13
+            font.weight: listed.active ? Font.DemiBold : Font.Normal
+            color: listed.active ? "#202124" : "#5f6368"
+        }
+    }
+
     // A folder (its arrow folds it) or a document of the tree
     component TreeRow: AbstractButton {
         id: row
@@ -256,6 +304,8 @@ Rectangle {
         required property bool current
         required property string kind
         required property string fileIcon
+        /// Not a document: greyed a little, it opens with the system's app
+        readonly property bool foreign: kind === "other"
         objectName: isFolder ? "libraryTreeFolder" : "libraryTreeDocument"
         width: ListView.view ? ListView.view.width : 0
         height: side.rowHeight
@@ -303,7 +353,7 @@ Rectangle {
                 source: app.iconUrl(row.isFolder ? "xqt-folder" : side.iconOf(row.kind, row.fileIcon))
                 sourceSize.width: 17
                 sourceSize.height: 17
-                opacity: row.isFolder ? 1 : 0.75
+                opacity: row.isFolder ? 1 : row.foreign ? 0.5 : 0.75
             }
             Label {
                 id: nameLabel
@@ -316,7 +366,7 @@ Rectangle {
                 text: row.name
                 elide: Text.ElideMiddle
                 font.weight: row.current ? Font.DemiBold : Font.Normal
-                color: "#202124"
+                color: row.foreign ? "#80868b" : "#202124"
             }
         }
     }

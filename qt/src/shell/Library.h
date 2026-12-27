@@ -99,6 +99,9 @@ public:
     /// folder, next to the cache mode.
     ShowFilter showFilter() const;
     void setShowFilter(const ShowFilter& filter) const;
+    /// Every file is shown, whatever the filter says ("Files" in the sidebar; "files" in library.json)
+    bool allFiles() const;
+    void setAllFiles(bool on) const;
     /// The reading positions (DocumentPlaces) of its documents: "pages.json" in its config folder.
     fs::path placesFile() const;
     /// The file or folder is in the library.

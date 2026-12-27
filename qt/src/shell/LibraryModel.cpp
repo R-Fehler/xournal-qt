@@ -90,7 +90,9 @@ void LibraryModel::setLibrary(std::unique_ptr<Library> library) {
     }
     cacheUsage = {-1, 0};
     cachesRemoved = false;
-    filter = lib ? lib->showFilter() : ShowFilter();
+    chosen = lib ? lib->showFilter() : ShowFilter();
+    everyFile = lib && lib->allFiles();
+    filter = everyFile ? ShowFilter::everything() : chosen;
     if (lib) {
         DocumentPlaces::setLibrary(lib->root(), lib->placesFile());
         adoptFolderCaches();
@@ -881,15 +883,36 @@ QHash<int, QByteArray> LibraryModel::roleNames() const {
 }
 
 void LibraryModel::setShowFilter(const ShowFilter& f) {
-    if (f == filter) {
+    if (f == chosen) {
         return;
     }
-    const bool indexChanges = f.text != filter.text;
-    filter = f;
+    chosen = f;
     if (lib) {
-        lib->setShowFilter(filter);
+        lib->setShowFilter(chosen);
     }
+    applyShowFilter();
+}
+
+void LibraryModel::setAllFiles(bool on) {
+    if (on == everyFile) {
+        return;
+    }
+    everyFile = on;
+    if (lib) {
+        lib->setAllFiles(on);
+    }
+    applyShowFilter();
+}
+
+void LibraryModel::applyShowFilter() {
+    const ShowFilter now = everyFile ? ShowFilter::everything() : chosen;
+    const bool indexChanges = now.text != filter.text;
+    const bool same = now == filter;
+    filter = now;
     Q_EMIT showChanged();
+    if (same) {
+        return;
+    }
     if (indexChanges) {
         refresh();  // text files come into the index, or go
     } else {
@@ -906,7 +929,7 @@ QVariantMap LibraryModel::show() const {
 }
 
 void LibraryModel::setShown(const QString& key, bool shown) {
-    ShowFilter f = filter;
+    ShowFilter f = chosen;
     bool* flags[] = {&f.notes,  &f.pdfs, &f.onlyPdfsWithNotes, &f.onlyTextDocuments, &f.markdown, &f.images,
                      &f.text,   &f.other};
     const char* keys[] = {"notes",  "pdfs", "onlyPdfsWithNotes", "onlyTextDocuments", "markdown", "images",

@@ -8,6 +8,7 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <fstream>
 #include <functional>
 #include <map>
 #include <set>
@@ -26,6 +27,7 @@
 #include "shell/Library.h"
 #include "shell/LibraryModel.h"
 #include "shell/RecentFiles.h"
+#include "shell/SystemApps.h"
 
 #include "AppController.h"
 #include "UiFixture.h"
@@ -440,6 +442,50 @@ TEST_F(SidebarTest, besideTheGridInAWideWindow) {
     click(treeRow(side, "pages.xopp"));
     ASSERT_TRUE(until([&] { return !controller->homeVisible(); }));
     EXPECT_EQ(controller->tabCount(), 1);
+}
+
+// Folders | Files: Files lists every file, in the grid too; a file that is not a document opens with its app
+TEST_F(SidebarTest, filesListsEveryFile) {
+    start();
+    resize(1700, 950);
+    QQuickItem* side = findItem("librarySidebar");
+    ASSERT_NE(side, nullptr);
+    std::ofstream(root / "table.xlsx") << "PK";
+    std::ofstream(root / "main.py") << "print(1)\n";
+    library->refresh();
+    wait(100);
+    EXPECT_TRUE(findUnder(side, "librarySidebarFolders", true)->property("active").toBool());
+    EXPECT_EQ(treeRow(side, "table.xlsx"), nullptr);
+    const int before = library->rowCount();
+    click(findUnder(side, "librarySidebarFiles", true));
+    ASSERT_TRUE(until([&] { return treeRow(side, "table.xlsx") && treeRow(side, "main.py"); }));
+    EXPECT_EQ(library->rowCount(), before + 2) << "the grid shows the same";
+    EXPECT_TRUE(treeRow(side, "table.xlsx")->property("foreign").toBool()) << "greyed";
+    EXPECT_FALSE(treeRow(side, "main.py")->property("foreign").toBool());
+    // The kinds of files are those of Folders: not to be chosen now, with the reason
+    click(findItem("showButton"));
+    ASSERT_TRUE(waitOpened(find("showPopup"), true));
+    EXPECT_FALSE(findInScene("showPdfs")->isEnabled());
+    EXPECT_TRUE(findInScene("showAllFilesNote")->isVisible());
+    QTest::keyClick(window, Qt::Key_Escape);
+    ASSERT_TRUE(waitOpened(find("showPopup"), false));
+
+    struct FakeApps: xqt::SystemApps {
+        QStringList opened;
+        bool openWithSystemApp(const QString& path) override {
+            opened << path;
+            return true;
+        }
+    } apps;
+    xqt::SystemApps::setInstance(&apps);
+    click(treeRow(side, "table.xlsx"));
+    xqt::SystemApps::setInstance(nullptr);
+    EXPECT_EQ(apps.opened, QStringList{QString::fromStdString((root / "table.xlsx").string())});
+    EXPECT_EQ(controller->tabCount(), 0) << "no tab for it";
+
+    click(findUnder(side, "librarySidebarFolders", true));
+    ASSERT_TRUE(until([&] { return treeRow(side, "table.xlsx") == nullptr; }));
+    EXPECT_EQ(library->rowCount(), before);
 }
 
 // A tablet held sideways has room beside the grid: a finger from the left edge brings it there, and it stays

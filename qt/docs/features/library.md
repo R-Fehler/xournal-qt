@@ -613,7 +613,7 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
   - **Show** (the button next to the sort button; in a narrower window and on a phone View → Kinds of files shown,
     see [adaptive-layout.md](adaptive-layout.md), "The home screen and the tab overview"): which kinds of files the
     library shows. A setting of each library,
-    kept in its `library.json` (`"show"`). It applies to the grid, the flat list, the counts on folder cards and the
+    kept in its `library.json` (`"show"`), for "Folders" in the sidebar ("Files" there shows everything). It applies to the grid, the flat list, the counts on folder cards and the
     search results (the Recent grid is not filtered: it lists what was opened, from any library).
 
     | Toggle | Default |
@@ -710,7 +710,13 @@ header (`librarySidebarButton`) opens and closes it.
   the documents. The numbers are those of the whole library: the pages' own filters do not change them.
 - **Memos** and **Stickers**: the library's folders of these names ([stickers.md](stickers.md)), each there once the folder
   is; a tap opens the folder in the grid.
-- **Folders**: the library's folders and documents as a tree, what its "Show" filter shows, by name. A tap on a folder
+- **Folders | Files**, the switch above the tree: **Folders** lists the documents the library shows (its "Show" filter);
+  **Files** lists every file in the folders, the ones that are not documents greyed a little. The grid, the flat list
+  and the search show the same set. The choice is kept per library (`"files"` in `library.json`); the kinds chosen in
+  Show are those of Folders: with Files they cannot be changed, and the menu says why. Files that belong to a document
+  (its pictures, recordings, attached PDF), hidden files and backups are listed by neither. With Files, text files come
+  into the search index as with Show's "Text and code".
+- **The tree**: the library's folders and documents by name. A tap on a folder
   opens it in the grid and unfolds it; the arrow only folds and unfolds. A document opens as a tab, a file that is not
   a document with the system's app. The tree follows the grid: the folder shown there is marked and the folders above it
   are unfolded, also after a breadcrumb or a folder card.

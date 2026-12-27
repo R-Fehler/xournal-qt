@@ -234,7 +234,8 @@ Flickable {
             label: qsTr("Show")
             visible: home.expanded && (home.page === 0 || home.page >= 2) && app.library.available
             iconName: "xqt-filter"
-            tip: app.library.showFiltered ? qsTr("Show: some kinds of files are hidden or added") : qsTr("Show: which kinds of files")
+            tip: app.library.allFiles ? qsTr("Show: every file (Files in the sidebar)")
+                 : app.library.showFiltered ? qsTr("Show: some kinds of files are hidden or added") : qsTr("Show: which kinds of files")
             checked: app.library.showFiltered
             onClicked: Popups.openAt(showPopup)
             LibraryShowMenu { id: showPopup; objectName: "showPopup"; prefix: "show"; heading: true }

@@ -104,6 +104,12 @@ struct ShowFilter {
     /// What a listing must include for it (DocumentFiles::Include).
     unsigned include() const;
     bool isDefault() const { return *this == ShowFilter(); }
+    /// Every file (the library's "Files", see LibraryModel::allFiles)
+    static ShowFilter everything() {
+        ShowFilter f;
+        f.text = f.other = true;
+        return f;
+    }
     bool operator==(const ShowFilter& o) const {
         return notes == o.notes && pdfs == o.pdfs && onlyPdfsWithNotes == o.onlyPdfsWithNotes &&
                onlyTextDocuments == o.onlyTextDocuments &&
