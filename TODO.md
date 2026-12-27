@@ -40,8 +40,8 @@ A `qt/input-feel`, B `qt/sidebar`, C `qt/capture` (after B), D `qt/markdown-writ
 touchpad glide.
 
 - [x] **E `qt/mode-toolsets`**: a set of tools for each mode, read only that changes nothing (the mode switcher is the
-  one way back), read only for `.md` and `.txt`, smaller bars in a small window. Left: text size and colour in the text
-  mode's set (when block D is merged), the look on a real phone (the device lists of
+  one way back), read only for `.md` and `.txt` (their text selected and copied), smaller bars in a small window. Left:
+  text size and colour in the text mode's set (when block D is merged), the look on a real phone (the device lists of
   [toolbox.md](qt/docs/features/toolbox.md), [zen.md](qt/docs/features/zen.md) and
   [adaptive-layout.md](qt/docs/features/adaptive-layout.md)).
 
@@ -223,6 +223,8 @@ Remove the different cases to handle, just always on. If power consumption reall
 - [ ] Under heavy load (four agents building, 2026-10-07) `StickerToolTest.theSelectionBecomesAStickerOfTheLibraryAndIsOnTheClipboard`,
   `ToolboxTest.aToolHeldThenMovedIsCarriedToAnotherPlace`, `AdaptiveLayoutTest.theHomeScreensPlusAndViewMenusWork` and
   `ColorChooserTest.theHighlighterTakesHighlightColors` failed once each in a full suite; all pass alone.
+  The sticker one, again in 2027-01: `CanvasView::saveSticker` refuses while the job before runs, and that job tells
+  that it is done a moment before its future is ready.
 - [ ] `PageFilesTest.aProtectedDocumentIsExtractedProtectedAndNeverAsXopp` fails about 1 in 3 runs alone (6 of 20 on
   the base of `qt/compat-dead`, 2026-10-07): extracting pages of the protected `locked.pdf` reads it with the wrong key
   at times (qpdf: "/Perms field in encryption dictionary doesn't match expected value"). A race on the file's password

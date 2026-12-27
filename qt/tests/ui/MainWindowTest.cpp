@@ -73,6 +73,7 @@
 #include "canvas/CanvasView.h"
 #include "canvas/CanvasMemory.h"
 #include "canvas/CanvasPage.h"
+#include "markdown/MdBox.h"
 #include "canvas/StickyNotes.h"
 #include "markdown/MdBox.h"
 #include "markdown/MdImages.h"
@@ -9668,6 +9669,105 @@ TEST_F(HomeScreenMarkdownTest, aMarkdownFileIsReadOnlyByTheModeSwitcher) {
     click(canvas);
     type("Again");
     EXPECT_NE(text().find("Again"), std::string::npos) << "written again";
+}
+
+// The text of a .md is selected with the mouse while read only, as a PDF's is, and copied: from its pill, with the
+// keys, from the menu of the right button (qt/docs/features/zen.md, "Selecting text with the mouse")
+TEST_F(HomeScreenMarkdownTest, theTextOfAMarkdownFileIsSelectedAndCopiedWhileReadOnly) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
+    wait(100);
+    auto* canvas = find<QQuickItem>("canvas");
+    auto* view = qobject_cast<xqt::CanvasView*>(canvas->property("view").value<QObject*>());
+    ASSERT_NE(view, nullptr);
+    const std::string before = controller->tabManager().currentSession()->currentText();
+    const auto shown = [&](const std::string& what) {
+        const auto found = xqt::md::findText(*xqt::md::boxesOf(*view->getPage(0)->getPage()).front(), what);
+        EXPECT_FALSE(found.empty()) << what;
+        const xqt::md::Rect r = found.empty() ? xqt::md::Rect{} : found.front();
+        const double zoom = view->getViewController().zoom();
+        return QRectF(view->pageViewRect(0).topLeft() + QPointF(r.x, r.y) * zoom, QSizeF(r.width, r.height) * zoom);
+    };
+    const auto at = [&](QPointF p) { return canvas->mapToScene(p).toPoint(); };
+    const auto copied = [] { return QGuiApplication::clipboard()->text().toStdString(); };
+    const auto selected = [&] { return controller->edit().pdfTextIsSelected(); };
+    window->setProperty("readOnly", true);
+    until([&] { return window->property("readOnlyOn").toBool(); });
+    wait(300);  // (the bars of the mode)
+
+    // Two clicks: the word, with its pill (nothing that marks) and its knobs
+    QTest::mouseDClick(window, Qt::LeftButton, Qt::NoModifier, at(shown("prediction").center()));
+    until(selected);
+    ASSERT_TRUE(selected());
+    EXPECT_EQ(view->selectedPdfText(), "prediction");
+    auto* pill = find<QQuickItem>("pdfTextBar");
+    EXPECT_TRUE(pill->isVisible());
+    EXPECT_FALSE(find<QQuickItem>("pdfHighlightButton")->isVisible());
+    EXPECT_TRUE(find<QQuickItem>("pdfTextHandles")->isVisible());
+    click(find<QQuickItem>("pdfCopyTextButton"));
+    EXPECT_EQ(copied(), "prediction");
+    EXPECT_FALSE(selected()) << "copied: unselected, as on a PDF";
+
+    // A drag from the word to the end of its line, copied with the keys: with the tool in hand when read only began;
+    // the hand taken for it scrolls, and the text tool beside it selects again
+    for (const char* button: {"", "handButton", "pdfTextButton"}) {
+        SCOPED_TRACE(button);
+        if (*button) {
+            auto* tool = findItem(button);
+            ASSERT_NE(tool, nullptr);
+            ASSERT_TRUE(tool->isVisible()) << "on the rail";
+            click(tool);
+            click(tool);  // (again: it stays, there is no ink to copy as text)
+            EXPECT_TRUE(tool->property("checked").toBool());
+        }
+        const bool scrolls = controller->tool() == "hand";
+        const double top = canvas->property("contentY").toDouble();
+        const QRectF word = shown("prediction");  // (each time: the hand moved the page)
+        const QRectF filter = shown("step of the filter");
+        const QPoint from = at(QPointF(word.left() + 1, word.center().y()));
+        const QPoint to = at(QPointF(filter.right() - 1, filter.center().y()));
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from);
+        for (int k = 1; k <= 5; ++k) {
+            QTest::mouseMove(window, from + (to - from) * k / 5);
+            wait(10);
+        }
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, to);
+        wait(50);
+        if (scrolls) {
+            EXPECT_FALSE(selected()) << "the hand scrolls";
+            controller->firstPage();
+            wait(100);
+            continue;
+        }
+        ASSERT_TRUE(selected());
+        EXPECT_DOUBLE_EQ(canvas->property("contentY").toDouble(), top) << "not scrolled";
+        const std::string text = view->selectedPdfText();
+        EXPECT_EQ(text.rfind("prediction", 0), 0u) << text;
+        EXPECT_EQ(text.substr(text.size() - 6), "filter") << text;
+        key(Qt::Key_C, Qt::ControlModifier);
+        EXPECT_EQ(copied(), text);
+    }
+
+    // The menu of the right button: all of the text; Esc unselects it
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, at(shown("prediction").center()));
+    QObject* menu = window->findChild<QObject*>("contextPill");
+    ASSERT_NE(menu, nullptr);
+    until([&] { return menu->property("opened").toBool(); });
+    EXPECT_FALSE(selected());
+    click(find<QQuickItem>("contextSelectAll"));
+    ASSERT_TRUE(selected());
+    EXPECT_NE(view->selectedPdfText().find("Another needle at the end."), std::string::npos) << "the last page's too";
+    until([&] { return !menu->property("visible").toBool(); });
+    key(Qt::Key_Escape);
+    EXPECT_FALSE(selected());
+    EXPECT_TRUE(window->property("readOnlyOn").toBool());
+    key(Qt::Key_A, Qt::ControlModifier);
+    EXPECT_TRUE(selected());
+
+    // Written again: nothing selected, nothing changed
+    window->setProperty("readOnly", false);
+    until([&] { return !selected(); });
+    EXPECT_FALSE(selected());
+    EXPECT_EQ(controller->tabManager().currentSession()->currentText(), before);
 }
 
 // On a phone a .md has its switch in the dock beside the page number, held sideways too

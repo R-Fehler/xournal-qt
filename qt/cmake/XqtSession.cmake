@@ -234,6 +234,8 @@ add_library(xqt-canvas STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownImages.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownImages.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/CanvasTextInput.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/DrawnTextSelection.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/DrawnTextSelection.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/StickyNotes.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/StickyNotes.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MixedSelection.h

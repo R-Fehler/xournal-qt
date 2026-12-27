@@ -186,8 +186,8 @@ Try it: open this tutorial beside itself and scroll the two sides independently.
 - **The mode** is the first button of the page pill: a tap goes from **ink** to **text on the page** to **read only** and
   back to ink, and the toolbox changes its tools with it. In Zen, hold the dot instead.
 - **Read only**: nothing changes the document, and the toolbox has the tools for reading. Tap the left or the
-  right edge of the page for the previous or the next page; a swipe still scrolls, and text of a PDF can still be
-  selected. Try to write and a short note tells you how to write again.
+  right edge of the page for the previous or the next page; a swipe still scrolls, and the text of a PDF or a Markdown
+  file can still be selected and copied. Try to write and a short note tells you how to write again.
 - **Read** (**⋮ → View → Read**, or **Ctrl+Alt+R**): Zen and read only together, in full screen. Ctrl+Alt+R again or Esc
   ends it.
 - **Present** (**F5**): full screen on black, one page at a time, from the current page; the arrow keys, Page Up and

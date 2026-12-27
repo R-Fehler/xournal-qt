@@ -15,6 +15,7 @@ in `canvas` (`MarkdownEditor`, `MarkdownSession`, `MarkdownFile`).
 | `MdMath` / `MdTexDelimiters` | formulas (`$…$`, `$$…$$`, `\( \)`, `\[ \]`) laid out by MicroTeX |
 | `MdImages` | the pictures of a text (`![alt](path)`) and where they are found |
 | `MdHighlight` | code highlighting (KSyntaxHighlighting, optional) |
+| `MdSelect` | the text a box shows selected and copied (a `.md` read only) |
 | `MdTasks`, `MdBookmarks`, `MdPassages` | task lines (to-dos), bookmark comments, passages for the library's search |
 | `EmojiData`, `EmojiFont`, `Grapheme` | emoji by shortcode, the bundled colour emoji font, stepping by grapheme cluster |
 

@@ -101,6 +101,7 @@ struct Item {
     Color color;
     double lineWidth = 1;
     size_t block = 0;   ///< the top-level block it belongs to
+    bool marker = false;  ///< Text: the bullet or number of a list's item (after the item's own texts)
 };
 
 struct Layout {

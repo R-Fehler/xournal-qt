@@ -192,28 +192,31 @@ Item {
             id: pdfTextTool
             objectName: "pdfTextButton"
             parent: toolBank
-            property bool offered: !win.textDoc
+            /// A text file read only: it selects the file's text, and nothing else (no ink to copy, no list)
+            readonly property bool ofTextFile: win.textDoc
+            property bool offered: !ofTextFile || (reads && app.textEditable)
             readonly property var icons: ({ "highlight": "xqt-mark-text", "underline": "xqt-underline",
                                             "strikethrough": "xqt-strikethrough", "select": "xopp-select-pdf-text-area" })
             readonly property string currentKey: win.toolGroups.current("text")
-            readonly property bool copies: currentKey === "copyInkText"
+            readonly property bool copies: currentKey === "copyInkText" && !ofTextFile
             /// Read only: it selects (to copy), whatever it marks with otherwise
             readonly property bool reads: win.modes.docMode === "read"
             iconName: copies ? "xqt-copy-ink-text" : icons[reads ? "select" : app.pdfTextMode] || "xqt-mark-text"
-            label: reads && !copies ? qsTr("Select PDF text") : win.toolGroups.variant("text", currentKey).name
-            tip: reads && !copies ? qsTr("Select PDF text to copy it (tap again: copy handwriting as text)") : copies ? qsTr("Copy handwriting as text (sweep over the words; tap again: mark PDF text; hold: more)")
+            label: ofTextFile ? qsTr("Select text") : reads && !copies ? qsTr("Select PDF text") : win.toolGroups.variant("text", currentKey).name
+            tip: ofTextFile ? qsTr("Select text to copy it") : reads && !copies ? qsTr("Select PDF text to copy it (tap again: copy handwriting as text)") : copies ? qsTr("Copy handwriting as text (sweep over the words; tap again: mark PDF text; hold: more)")
                         : qsTr("Mark PDF text (drag over the text; tap again: copy handwriting as text; hold: how it marks)")
             checked: win.toolGroups.isActive("text")
-            ownHold: true
-            onClicked: win.toolGroups.tap("text")
-            onPressAndHold: Popups.openAt(pdfTextMenu)
+            ownHold: !ofTextFile
+            onClicked: ofTextFile ? app.selectTool("selectPdfTextLinear") : win.toolGroups.tap("text")
+            onPressAndHold: if (!ofTextFile) Popups.openAt(pdfTextMenu)
             TapHandler {
                 acceptedButtons: Qt.RightButton
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad  // not a finger: touch has no buttons (a touch pad has)
-                onTapped: function(point) { Popups.openAt(pdfTextMenu, point.position) }
+                onTapped: function(point) { if (!pdfTextTool.ofTextFile) Popups.openAt(pdfTextMenu, point.position) }
             }
             // (two variants: the dots of a cycling button)
             Row {
+                visible: !pdfTextTool.ofTextFile
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Math.max(2, (parent.height - pdfTextTool.icon.height) / 2 - 8)

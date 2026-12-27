@@ -37,6 +37,10 @@ Style styleOf(const Text& text);
 /// (the last boxes drawn there): valid until the next call on this thread.
 const Layout& cachedLayout(const std::string& source, const Style& style, size_t active = NO_SOURCE);
 
+/// The layout of a box as it is drawn, also while it is written on the page (see setWritingCursor). Valid as the one
+/// above.
+const Layout& shownLayout(const Text& text);
+
 /// Draw a box, in page coordinates (the renderer of upstream's TextView, see model/MarkdownText.h).
 void drawText(const Text& text, cairo_t* cr);
 /// How big a box is drawn (its bounding box, see model/MarkdownText.h).

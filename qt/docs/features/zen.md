@@ -10,7 +10,7 @@ Three switches, each on its own; the window's state (full screen) is the third:
 | --- | --- | --- |
 | **Full screen** (`win.modes.fullScreenMode`) | the compact chrome in a full-screen window | F11, the top bar's button |
 | **Zen** (`win.modes.zen`) | everything around the page hidden: the toolbox (docked, floating, the phone's dock), the top bar, the tab strip and the tab dots, the phone's app bar, the sidebar and its arrow, the view pill, the back / forward pill and the other pills over the page (`win.modes.hudHidden`). The pen keeps writing | the top bar's Zen (`zenButton`, in its first layout on every screen, phones too), ⋮ → View → Zen (checkable), **Ctrl+Alt+Z** (changeable), the floating toolbox's ⋯; automatic in a tiny window |
-| **Read only** (`win.modes.readOnly`) | the page cannot be written on (`DocumentCanvas.readingOnly`): the pen and the fingers scroll, PDF text can be selected and copied; the left and right fifths of the page turn the pages; nothing changes the document (below) | the mode switcher (below), the Zen dot held |
+| **Read only** (`win.modes.readOnly`) | the page cannot be written on (`DocumentCanvas.readingOnly`): the pen and the fingers scroll, PDF text and the text of a Markdown file can be selected and copied; the left and right fifths of the page turn the pages; nothing changes the document (below) | the mode switcher (below), the Zen dot held |
 
 Combinations:
 
@@ -77,6 +77,25 @@ Only the mouse and the touch pad: the pen and fingers are not mouse events (`Can
 for them) and keep their way (a long press selects the word, the knobs widen it). The hand taken from the rail scrolls
 where the mouse drags, on text too; its clicks select as above.
 
+**In a Markdown file** (`.md`, `.txt`; the notes' canvas and the reference) the same works on the text it shows, with
+the same pill (copy, look up) and knobs. `CanvasView`'s functions for PDF text act on a `DrawnTextSelection` there:
+
+- The text is selected **as it is drawn**, not as its source (`md::wordAt`, `md::placeNear`, MdSelect.h). A place is a
+  byte in the text of an item of the layout, so what is marked is what is copied.
+- **What is copied reads as on the page**: no marks, a list's bullets, numbers and check boxes (`[ ]`, `[x]`) in front
+  of their items, a tab between the cells of a table's row, an empty line between blocks, a formula as its TeX (`$…$`).
+  A picture is left out. A part of one paragraph or list item is copied alone, without the item's marker.
+- **It goes over the pages**: a drag on to the next page selects up to there, a paragraph that goes on reads on, and what
+  a page repeats from the one before (a table's header, a code fence) is copied once. Select all (Ctrl+A, the right
+  button's menu) is the whole file.
+- The hand and the pens as on a PDF. The rail's text tool (`pdfTextButton`, "Select text" there; no list and no copying
+  of handwriting) selects with the mouse and the pen, also after the hand was taken. A drag that starts on a link selects,
+  a click follows it. The knobs stop at each other.
+- It is dropped when the text or its pages change (another program's change, the page size, pages or one continuous page)
+  and when the file is written again.
+
+**Ctrl+C** copies selected text, of a PDF as well (it was only the pill's); it is unselected then, as with the pill.
+
 ## Read only
 
 The document cannot change (the author: "read only must not modify the document"; "with pens hidden in read-only … the
@@ -94,8 +113,8 @@ mode switcher is the one way back"). It is the window's mode, for every document
   A new document and a quick note end it too: they are made to be written in.
 
 **A Markdown file** (`.md`; a `.txt` the same) is read only as any document: no cursor, nothing typed, no check box
-switched. The select tools are the hand there (a page's text is one element: selected, it would be missing from the
-file for as long, `CanvasView::readsTextFile`). Its format bar goes, the toolbox comes with reading's tools (it has none while a text file is written,
+switched. Its text is selected and copied (above). The select tools for elements are the hand there (a page's text is
+one element: selected, it would be missing from the file for as long, `CanvasView::readsTextFile`). Its format bar goes, the toolbox comes with reading's tools (it has none while a text file is written,
 `win.layout.toolboxFits`) and the top bar has reading's commands; on a phone the dock has them, and the switch is a
 cell of the dock while it is written (`dockModeButton`). The edges turn its pages; on one continuous page they go a
 screen on or back. Zen, full screen and Read work with it. A change made by another program is still read in: the file changed, not the
@@ -149,13 +168,15 @@ Elsewhere Back with no step left is the system's.
 
 Tests (label `ui`): `ReadingTest` (in ToolboxTest.cpp: Read, read only on its own, Zen hides all but the page and the
 dot, the pill and its entries, Zen writes, the note once; `readOnlyLocksTheDocumentAndTheSwitcherIsTheWayBack`), `HomeScreenMarkdownTest.aMarkdownFileIsReadOnlyByTheModeSwitcher`
-and `aPhoneSwitchesAMarkdownFileToReadOnly`, `ReadingPhoneTest` (`ReadingPhone.ui@phone`),
+and `aPhoneSwitchesAMarkdownFileToReadOnly`,
+`theTextOfAMarkdownFileIsSelectedAndCopiedWhileReadOnly`, `ReadingPhoneTest` (`ReadingPhone.ui@phone`),
 `ToolboxTest.zenIsOnTheTopBarAtEverySize`, `ToolboxTest.backLeavesZen`, `EscapeOrBackTest` (each order with Esc and
 with Back; the page grid before presenting and full screen), `EscapeKeysTest.backWithNothingLeftAsksBeforeLeaving`, `PhoneChromeTest.zenIsAutomaticOnlyInATinyWindow`,
 `PhoneChromeTest.presentingWithoutControlsHasTheZenDot`, `MainWindowTest.presentingWithoutControls`,
 `ReadingTest.theModeSwitcherInThePillAndOnTheDot`, `ReadingTest.presentingThePillIsFaintAndTheFirstTouchWakesIt`,
 `MainWindowTest.readingTheLeftButtonSelectsTextAndTheRightOpensTheMenu`. The back gesture
-itself is on the device checklist.
+itself is on the device checklist. Label `canvas`: `TextDocumentTest.theTextIsSelectedAndCopiedWhileReadOnly` (over
+pages, the knobs, select all, dropped with a change); label `markdown`: `MdSelect` (words, lines, what is copied).
 
 ## On the device
 
@@ -164,6 +185,8 @@ What only a real device, screen or another app can show; walked before a release
 - [ ] Zen's dot is faint but findable on a projector and in sunlight.
 - [ ] Read only, a stroke with the pen: the note is read before it fades and names a button that is found at once.
 - [ ] A `.md` on a phone, read only: a tap in the text opens no keyboard; the edges turn its pages.
+- [ ] A `.md` on a phone, read only: a long press selects the word, both knobs follow the finger line by line, and the
+      copied text pastes into another app.
 - [ ] The mode's hue on the pill and the dot: told apart at a glance, not loud on a white page; the dot held with a
       finger switches without opening the pill.
 - [ ] Presenting on a touch screen: the faint pill wakes on the first tap, acts on the second.

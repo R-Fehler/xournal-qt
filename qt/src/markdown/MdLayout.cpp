@@ -1002,7 +1002,7 @@ private:
                 auto l = text({Run{marker}}, {st.size});
                 const double mw = pangoWidth(l.get());
                 const double my = base - baseline(l.get());
-                addText(std::move(l), right - mw, my, c.color);
+                out.items[addText(std::move(l), right - mw, my, c.color)].marker = true;
             }
             ++n;
             if (parts) {

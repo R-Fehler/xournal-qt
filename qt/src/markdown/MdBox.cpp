@@ -174,8 +174,6 @@ void setWritingCursor(const Text& text, size_t active) {
     }
 }
 
-namespace {
-/// The layout a box is drawn with: while it is written on the page, as the editor draws it.
 const Layout& shownLayout(const Text& text) {
     size_t active = NO_SOURCE;
     if (text.isInEditing()) {
@@ -186,7 +184,6 @@ const Layout& shownLayout(const Text& text) {
     }
     return cachedLayout(text.getText(), styleOf(text), active);
 }
-}  // namespace
 
 std::vector<std::string> shownTexts(const Text& text) {
     std::vector<std::string> texts;

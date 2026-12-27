@@ -421,6 +421,12 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
             actionStart(ev);
             break;
         case QEvent::MouseMove:
+            if (linkPress && deviceClassPressed && runningDeviceClass == DeviceClass::Mouse && view.readsTextFile() &&
+                readsWithMouse(linkPress->viewPos) &&
+                std::hypot(viewPos.x() - linkPress->viewPos.x(), viewPos.y() - linkPress->viewPos.y()) >
+                        QGuiApplication::styleHints()->startDragDistance()) {
+                readPress = std::exchange(linkPress, std::nullopt);  // a link's text is selected as any other
+            }
             if (readTextDragging && deviceClassPressed && runningDeviceClass == DeviceClass::Mouse) {
                 view.selectPdfTextBetween(readPress->viewPos, viewPos);
                 break;
@@ -771,9 +777,10 @@ bool CanvasInput::actionStart(const Event& event) {
     }
     // A read-only document (a Markdown file shown): every tool is the hand. A document shown for reading only (the
     // reference beside another one): every tool but the select tools, which select to copy
-    // (not in a text file: CanvasView::readsTextFile).
-    const bool selectTool = isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType);
-    const bool readingTool = selectTool && !view.readsTextFile();
+    // (elements: not in a text file, CanvasView::readsTextFile).
+    const bool textTool = xoj::tool::isPdfSelectionTool(toolType);
+    const bool selectTool = isSelectToolType(toolType) || textTool;
+    const bool readingTool = textTool || (selectTool && !view.readsTextFile());
     // The laser pointer changes nothing: it points on documents shown for reading too
     const bool laser = toolType == TOOL_LASER_POINTER_PEN || toolType == TOOL_LASER_POINTER_HIGHLIGHTER;
     this->readOnlyPress = (view.getSession().isReadOnly() || (view.isReadingOnly() && !readingTool)) &&

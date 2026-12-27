@@ -19,7 +19,8 @@ into a `.md`. Plain text files (`.txt`) are edited the same way, as plain text (
 - **Whatever the tool**, the pen and the mouse put the cursor where they press, and a drag selects. A finger
   scrolls; a tap with a finger puts the cursor there too. Ctrl + click (and a finger tap) on a link follows it.
 - Typing without a cursor starts writing at the top of the page in view.
-- The mode switcher makes the file read only and written again ([zen.md](zen.md), "Read only"): no format bar, no cursor.
+- The mode switcher makes the file read only and written again ([zen.md](zen.md), "Read only"): no format bar, no cursor;
+  its text can be selected and copied as it is drawn.
 - The toolbox and the top bar have no ink tools for a text file (pen, eraser, shapes, colors, sizes, add page); page operations
   (insert, delete, move, paste pages, backgrounds, images, chapters) do nothing: the pages are the text's.
 - The formatting bar (below) is shown for a `.md`; a `.txt` has none.
