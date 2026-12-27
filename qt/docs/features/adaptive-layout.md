@@ -286,7 +286,7 @@ ambiguous it was replaced (below). Without hover (a finger):
   the button on release;
 - a button with a long press of its own keeps it (`ownHold`): a cycling button (its list), the writing button (the
   Markdown source beside the page), the text box (the font), Mark PDF text (how it marks), Add a page (Insert
-  pages…), Present (without controls), the page layout (its menu), the zoom percentage (the whole page), a color (its
+  pages…, templates), Present (without controls), the page layout (its menu), the zoom percentage (the whole page), a color (its
   menu). A menu it opens shows the button's name on top (`AdaptiveMenu.titleShown`);
 - ⋮ and the catalog show the names beside the icons; the phone sheet shows the menus' icons and names.
 

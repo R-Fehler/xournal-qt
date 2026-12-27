@@ -115,8 +115,9 @@ Everything you do with pages (adding, moving, deleting them) can be undone the s
 
 ## 7. Pages
 
-Go to the **last page** of this tutorial and add a page after it: **Add a page** in the tool bar (or **Ctrl+N**). Press
-and hold the button to choose the background (lined, squared, plain …), the size and how many pages.
+Go to the **last page** of this tutorial and add a page after it: **Add a page** in the tool bar (or **Ctrl+N**). It
+asks which page: like this one, blank, lined, squared, dotted or a template. Tick **Use this from now on for this
+document**, and the next tap adds that page at once. Press and hold the button for the size and several pages.
 
 - **All pages** (the grid button in the pill at the bottom right, or **Ctrl+Alt+G**) shows every page at once. Pinch,
   or use − and +, to change the number of columns. Tap a page to go there.

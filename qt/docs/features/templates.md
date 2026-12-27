@@ -56,7 +56,9 @@ PDF with notes inside it), exactly as for a page copied from another tab ([PageC
 
 - **The add-page button's list** (press and hold, or right-click): "Background, size, several pages…" (the Insert pages
   dialog), the five templates used last (a tap adds that page after the current one), "From a template…" (the
-  picker), "Save this page as template…". A tap on the button still adds a page like the current one.
+  picker), "Save this page as template…".
+- **A tap on the add-page button** asks which page, "From a template…" among them; a template can be the page every
+  tap adds in this document ([add-page.md](add-page.md)).
 - **⋮ → Page → "Add a page from a template…"**: the picker; a tap adds the page after the current one.
 - **The Insert pages dialog:** "New pages" or "From a template" (Choose… opens the picker to pick one); how many and
   before or after which page as for new pages; Insert adds them, one undo step.
@@ -89,4 +91,4 @@ its own), as for any `.xopp` with an attached PDF.
 - A template of several pages (a whole lecture sheet set). One page per template for now.
 - Previews of the templates in the Insert pages and New document dialogs (they show the name of the one chosen; the
   picker shows the previews).
-- Templates as page backgrounds for the setting "new pages" (Add page always copies the current page's paper).
+- Templates as page backgrounds for the setting "new pages" (a document can have one: [add-page.md](add-page.md)).

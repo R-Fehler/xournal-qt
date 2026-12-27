@@ -102,6 +102,7 @@ private:
     void finalizeDocument() override;
     void addPage(double width, double height) override;
     void setPageNoteSpace(double left, double top, double right, double bottom) override;  // xournal-qt
+    void setDocumentAddPageChoice(const std::string& choice) override;                      // xournal-qt
     void setPageBookmark(const std::string& label) override;                                // xournal-qt
     void setPageAudio(const std::string& memos) override;                                   // xournal-qt
     void finalizePage() override;

@@ -212,6 +212,30 @@ SettingsModel::SettingsModel(AppContext& app, QObject* parent):
             s.getCustomElement("xournalQt").setBool("resumeAtLastPage", v.toBool());
             s.customSettingsChanged();
         });
+    // Files opened from outside the libraries are copied into the default one first (qt/docs/features/library.md, "Files
+    // opened from elsewhere"; off: opened where they are)
+    add("copyOpenedFiles",
+        [&s] {
+            bool copy = false;
+            s.getCustomElement("xournalQt").getBool("copyOpenedFiles", copy);
+            return QVariant(copy);
+        },
+        [&s](const QVariant& v) {
+            s.getCustomElement("xournalQt").setBool("copyOpenedFiles", v.toBool());
+            s.getCustomElement("xournalQt").setBool("copyOpenedFilesAsked", true);  // (decided: no question any more)
+            s.customSettingsChanged();
+        });
+    // The question whether to copy them was answered, or the setting above was changed (AppOpenedCopies.cpp)
+    add("copyOpenedFilesAsked",
+        [&s] {
+            bool asked = false;
+            s.getCustomElement("xournalQt").getBool("copyOpenedFilesAsked", asked);
+            return QVariant(asked);
+        },
+        [&s](const QVariant& v) {
+            s.getCustomElement("xournalQt").setBool("copyOpenedFilesAsked", v.toBool());
+            s.customSettingsChanged();
+        });
     // A tapped link to another document (qt/docs/features/links.md): "ask" (the default: a popup offers the three), or
     // opened at once in a new "tab", as the "reference" or "here" (in place of the current document)
     add("linkOpening",

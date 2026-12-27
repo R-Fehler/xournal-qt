@@ -3679,8 +3679,15 @@ TEST_F(MainWindowTest, pageAndLayoutShortcutsInThePill) {
     wait(50);
     const int pages = controller->pageCount();
 
+    // Ctrl+N asks which page (AddPageTest); Enter takes the first, a page as this one
     key(Qt::Key_N, Qt::ControlModifier);
+    auto* choice = find<QObject>("addPageChoiceMenu");
+    ASSERT_NE(choice, nullptr);
+    ASSERT_TRUE(waitOpened(choice, true));
+    EXPECT_EQ(controller->pageCount(), pages) << "nothing is added before the answer";
+    key(Qt::Key_Return);
     EXPECT_EQ(controller->pageCount(), pages + 1) << "Ctrl+N adds a page after the current one";
+    ASSERT_TRUE(waitOpened(choice, false));
 
     // A tap on the layout button switches between one page and two side by side
     auto* layout = find<QQuickItem>("layoutButton");
@@ -3954,6 +3961,8 @@ TEST_F(MainWindowTest, shortcutSheetAndCustomKeys) {
     until([&] { return !sheet->property("visible").toBool(); });  // (it is modal while it fades out)
 
     // Another key for "add a page", and it works
+    // (a set page, so that the key adds it at once)
+    controller->tabManager().currentSession()->getDocument()->setAddPageChoice("same");
     bool changedKeys = false;
     QStringList keys;
     QMetaObject::invokeMethod(shortcuts, "setKeys", Q_RETURN_ARG(bool, changedKeys), Q_ARG(QString, "addPage"),
@@ -6113,6 +6122,8 @@ TEST_F(MainWindowTest, addingAPageIsUndoneLikeEverythingElse) {
     ASSERT_NE(snackbar, nullptr);
     ASSERT_NE(snackbarText, nullptr);
 
+    // (a set page, so that Ctrl+N does not ask)
+    controller->tabManager().currentSession()->getDocument()->setAddPageChoice("same");
     key(Qt::Key_N, Qt::ControlModifier);
     ASSERT_EQ(controller->pageCount(), pages + 1) << "Ctrl+N adds a page";
     EXPECT_TRUE(controller->canUndo()) << "the same undo as for writing";
@@ -7893,6 +7904,8 @@ TEST_F(MainWindowTest, ctrlSSavesInTheBackground) {
     const QString file = dir.filePath("notes.xopp");
     ASSERT_TRUE(controller->saveAs(QUrl::fromLocalFile(file)));
     drawStroke(*controller->tabManager().currentSession(), 0);
+    // (a set page, so that Ctrl+N does not ask)
+    controller->tabManager().currentSession()->getDocument()->setAddPageChoice("same");
     auto* tabs = qobject_cast<QAbstractItemModel*>(controller->tabsModel());
     HeldSave held;
     key(Qt::Key_S, Qt::ControlModifier);

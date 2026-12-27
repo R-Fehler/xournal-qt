@@ -95,6 +95,7 @@ std::unique_ptr<Document> snapshotOf(const Document& doc) {
     copy->setPathStorageMode(doc.getPathStorageMode());
     copy->setCreateBackupOnSave(doc.shouldCreateBackupOnSave());
     copy->setPreview(doc.getPreview());
+    copy->setAddPageChoice(doc.getAddPageChoice());
     std::vector<PageRef> pages;
     pages.reserve(doc.getPageCount());
     for (size_t i = 0; i < doc.getPageCount(); ++i) {

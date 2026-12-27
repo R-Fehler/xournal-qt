@@ -26,6 +26,7 @@ constexpr auto FILEVERSION_STR = u8"fileversion";
 constexpr auto WIDTH_STR = u8"width";  // also in stroke
 constexpr auto HEIGHT_STR = u8"height";
 constexpr auto NOTESPACE_STR = u8"notespace";  // xournal-qt: "left top right bottom" (model/NoteSpace.h)
+constexpr auto ADD_PAGE_STR = u8"xqt-add-page";  // xournal-qt: the page "Add page" adds (qt/docs/features/add-page.md)
 constexpr auto BOOKMARK_STR = u8"xqt-bookmark";  // xournal-qt: page bookmark (qt/docs/features/bookmarks.md)
 constexpr auto PAGE_AUDIO_STR = u8"xqt-audio";  // xournal-qt: the page's voice memos (qt/docs/features/audio.md)
 

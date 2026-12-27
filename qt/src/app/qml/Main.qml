@@ -840,6 +840,7 @@ ApplicationWindow {
     }
     StartupFlow { id: startupFlow }
     Component.onCompleted: startupFlow.start()
+    OpenedFileDialogs { startup: startupFlow }
     FullScreenTabs { id: fullScreenTabs }
     TabToast { id: tabToast }
 

@@ -57,6 +57,20 @@ ScrollView {
         SettingsSectionTitle { text: qsTr("Start") }
         SettingsSwitchRow { key: "restoreSession"; text: qsTr("Reopen the documents of the last session") }
         SettingsSwitchRow { key: "resumeAtLastPage"; text: qsTr("Open documents where they were left off") }
+        // (Android always copies: other apps' files are no paths there)
+        SettingsSectionTitle { visible: copyOpened.visible; text: qsTr("Files from elsewhere") }
+        SettingsSwitchRow {
+            id: copyOpened
+            objectName: "copyOpenedFilesRow"
+            visible: Qt.platform.os !== "android"
+            key: "copyOpenedFiles"
+            text: qsTr("Copy files I open into the library")
+        }
+        SettingsHint {
+            visible: copyOpened.visible
+            text: qsTr("A file opened from outside your libraries is copied into the folder “Imported” of the "
+                       + "library “Default”, and the copy is opened: the file itself is not changed.")
+        }
         SettingsSectionTitle { text: qsTr("Links") }
         SettingsComboRow {
             objectName: "linkOpeningRow"

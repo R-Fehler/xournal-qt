@@ -94,6 +94,12 @@ void LoadHandler::addDocument(std::u8string creator, int fileVersion) {
     this->doc = std::make_unique<Document>(&this->dHandler);
 }
 
+// xournal-qt: the page "Add page" adds in this document (qt/docs/features/add-page.md)
+void LoadHandler::setDocumentAddPageChoice(const std::string& choice) {
+    xoj_assert(this->doc);
+    this->doc->setAddPageChoice(choice);
+}
+
 void LoadHandler::finalizeDocument() {
     xoj_assert(this->doc);
 

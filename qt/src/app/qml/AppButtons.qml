@@ -326,7 +326,16 @@ Item {
             tip: qsTr("Add a page after the current one (press and hold: a template, background, size, several pages)")
             ownHold: true
             readonly property string holdText: qsTr("A template, background, size, several pages…")
-            onClicked: app.addPageAfterCurrent()
+            onClicked: add(false)
+            /// Adds the document's page at once, or asks which one (qt/docs/features/add-page.md); `byKey`: Ctrl+N
+            function add(byKey) {
+                if (app.addPage()) return
+                addPageChoiceMenu.byKey = byKey
+                if (visible) Popups.openAt(addPageChoiceMenu)
+                // (on neither bar: at the top of the page)
+                else addPageChoiceMenu.openMenu(Qt.point(Math.round((canvas.width - addPageChoiceMenu.implicitWidth) / 2), 8), canvas)
+            }
+            AddPageMenu { id: addPageChoiceMenu }
             onPressAndHold: Popups.openAt(addPageMenu)
             TapHandler {
                 acceptedButtons: Qt.RightButton
@@ -340,7 +349,21 @@ Item {
                 title: qsTr("Add a page")
                 titleShown: true
                 property var recent: []
-                onAboutToShow: recent = app.templates.recent(5)
+                property string choice: ""
+                onAboutToShow: {
+                    recent = app.templates.recent(5)
+                    choice = app.addPageChoice()
+                }
+                // (without a choice of the document's a tap asks by itself)
+                AdaptiveMenuItem {
+                    objectName: "addPageChoiceItem"
+                    offered: addPageMenu.choice !== ""
+                    text: qsTr("Which page a tap adds…")
+                    icon.source: app.iconUrl("xqt-duplicate")
+                    onTriggered: toolboxMenus.afterMenus(function() {
+                        Popups.openAt(addPageChoiceMenu)
+                    })
+                }
                 AdaptiveMenuItem {
                     objectName: "addPageInsertPagesItem"
                     text: qsTr("Background, size, several pages…")
@@ -357,8 +380,8 @@ Item {
                         icon.source: app.iconUrl("xqt-file-plus")
                         onTriggered: app.insertTemplate(modelData.path, app.pageNumber, 1)
                     }
-                    // (after the dialog's entry and the line)
-                    onObjectAdded: function(index, object) { addPageMenu.insertItem(index + 2, object) }
+                    // (after the choice's and the dialog's entries and the line)
+                    onObjectAdded: function(index, object) { addPageMenu.insertItem(index + 3, object) }
                     onObjectRemoved: function(index, object) { addPageMenu.removeItem(object) }
                 }
                 AdaptiveMenuItem {

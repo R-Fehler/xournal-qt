@@ -12,6 +12,7 @@ certain way is in [decisions/](../decisions/README.md); what changed in a releas
 | [hybrid-pdf.md](hybrid-pdf.md) | the PDF with notes: its file layout, opening and saving, incremental saves, the archive PDF, PDF files mode, version history, encrypted PDFs |
 | [library.md](library.md) | the library and the home screen: documents on disk, the cache and search index, sharing, search in a document, fuzzy search |
 | [page-files.md](page-files.md) | pages from and to files: insert from a file, extract, split, pages as pictures |
+| [add-page.md](add-page.md) | which page "Add a page" adds, a choice kept in the document |
 | [templates.md](templates.md) | page templates |
 | [stickers.md](stickers.md) | reusable content per library |
 | [adopt-annotations.md](adopt-annotations.md) | annotations of other apps made editable |

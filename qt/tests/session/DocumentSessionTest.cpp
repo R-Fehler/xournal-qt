@@ -295,3 +295,26 @@ TEST_F(DocumentSessionTest, severalPagesAtOnceWithTheirOwnUndo) {
     session.getUndoRedoHandler()->undo();
     EXPECT_TRUE(session.isModified());
 }
+
+// The page "Add page" adds in this document (qt/docs/features/add-page.md) is saved in it, in every way it is saved
+TEST_F(DocumentSessionTest, thePageToAddIsSavedInTheDocument) {
+    const std::string choice = "template:library/Week \"3\" & more.xopp";
+    DocumentSession session(*app);
+    session.insertNewPage(1);
+    ASSERT_TRUE(session.saveAs(tmpPath("none.xopp")).ok);
+    auto none = DocumentSession::loadFile(tmpPath("none.xopp"));
+    ASSERT_TRUE(none.document) << none.error;
+    EXPECT_EQ(none.document->getAddPageChoice(), "") << "by default it asks";
+
+    session.getDocument()->setAddPageChoice(choice);
+    ASSERT_TRUE(session.saveAs(tmpPath("notes.xopp")).ok);
+    auto loaded = DocumentSession::loadFile(tmpPath("notes.xopp"));
+    ASSERT_TRUE(loaded.document) << loaded.error;
+    EXPECT_TRUE(loaded.warnings.empty());
+    EXPECT_EQ(loaded.document->getAddPageChoice(), choice);
+
+    ASSERT_TRUE(session.saveAsHybrid(tmpPath("notes.pdf")).ok);
+    auto hybrid = DocumentSession::loadFile(tmpPath("notes.pdf"));
+    ASSERT_TRUE(hybrid.document) << hybrid.error;
+    EXPECT_EQ(hybrid.document->getAddPageChoice(), choice) << "in a PDF with notes";
+}

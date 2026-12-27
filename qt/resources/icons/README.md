@@ -66,3 +66,6 @@ bar (qt/docs/features/timeline.md).
 
 `xqt-plugin` is Lucide's `puzzle`: a plugin's command without an icon of its own, Settings → Plugins
 (qt/docs/features/plugins.md); `xqt-function-plot` is Lucide's `chart-spline`: "Plot a function…".
+
+`xqt-paper-blank`, `xqt-paper-lined`, `xqt-paper-squared` and `xqt-paper-dotted` (a page with its paper: which page "Add page"
+adds, qt/docs/features/add-page.md) are drawn in the same style.

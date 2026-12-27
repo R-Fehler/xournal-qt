@@ -344,6 +344,7 @@ class AppController: public QObject {
     Q_PROPERTY(QObject* plugins READ pluginsObject CONSTANT)
     /// Documents of a crashed previous run that can be recovered: [{ title, time }]. Empty when there are none.
     Q_PROPERTY(QVariantList recoveryItems READ recoveryItems NOTIFY recoveryChanged)
+    Q_PROPERTY(QVariantMap openQuestion READ openQuestion NOTIFY openQuestionChanged)
     /// How documents are kept (session/DocumentMode.h): "xopp" (Xournal++ files) or "pdf" (PDF files: every document
     /// one PDF with notes). Written by the first-start question and Settings → Documents (stored at once).
     Q_PROPERTY(QString documentMode READ documentMode WRITE setDocumentMode NOTIFY documentModeChanged)
@@ -913,6 +914,19 @@ public:
     Q_INVOKABLE bool openPath(const QString& path);
     /// Open several files (e.g. from the command line or another instance).
     void openPaths(const QStringList& paths);
+    /// Files the user gave the app (the Open dialog, a file manager, the command line): opened, or, with "Copy files I
+    /// open into the library" on, those outside the libraries copied into the default library's folder "Imported"
+    /// first and the copies opened, once they are there (filesReceived). The first file from outside waits for the
+    /// answer whether to copy (openQuestion). AppOpenedCopies.cpp.
+    void openGiven(const QStringList& paths);
+    /// What the window must ask before a file given to the app is opened (OpenedFileDialogs.qml); empty: nothing.
+    /// "kind" "copy": copy files from outside into the library? (once; "name": the file). "kind" "exists": a file to
+    /// copy is in the library already ("same": by name and size, else an edited version; "library", "folder": where).
+    /// It is kept until it is answered, as a file on the command line comes before the window.
+    QVariantMap openQuestion() const;
+    /// The answer: "copy" (from now on) or "here" (opened where they are); "existing" (the library's file is opened),
+    /// "another" (the file is copied once more) or "cancel" (nothing is opened).
+    Q_INVOKABLE void answerOpenQuestion(const QString& answer);
     /// Open what the home screen lists: documents and text files as tabs, other files with the system app.
     Q_INVOKABLE void openListed(const QStringList& paths);
     /// Open a file with the app the system has for it (SystemApps.h).
@@ -931,6 +945,8 @@ public:
     void receiveFiles(const QStringList& sources);
     /// The folder receiveFiles copies into.
     fs::path receivedFolder() const;
+    /// A document outside the libraries, not open yet: openGiven copies it (with the setting on)
+    bool fromOutside(const QString& path) const;
     /// Drawing with the finger (the tool bar's toggle, setting "touchDrawing") on or off, once: the first start on a
     /// device decides (Android: on when it has no stylus); afterwards the user's choice stays.
     void setFingerDrawingDefault(bool on);
@@ -949,6 +965,18 @@ private:
     /// The Markdown texts of every open document that show this picture: laid out again and drawn.
     void relayoutPictures(const std::string& link);
     void openReceived(const fs::path& folder, const std::vector<fs::path>& files, const QStringList& errors);
+    /// Files from outside: copied into the library, the copies opened (AppOpenedCopies.cpp). One that is in the library
+    /// already is asked about first, unless `another`.
+    void openCopies(const QStringList& outside, bool another = false);
+    /// A file to copy that is in the library already
+    struct InLibrary {
+        QString from;
+        fs::path existing;  ///< what is opened for it
+        bool same = false;  ///< the same size too
+        QString library, folder;
+    };
+    std::vector<InLibrary> waitingInLibrary;  ///< asked about one after the other
+    QStringList waitingForCopyAnswer;  ///< files from outside, until the question whether to copy is answered
 
 public:
     // --- version history (qt/docs/features/hybrid-pdf.md "Version history"; the model: `versions`) -------------------
@@ -1203,6 +1231,19 @@ public:
     /// Zoom to this (around the middle of the view), e.g. back to what it was. (In and out, 100 %: app.keyTarget)
     Q_INVOKABLE void setZoomPercent(int percent);
     Q_INVOKABLE void addPageAfterCurrent();
+    // --- "Add page" and which page it adds (AppAddPage.cpp; qt/docs/features/add-page.md) ---
+    /// What "Add page" adds in this document at once: "" (it asks), "same" (as the current page), "plain", "ruled",
+    /// "graph", "dotted", or "template:library/<path>", "template:app/<path>" (a template of the library, of the
+    /// app-wide set)
+    Q_INVOKABLE QString addPageChoice() const;
+    /// "Add page": adds the document's choice after the current page; false when the window has to ask which page
+    /// (nothing chosen, or its template is gone). Reading only: says so, and true.
+    Q_INVOKABLE bool addPage();
+    /// Add this kind ("same", "plain", "ruled", "graph", "dotted") after the current page; `fromNowOn`: it becomes the
+    /// document's choice, else the document has none (any more).
+    Q_INVOKABLE bool addPageOf(const QString& kind, bool fromNowOn);
+    /// The same with the page of a template (its file)
+    Q_INVOKABLE bool addPageFromTemplate(const QString& path, bool fromNowOn);
 
     // --- pages of the current document (index: 0-based page) ---
     Q_INVOKABLE void goToPage(int index);
@@ -1605,6 +1646,7 @@ Q_SIGNALS:
     /// The window should come to the front (e.g. another instance handed over files).
     void raiseRequested();
     void recoveryChanged();
+    void openQuestionChanged();
     void documentModeChanged();
     /// The tutorial's copy was made or removed (tutorialExists)
     void tutorialChanged();
@@ -1856,6 +1898,10 @@ private:
     // --- page templates (AppTemplates.cpp) ---
     mutable std::unique_ptr<xqt::StickersModel> templateList;
     void syncTemplates() const;
+    bool canAddPage() const;
+    void setAddPageChoice(const QString& choice);
+    /// The file of a "template:…" choice; empty when it is none or not there
+    fs::path addPageTemplate(const QString& choice) const;
     /// Read a template off the UI thread; `then` gets its page copied (nullptr and the error if it could not be read)
     /// and whether it was saved without its background (a copied page does not keep the background's name)
     void readTemplate(const QString& path, std::function<void(std::shared_ptr<xqt::PageClipboard>,

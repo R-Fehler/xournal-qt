@@ -11,6 +11,8 @@ Item {
     visible: false
     readonly property alias introDialog: introDialog
     readonly property alias restartTutorialDialog: restartTutorialDialog
+    /// One of the first questions is open: others wait (OpenedFileDialogs.qml)
+    readonly property bool asking: introDialog.visible || documentModeDialog.visible || recoveryDialog.visible
     // After a crash: offer the documents with unsaved changes (from emergency and autosave files).
     AdaptiveDialog {
         id: recoveryDialog
