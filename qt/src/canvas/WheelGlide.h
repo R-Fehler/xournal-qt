@@ -6,7 +6,7 @@
  *   - Wayland, macOS: begin, updates, end. The speed is that of the last WINDOW_MS, by the events' own times (a busy UI
  *     thread takes many events at once). The end comes up to 100 ms after the last movement: with one finger left on
  *     the touchpad libinput waits that long before it calls the scroll ended.
- *   - X11 (and an app on XWayland, as the AppImage is): none. A touchpad's events look like a wheel's, only finer; that
+ *   - X11 (and an app on XWayland): none. A touchpad's events look like a wheel's, only finer; that
  *     no more of them come is the end (NO_PHASE_END_MS).
  *   - Windows: none, but the system sends the glide itself, as more wheel events.
  *

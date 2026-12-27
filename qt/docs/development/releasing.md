@@ -29,6 +29,24 @@ when one of the jobs failed.
 
 A build without a tag: start the workflow by hand ("Run workflow"); it uses the version from `qt/CMakeLists.txt`.
 
+## The AppImage on Wayland
+
+The AppImage ([xqt-appimage.yml](../../../.github/workflows/xqt-appimage.yml); a push to `qt/appimage-wayland` builds one to
+try, without a release) carries Qt's platform plugins for X11 and for Wayland. In a Wayland session Qt takes Wayland,
+else X11. If something is wrong there, `QT_QPA_PLATFORM=xcb ./xournal-qt-….AppImage` runs it through XWayland, as up to
+0.13. linuxdeploy's Qt plugin leaves out Wayland's plugin for OpenGL, without which the app does not start, so the
+workflow puts it in; the smoke test starts the AppImage on a Wayland desktop without X11.
+
+That test has no pen, no touchpad, no second screen and no KDE. On a real desktop (KDE Plasma first, GNOME for the
+window's frame, which Qt draws itself there):
+
+- [ ] `XQT_LOG_INPUT=1` prints `platform=wayland`. The window's frame, its icon in the task bar, maximizing, full screen.
+- [ ] The pen: pressure, hover, the side button, the eraser end; touch; the touchpad's glide.
+- [ ] Menus and pop-ups open beside their buttons, also at the screen's edge; file dialogs.
+- [ ] 125 % and 150 % scaling: text and ink are sharp.
+- [ ] Copy and paste, and dragging files in, from and to other programs.
+- [ ] The presenter's view on a second screen; a second window; a file opened while the app runs comes to the front.
+
 ## Which package for which system
 
 The fork needs Qt 6.5 or newer, cairo, pango, poppler-glib, libzip, qpdf 12 and gdk-pixbuf, and optionally

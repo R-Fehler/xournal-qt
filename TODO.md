@@ -45,6 +45,9 @@ Block A (`qt/input-feel`; [scrolling.md](qt/docs/features/scrolling.md), [toolbo
 - [x] One finger scrolls along the axis it started on: canvas, page grid, library. Left: a phone and a tablet.
 - [x] A pen with constant width: "Pressure changes the width" in each pen's editor. Left: nothing.
 
+- [x] The AppImage runs on Wayland itself, not through XWayland (`qt/appimage-wayland`; the author, 2026-12-27). Left:
+  the list for a real desktop in [releasing.md](qt/docs/development/releasing.md), "The AppImage on Wayland".
+
 ### Noted, not picked for 2027-01 (the author's notes of 2026-12-27; kept so nothing is lost)
 
 Picked or not on the author's picker page; move a point into a block when it is picked.

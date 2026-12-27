@@ -20,9 +20,10 @@ history). A mouse wheel never glides on the canvas.
 | macOS | begin, updates, momentum, end | follows the system's momentum |
 | Windows | none; the system sends its glide as more wheel events | follows them |
 
-- **The AppImage runs on XWayland** in a Wayland session: it carries only Qt's `xcb` platform plugin (what
-  linuxdeploy's Qt plugin takes; `xqt-release.yml`). There the touchpad never had a phase, and the canvas took it for a
-  mouse wheel and stopped dead. The `.deb` uses the system's Qt and runs on Wayland when `qt6-wayland` is installed.
+- **The AppImage** ran on XWayland in a Wayland session until 0.13 (it carried only Qt's `xcb` platform plugin), so
+  every scroll looked like a mouse wheel's and stopped dead. Now it carries Wayland's too and runs on Wayland there
+  ([releasing.md](../development/releasing.md), "The AppImage on Wayland"); `QT_QPA_PLATFORM=xcb` takes XWayland again.
+  The `.deb` uses the system's Qt and runs on Wayland when `qt6-wayland` is installed.
 - **On X11 a touchpad is told from a wheel by its deltas**: a wheel's notches (120) and the parts of a notch a
   high-resolution wheel sends are multiples of 15; one delta that is not makes the scroll a touchpad's. When the fingers
   stop fast and stay down, it glides all the same: X11 does not say that they still rest there.
@@ -93,7 +94,8 @@ other, a swipe that arrives in one go, the end sent twice, the touchpad and the 
 
 ## On the device
 
-- [ ] The touchpad's glide on a laptop, in a Wayland session with the `.deb` and with the AppImage (XWayland), and in an
+- [ ] The touchpad's glide on a laptop, in a Wayland session with the `.deb`, with the AppImage, with the AppImage
+      started with `QT_QPA_PLATFORM=xcb` (XWayland), and in an
       X11 session: a quick swipe glides on, a slow scroll stops where the fingers stop, two fingers put down stop the
       glide. In a document, the page grid and the library. If it stops dead: the log above.
 - [ ] X11 / XWayland: no hitch between the lift and the glide (it starts 40 ms after the last movement), and a mouse

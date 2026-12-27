@@ -11,6 +11,7 @@ folder stay dormant here: they only run for pull requests to `master` or carry
 | `xqt-release.yml` | a tag `v1.2.3`; by hand | builds, tests, packages, and opens a **draft** release with the packages ([releasing.md](releasing.md)) |
 | `xqt-android.yml` | by hand, a push to `qt/android-build`, the release | the APK ([android.md](android.md)) |
 | `xqt-windows.yml` | by hand, a push to `qt/windows-build` or `qt/windows-feel`, the release | the portable zip ([windows.md](windows.md)) |
+| `xqt-appimage.yml` | by hand, a push to `qt/appimage-wayland`, the release | the AppImage ([releasing.md](releasing.md)) |
 | `xqt-macos.yml` | by hand, a push to `qt/macos-build`, the release | the unsigned `.dmg` ([macos.md](macos.md)) |
 | `xqt-pages.yml` | a push to `master-qt` that touches `qt/docs/architecture/` or its generator; by hand | publishes the [architecture page](../architecture/README.md) to GitHub Pages (below) |
 
@@ -98,7 +99,7 @@ as an artifact first, so it can be looked at):
 | Job | What |
 | --- | --- |
 | `xqt-release.yml`, `.deb` (every container: Debian 13, Ubuntu 26.04) | installs the package in the container (`apt-get install ./…deb`); handwriting: every model of `qt/resources/hwr/` in `/usr/share/xournal-qt/hwr-models/` (`qt/scripts/hwr-package-check.sh models`), `/usr/lib/xournal-qt/libonnxruntime.so.1`, `xournal-qt --hwr-info` |
-| `xqt-release.yml`, AppImage (Ubuntu 22.04, Qt from qt.io; built and fully tested in the same job) | the models in the AppDir, then the AppImage itself: `--hwr-info` (off-screen) |
+| `xqt-appimage.yml` (Ubuntu 22.04, Qt from qt.io; built and fully tested in the same job) | the models in the AppDir, then the AppImage itself: `--hwr-info` (off-screen); on a Wayland desktop without X11 (weston) it comes up by itself and draws its window (`qt/scripts/appimage-wayland-smoke.sh`) |
 | `xqt-windows.yml` | `qt/scripts/windows-smoke.sh`: CLI exports, the app, recording (`--audio-info`), handwriting (`onnxruntime.dll` and its Visual C++ DLLs in `bin\`, the models, `--hwr-info`) |
 | `xqt-macos.yml` | `qt/scripts/macos-smoke.sh`, with Homebrew hidden: CLI exports, the app, recording, handwriting (`Frameworks/libonnxruntime.1.dylib`, the models, `--hwr-info`) |
 | `xqt-android.yml` | no device: `qt/scripts/hwr-package-check.sh apk` looks into the APK for `lib/arm64-v8a/libonnxruntime.so`, ONNX Runtime's licence files and the model files |

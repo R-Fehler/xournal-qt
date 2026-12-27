@@ -1,5 +1,5 @@
 # xournal-qt: the artifacts of a release. Push a tag "v1.2.3" (or start this by hand) and a draft release with the
-# packages appears; look at it, write the notes and publish it. Linux (.deb, AppImage) is built here; Windows (a
+# packages appears; look at it, write the notes and publish it. The .debs are built here; the AppImage, Windows (a
 # portable zip and the installer), Android (the APK, signed with the release key from the repository secrets) and
 # macOS (an unsigned .dmg for Apple Silicon) by their own workflows, called from here.
 #
@@ -104,119 +104,8 @@ jobs:
           QT_QPA_PLATFORM=offscreen xournal-qt --hwr-info
 
   appimage:
-    name: Ubuntu 22.04 (Qt from qt.io), AppImage
-    runs-on: ubuntu-latest
-    # Ubuntu 22.04: the AppImage runs on the systems with this glibc or a newer one. Its Qt (6.2) is too old, so Qt
-    # comes from qt.io (qt/scripts/linux-qt.sh) and goes into the AppImage.
-    container: ubuntu:22.04
-    env:
-      CCACHE_DIR: ${{ github.workspace }}/.ccache
-      CCACHE_MAXSIZE: 1500M
-      XQT_QT_VERSION: 6.11.2
-      QT_PREFIX: /opt/qt/6.11.2/gcc_64
-    steps:
-      - name: What the checkout needs in the container
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates ccache
-
-      - uses: actions/checkout@v4
-
-      - name: Install the build dependencies (without the system's Qt)
-        run: bash qt/scripts/linux-deps.sh
-        env:
-          XQT_QT_DOWNLOAD: '1'
-
-      - name: Qt cache
-        uses: actions/cache@v4
-        with:
-          path: /opt/qt
-          key: xqt-linux-qt-${{ env.XQT_QT_VERSION }}-${{ hashFiles('qt/scripts/linux-qt.sh') }}
-
-      - name: Qt from qt.io and KSyntaxHighlighting
-        run: |
-          bash qt/scripts/linux-qt.sh /opt/qt
-          # (its CMake: Ubuntu 22.04's is too old for KDE's CMake files; the app is built with the same one)
-          echo /opt/qt/tools/bin >> "$GITHUB_PATH"
-
-      - name: Compiler cache
-        uses: actions/cache@v4
-        with:
-          path: .ccache
-          key: xqt-release-ccache-jammy-qtio-${{ github.sha }}
-          restore-keys: xqt-release-ccache-jammy-qtio-
-
-      - name: The tag and the version of the project must say the same
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: |
-          version="$(sed -n 's/^project(xournal-qt VERSION \([0-9.]*\).*/\1/p' qt/CMakeLists.txt)"
-          tag="${GITHUB_REF_NAME#v}"
-          echo "project ${version}, tag ${tag}"
-          [ "$version" = "$tag" ] || { echo "::error::the tag says ${tag}, qt/CMakeLists.txt says ${version}"; exit 1; }
-
-      - name: Configure
-        run: |
-          cmake -S qt -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DXQT_BUILD_SPIKES=OFF \
-                -DCMAKE_PREFIX_PATH="$QT_PREFIX" -DCMAKE_INSTALL_PREFIX=/usr
-
-      - name: Build
-        run: cmake --build build -j "$(nproc)"
-
-      - name: Test
-        # (as in the packages above)
-        run: ctest --test-dir build -j "$(nproc)" --output-on-failure --timeout 300 --repeat until-pass:3
-
-      - name: Install into an AppDir
-        run: |
-          DESTDIR="$PWD/AppDir" cmake --install build
-          # The handwriting search: ONNX Runtime beside the program (usr/lib/xournal-qt; the models came with the install)
-          bash qt/scripts/linux-onnxruntime.sh "$PWD/AppDir/usr"
-
-      - name: Pack it
-        run: |
-          export APPIMAGE_EXTRACT_AND_RUN=1  # the runners have no FUSE
-          base=https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous
-          plugin=https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous
-          curl -fsSLO "$base/linuxdeploy-x86_64.AppImage"
-          curl -fsSLO "$plugin/linuxdeploy-plugin-qt-x86_64.AppImage"
-          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt-x86_64.AppImage
-          export QML_SOURCES_PATHS="$PWD/qt/src/app/qml"
-          export QMAKE="$QT_PREFIX/bin/qmake"  # how the Qt plugin finds Qt
-          # (the installed program has no rpath into Qt's folder: this is how linuxdeploy finds Qt's libraries and
-          # KSyntaxHighlighting)
-          export LD_LIBRARY_PATH="$QT_PREFIX/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-          version="$(sed -n 's/^project(xournal-qt VERSION \([0-9.]*\).*/\1/p' qt/CMakeLists.txt)"
-          case "$GITHUB_REF_NAME" in v*) export VERSION="${GITHUB_REF_NAME#v}" ;; *) export VERSION="$version" ;; esac
-          export OUTPUT="xournal-qt-$VERSION-x86_64.AppImage"  # else it is named after the desktop entry
-          # (the off-screen platform as well, for scripted runs such as the smoke test below; a few hundred KB)
-          export EXTRA_PLATFORM_PLUGINS="libqoffscreen.so"
-          ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage \
-              -d AppDir/usr/share/applications/xournal-qt.desktop \
-              -i AppDir/usr/share/icons/hicolor/scalable/apps/xournal-qt.svg
-          # Only what was built, never the two tools of linuxdeploy (they are AppImages themselves)
-          mkdir -p out
-          if [ -f "$OUTPUT" ]; then
-              mv "$OUTPUT" out/
-          else
-              for f in *.AppImage; do
-                  case "$f" in linuxdeploy*) ;; *) mv "$f" "out/$OUTPUT" ;; esac
-              done
-          fi
-          ls -l out
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: package-appimage
-          path: out/*.AppImage
-          if-no-files-found: error
-
-      # The AppImage as a user starts it, asked whether handwriting can be read (exit code 1 when ONNX Runtime or a
-      # model is missing, or the sample is not read): qt/docs/development/releasing.md, "Handwriting"
-      - name: Smoke test of the AppImage (handwriting)
-        run: |
-          bash qt/scripts/hwr-package-check.sh models AppDir/usr/share/xournal-qt
-          export APPIMAGE_EXTRACT_AND_RUN=1  # the runners have no FUSE
-          QT_QPA_PLATFORM=offscreen out/*.AppImage --hwr-info
+    name: AppImage
+    uses: ./.github/workflows/xqt-appimage.yml
 
   windows:
     name: Windows
