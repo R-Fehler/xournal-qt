@@ -285,6 +285,7 @@ private:
     void siblings(std::vector<Block>& blocks) {
         for (size_t i = 0; i < blocks.size(); ++i) {
             Block& b = blocks[i];
+            const bool wasTight = tight;
             switch (b.kind) {
                 case BlockKind::Heading:
                     heading(b);
@@ -292,8 +293,16 @@ private:
                 case BlockKind::Paragraph:
                     paragraph(b, i > 0 ? &blocks[i - 1] : nullptr, i + 1 < blocks.size() ? &blocks[i + 1] : nullptr);
                     break;
-                default:
+                case BlockKind::Html:
                     siblings(b.children);
+                    htmlFigure = b.figure > 0 || (b.figure == 0 && htmlFigure);
+                    break;
+                default:
+                    if (b.kind != BlockKind::ListItem) {  // (an item: as its list)
+                        tight = b.tight && (b.kind == BlockKind::BulletList || b.kind == BlockKind::OrderedList);
+                    }
+                    siblings(b.children);
+                    tight = wasTight;
             }
         }
     }
@@ -365,29 +374,56 @@ private:
         return b.kind == BlockKind::Html && !b.runs.empty() && b.runs[0].text.find("<!-- xqt:cont caption") == 0;
     }
 
-    /// A picture alone in its paragraph with a label: a figure, its alt text the caption.
+    /// A picture alone in its paragraph is a figure, its alt text the caption (Pandoc's implicit_figures); with a label
+    /// it has a number. As in Pandoc not: without an alt text, with a "\\" after it, in a tight list, in a link; nor in a
+    /// <figure>, which has its <figcaption>.
     void figure(Block& b) {
-        if (b.runs.size() != 2 || !(b.runs[0].flags & Image) || !readable(b.runs[1]) || b.runs[1].text[0] != '{') {
+        if (b.runs.empty() || b.runs.size() > 2 || !(b.runs[0].flags & Image)) {
             return;
         }
-        std::vector<Run> rest{b.runs[1]};
-        const auto a = takeAttributes(rest);
-        if (!a || kindOf(a->id) != "fig" || !rest.empty()) {
-            return;
+        Attributes a;
+        bool captioned = true;
+        if (b.runs.size() == 2) {
+            std::vector<Run> rest{b.runs[1]};
+            if (!readable(rest[0])) {
+                return;
+            }
+            if (rest[0].text == "\\") {
+                captioned = false;
+            } else if (const auto read = rest[0].text[0] == '{' ? takeAttributes(rest) : std::nullopt;
+                       read && rest.empty()) {
+                a = *read;
+            } else {
+                return;
+            }
+            b.runs.pop_back();
         }
-        b.runs.pop_back();
-        b.inFigure = true;
-        const std::string number = std::to_string(++counters.figure);
-        counted(b.runs[0].source);
+        const Run& picture = b.runs[0];
+        const bool labelled = kindOf(a.id) == "fig";
+        const size_t after = picture.source == NO_SOURCE ? source.size() : picture.source + picture.sourceLength;
+        const bool linked = after < source.size() && source[after] == ']';
         Block caption;
         caption.kind = BlockKind::Caption;
         caption.inFigure = true;
-        caption.number = "Figure" + std::string(NBSP) + number;
-        if (const auto alt = doc.alts.find(b.runs[0].link); alt != doc.alts.end()) {
+        if (const auto alt = doc.alts.find(picture.link); alt != doc.alts.end()) {
             caption.runs = alt->second;
             joinRuns(caption.runs);
         }
-        label(a->id, number, plain(caption.runs), b.runs[0].source);
+        const std::string text = plain(caption.runs);
+        if (labelled) {
+            const std::string number = std::to_string(++counters.figure);
+            counted(picture.source);
+            caption.number = "Figure" + std::string(NBSP) + number;
+            label(a.id, number, text, picture.source);
+        } else {
+            if (!a.id.empty()) {
+                label(a.id, "", text, picture.source);  // (a link may lead to it)
+            }
+            if (!captioned || blank(text) || tight || linked || htmlFigure || b.inFigure) {
+                return;
+            }
+        }
+        b.inFigure = true;
         b.children.push_back(std::move(caption));
     }
 
@@ -728,6 +764,8 @@ public:
 
 private:
     Document& doc;
+    bool tight = false;       // in a tight list
+    bool htmlFigure = false;  // between a <figure> and its </figure>
     std::string_view source;
     const Numbers& n;
     Counters counters;

@@ -12,6 +12,7 @@ file written here is numbered the same by them. Related: [markdown-boxes.md](mar
 | `numbersections: true` in the front matter (`---` … `---` at the very start) | headings with "1", "1.1", …; `{-}` or `{.unnumbered}` after a heading leaves it out |
 | `# Introduction {#sec:intro}` | the heading, without the braces |
 | `![A gear](gear.png){#fig:gear}`, alone in its paragraph | the picture, "Figure 1: A gear" centered below it |
+| `![A gear](gear.png)`, alone in its paragraph | the picture, "A gear" centered below it |
 | `$$E = mc^2$$ {#eq:energy}` | the formula, "(1)" at the right margin |
 | `: Loads {#tbl:loads}` in the paragraph before or after a table (`Table: …` too) | "Table 1: Loads" where it is written |
 | `@fig:gear`, `@eq:energy`, `@tbl:loads`, `@sec:intro` | "fig. 1", "eq. 1", "tbl. 1", "sec. 1" |
@@ -21,7 +22,11 @@ file written here is numbered the same by them. Related: [markdown-boxes.md](mar
 | `text[^1]` and, anywhere below, `[^1]: The note.` | a small raised number; the note where it is written, below a short line |
 | `[the model](#sec:model)`, `[the model](#the-model)` | a link in the text; a heading has the id Pandoc (and GitHub) gives it |
 
-- Only a figure, formula or table **with a label** is numbered, so a text without labels looks as it did.
+- Only a figure, formula or table **with a label** is numbered.
+- A picture alone in its paragraph has its alt text as a caption, as Pandoc makes a figure of it (`implicit_figures`).
+  Without one: `![](gear.png)`, or a `\` right after the picture (`![A gear](gear.png)\`). A picture in a line of text,
+  in a list without blank lines, in a link or in a `<figure>` gets none either. While a picture is missing or not
+  loaded, its place shows the alt text already, and there is no caption below.
 - A reference to a label that is not there is drawn in red as it is written. `@` and any other word (`@miller2020`: a
   citation, later) stays text, as does an e-mail address.
 - The names are pandoc-crossref's defaults, in English; its settings (`figPrefix`, …) are not read.

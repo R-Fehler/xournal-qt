@@ -43,7 +43,8 @@ notes and PDFs. Related: [markdown-boxes.md](markdown-boxes.md) (drawing, formul
 - Paste (Ctrl+V with a picture on the clipboard: on the page, in a `.md`, and in the editor beside the page), a
   dropped image file, or the formatting bar's image button (a file picker) saves the picture and inserts
   `![](../name.assets/image-YYYY-MM-DD-HHMMSS.png)` at the cursor (Typora's names; a dropped or picked file keeps its
-  name and kind, made unique in the folder, and its name is the alt text). A pasted picture's alt text is empty. It is
+  name and kind, made unique in the folder, and its name is the alt text, which is its caption:
+  [md-references.md](md-references.md)). A pasted picture's alt text is empty. It is
   one undo step of the text; undo leaves the file (see clean-up). A copied text that also carries a picture (a
   spreadsheet's cells) is pasted as text.
 - Where the file goes, by document (`MarkdownImages::placeOf`: the document's root):

@@ -9801,8 +9801,10 @@ TEST_F(HomeScreenMarkdownTest, thePictureMenuGivesItsFileAndAChangedCopy) {
     const auto middleOfPicture = [&](QQuickItem* canvasItem) {
         auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
         const Text* box = xqt::md::boxesOf(*view->getSession().getDocument()->getPage(0)).at(0);
+        const auto column = xqt::md::boxRect(*box);
+        const double across = column.x + column.width / 2;  // (a picture with a caption is centered)
         for (double y = 0; y < 400; y += 4) {
-            if (const auto hit = xqt::md::imageAt(*box, xqt::md::boxRect(*box).x + 5, y)) {
+            if (const auto hit = xqt::md::imageAt(*box, across, y)) {
                 const QPointF at = view->pageViewRect(0).topLeft() +
                                    QPointF(hit->rect.x + hit->rect.width / 2, hit->rect.y + hit->rect.height / 2) *
                                            view->getViewController().zoom();

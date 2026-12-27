@@ -126,9 +126,33 @@ TEST(MdReferences, figures) {
     const auto passages = xqt::md::passages(d);
     ASSERT_GE(passages.size(), 1u);
     EXPECT_EQ(passages[0].text, "A red gear");
-    // One without a label, or in a line of text, is a picture as before
-    EXPECT_TRUE(parse("![a](a.png)\n").root.children[0].children.empty());
-    EXPECT_EQ(shown("![a](a.png){width=50%}\n"), "a{width=50%}");
+}
+
+// Pandoc's implicit_figures: a picture alone in its paragraph has its alt text as a caption, without a number.
+TEST(MdReferences, aPictureWithoutALabelHasItsCaption) {
+    const auto caption = [](const std::string& src) {
+        const Document d = parse(src);
+        const Block* b = &d.root.children[0];
+        while (b->kind != BlockKind::Paragraph && !b->children.empty()) {
+            b = &b->children[0];
+        }
+        return b->children.empty() ? std::string("none") : shown(b->children[0]);
+    };
+    EXPECT_EQ(caption("![A *red* gear](gear.png)\n"), "A red gear");
+    EXPECT_EQ(caption("![A gear](gear.png){width=50%}\n"), "A gear") << "its attributes are not shown";
+    EXPECT_EQ(caption("> ![A gear](gear.png)\n"), "A gear");
+    EXPECT_EQ(caption("- ![A gear](gear.png)\n\n- b\n"), "A gear") << "a list with paragraphs";
+    // What Pandoc makes no figure of
+    EXPECT_EQ(caption("![](gear.png)\n"), "none");
+    EXPECT_EQ(caption("![A gear](gear.png)\\\n"), "none") << "a \\ after it: a picture without a caption";
+    EXPECT_EQ(shown("![A gear](gear.png)\\\n"), "A gear") << "(the \\ is not shown)";
+    EXPECT_EQ(caption("![A gear](gear.png) and text\n"), "none");
+    EXPECT_EQ(caption("- ![A gear](gear.png)\n- b\n"), "none") << "a tight list";
+    EXPECT_EQ(caption("[![A gear](gear.png)](https://example.org)\n"), "none") << "a link";
+    // Numbers count the labelled ones only
+    EXPECT_EQ(shown("![a](a.png)\n\n![b](b.png){#fig:b}\n\nSee @fig:b.\n"), "a\na\nb\nFigure~1|b\nSee fig.~1.");
+    // A <figure> has its <figcaption>
+    EXPECT_EQ(shown("<figure>\n\n![a](a.png)\n\n<figcaption>The caption</figcaption>\n</figure>\n"), "a\nThe caption");
 }
 
 TEST(MdReferences, equations) {

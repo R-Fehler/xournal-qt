@@ -318,6 +318,23 @@ TEST(MdImages, MissingPictureShowsItsAltTextAndPath) {
     EXPECT_EQ(drawnPictures(lay("![A diagram](figures/none.png)")).size(), 1u);
 }
 
+// A picture alone has its alt text below it, centered (MdReferences.h); a missing one shows it already (above).
+TEST(MdImages, APictureAloneHasItsCaptionBelow) {
+    TempDir t;
+    images::RootHandle root(images::Root{t.dir.string(), "", ""});
+    writePng(t.dir / "gear.png", 100, 50);
+    const Layout l = lay("![A gear](gear.png)", 400);
+    const auto pics = drawnPictures(l);
+    ASSERT_EQ(pics.size(), 1u);
+    EXPECT_NEAR(pics[0].rect.x + pics[0].rect.width / 2, 200, 0.5);
+    ASSERT_EQ(l.items.size(), 2u);
+    EXPECT_GE(l.items[1].y, pics[0].rect.y + pics[0].rect.height);
+    EXPECT_NE(allText(l).find("A gear"), std::string::npos);
+    EXPECT_EQ(lay("![](gear.png)", 400).items.size(), 1u);
+    // In a line of text it is a picture only
+    EXPECT_EQ(allText(lay("The ![A gear](gear.png) turns.", 400)).find("A gear"), std::string::npos);
+}
+
 TEST(MdImages, WebPictureHasALoadButtonAndIsNotDrawn) {
     const Layout l = lay("![Logo](https://example.org/logo.png)");
     EXPECT_TRUE(drawnPictures(l).empty());

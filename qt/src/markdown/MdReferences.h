@@ -3,7 +3,7 @@
  * (qt/docs/features/md-references.md):
  *  - a front matter ("---" … "---" at the start), of which `numbersections: true` numbers the headings;
  *  - labels: {#sec:intro} after a heading's text, ![…](…){#fig:gear}, $$…$$ {#eq:balance}, ": Caption {#tbl:x}" beside
- *    a table. What has one is numbered; a picture with one is a figure with its alt text as the caption;
+ *    a table. What has one is numbered; a picture alone in its paragraph is a figure with its alt text as the caption;
  *  - references: @fig:gear, [@sec:intro], [-@eq:balance], [@fig:a; @fig:b], shown as "fig. 3" and linked to the place;
  *  - footnotes: [^1], and its text "[^1]: …" in a paragraph of its own, numbered in the order they are used.
  *

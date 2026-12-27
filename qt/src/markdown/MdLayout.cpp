@@ -1009,8 +1009,13 @@ private:
         formulaNumbers(index, x, w, c);
         y += h;
         margin(c.tight ? 0.15 * st.size : 0.75 * st.size);
-        for (const Block& child: b.children) {  // (a figure's caption)
-            caption(child, x, w, c);
+        // (a figure's caption; of a picture that is not there its alt text is shown already)
+        const std::vector<ImageSpan>& pictures = out.items[index].images;
+        const bool drawn = std::any_of(pictures.begin(), pictures.end(), [](const ImageSpan& i) { return i.drawn; });
+        for (const Block& child: b.children) {
+            if (drawn || !child.number.empty()) {
+                caption(child, x, w, c);
+            }
         }
     }
 
