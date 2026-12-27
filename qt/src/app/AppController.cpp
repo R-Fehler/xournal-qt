@@ -93,6 +93,7 @@
 #include "shell/LibraryMigration.h"
 #include "shell/LibraryBookmarks.h"
 #include "shell/LibraryTodos.h"
+#include "shell/MemosModel.h"
 #include "shell/TodoListsModel.h"
 #include "shell/LibraryTags.h"
 #include "shell/LibraryModel.h"

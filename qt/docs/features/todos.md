@@ -23,7 +23,7 @@ wanted, in any folder. It is a plain text any editor and Obsidian can change; th
 - A **list** is a heading of the file (`## …`); the to-dos before the first one have no name. The order is the file's.
 - **The To-dos view** has them on top, each list with a field for a new to-do at its end (Enter writes it and is ready
   for the next), then one for a new list. The first to-do makes the file. The **+** beside To-dos in the sidebar goes
-  there and starts writing.
+  there and starts writing; so do `--new-todo` and the launcher's shortcut ([quick-note.md](quick-note.md)).
 - A tap on the text edits it in place (Enter or a tap elsewhere keeps it, Escape does not). The check box ticks it; it
   stays where it is, struck out, until the view is opened again.
 - **Reordered** by the grip at its end (it shows under the mouse, always on a touch screen), also into another list of

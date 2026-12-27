@@ -180,9 +180,9 @@ blocks:
       - name: LibrarySidebar.qml, LibraryDrawer.qml
         path: qt/src/app/qml/LibrarySidebar.qml
         what: the library's sidebar (the libraries, Recent, Tags, To-dos, the folders), beside the grid or a drawer
-      - name: BookmarksView.qml, TodosView.qml, TagsView.qml
+      - name: BookmarksView.qml, TodosView.qml, TagsView.qml, MemosView.qml
         path: qt/src/app/qml/TodosView.qml
-        what: the library's bookmarks, to-dos and tags
+        what: the library's bookmarks, to-dos, tags and audio memos
     docs: [qt/docs/features/library.md]
   - id: qml-settings
     name: Settings
@@ -373,6 +373,9 @@ blocks:
       - name: TodoLists, TodoListsModel
         path: qt/src/shell/TodoListsModel.h
         what: the library's own to-do lists (To-dos/To-dos.md), reordered and linked to documents
+      - name: MemosModel
+        path: qt/src/shell/MemosModel.h
+        what: the library's audio memos (Memos/), their names, texts and links
       - name: LibraryTreeModel, LibraryCounts
         path: qt/src/shell/LibraryTree.h
         what: the library's sidebar, its folder tree and its numbers

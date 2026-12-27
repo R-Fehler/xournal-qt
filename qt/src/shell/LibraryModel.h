@@ -237,6 +237,8 @@ public:
     Q_INVOKABLE QVariantList foldersOf(const QString& root) const;
     /// Move documents and folders to the trash.
     Q_INVOKABLE bool trashPaths(const QStringList& paths);
+    /// Rename a file by its path (`name` as DocumentFiles::rename takes it); what follows it is told
+    bool renamePath(const QString& path, const QString& name);
     /// The conflict copies of the document at `path` (SyncConflicts.h): [{ path, name, app, when, modified, size }],
     /// and the document itself first, as { path, name, modified, size, original: true }.
     Q_INVOKABLE QVariantList conflictsOf(const QString& path) const;

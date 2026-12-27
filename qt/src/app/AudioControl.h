@@ -8,6 +8,8 @@
  * ("name.audio" next to its .xopp), or the app's audio folder while it is not saved (audio/AudioFiles.h), under
  * upstream's names.
  *
+ * A memo (startMemo) is a recording of the library, for no document: it goes on whatever is shown.
+ *
  * Playing: a recording of the current document from a moment (the play tool on ink, a recording in the list), with a
  * lead-in (a setting, 2 s by default) so the words before the ink are heard too.
  *
@@ -50,6 +52,10 @@ class AudioControl: public QObject {
     Q_PROPERTY(bool recordingPaused READ recordingPaused NOTIFY recordingChanged)
     /// The recording is for the document of the current tab
     Q_PROPERTY(bool recordingHere READ recordingHere NOTIFY recordingChanged)
+    /// The recording is a memo of the library, for no document
+    Q_PROPERTY(bool recordingMemo READ recordingMemo NOTIFY recordingChanged)
+    /// Its file ("": a document's recording, or none)
+    Q_PROPERTY(QString memoFile READ memoFile NOTIFY recordingChanged)
     /// The title of the document the recording is for
     Q_PROPERTY(QString recordingTitle READ recordingTitle NOTIFY recordingChanged)
     Q_PROPERTY(qint64 recordedMs READ recordedMs NOTIFY recordedMsChanged)
@@ -60,6 +66,8 @@ class AudioControl: public QObject {
     Q_PROPERTY(bool playing READ playing NOTIFY playbackChanged)
     Q_PROPERTY(bool playPaused READ playPaused NOTIFY playbackChanged)
     Q_PROPERTY(QString playName READ playName NOTIFY playbackChanged)
+    /// The memo that plays ("": a document's recording, or none)
+    Q_PROPERTY(QString playFile READ playFile NOTIFY playbackChanged)
     Q_PROPERTY(qint64 playDurationMs READ playDurationMs NOTIFY playbackChanged)
     Q_PROPERTY(qint64 playPositionMs READ playPositionMs NOTIFY playPositionChanged)
     /// The moments of the playing recording that have ink (ms), for ticks on the slider
@@ -111,6 +119,8 @@ public:
     bool recording() const;
     bool recordingPaused() const;
     bool recordingHere() const;
+    bool recordingMemo() const { return recording() && !memo.empty(); }
+    QString memoFile() const { return QString::fromStdString(memo.string()); }
     QString recordingTitle() const;
     qint64 recordedMs() const;
     qreal level() const;
@@ -118,6 +128,7 @@ public:
     bool playing() const;
     bool playPaused() const;
     QString playName() const { return played; }
+    QString playFile() const { return playedFile; }
     qint64 playDurationMs() const;
     qint64 playPositionMs() const;
     QVariantList playTicks() const { return ticks; }
@@ -129,6 +140,8 @@ public:
 
     /// Starts recording for the current document (a voice memo of its current page). False: see message().
     Q_INVOKABLE bool startRecording();
+    /// Starts recording a memo into `file` (MemosModel::newFile), for no document. False: see message().
+    Q_INVOKABLE bool startMemo(const QString& file);
     Q_INVOKABLE void stopRecording();
     Q_INVOKABLE void pauseRecording();
     Q_INVOKABLE void resumeRecording();
@@ -140,6 +153,8 @@ public:
 
     /// Plays the recording `name` of the current document from `fromMs`.
     Q_INVOKABLE bool play(const QString& name, qint64 fromMs = 0);
+    /// Plays a memo of the library; it goes on whatever is shown.
+    Q_INVOKABLE bool playMemo(const QString& file, qint64 fromMs = 0);
     /// Plays what ink written at `ts` in `name` was written with: from the lead-in before it.
     bool playMoment(const QString& name, qint64 ts);
     Q_INVOKABLE void pausePlayback();
@@ -177,8 +192,9 @@ Q_SIGNALS:
 
 private:
     void endRecording();
-    /// Starts once the microphone is allowed (false: refused, or asked and the answer is to come)
-    bool microphoneAllowed();
+    /// False: refused, or asked and the answer is to come: then `start` is called with a yes
+    bool microphoneAllowed(std::function<void()> start);
+    bool record(const fs::path& file);
     void setDenied(bool on);
     /// Tells the platform's hook what changed since it was told last
     void syncPlatform();
@@ -192,8 +208,10 @@ private:
     std::unique_ptr<audio::Player> player;
     QPointer<DocumentSession> recordingFor;
     fs::path recordingFile;  ///< the file being recorded
+    fs::path memo;           ///< the same for a memo (else empty)
     QPointer<DocumentSession> playingFor;
     QString played;
+    QString playedFile;
     QVariantList ticks;
     int leadIn = 2000;
 };

@@ -1319,6 +1319,13 @@ bool LibraryModel::transferTo(const QStringList& paths, const QString& folder, b
     return errors.isEmpty();
 }
 
+bool LibraryModel::renamePath(const QString& path, const QString& name) {
+    const auto result = DocumentFiles::rename(DocumentFiles::itemOf(toPath(path), DocumentFiles::AllFiles),
+                                              name.trimmed().toStdString());
+    applyResult(result);
+    return result.ok;
+}
+
 bool LibraryModel::trashPaths(const QStringList& paths) {
     QStringList errors;
     for (const QString& p: paths) {

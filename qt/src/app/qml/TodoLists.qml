@@ -284,34 +284,12 @@ Item {
                                     Repeater {
                                         id: chips
                                         model: entry.links.filter(function(l) { return !l.here })
-                                        delegate: AbstractButton {
-                                            id: chip
+                                        delegate: LinkChip {
                                             required property var modelData
                                             objectName: "todoLink"
-                                            implicitHeight: lists.touch ? 32 : 22
-                                            Accessible.name: qsTr("Open %1").arg(modelData.title)
+                                            text: modelData.title
+                                            maximumWidth: content.width - 78
                                             onClicked: app.openLinkOf(entry.path, modelData.target)
-                                            background: Rectangle {
-                                                radius: height / 2
-                                                color: chip.pressed ? "#c2d7f7" : chip.hovered ? "#d2e3fc" : "#e8f0fe"
-                                            }
-                                            contentItem: RowLayout {
-                                                spacing: 4
-                                                Image {
-                                                    Layout.leftMargin: 8
-                                                    source: app.iconUrl("xqt-link")
-                                                    sourceSize.width: 12
-                                                    sourceSize.height: 12
-                                                }
-                                                Label {
-                                                    Layout.rightMargin: 8
-                                                    Layout.maximumWidth: Math.max(60, content.width - 110)
-                                                    text: chip.modelData.title
-                                                    elide: Text.ElideMiddle
-                                                    font.pixelSize: 12
-                                                    color: "#1a56b0"
-                                                }
-                                            }
                                         }
                                     }
                                 }
@@ -466,31 +444,31 @@ Item {
     AdaptiveMenu {
         id: rowMenu
         objectName: "listTodoMenu"
-        property int row: -1
-        property bool done: false
+        property var key: ({})
+        /// The to-do it was opened for, where it is now
+        function row() { return lists.rows.rowOf(key) }
         property var links: []
         property string path: ""
-        property int list: 0
         property bool hasDue: false
         property var others: []  ///< the file's other lists
         title: ""
         function openFor(entry, item, pos) {
-            row = entry.index; done = entry.done; links = entry.links; path = entry.path; list = entry.list
+            key = lists.rows.keyOf(entry.index); links = entry.links; path = entry.path
             hasDue = entry.due !== ""
             title = entry.text
-            others = lists.rows.listsOf(row).filter(function(l) { return l.list !== entry.list })
+            others = lists.rows.listsOf(entry.index).filter(function(l) { return l.list !== entry.list })
             openMenu(pos, item)
         }
         AdaptiveMenuItem {
             text: qsTr("Edit")
             offered: lists.canWrite
-            onTriggered: lists.edit(rowMenu.row)
+            onTriggered: lists.edit(rowMenu.row())
         }
         AdaptiveMenuItem {
             objectName: "linkTodoItem"
             text: qsTr("Link to a document…")
             offered: lists.canWrite
-            onTriggered: { const row = rowMenu.row; quickSwitcher.pick(qsTr("Link the to-do to"), function(path) { lists.rows.link(row, path) }) }
+            onTriggered: { const key = rowMenu.key; quickSwitcher.pick(qsTr("Link the to-do to"), function(path) { lists.rows.link(lists.rows.rowOf(key), path) }) }
         }
         Repeater {
             model: lists.canWrite ? rowMenu.links : []
@@ -498,20 +476,20 @@ Item {
                 required property var modelData
                 objectName: "unlinkTodoItem"
                 text: qsTr("Remove the link to “%1”").arg(modelData.title)
-                onTriggered: lists.rows.unlink(rowMenu.row, modelData.target)
+                onTriggered: lists.rows.unlink(rowMenu.row(), modelData.target)
             }
         }
         AdaptiveMenuItem {
             objectName: "todoUpItem"
             text: qsTr("Move up")
             offered: lists.canWrite
-            onTriggered: lists.rows.moveBy(rowMenu.row, -1)
+            onTriggered: lists.rows.moveBy(rowMenu.row(), -1)
         }
         AdaptiveMenuItem {
             objectName: "todoDownItem"
             text: qsTr("Move down")
             offered: lists.canWrite
-            onTriggered: lists.rows.moveBy(rowMenu.row, 1)
+            onTriggered: lists.rows.moveBy(rowMenu.row(), 1)
         }
         Repeater {
             model: lists.canWrite ? rowMenu.others : []
@@ -519,13 +497,13 @@ Item {
                 required property var modelData
                 objectName: "todoToListItem"
                 text: qsTr("Move to “%1”").arg(modelData.name)
-                onTriggered: lists.rows.moveToList(rowMenu.row, modelData.list)
+                onTriggered: lists.rows.moveToList(rowMenu.row(), modelData.list)
             }
         }
         AdaptiveMenuItem {
             text: qsTr("Add to calendar")
             offered: rowMenu.hasDue
-            onTriggered: app.addTodoToCalendar(lists.rows.get(rowMenu.row))
+            onTriggered: app.addTodoToCalendar(lists.rows.get(rowMenu.row()))
         }
         AdaptiveMenuItem {
             text: qsTr("Open the lists as a text")
@@ -535,7 +513,7 @@ Item {
             objectName: "removeTodoItem"
             text: qsTr("Delete")
             offered: lists.canWrite
-            onTriggered: lists.removeTodo(rowMenu.row)
+            onTriggered: lists.removeTodo(rowMenu.row())
         }
     }
 }

@@ -507,11 +507,6 @@ protected:
         until([&] { return listRow(text) != nullptr; });
         return listRow(text);
     }
-    void type(const std::string& text) {
-        for (const char c: text) {
-            QTest::keyClick(window, c);
-        }
-    }
     static QPoint middle(QQuickItem* i) { return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint(); }
 };
 }  // namespace

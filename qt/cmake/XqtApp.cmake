@@ -132,6 +132,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoLists.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoLists.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoListsModel.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/MemosModel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/MemosModel.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoListsModel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTodos.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTodos.cpp
@@ -369,6 +371,9 @@ set(XQT_QML_FILES
     src/app/qml/DocumentCard.qml
     src/app/qml/BookmarksView.qml
     src/app/qml/TodosView.qml
+    src/app/qml/MemosView.qml
+    src/app/qml/LinkChip.qml
+    src/app/qml/FolderOnlyChip.qml
     src/app/qml/TodoLists.qml
     src/app/qml/DocumentTodos.qml
     src/app/qml/DueLabel.qml
@@ -558,6 +563,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/QuickNoteTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/StickerToolTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TodosTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/MemosTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TagsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/ToolboxTest.cpp
 
@@ -625,6 +631,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/FavouritesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TodosTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TodoListsTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/MemosTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TagsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibraryTreeTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/QuickSwitchTest.cpp

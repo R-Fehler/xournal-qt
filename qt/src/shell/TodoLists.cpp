@@ -6,9 +6,12 @@
 #include <QCoreApplication>
 #include <QRegularExpression>
 
+#include "session/DocumentLink.h"
 #include "session/FileIo.h"
 #include "session/TextFile.h"
 
+#include "DocumentFiles.h"
+#include "DocumentLinks.h"
 #include "MdTasks.h"
 
 namespace xqt::todolists {
@@ -380,6 +383,9 @@ QString shownText(const QString& text) {
 }
 
 QString withLink(const QString& text, const QString& markdownLink) {
+    if (text.contains(markdownLink)) {
+        return text;
+    }
     return (text.trimmed() + QLatin1Char(' ') + markdownLink).trimmed();
 }
 
@@ -395,6 +401,12 @@ QString withoutLink(const QString& text, const QString& target) {
         }
     }
     return text;
+}
+
+QString linkTo(const fs::path& doc, const fs::path& from) {
+    const DocumentItem item = DocumentFiles::itemOf(doc);
+    return links::markdown(QString::fromStdString(item.valid() ? item.name() : doc.stem().string()),
+                           DocumentLinks::linkToFile(doc, from));
 }
 
 bool changeFile(const fs::path& file, const Change& change, std::string& error) {

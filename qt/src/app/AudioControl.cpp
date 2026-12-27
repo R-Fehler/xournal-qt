@@ -151,7 +151,9 @@ bool AudioControl::available() const { return audio::available(); }
 bool AudioControl::recording() const { return recorder->isRecording(); }
 bool AudioControl::recordingPaused() const { return recorder->state() == audio::Recorder::State::Paused; }
 bool AudioControl::recordingHere() const { return recording() && recordingFor && recordingFor == current(); }
-QString AudioControl::recordingTitle() const { return recording() && recordingFor ? titleOf(recordingFor) : QString(); }
+QString AudioControl::recordingTitle() const { 
+    return recordingMemo() ? tr("Memo") : recording() && recordingFor ? titleOf(recordingFor) : QString();
+}
 qint64 AudioControl::recordedMs() const { return recorder->positionMs(); }
 qreal AudioControl::level() const { return recorder->level(); }
 bool AudioControl::silent() const { return recorder->silent(); }
@@ -208,7 +210,7 @@ void AudioControl::setDenied(bool on) {
     }
 }
 
-bool AudioControl::microphoneAllowed() {
+bool AudioControl::microphoneAllowed(std::function<void()> start) {
     switch (checkMicrophone()) {
         case Permission::Granted:
             return true;
@@ -221,10 +223,10 @@ bool AudioControl::microphoneAllowed() {
     // The system asks the user (once); recording starts when the answer is yes
     if (!asking) {
         asking = true;
-        requestMicrophone(this, [this](bool granted) {
+        requestMicrophone(this, [this, start = std::move(start)](bool granted) {
             asking = false;
             if (granted) {
-                startRecording();
+                start();
             } else {
                 setDenied(true);
             }
@@ -264,16 +266,35 @@ void AudioControl::platformCommand(PlatformCommand command) {
     }
 }
 
+bool AudioControl::record(const fs::path& file) {
+    setDenied(false);
+    stopPlayback();  // (the speaker would be recorded)
+    if (!recorder->start(file)) {
+        Q_EMIT message(tr("Recording cannot start: %1").arg(recorder->error()));
+        return false;
+    }
+    recordingFile = file;
+    return true;
+}
+
+bool AudioControl::startMemo(const QString& file) {
+    if (file.isEmpty() || recorder->isRecording() || !microphoneAllowed([this, file] { startMemo(file); }) ||
+        !record(fs::path(utf8(file)))) {
+        return false;
+    }
+    memo = recordingFile;
+    Q_EMIT recordingChanged();
+    return true;
+}
+
 bool AudioControl::startRecording() {
     DocumentSession* s = current();
     if (!s || recorder->isRecording()) {
         return false;
     }
-    if (!microphoneAllowed()) {
+    if (!microphoneAllowed([this] { startRecording(); })) {
         return false;
     }
-    setDenied(false);
-    stopPlayback();  // (the speaker would be recorded)
     // Into the document's sidecar ("name.audio" next to its .xopp), else (not saved yet, a PDF with notes) the app's
     // audio folder: the first save takes it into the sidecar (qt/docs/features/audio.md, "Storage")
     const fs::path folder = audio::recordingFolderFor(s->getFilePath());
@@ -281,12 +302,10 @@ bool AudioControl::startRecording() {
         std::error_code ec;
         return fs::exists(folder / n, ec);
     });
-    if (!recorder->start(folder / name)) {
-        Q_EMIT message(tr("Recording cannot start: %1").arg(recorder->error()));
+    if (!record(folder / name)) {
         return false;
     }
     recordingFor = s;
-    recordingFile = folder / name;
     audio::setBusy(recordingFile, true);  // (a save leaves it where it is until it is done: endRecording)
     audio::Recorder* r = recorder.get();
     s->setRecording(name, [r] { return static_cast<size_t>(r->positionMs()); });
@@ -320,6 +339,7 @@ void AudioControl::endRecording() {
         }
     }
     recordingFile.clear();
+    memo.clear();
     recordingFor = nullptr;
     Q_EMIT recordingChanged();
 }
@@ -367,6 +387,7 @@ bool AudioControl::play(const QString& name, qint64 fromMs) {
     }
     playingFor = s;
     played = name;
+    playedFile.clear();
     ticks.clear();
     {
         std::shared_lock lock(*s->getDocument());
@@ -374,6 +395,24 @@ bool AudioControl::play(const QString& name, qint64 fromMs) {
             ticks.append(static_cast<qint64>(m.ts));
         }
     }
+    Q_EMIT playbackChanged();
+    return true;
+}
+
+bool AudioControl::playMemo(const QString& file, qint64 fromMs) {
+    if (recorder->isRecording()) {
+        Q_EMIT message(tr("Stop the recording to play one."));
+        return false;
+    }
+    const fs::path path = utf8(file);
+    if (!player->play(path, fromMs)) {
+        Q_EMIT message(player->error());
+        return false;
+    }
+    playingFor = nullptr;
+    played = qstr(path.stem().string());
+    playedFile = file;
+    ticks.clear();
     Q_EMIT playbackChanged();
     return true;
 }
@@ -386,6 +425,7 @@ void AudioControl::resumePlayback() { player->resume(); }
 void AudioControl::stopPlayback() {
     if (playing()) {
         player->stop();
+        playedFile.clear();
         Q_EMIT playbackChanged();
     }
 }
@@ -432,7 +472,7 @@ bool AudioControl::removeRecording(const QString& name) {
 }
 
 void AudioControl::currentChanged() {
-    if (playing() && playingFor != current()) {
+    if (playing() && playedFile.isEmpty() && playingFor != current()) {
         stopPlayback();  // (another document: its recording is not this one's)
     }
     Q_EMIT recordingChanged();

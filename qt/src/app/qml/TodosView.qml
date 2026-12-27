@@ -127,22 +127,10 @@ FocusScope {
                               { value: "none", text: qsTr("No due date") }]
                     onPicked: function(v) { view.todos.due = v }
                 }
-                ToolButton {
-                    id: folderOnly
+                FolderOnlyChip {
                     objectName: "todosFolderOnly"
-                    // (the library's current folder: where its breadcrumbs are)
-                    enabled: app.library.folder !== ""
-                    checkable: true
-                    checked: view.todos.folderOnly && enabled  // (at the top of the library: all of it)
+                    on: view.todos.folderOnly
                     onToggled: view.todos.folderOnly = checked
-                    text: app.library.folder !== "" ? qsTr("Only in %1").arg(app.library.folder.split("/").pop())
-                                                    : qsTr("Only in this folder")
-                    font.pixelSize: 13
-                    implicitHeight: view.phone ? 44 : 36
-                    background: Rectangle {
-                        radius: height / 2
-                        color: folderOnly.checked ? "#d2e3fc" : (folderOnly.pressed ? "#d5d8dc" : "#e8eaed")
-                    }
                 }
                 Item { Layout.fillWidth: true }
                 Choice {

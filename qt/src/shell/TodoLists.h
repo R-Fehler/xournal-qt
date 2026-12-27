@@ -84,6 +84,8 @@ QString withBody(const QString& text, const QString& body);
 QString shownText(const QString& text);
 QString withLink(const QString& text, const QString& markdownLink);
 QString withoutLink(const QString& text, const QString& target);
+/// The Markdown link to a document as it is written in the file `from`: its name, its path relative to that file
+QString linkTo(const fs::path& document, const fs::path& from);
 
 // --- the file -------------------------------------------------------------------------------------------------------
 

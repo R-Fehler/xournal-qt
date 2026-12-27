@@ -54,9 +54,11 @@ Block A (`qt/input-feel`; [scrolling.md](qt/docs/features/scrolling.md), [toolbo
 Block C (`qt/capture`; [todos.md](qt/docs/features/todos.md)):
 - [x] To-do lists to write in, reorder and link to documents, and a document's own ones beside it. Left: the taps and the
   drag on a tablet and the phone.
+- [x] Audio memos of the library ([audio.md](qt/docs/features/audio.md), "Memos"); "New memo" and "New to-do" in the launcher.
+  Left: the microphone and the shortcuts on the phone.
 
 Block B (`qt/sidebar`), built:
-- [x] The library's sidebar in the library tab. Left: Memos opens the folder `Memos` until block C fills it; the swipe
+- [x] The library's sidebar in the library tab. Left: the swipe
   from the left edge against Android's back gesture is for the device pass.
 - [x] Folders | Files, kept per library.
 - [x] The Library tab in a document's sidebar.

@@ -9,7 +9,7 @@ import QtQuick.Layouts
 Pane {
     id: pill
     objectName: "recordingPill"
-    visible: app.audio.recording && !app.homeVisible
+    visible: app.audio.recording  // (on the home screen, too: the microphone is on)
     padding: 2
     leftPadding: 12
     Material.foreground: "#303030"
@@ -73,8 +73,8 @@ Pane {
         }
         Label {
             objectName: "recordingElsewhere"
-            visible: !app.audio.recordingHere
-            text: qsTr("for %1").arg(app.audio.recordingTitle)
+            visible: !app.audio.recordingHere || app.homeVisible
+            text: app.audio.recordingMemo ? qsTr("Memo") : qsTr("for %1").arg(app.audio.recordingTitle)
             elide: Text.ElideMiddle
             Layout.maximumWidth: 160
             font.pixelSize: 12

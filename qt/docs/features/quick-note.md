@@ -32,12 +32,19 @@ document, not saved yet.
 | Linux desktop | the right-click menu of the app's launcher or task-manager entry: the `.desktop` file's action `QuickNote` runs `xournal-qt --quick-note` |
 | Android | a launcher shortcut (long press on the icon → Quick note; `res/xml/shortcuts.xml`). Its intent (`org.xournalqt.app.QUICK_NOTE`) reaches the native side with the incoming files as the entry `xournal-qt:quick-note`, at start and while the app runs. |
 
+## New memo, new to-do
+
+The same ways from outside the app start a memo ([audio.md](audio.md), "Memos") and a to-do ([todos.md](todos.md), "The
+lists"), always at the top of the library: `--new-memo` and `--new-todo`, the actions of the `.desktop` file, and the
+launcher's shortcuts on Android.
+
 ## Code
 
 - `AppController::quickNote()` / `quickNoteAt(when)` (`qt/src/app/AppQuickNote.cpp`); `createDocumentAt(path)` is the
   part of `createDocument` that saves a new document as a given file.
-- `SingleInstance::QUICK_NOTE`, `quickNoteRequested()`; `main.cpp` adds `--quick-note`.
-- Android: `XournalActivity.ACTION_QUICK_NOTE` / `QUICK_NOTE`, `xqt::android::QUICK_NOTE`.
+- `AppController::quickActions()` names what can be asked for from outside, `quickAction(name)` does it.
+  `SingleInstance::actionRequested(name)` brings it from another start of the app; `main.cpp` adds the options.
+- Android: `XournalActivity.ACTIONS`, `xqt::android::ACTION`.
 - Tests: `qt/tests/shell/QuickNoteTest.cpp` (names, formats, the daily file, the hand-over through `SingleInstance`),
   `qt/tests/ui/QuickNoteTest.cpp` (the home button and "+", Ctrl+Alt+N, ⋮, the daily note's cursor).
 

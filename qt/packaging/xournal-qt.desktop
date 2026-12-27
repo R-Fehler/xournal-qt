@@ -11,9 +11,17 @@ StartupNotify=true
 StartupWMClass=xournal-qt
 MimeType=application/x-xopp;application/x-xojpp;application/pdf;
 Categories=Office;Qt;
-Actions=QuickNote;
+Actions=QuickNote;NewMemo;NewTodo;
 
 # Quick note (qt/docs/features/quick-note.md): the launcher's and the task manager's right-click menu
 [Desktop Action QuickNote]
 Name=Quick note
 Exec=xournal-qt --quick-note
+
+[Desktop Action NewMemo]
+Name=New memo
+Exec=xournal-qt --new-memo
+
+[Desktop Action NewTodo]
+Name=New to-do
+Exec=xournal-qt --new-todo

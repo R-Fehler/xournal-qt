@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- xournal-qt: the launcher's shortcuts (a long press on the app's icon; AndroidManifest.xml). "Quick note"
-     (qt/docs/features/quick-note.md) starts or brings up the app with the action ACTION_QUICK_NOTE of
+     (qt/docs/features/quick-note.md) starts or brings up the app with the action QUICK_NOTE of
      XournalActivity.java, which makes a new note in the library's Inbox (or a line in today's Markdown note, as
-     Settings say). -->
+     Settings say); "New memo" starts recording one into the library's Memos (qt/docs/features/audio.md), "New to-do"
+     opens the library's lists to write one (qt/docs/features/todos.md). -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="quick_note"
@@ -12,6 +13,28 @@
         android:shortcutLongLabel="@string/xqt_quick_note_long">
         <intent
             android:action="org.xournalqt.app.QUICK_NOTE"
+            android:targetPackage="org.xournalqt.app"
+            android:targetClass="org.xournalqt.app.XournalActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_memo"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/xqt_new_memo"
+        android:shortcutLongLabel="@string/xqt_new_memo_long">
+        <intent
+            android:action="org.xournalqt.app.NEW_MEMO"
+            android:targetPackage="org.xournalqt.app"
+            android:targetClass="org.xournalqt.app.XournalActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_todo"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/xqt_new_todo"
+        android:shortcutLongLabel="@string/xqt_new_todo_long">
+        <intent
+            android:action="org.xournalqt.app.NEW_TODO"
             android:targetPackage="org.xournalqt.app"
             android:targetClass="org.xournalqt.app.XournalActivity" />
     </shortcut>

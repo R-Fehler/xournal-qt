@@ -8,7 +8,7 @@ import QtQuick.Layouts
 Pane {
     id: pill
     objectName: "playbackPill"
-    visible: app.audio.playing && !app.homeVisible && !app.timeline.active  // (the replay has its own bar)
+    visible: app.audio.playing && (memo || !app.homeVisible) && !app.timeline.active  // (the replay has its own bar)
     padding: 2
     leftPadding: 6
     Material.foreground: "#303030"
@@ -19,6 +19,8 @@ Pane {
         border.color: "#40000000"
     }
 
+    /// A memo of the library plays: also on the home screen, and there is no writing to replay
+    readonly property bool memo: app.audio.playFile !== ""
     function timeText(ms) {
         const s = Math.max(0, Math.floor(ms / 1000))
         return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)
@@ -86,6 +88,7 @@ Pane {
         // The writing with it: the document's timeline from this moment (qt/docs/features/timeline.md)
         IconButton {
             objectName: "playbackReplay"
+            visible: !pill.memo
             iconName: "xqt-history"
             implicitWidth: 40
             implicitHeight: 40

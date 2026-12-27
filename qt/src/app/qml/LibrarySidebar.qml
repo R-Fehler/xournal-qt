@@ -148,14 +148,16 @@ Rectangle {
                     addTip: qsTr("New to-do")
                     onAdd: { side.showPage(3); side.home.newTodo() }
                 }
-                // The library's folder of audio memos and its sticker collections: there once the folder is
                 SectionRow {
-                    objectName: "memosSectionRow"
-                    folder: "Memos"
+                    objectName: "memosPageButton"
+                    page: 5
                     text: qsTr("Memos")
                     iconName: "xqt-mic"
                     visible: app.library.available
+                    addTip: app.audio.available ? qsTr("New memo") : ""
+                    onAdd: { side.showPage(5); side.home.newMemo() }
                 }
+                // The library's sticker collections: there once the folder is
                 SectionRow {
                     objectName: "stickersSectionRow"
                     folder: "Stickers"

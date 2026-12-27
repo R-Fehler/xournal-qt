@@ -77,6 +77,7 @@ class LibraryUnzip;
 class LibraryBookmarksModel;
 class LibraryTodosModel;
 class TodoListsModel;
+class MemosModel;
 class LibraryTagsModel;
 class LibraryMove;
 namespace LibraryMigration {
@@ -683,6 +684,10 @@ public:
     Q_INVOKABLE bool quickNote();
     /// The same at a given time (tests).
     bool quickNoteAt(const QDateTime& when);
+    /// What a launcher's shortcut or another start of the app asks for: QUICK_ACTIONS ("quick-note", "new-memo": starts
+    /// recording a memo, "new-todo": the To-dos view with the cursor in a new one). False: none of these.
+    bool quickAction(const QString& name);
+    static const QStringList& quickActions();
     /// The library's folder of quick notes (a fixed English name, as "Stickers")
     static constexpr const char* QUICK_NOTE_FOLDER = "Inbox";
     /// "New Markdown file" / "New text file": an empty "name.md" / "name.txt" (`extension`: ".md" or ".txt") in the
@@ -902,6 +907,9 @@ public:
     Q_PROPERTY(QObject* documentTodos READ documentTodosModel CONSTANT)
     QObject* todoListsModel() const;
     QObject* documentTodosModel() const;
+    /// The library's audio memos (MemosModel)
+    Q_PROPERTY(QObject* memos READ memosModel CONSTANT)
+    QObject* memosModel() const;
     /// Takes the last change of a to-do list back, if nothing changed the file since
     Q_INVOKABLE bool undoTodoChange();
     /// Follow a link written in this file (a chip of a to-do): a document in a tab, a web address in the browser
@@ -1692,6 +1700,9 @@ Q_SIGNALS:
     void librariesHomeChanged();
     /// The window should come to the front (e.g. another instance handed over files).
     void raiseRequested();
+    /// quickAction: the home screen starts a memo or a to-do at the top of the library
+    void newMemoRequested();
+    void newTodoRequested();
     void recoveryChanged();
     void openQuestionChanged();
     void documentModeChanged();
@@ -2030,6 +2041,7 @@ private:
     xqt::LibraryTodosModel* libraryTodos = nullptr;
     std::unique_ptr<xqt::TodoListsModel> todoListsView;
     std::unique_ptr<xqt::TodoListsModel> documentTodosView;
+    std::unique_ptr<xqt::MemosModel> memosView;
     void makeTodoLists();
     /// Change a to-do list: one undo step in its tab where it is open (saved when it had no other changes), else its
     /// file. A message says why it was not done.

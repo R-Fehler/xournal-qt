@@ -24,6 +24,28 @@ namespace {
 QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
 }  // namespace
 
+const QStringList& AppController::quickActions() {
+    static const QStringList names{QStringLiteral("quick-note"), QStringLiteral("new-memo"), QStringLiteral("new-todo")};
+    return names;
+}
+
+bool AppController::quickAction(const QString& name) {
+    const auto which = quickActions().indexOf(name);
+    if (which < 0) {
+        return false;
+    }
+    if (which == 0) {
+        return quickNote();
+    }
+    setHomeVisible(true);
+    if (which == 1) {
+        Q_EMIT newMemoRequested();
+    } else {
+        Q_EMIT newTodoRequested();
+    }
+    return true;
+}
+
 bool AppController::quickNote() { return quickNoteAt(QDateTime::currentDateTime()); }
 
 bool AppController::quickNoteAt(const QDateTime& when) {

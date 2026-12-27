@@ -92,6 +92,10 @@ public:
     /// The to-dos listed, so
     QVariantList listed() const;
 
+    /// What names the to-do of a row, and its row now (-1: gone): a menu or a picker keeps the name, the rows may change
+    /// below it
+    Q_INVOKABLE QVariantMap keyOf(int row) const;
+    Q_INVOKABLE int rowOf(const QVariantMap& key) const;
     /// The row of the first "add" (-1: none), to write in it at once
     Q_INVOKABLE int firstAddRow() const;
     /// A new to-do at the end of the list of this "add" row (beside a document: with a link to it)
@@ -162,7 +166,6 @@ private:
     std::optional<Goal> goalOf(int from, int to) const;
     /// The place after a to-do in its list, whatever the filters hide there
     std::optional<Goal> after(const Row& row) const;
-    QString linkTo(const fs::path& document, const fs::path& from) const;
     const Row* at(int row, Row::Kind kind) const;
     bool change(const fs::path& file, const todolists::Change& change);
     void setRows(std::vector<Row> next);

@@ -163,6 +163,8 @@ int main(int argc, char* argv[]) {
             "quick-note", "Make a quick note: a new note in the library's Inbox, named by the date and time (or a line "
                           "in today's Markdown note there, as Settings - Documents says)");
     parser.addOption(quickNoteOption);
+    parser.addOption({"new-memo", "Record an audio memo in the library's folder Memos"});
+    parser.addOption({"new-todo", "Write a new to-do in the library's list"});
     // What recording runs on (qt/docs/features/audio.md, "Platforms"; the CI's smoke tests of the packages ask)
     const QCommandLineOption audioInfoOption(
             "audio-info", "Print whether recording is offered and the microphones and speakers found, then exit "
@@ -193,7 +195,12 @@ int main(int argc, char* argv[]) {
         return 1;
 #endif
     }
-    const bool quickNote = parser.isSet(quickNoteOption);
+    QStringList actions;  // (as the entries for the instance that runs already)
+    for (const QString& name: AppController::quickActions()) {
+        if (parser.isSet(name)) {
+            actions << QLatin1String(xqt::SingleInstance::ACTION) + name;
+        }
+    }
 
     QStringList files;
     QString libraryDir;
@@ -231,7 +238,7 @@ int main(int argc, char* argv[]) {
                              qEnvironmentVariableIsSet("XQT_SCREENSHOT") || offscreen;
 #endif
     if (!independent) {
-        if (instance.sendToRunningInstance(quickNote ? files + QStringList{xqt::SingleInstance::QUICK_NOTE} : files)) {
+        if (instance.sendToRunningInstance(files + actions)) {
             return 0;
         }
         instance.listen();
@@ -283,10 +290,10 @@ int main(int argc, char* argv[]) {
         controller.startSession(files);
     }
     QObject::connect(&instance, &xqt::SingleInstance::filesRequested, &controller, &AppController::openPaths);
-    QObject::connect(&instance, &xqt::SingleInstance::quickNoteRequested, &controller, &AppController::quickNote);
-    if (quickNote) {
+    QObject::connect(&instance, &xqt::SingleInstance::actionRequested, &controller, &AppController::quickAction);
+    for (const QString& action: actions) {
         // (once the window is there: a Markdown note opens with the cursor in it)
-        QTimer::singleShot(0, &controller, [&controller] { controller.quickNote(); });
+        QTimer::singleShot(0, &controller, [&controller, name = action.sliced(2)] { controller.quickAction(name); });
     }
 #ifdef Q_OS_MACOS
     // Finder hands documents over as events, not as arguments: a double click, "Open With", a drop on the Dock icon.
@@ -343,14 +350,19 @@ int main(int argc, char* argv[]) {
     xqt::AudioControl::setSettingsOpener([] { return xqt::android::openAppSettings(); });
     // "Open with" and the share sheet: files other apps hand over, at start and while the app runs (the window
     // is there to show them and what went wrong)
-    // The launcher's shortcut "Quick note" (qt/docs/features/quick-note.md) comes the same way, as an entry of its own.
+    // The launcher's shortcuts (qt/docs/features/quick-note.md) come the same way, as entries of their own.
     xqt::android::watchIncomingFiles([&controller](QStringList files) {
-        const bool quickNote = files.removeAll(QLatin1String(xqt::android::QUICK_NOTE)) > 0;
+        QStringList asked;
+        for (const QString& name: AppController::quickActions()) {
+            if (files.removeAll(QLatin1String(xqt::android::ACTION) + name) > 0) {
+                asked << name;
+            }
+        }
         if (!files.isEmpty()) {
             controller.receiveFiles(files);
         }
-        if (quickNote) {
-            controller.quickNote();
+        for (const QString& name: asked) {
+            controller.quickAction(name);
         }
     });
 #endif

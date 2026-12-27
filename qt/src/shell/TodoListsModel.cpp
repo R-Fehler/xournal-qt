@@ -305,15 +305,22 @@ bool TodoListsModel::change(const fs::path& file, const todolists::Change& what)
     return ok;
 }
 
-int TodoListsModel::firstAddRow() const {
-    const auto it = std::find_if(rows.begin(), rows.end(), [](const Row& r) { return r.kind == Row::Add; });
+QVariantMap TodoListsModel::keyOf(int row) const {
+    const Row* r = at(row, Row::Todo);
+    return r ? QVariantMap{{"path", qstr(r->file)}, {"text", r->task.text}, {"occurrence", r->task.occurrence}} : QVariantMap();
+}
+
+int TodoListsModel::rowOf(const QVariantMap& key) const {
+    const auto it = std::find_if(rows.begin(), rows.end(), [&](const Row& r) {
+        return r.kind == Row::Todo && r.task.text == key["text"].toString() &&
+               r.task.occurrence == key["occurrence"].toInt() && qstr(r.file) == key["path"].toString();
+    });
     return it == rows.end() ? -1 : static_cast<int>(it - rows.begin());
 }
 
-QString TodoListsModel::linkTo(const fs::path& doc, const fs::path& from) const {
-    const DocumentItem item = DocumentFiles::itemOf(doc);
-    return links::markdown(QString::fromStdString(item.valid() ? item.name() : doc.stem().string()),
-                           DocumentLinks::linkToFile(doc, from));
+int TodoListsModel::firstAddRow() const {
+    const auto it = std::find_if(rows.begin(), rows.end(), [](const Row& r) { return r.kind == Row::Add; });
+    return it == rows.end() ? -1 : static_cast<int>(it - rows.begin());
 }
 
 bool TodoListsModel::add(int row, const QString& text) {
@@ -321,7 +328,7 @@ bool TodoListsModel::add(int row, const QString& text) {
     if (!r || text.trimmed().isEmpty()) {
         return false;
     }
-    const QString task = document.isEmpty() ? text : todolists::withLink(text, linkTo(toPath(document), r->file));
+    const QString task = document.isEmpty() ? text : todolists::withLink(text, todolists::linkTo(toPath(document), r->file));
     return change(r->file, [task, list = r->list](const std::string& s) { return todolists::withTask(s, list, task); });
 }
 
@@ -488,7 +495,7 @@ bool TodoListsModel::link(int row, const QString& path) {
         return false;
     }
     const todolists::Id id{r->task.text, r->task.occurrence};
-    const QString now = todolists::withLink(r->task.text, linkTo(toPath(path), r->file));
+    const QString now = todolists::withLink(r->task.text, todolists::linkTo(toPath(path), r->file));
     return change(r->file, [id, now](const std::string& s) { return todolists::withText(s, id, now); });
 }
 

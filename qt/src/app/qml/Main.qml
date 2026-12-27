@@ -182,6 +182,9 @@ ApplicationWindow {
             saveFlow.quitting = true
             win.close()
         }
+        // (a launcher's shortcut: at the top of the library, whatever folder was shown)
+        function onNewMemoRequested() { homeView.showFolder(""); homeView.newMemo() }
+        function onNewTodoRequested() { homeView.showFolder(""); homeView.newTodo() }
         function onRaiseRequested() {
             if (win.visibility === Window.Minimized) { app.logWindow("raise from minimized"); win.showNormal() }
             win.raise()
@@ -967,18 +970,18 @@ ApplicationWindow {
     }
     // The curtain: its handles, taking it away (below the setsquare's pill when that is out too)
     // A recording runs, a recording plays (qt/docs/features/audio.md): at the top of the canvas, in the middle
-    // (below the toolbox where it floats at the top, in the middle too: full screen, presenting)
+    // (below the toolbox where it floats at the top, in the middle too: full screen, presenting). On the home screen (a
+    // memo) at the bottom
     RecordingPill {
         id: recordingPill
-        anchors.top: canvas.top
-        anchors.horizontalCenter: canvas.horizontalCenter
-        anchors.topMargin: 12 + win.layout.audioPillsTop - canvas.y
+        readonly property real homeBottom: homeView.height - Math.max(win.insets.bottom, win.insets.keyboardHeight) - homeView.fabSpace - 16
+        x: Math.round(app.homeVisible ? (win.width - width) / 2 : canvas.x + (canvas.width - width) / 2)
+        y: app.homeVisible ? homeBottom - height : 12 + win.layout.audioPillsTop
         z: 57
     }
-    PlaybackPill {
-        anchors.top: recordingPill.visible ? recordingPill.bottom : canvas.top
-        anchors.horizontalCenter: canvas.horizontalCenter
-        anchors.topMargin: recordingPill.visible ? 8 : 12 + win.layout.audioPillsTop - canvas.y
+    PlaybackPill {  // (never both: a recording stops what plays)
+        x: Math.round(app.homeVisible ? (win.width - width) / 2 : canvas.x + (canvas.width - width) / 2)
+        y: app.homeVisible ? recordingPill.homeBottom - height : 12 + win.layout.audioPillsTop
         z: 57
     }
     // The microphone refused by the system (macOS, Android): where to allow it

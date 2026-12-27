@@ -212,6 +212,32 @@ the list of recordings from the button's menu, removing one and undo; a recordin
 ink is not tied, closing the tab ends it); `NoAudioUiTest` (`audio::useNoDevices`, as a build without Qt Multimedia):
 no record button anywhere (the bars, ⋮, the catalog), Ctrl+Shift+R does nothing.
 
+## Memos
+
+Recordings that belong to no page: the author's "audio memos", as a phone's voice recorder has them.
+
+- **Files**: `Memos/` at the top of the library, and in any folder (a fixed English name, as `Stickers/`), one `.ogg` for
+  each, named by the time it was started: `2026-12-27 15.40.ogg` (`(2)` … when the minute is taken). Any file manager,
+  sync app and player reads them.
+- **A short text and links** are in a Markdown file of the same name beside it (`2026-12-27 15.40.md`), made when the
+  first of them is written: the text, then ordinary Markdown links relative to the file, so moving a document in the
+  library rewrites them ([links.md](links.md)). A text of several lines, written elsewhere, is shown whole and opens as a
+  document to be edited.
+- **The page**: Memos in the library's sidebar (`MemosView.qml`, page 5 of the home screen). The newest first; at the top
+  of the library those of every folder, grouped by it; in a folder its own and those below ("Only in <folder>" switches
+  to all). A tap plays or pauses. ⋮, press and hold or right-click: rename (both files), the text, "Link to a document…"
+  (the list of Ctrl+P), delete (both files, to the trash; after asking).
+- **Recording**: the **+** beside Memos in the sidebar, or New memo on the page, into the folder shown. The same microphone,
+  permission, pill and Android service as above. It is for no document: it goes on whatever tab is shown, and ink written
+  meanwhile is not tied to it. It is in the list once it is done. One recording at a time in a window.
+- **The pills** are at the bottom of the home screen. A memo that plays goes on when a document is opened, unlike a
+  document's recording; it has no "Replay the writing with it".
+- **From outside**: `xournal-qt --new-memo`, the launcher's shortcut "New memo" on Android and Linux
+  ([quick-note.md](quick-note.md)): always at the top of the library.
+
+`MemosModel` (`qt/src/shell/MemosModel.*`) is the list and what changes the files; `AudioControl::startMemo` and
+`playMemo` the sound. Tests: `MemosModelTest` (label `shell`), `MemosUiTest` (label `ui`, fake devices).
+
 ## Platforms
 
 Recording is offered on Linux, Windows, macOS and Android. Qt Multimedia is
@@ -310,4 +336,5 @@ What only a real device, screen or another app can show; walked before a release
       Windows' privacy settings the app says so.
 - [ ] macOS: the first recording asks for the microphone with the app's text; refused, the app says where to allow it.
 - [ ] Android: recording with the screen off: the notification with its clock, Pause/Resume and Stop.
+- [ ] Android: the launcher's shortcut "New memo" records at once, also with the app closed; the notification stops it.
 - [ ] Settings → Shortcuts: give "Record audio" other keys: they record, and the record button's tip names them.

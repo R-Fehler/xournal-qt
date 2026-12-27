@@ -32,6 +32,7 @@
 #include "shell/SystemApps.h"
 #include "shell/TabManager.h"
 #include "shell/TodoCalendar.h"
+#include "shell/MemosModel.h"
 #include "shell/TodoLists.h"
 #include "shell/TodoListsModel.h"
 #include "shell/Todos.h"
@@ -54,6 +55,7 @@ QObject* AppController::libraryTodosModel() const { return libraryTodos; }
 
 QObject* AppController::todoListsModel() const { return todoListsView.get(); }
 QObject* AppController::documentTodosModel() const { return documentTodosView.get(); }
+QObject* AppController::memosModel() const { return memosView.get(); }
 
 // --- the library's to-do lists (TodoLists.h) ---
 
@@ -66,6 +68,12 @@ void AppController::makeTodoLists() {
             [this](const fs::path& file, const todolists::Change& change) { return changeTodoList(file, change); }};
     todoListsView = std::make_unique<TodoListsModel>(library, libraryTodos, files);
     documentTodosView = std::make_unique<TodoListsModel>(library, nullptr, files);
+    memosView = std::make_unique<MemosModel>(
+            library, TodoListsModel::Files{files.openText, [this](const fs::path& file, const todolists::Change& change) {
+                                               const bool ok = changeTodoList(file, change);
+                                               lastTodoChange.reset();  // (it is no to-do that Undo could take back)
+                                               return ok;
+                                           }});
     connect(todoListsView.get(), &TodoListsModel::changed, documentTodosView.get(), [this] {
         if (documentTodosView->active()) {
             documentTodosView->refresh();
@@ -83,7 +91,7 @@ bool AppController::changeTodoList(const fs::path& file,
     if (refuseWhileReading()) {
         return false;
     }
-    const QString title = tr("To-do not changed");
+    const QString title = tr("Not changed");
     TodoChange done{file, {}, {}};
     const auto kept = [&](const std::string& before) {
         done.before = before;
