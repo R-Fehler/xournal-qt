@@ -39,6 +39,12 @@ A `qt/input-feel`, B `qt/sidebar`, C `qt/capture` (after B), D `qt/markdown-writ
 `qt/documents-p2`, G `qt/recordings-sidebar`; on the laptop: L1 the Android top bar, L2 the device pass, L3 the
 touchpad glide.
 
+Block A (`qt/input-feel`; [scrolling.md](qt/docs/features/scrolling.md), [toolbox.md](qt/docs/features/toolbox.md)):
+- [x] The touchpad glides on after the lift on X11, XWayland (the AppImage) and Wayland; `XQT_LOG_INPUT=1` prints the
+  phases, the deltas and the speed. Left: L3, how it feels on the laptop (scrolling.md, "On the device").
+- [x] One finger scrolls along the axis it started on: canvas, page grid, library. Left: a phone and a tablet.
+- [x] A pen with constant width: "Pressure changes the width" in each pen's editor. Left: nothing.
+
 ### Noted, not picked for 2027-01 (the author's notes of 2026-12-27; kept so nothing is lost)
 
 Picked or not on the author's picker page; move a point into a block when it is picked.
@@ -212,6 +218,10 @@ Remove the different cases to handle, just always on. If power consumption reall
   on GitHub 3 of 3 tries: their workers run at SCHED_IDLE, Qt 6.8 as 6.11, and get no CPU beside the UI tests. They
   run alone now, `RUN_SERIAL`.)
   The crashes at start look alike: get a backtrace (`ci-container.sh jammy`, gdb) before calling them flakes.
+  **One cause found** (2026-12-27, block A, a core dump on Qt 6.9.3; about 1 start in 120 under load, the app too):
+  `plugins::Watchdog` starts its `thread` before the members declared after it (`engine`, `deadline`, the flags) are
+  set, so `run()` can read a garbage `engine` and interrupt it (`Watchdog.cpp:87`). To do: declare `thread` last in
+  `Watchdog.h`, then see whether the crashes above are gone.
 - [ ] Under heavy load (four agents building, 2026-10-07) `StickerToolTest.theSelectionBecomesAStickerOfTheLibraryAndIsOnTheClipboard`,
   `ToolboxTest.aToolHeldThenMovedIsCarriedToAnotherPlace`, `AdaptiveLayoutTest.theHomeScreensPlusAndViewMenusWork` and
   `ColorChooserTest.theHighlighterTakesHighlightColors` failed once each in a full suite; all pass alone.
