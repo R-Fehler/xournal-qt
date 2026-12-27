@@ -5,7 +5,13 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <new>
+#include <vector>
 
 #include <QElapsedTimer>
 
@@ -16,6 +22,7 @@
 #include "ImportCheck.h"
 #include "PluginManifest.h"
 #include "PluginTestSupport.h"
+#include "Watchdog.h"
 
 using namespace xqt;
 using namespace xqt::plugins;
@@ -334,4 +341,16 @@ TEST_F(PluginFixture, enabledStateUserPluginsAndBrokenOnes) {
     EXPECT_EQ(host().grant("org.example.c", "edit"), "deny");
     host().setGrant("org.example.c", "edit", "");  // (revoked: asked again)
     EXPECT_EQ(host().grant("org.example.c", "edit"), "");
+}
+
+// Its thread must not run before its members are set: it took what the memory held before for the engine to interrupt
+// and crashed the app at its start (now and then, on a busy machine). The memory here holds such a value.
+TEST(WatchdogTest, itsThreadStartsWhenEverythingIsSet) {
+    constexpr size_t WORDS = sizeof(Watchdog) / sizeof(std::uint64_t);
+    static_assert(alignof(Watchdog) <= alignof(std::max_align_t));
+    std::vector<std::uint64_t> memory(WORDS);
+    for (int i = 0; i < 40000; ++i) {
+        std::fill(memory.begin(), memory.end(), 0x736e7fULL);  // (an address of nothing, a time long past, flags of 0)
+        std::destroy_at(::new (memory.data()) Watchdog);
+    }
 }

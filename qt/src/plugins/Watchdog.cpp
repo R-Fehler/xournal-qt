@@ -4,7 +4,9 @@
 
 namespace xqt::plugins {
 
-Watchdog::Watchdog(): thread([this] { run(); }) {}
+Watchdog::Watchdog() {
+    thread = std::thread([this] { run(); });  // (here, not as an initializer: every member it reads is set now)
+}
 
 Watchdog::~Watchdog() {
     {
