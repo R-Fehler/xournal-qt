@@ -63,6 +63,9 @@ void SaveHandler::prepareSave(const Document* doc, const fs::path& target) {
     root.reset(new XmlNode(TAG_NAMES[TagType::XOURNAL]));
 
     writeHeader();
+    if (!doc->getAddPageChoice().empty()) {  // xournal-qt: qt/docs/features/add-page.md
+        this->root->setAttrib(xoj::xml_attrs::ADD_PAGE_STR, doc->getAddPageChoice());
+    }
 
     auto preview = doc->getPreview();
     if (preview) {

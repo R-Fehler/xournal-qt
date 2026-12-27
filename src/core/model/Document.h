@@ -123,6 +123,10 @@ public:
     inline Util::PathStorageMode getPathStorageMode() const { return pathStorageMode; }
     inline void setPathStorageMode(Util::PathStorageMode m) { pathStorageMode = m; }
 
+    /// xournal-qt: the page "Add page" adds in this document ("": it asks; qt/docs/features/add-page.md)
+    const std::string& getAddPageChoice() const { return addPageChoice; }
+    void setAddPageChoice(std::string choice) { addPageChoice = std::move(choice); }
+
 private:
     void buildContentsModel();
     void freeTreeContentModel();
@@ -156,6 +160,8 @@ private:
     std::string password;
 
     std::string lastError;
+
+    std::string addPageChoice;  ///< xournal-qt: see getAddPageChoice
 
     /**
      * The pages in the document

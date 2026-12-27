@@ -537,6 +537,7 @@ auto Document::operator=(const Document& doc) -> Document& {
     this->pages = doc.pages;
     this->attachPdf = doc.attachPdf;
     this->pathStorageMode = doc.pathStorageMode;
+    this->addPageChoice = doc.addPageChoice;  // xournal-qt
 
     indexPdfPages();
     buildContentsModel();

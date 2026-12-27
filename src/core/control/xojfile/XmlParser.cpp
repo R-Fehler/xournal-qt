@@ -235,6 +235,11 @@ void XmlParser::parseXournalTag(const XmlParserHelper::AttributeMap& attributeMa
                                                      /*do not warn: attribute does not exist in zip files*/ false);
 
     this->builder.addDocument(std::move(creator), fileVersion);
+
+    // xournal-qt: the page "Add page" adds in this document (qt/docs/features/add-page.md)
+    if (const auto choice = XmlParserHelper::getAttrib<std::string_view>(xoj::xml_attrs::ADD_PAGE_STR, attributeMap)) {
+        this->builder.setDocumentAddPageChoice(std::string{*choice});
+    }
 }
 
 void XmlParser::parseMrWriterTag(const XmlParserHelper::AttributeMap& attributeMap) {

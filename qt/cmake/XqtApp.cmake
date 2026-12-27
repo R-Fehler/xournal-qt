@@ -189,6 +189,7 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppStickers.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppTodos.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppTags.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppAddPage.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppAdopt.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppEncryption.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppShareZip.cpp
@@ -395,6 +396,7 @@ set(XQT_QML_FILES
     src/app/qml/SelectionPill.qml
     src/app/qml/InkTextToast.qml
     src/app/qml/Popups.js
+    src/app/qml/AddPageMenu.qml
     src/app/qml/AdaptiveMenu.qml
     src/app/qml/AdaptiveMenuItem.qml
     src/app/qml/MenuSheet.qml
@@ -540,6 +542,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/PluginsUiTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.h
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AddPageTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AdaptiveAuditTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AdaptiveLayoutTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/FractionalScaleTest.cpp)

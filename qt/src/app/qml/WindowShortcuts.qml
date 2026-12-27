@@ -213,7 +213,7 @@ Item {
     Shortcut { sequences: win.keysOf("lockScroll"); enabled: app.reference.active && !app.homeVisible; onActivated: app.reference.toggleScrollLock() }
     Shortcut { sequences: win.keysOf("open"); onActivated: openDialog.open() }
     // Ctrl+N adds a page (what one needs while writing), Ctrl+Shift+N a document
-    Shortcut { sequences: win.keysOf("addPage"); enabled: docKeys; onActivated: app.addPageAfterCurrent() }
+    Shortcut { sequences: win.keysOf("addPage"); enabled: docKeys; onActivated: toolArea.slots.addPage.add(true) }
     Shortcut { sequences: win.keysOf("newDocument"); onActivated: app.newDocument() }
     // Quick note (qt/docs/features/quick-note.md): from the home screen too
     Shortcut { sequences: win.keysOf("quickNote"); onActivated: app.quickNote() }

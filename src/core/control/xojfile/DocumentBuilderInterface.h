@@ -41,6 +41,8 @@ public:
     virtual ~DocumentBuilderInterface() = default;
 
     virtual void addDocument(std::u8string creator, int fileVersion) = 0;
+    /// xournal-qt: the page "Add page" adds in this document (qt/docs/features/add-page.md); after addDocument
+    virtual void setDocumentAddPageChoice(const std::string& /*choice*/) {}
     virtual void finalizeDocument() = 0;
     virtual void addPage(double width, double height) = 0;
     /// xournal-qt: the page's space for notes (model/NoteSpace.h); after addPage

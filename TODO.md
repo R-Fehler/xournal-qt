@@ -39,6 +39,9 @@ A `qt/input-feel`, B `qt/sidebar`, C `qt/capture` (after B), D `qt/markdown-writ
 `qt/documents-p2`, G `qt/recordings-sidebar`; on the laptop: L1 the Android top bar, L2 the device pass, L3 the
 touchpad glide.
 
+- [x] "Add a page" asks which page, with a choice kept in the document (`qt/documents-p2`;
+  [add-page.md](qt/docs/features/add-page.md)). Left: the taps on a tablet and the phone.
+
 ### Noted, not picked for 2027-01 (the author's notes of 2026-12-27; kept so nothing is lost)
 
 Picked or not on the author's picker page; move a point into a block when it is picked.

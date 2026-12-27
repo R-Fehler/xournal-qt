@@ -1203,6 +1203,19 @@ public:
     /// Zoom to this (around the middle of the view), e.g. back to what it was. (In and out, 100 %: app.keyTarget)
     Q_INVOKABLE void setZoomPercent(int percent);
     Q_INVOKABLE void addPageAfterCurrent();
+    // --- "Add page" and which page it adds (AppAddPage.cpp; qt/docs/features/add-page.md) ---
+    /// What "Add page" adds in this document at once: "" (it asks), "same" (as the current page), "plain", "ruled",
+    /// "graph", "dotted", or "template:library/<path>", "template:app/<path>" (a template of the library, of the
+    /// app-wide set)
+    Q_INVOKABLE QString addPageChoice() const;
+    /// "Add page": adds the document's choice after the current page; false when the window has to ask which page
+    /// (nothing chosen, or its template is gone). Reading only: says so, and true.
+    Q_INVOKABLE bool addPage();
+    /// Add this kind ("same", "plain", "ruled", "graph", "dotted") after the current page; `fromNowOn`: it becomes the
+    /// document's choice, else the document has none (any more).
+    Q_INVOKABLE bool addPageOf(const QString& kind, bool fromNowOn);
+    /// The same with the page of a template (its file)
+    Q_INVOKABLE bool addPageFromTemplate(const QString& path, bool fromNowOn);
 
     // --- pages of the current document (index: 0-based page) ---
     Q_INVOKABLE void goToPage(int index);
@@ -1856,6 +1869,10 @@ private:
     // --- page templates (AppTemplates.cpp) ---
     mutable std::unique_ptr<xqt::StickersModel> templateList;
     void syncTemplates() const;
+    bool canAddPage() const;
+    void setAddPageChoice(const QString& choice);
+    /// The file of a "template:…" choice; empty when it is none or not there
+    fs::path addPageTemplate(const QString& choice) const;
     /// Read a template off the UI thread; `then` gets its page copied (nullptr and the error if it could not be read)
     /// and whether it was saved without its background (a copied page does not keep the background's name)
     void readTemplate(const QString& path, std::function<void(std::shared_ptr<xqt::PageClipboard>,

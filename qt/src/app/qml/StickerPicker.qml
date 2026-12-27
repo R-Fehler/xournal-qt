@@ -32,6 +32,8 @@ Popup {
     readonly property string key: templates ? (pickOnly ? "templateChooser" : "template") : "sticker"
     /// Templates: where a chosen template's page goes (a page index; -1: after the current page)
     property int insertAt: -1
+    /// Templates: chosen for "Add page" (openToAdd): "ask" (this page only), "keep" (from now on for this document)
+    property string addPage: ""
     /// Templates: a tap only chooses one (chosen), adding nothing (the Insert pages and New document dialogs)
     property bool pickOnly: false
     /// A sticker or template was chosen (its file)
@@ -87,6 +89,13 @@ Popup {
     /// Templates: open it to add a template's page before page index `position` (-1: after the current page)
     function openToInsert(position) {
         insertAt = position
+        addPage = ""
+        open()
+    }
+    /// Templates: open it for "Add page" (AddPageMenu.qml): the page goes after the current one; `fromNowOn`: the
+    /// template becomes the document's page to add
+    function openToAdd(fromNowOn) {
+        addPage = fromNowOn ? "keep" : "ask"
         open()
     }
 
@@ -100,7 +109,8 @@ Popup {
                 app.pageActionDone(qsTr("No pages can be added here (the document is open for reading only)"), false)
                 return
             }
-            app.insertTemplate(path, insertAt, 1)
+            if (addPage !== "") app.addPageFromTemplate(path, addPage === "keep")
+            else app.insertTemplate(path, insertAt, 1)
             return
         }
         if (!app.canPasteSticker) {
