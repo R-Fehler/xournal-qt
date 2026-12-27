@@ -5,7 +5,10 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <array>
 #include <chrono>
+#include <cstdint>
+#include <new>
 
 #include <QElapsedTimer>
 
@@ -16,6 +19,7 @@
 #include "ImportCheck.h"
 #include "PluginManifest.h"
 #include "PluginTestSupport.h"
+#include "Watchdog.h"
 
 using namespace xqt;
 using namespace xqt::plugins;
@@ -194,6 +198,18 @@ export function run() { elements.insert(0, [{type: "circle"}]); })"}});
     host().reload();
     const auto bad = host().run("org.example.bad", "run", env());
     EXPECT_TRUE(bad.error.contains("TypeError: no shape type")) << "[" << bad.error.toStdString() << "]";
+}
+
+// The watchdog's thread reads the watchdog's fields: started before they were set, it took what was in the memory before
+// for an engine to interrupt, and the app (and now and then a test) crashed at its start
+TEST(WatchdogTest, itsThreadStartsOnceItsFieldsAreSet) {
+    alignas(xqt::plugins::Watchdog) std::array<std::uint64_t, (sizeof(xqt::plugins::Watchdog) + 7) / 8> memory;
+    for (int i = 0; i < 3000; ++i) {
+        memory.fill(0x100);  // (an engine that is none, a deadline long past, no flag set)
+        auto* dog = new (memory.data()) xqt::plugins::Watchdog();
+        EXPECT_FALSE(dog->fired());
+        dog->~Watchdog();
+    }
 }
 
 TEST_F(PluginFixture, theWatchdogStopsALoopAndRollsBack) {

@@ -217,7 +217,9 @@ Remove the different cases to handle, just always on. If power consumption reall
   not resolve its picture. Each passed on the next try. (`Sketches.*` also waited 20 s for their sketches there, and
   on GitHub 3 of 3 tries: their workers run at SCHED_IDLE, Qt 6.8 as 6.11, and get no CPU beside the UI tests. They
   run alone now, `RUN_SERIAL`.)
-  The crashes at start look alike: get a backtrace (`ci-container.sh jammy`, gdb) before calling them flakes.
+  The crashes at start: a backtrace (2027-01, block E, a core of `PastedPdfPages` at 0.06 s) showed the plugin
+  watchdog's thread reading its fields before they were set; fixed (`WatchdogTest`). Another crash at start now is a
+  new one: get its backtrace.
 - [ ] Under heavy load (four agents building, 2026-10-07) `StickerToolTest.theSelectionBecomesAStickerOfTheLibraryAndIsOnTheClipboard`,
   `ToolboxTest.aToolHeldThenMovedIsCarriedToAnotherPlace`, `AdaptiveLayoutTest.theHomeScreensPlusAndViewMenusWork` and
   `ColorChooserTest.theHighlighterTakesHighlightColors` failed once each in a full suite; all pass alone.

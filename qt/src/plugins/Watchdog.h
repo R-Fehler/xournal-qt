@@ -41,7 +41,6 @@ private:
 
     mutable std::mutex mutex;
     std::condition_variable wake;
-    std::thread thread;
     QJSEngine* engine = nullptr;
     std::chrono::steady_clock::time_point deadline;
     std::chrono::steady_clock::duration left{};
@@ -49,6 +48,7 @@ private:
     bool paused = false;
     bool hasFired = false;
     bool quit = false;
+    std::thread thread;  // (last: it starts with the watchdog and reads the fields above)
 };
 
 }  // namespace xqt::plugins
