@@ -213,7 +213,7 @@ are merged and the author has pushed.
 - **L3. The touchpad glide (A.1) on the laptop itself:** run with the log switch, send the output, tune.
 - **Pushing:** check that `git push` works on the laptop before relying on it; if it doesn't, the author pushes.
 
-## Not picked this round (kept in TODO.md)
+## Not picked this round (kept in TODO.md, "Noted, not picked for 2027-01")
 
 Citations beyond cross-references (the `.bib` table waits for the Rust decision on the `typst` branch), drawings
 inside text documents, the desktop note-taking check (PDF beside Markdown), faster startup, quick notes on Android,

@@ -39,6 +39,26 @@ A `qt/input-feel`, B `qt/sidebar`, C `qt/capture` (after B), D `qt/markdown-writ
 `qt/documents-p2`, G `qt/recordings-sidebar`; on the laptop: L1 the Android top bar, L2 the device pass, L3 the
 touchpad glide.
 
+### Noted, not picked for 2027-01 (the author's notes of 2026-12-27; kept so nothing is lost)
+
+Picked or not on the author's picker page; move a point into a block when it is picked.
+- **Later (core):** faster startup, the first page shown sooner when a PDF is opened from the file manager; quick
+  notes on Android (a widget or a launcher shortcut for a text, pen or PDF note); drawings inside a text document
+  (a drawing area in Markdown, which also covers pixel drawing); the desktop note-taking check (a PDF on one side,
+  Markdown notes on the other, linked); more typesetting: the `.bib` and references table (waits for the Rust
+  decision on the `typst` branch, `qt/research/typst/`).
+- **Platforms:** iOS (needs a Mac: is the system's pen API easy, or Qt's?); low-latency pen input with the Samsung
+  and Onyx SDKs (first step: Android's batched stylus samples, without new debt); Android printing, tested on the
+  emulator (needs KVM on the laptop).
+- **Ignored for now:** publishing (Windows Store, Play Store, F-Droid, Flatpak, a website with install
+  instructions, getting started and tutorial videos, then promotion; note: Play rejects `MANAGE_EXTERNAL_STORAGE`);
+  reading users' issues upstream and here, teaching use cases first; the author using it daily with sync; old
+  Xournal++ text mode beyond what opens today; new Word or Excel files from the file tree; LaTeX sync and source
+  editing (a plugin later, if ever).
+- **Dreamer:** a demo video with a mechanical design; an agent answering questions about that design's issues; what
+  would make the app a real knowledge and thinking powerhouse (research: AI, other tools such as Obsidian,
+  Heptabase, LiquidText, MarginNote, checked against VISION.md).
+
 
 The plan, the five reviews and the reasons: [qt/docs/review/2026-10/README.md](qt/docs/review/2026-10/README.md).
 All four waves are merged (2026-10-07). The architecture overview:
