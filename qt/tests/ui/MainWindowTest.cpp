@@ -1067,6 +1067,46 @@ TEST_F(MainWindowTest, gridsGlideWhateverTheDeviceAndThePhases) {
 }
 
 namespace {
+/// A finger over `list`, by these steps (px); how far the list scrolled by the time it is lifted
+double dragList(QQuickWindow* window, QQuickItem* list, const std::vector<QPoint>& steps) {
+    static QPointingDevice* finger = QTest::createTouchDevice();
+    QMetaObject::invokeMethod(list, "cancelFlick");
+    const double before = list->property("contentY").toDouble();
+    QPoint at = list->mapToScene(QPointF(list->width() / 2, list->height() / 2)).toPoint();
+    QTest::touchEvent(window, finger).press(1, at);
+    for (const QPoint& step: steps) {
+        QTest::qWait(8);
+        at += step;
+        QTest::touchEvent(window, finger).move(1, at);
+    }
+    const double moved = list->property("contentY").toDouble() - before;
+    QTest::touchEvent(window, finger).release(1, at);
+    return moved;
+}
+const std::vector<QPoint> SIDEWAYS_THEN_UP{{12, -1}, {12, -4}, {12, -20}, {5, -30}, {5, -30}, {5, -30},
+                                           {5, -30}, {5, -30}, {5, -30},  {5, -30}};
+const std::vector<QPoint> UP{{1, -12}, {2, -20}, {2, -30}, {2, -30}, {2, -30}, {2, -30}, {2, -30}, {2, -30}};
+}  // namespace
+
+// As the canvas: a finger that started sideways does not scroll the grid when it strays up later
+TEST_F(MainWindowTest, aFingerThatStartedSidewaysLeavesThePageGridWhereItIs) {
+    ASSERT_TRUE(controller->openPath(fixturePath(u8"load/pages.xopp")));
+    for (int i = 0; i < 80; ++i) {
+        controller->addPageAfterCurrent();
+    }
+    key(Qt::Key_G, Qt::ControlModifier | Qt::AltModifier);
+    auto* grid = find<QQuickItem>("pageGridView");
+    ASSERT_NE(grid, nullptr);
+    wait(50);
+    grid->setProperty("contentY", 200);
+    EXPECT_NEAR(dragList(window, grid, SIDEWAYS_THEN_UP), 0, 0.5);
+    EXPECT_TRUE(grid->property("interactive").toBool()) << "lifted: it scrolls again";
+    wait(50);
+    ASSERT_TRUE(grid->isVisible()) << "the swipe came off on the page it began on: that is no tap on it";
+    EXPECT_GT(dragList(window, grid, UP), 60);
+}
+
+namespace {
 QQuickItem* itemAt(QQuickItem* view, int row) {
     QQuickItem* item = nullptr;
     QMetaObject::invokeMethod(view, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, item), Q_ARG(int, row));
@@ -2142,6 +2182,17 @@ TEST_F(HomeScreenTest, theLibraryGridGlidesAfterTouchpadLift) {
     QMetaObject::invokeMethod(controller->libraryModel(), "refresh");
     ASSERT_TRUE(waitFor([&] { return gridCount() > 60; }));
     EXPECT_TRUE(glides(window, grid(), QPointingDevice::primaryPointingDevice(), true, QPoint(0, -180)));
+}
+
+TEST_F(HomeScreenTest, aFingerThatStartedSidewaysLeavesTheLibraryGridWhereItIs) {
+    for (int i = 0; i < 60; ++i) {
+        fs::copy_file(root / "notes.xopp", root / ("copy" + std::to_string(i) + ".xopp"));
+    }
+    QMetaObject::invokeMethod(controller->libraryModel(), "refresh");
+    ASSERT_TRUE(waitFor([&] { return gridCount() > 60; }));
+    wait(50);
+    EXPECT_NEAR(dragList(window, grid(), SIDEWAYS_THEN_UP), 0, 0.5);
+    EXPECT_GT(dragList(window, grid(), UP), 60);
 }
 
 // Typing on the library starts a search, but keys that only have a control character as their text do not type it.

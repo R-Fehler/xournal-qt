@@ -16,6 +16,8 @@ add_library(xqt-quick STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/TouchGestures.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/FlickableGlide.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/FlickableGlide.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/quick/TouchAxisLock.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/quick/TouchAxisLock.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/AdaptiveLayout.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/AdaptiveLayout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/InputLog.h
@@ -476,6 +478,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/quick/main.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/quick/CanvasItemInputTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/quick/BigPageTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/quick/TouchAxisLockTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/quick/CanvasItemRenderTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/quick/GeometryToolTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/quick/CurtainCanvasTest.cpp

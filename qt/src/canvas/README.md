@@ -10,6 +10,7 @@ and editors that work on the page. Qt Gui, but no Qt Quick: the scene graph side
 | `CanvasInput` | input of a canvas: pen, touch, mouse; palm rejection, gestures, momentum (a port of upstream's input handlers) |
 | `DocumentLayout`, `ViewController` | where pages lie (columns, pairs, sideways; upstream's `Layout`); zoom and scroll with anchored pinch and momentum |
 | `WheelGlide` | the speed of a touchpad scroll when the fingers are lifted ([scrolling](../../docs/features/scrolling.md)) |
+| `ScrollAxis` | which way a scrolling finger keeps to ([scrolling](../../docs/features/scrolling.md)) |
 | `Clock` | the time the canvas goes by (input timing, animations), injectable in tests |
 | `CanvasMemory` | the memory for rendered pages, shared by every view of every window (a setting) |
 | `TextEditor`, `MarkdownEditor`, `CanvasTextInput`, `MarkdownSession`, `MarkdownBoxResize`, `FindReplace`, `EmojiCompletion` | typing on the page: text boxes, Markdown on the page and beside it, find and replace |

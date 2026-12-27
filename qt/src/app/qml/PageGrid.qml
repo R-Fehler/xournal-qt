@@ -8,6 +8,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Window
+import XournalQt.Canvas
 import "DevicePixels.js" as DevicePixels
 
 Rectangle {
@@ -268,6 +269,7 @@ Rectangle {
             }
         }
         TouchpadMomentum { flickable: grid }
+        TouchAxisLock { flickable: grid }
         WheelHandler {
             acceptedModifiers: Qt.ControlModifier
             onWheel: function(event) {

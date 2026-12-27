@@ -175,6 +175,7 @@ add_library(xqt-canvas STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/Clock.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/WheelGlide.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/WheelGlide.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/ScrollAxis.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/DocumentLayout.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/DocumentLayout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/ViewController.h

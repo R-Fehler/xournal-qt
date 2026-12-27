@@ -11,7 +11,8 @@
  *
  * Mouse: a middle click fits the page (as two taps do), a middle drag is the button's tool (the hand).
  *
- * Touch: navigation (pan with momentum, anchored pinch zoom), 2-finger tap = undo, 3-finger tap = redo, and
+ * Touch: navigation (pan with momentum, along one axis unless it starts diagonal, anchored pinch zoom), 2-finger
+ * tap = undo, 3-finger tap = redo, and
  * Krita-style palm rejection: touch is ignored while the pen is in proximity, pressed or was used recently, and a
  * pen press cancels a running touch gesture. Drawing with the finger (upstream's "touchDrawing" setting, the tool
  * bar's toggle): one finger draws with the current tool like the pen (the hand tool still scrolls); a second
@@ -33,6 +34,7 @@
 
 #include "Clock.h"
 #include "CurtainLayer.h"
+#include "ScrollAxis.h"
 #include "WheelGlide.h"
 
 class QMouseEvent;
@@ -254,6 +256,12 @@ private:
     bool pinchTwists = false;  ///< the pinch may turn the canvas (CanvasView::rotationGestureAllowed, at its start)
     double pinchStartDistance = 1;
     bool panning = false;
+    /// One finger scrolls along one axis from its first movement on, until it is lifted (ScrollAxis.h). After a pinch
+    /// the finger left scrolls freely.
+    ScrollAxis touchAxis = ScrollAxis::Undecided;
+    QPointF touchStartScroll;  ///< where the view was when the finger came down
+    /// How far one finger that moved on by `delta` to `pos` scrolls the view
+    QPointF alongTouchAxis(QPointF pos, QPointF delta);
     QPointF lastCentroid;
     struct VelocitySample {
         double t;

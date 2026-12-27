@@ -10,6 +10,7 @@ plus the window-wide helpers the QML needs from C++ (`import XournalQt.Canvas`).
 | `AdaptiveLayout` | the window's size class and touch profile (`win.adaptive`), one place instead of thresholds in every QML file |
 | `TouchGestures` | four- and five-finger gestures for the whole window |
 | `FlickableGlide` | lists and grids glide on when the fingers leave the touchpad (`TouchpadMomentum.qml`) |
+| `TouchAxisLock` | a grid stays where it is under a finger that started sideways |
 | `EmojiNames` | emoji for the QML UI (`Emoji` singleton) |
 | `InputLog` | `XQT_LOG_INPUT=1`: what the pen, touch, mouse and touchpad send |
 

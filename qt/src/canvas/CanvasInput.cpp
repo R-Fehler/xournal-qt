@@ -1403,6 +1403,32 @@ void CanvasInput::redo() {
     }
 }
 
+QPointF CanvasInput::alongTouchAxis(QPointF pos, QPointF delta) {
+    ViewController& vc = view.getViewController();
+    if (touchSessionMaxPoints > 1) {
+        touchAxis = ScrollAxis::Free;  // (what is left of a pinch)
+    }
+    QPointF back;
+    if (touchAxis == ScrollAxis::Undecided) {
+        touchAxis = scrollAxisOf(pos - touchSessionStartPos);
+        if (touchAxis == ScrollAxis::Horizontal) {
+            // On a page wider than the view, sideways is looking around on it: both ways
+            const size_t page = view.documentLayout().nearestPage(vc.visibleContentRect().topLeft() + touchSessionStartPos,
+                                                                  vc.zoom());
+            if (page < view.pageCount() && view.pageViewRect(page).width() > vc.viewSize().width() + 0.5) {
+                touchAxis = ScrollAxis::Free;
+            }
+        }
+        // The first few pixels followed the finger both ways: those across the axis are taken back
+        back = vc.scrollPosition() - touchStartScroll;
+    }
+    switch (touchAxis) {
+        case ScrollAxis::Vertical: return {back.x(), delta.y()};
+        case ScrollAxis::Horizontal: return {delta.x(), back.y()};
+        default: return delta;
+    }
+}
+
 bool CanvasInput::touchEvent(QTouchEvent* e, const MapToView& sceneToView) {
     ViewController& vc = view.getViewController();
     const double now = nowMs();
@@ -1459,6 +1485,8 @@ bool CanvasInput::touchEvent(QTouchEvent* e, const MapToView& sceneToView) {
             }
         }
         touchSessionTravel = 0;
+        touchAxis = ScrollAxis::Undecided;
+        touchStartScroll = vc.scrollPosition();
         longPressFired = false;
         if (!touchSelection && !touchOnCurtain) {
             // (On a selection a finger drags it, held still as well: its actions are in the selection's pill. On the
@@ -1690,8 +1718,8 @@ bool CanvasInput::touchEvent(QTouchEvent* e, const MapToView& sceneToView) {
             }
             const QPointF delta = centroid - lastCentroid;
             touchSessionTravel += std::hypot(delta.x(), delta.y());
-            if (!delta.isNull()) {
-                vc.panBy(delta);
+            if (const QPointF scroll = alongTouchAxis(centroid, delta); !scroll.isNull()) {
+                vc.panBy(scroll);
             }
             lastCentroid = centroid;
             velocitySamples.push_back({now, centroid});
@@ -1797,6 +1825,11 @@ bool CanvasInput::touchEvent(QTouchEvent* e, const MapToView& sceneToView) {
                     if (dt > 5.0 && now - b.t < 50.0) {
                         v = (b.pos - a.pos) / dt;
                     }
+                }
+                if (touchAxis == ScrollAxis::Vertical) {
+                    v.setX(0);
+                } else if (touchAxis == ScrollAxis::Horizontal) {
+                    v.setY(0);
                 }
                 // Momentum, or when snapping to pages (sideways, presenting) on to the page it comes to rest on
                 if (!v.isNull() || vc.snapping()) {

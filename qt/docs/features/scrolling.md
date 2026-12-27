@@ -49,6 +49,26 @@ with its phase, deltas, time and device, and what followed:
 `phase=none` with `platform=xcb` is X11 or XWayland. An `end` more than 110 ms after the last `update` is taken for a
 rest (`WheelGlide::REST_MS`).
 
+## One finger keeps to one direction
+
+A finger scrolls the way it started, as on a phone, until it is lifted; the next finger chooses anew.
+
+| The first movement (8 px) | What scrolls |
+| --- | --- |
+| steeper than 60° | up and down only, the momentum too |
+| flatter than 30° | sideways only; on a page wider than the view both ways (looking around on a page zoomed into) |
+| between them | both ways |
+
+- The first few pixels follow the finger both ways, so the page never waits; what went across the chosen direction is
+  taken back when it is chosen.
+- A page that fits the width does not move under a finger that started sideways, wherever it goes later.
+- Two fingers (pinching, turning) and the one left of them move freely. The pen, the mouse and the touchpad are as before.
+- On a turned canvas the directions are the page's, not the screen's.
+- The **page grid**, the **library's** and the **recent** grid scroll up and down only. They stay where they are under a
+  finger that started sideways (a Flickable scrolls as soon as a finger strayed far enough up or down), and such a
+  swipe never opens the page or the document it began on. A page or a card held first is dragged as before, and
+  the strip of hits on a card of the extended search is swiped sideways as before.
+
 ## Code
 
 | Where | What |
@@ -56,6 +76,9 @@ rest (`WheelGlide::REST_MS`).
 | `qt/src/canvas/WheelGlide.*` | the speed at the lift; which platform sends no phases; a touchpad told from a wheel |
 | `qt/src/canvas/CanvasInput.cpp` (`wheelEvent`) | the canvas |
 | `qt/src/quick/FlickableGlide.*`, `qml/TouchpadMomentum.qml` | lists and grids |
+| `qt/src/canvas/ScrollAxis.h` | which way a finger chose |
+| `CanvasInput::alongTouchAxis` | one finger on the canvas |
+| `qt/src/quick/TouchAxisLock.*` | the grids: not interactive while a finger that started sideways is down |
 | `qt/src/quick/InputLog.*` | `XQT_LOG_INPUT` |
 
 ## Tests
@@ -63,7 +86,10 @@ rest (`WheelGlide::REST_MS`).
 `CanvasReplayTest.touchpad*`, `SidewaysTest.theTouchpad*` (`-L canvas`): the glide, the fingers lifted one after the
 other, a swipe that arrives in one go, the end sent twice, the touchpad and the wheels on X11.
 `MainWindowTest.pageGridKeepsScrollingAfterTouchpadLift`, `.gridsGlideWhateverTheDeviceAndThePhases`,
-`.theLibraryGridGlidesAfterTouchpadLift` (`-L ui`).
+`HomeScreenTest.theLibraryGridGlidesAfterTouchpadLift` (`-L ui`).
+`CanvasReplayTest.aFingerScrollsAlongTheAxisItStartedOn`, `.aFingerThatStartedSidewaysDoesNotScrollAPageThatFits`,
+`.aPinchAndTheFingerLeftOfItMoveFreely` (`-L canvas`); `MainWindowTest.aFingerThatStartedSidewaysLeavesThePageGridWhereItIs`,
+`HomeScreenTest.aFingerThatStartedSidewaysLeavesTheLibraryGridWhereItIs` (`-L ui`); `TouchAxisLockTest.*` (`-L quick`).
 
 ## On the device
 
@@ -72,3 +98,6 @@ other, a swipe that arrives in one go, the end sent twice, the touchpad and the 
       glide. In a document, the page grid and the library. If it stops dead: the log above.
 - [ ] X11 / XWayland: no hitch between the lift and the glide (it starts 40 ms after the last movement), and a mouse
       wheel, also a high-resolution one, still scrolls without a glide.
+- [ ] One finger on the phone and the tablet: a thumb's curved swipe up scrolls straight up; a diagonal drag moves both
+      ways; zoomed in, a sideways drag looks around freely. The page grid and the library stay still under a sideways
+      swipe. The first pixels do not jump visibly when the direction is chosen.

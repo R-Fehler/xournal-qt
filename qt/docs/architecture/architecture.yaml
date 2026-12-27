@@ -456,6 +456,9 @@ blocks:
       - name: FlickableGlide
         path: qt/src/quick/FlickableGlide.h
         what: lists and grids glide on when the fingers leave the touchpad (TouchpadMomentum.qml)
+      - name: TouchAxisLock
+        path: qt/src/quick/TouchAxisLock.h
+        what: a grid stays where it is under a finger that started sideways
     docs: [qt/src/quick/README.md, qt/docs/decisions/0001-ui-host.md, qt/docs/features/dark-pages.md]
   - id: canvas
     name: canvas
@@ -481,6 +484,9 @@ blocks:
       - name: WheelGlide
         path: qt/src/canvas/WheelGlide.h
         what: the speed of a touchpad scroll when the fingers are lifted, whatever phases the platform sends
+      - name: ScrollAxis
+        path: qt/src/canvas/ScrollAxis.h
+        what: which way a scrolling finger keeps to, from its first movement
       - name: DocumentLayout, ViewController
         path: qt/src/canvas/ViewController.h
         what: where pages lie; zoom and scroll (port of gui/Layout and ZoomControl)

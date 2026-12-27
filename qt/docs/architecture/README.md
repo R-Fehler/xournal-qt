@@ -413,6 +413,7 @@ The bridge between a CanvasView and the Qt Quick scene graph: page tiles as scen
 | [`AdaptiveLayout`](../../src/quick/AdaptiveLayout.h) | the window's size class and touch profile (win.adaptive) |
 | [`TouchGestures`](../../src/quick/TouchGestures.h) | four- and five-finger gestures for the window |
 | [`FlickableGlide`](../../src/quick/FlickableGlide.h) | lists and grids glide on when the fingers leave the touchpad (TouchpadMomentum.qml) |
+| [`TouchAxisLock`](../../src/quick/TouchAxisLock.h) | a grid stays where it is under a finger that started sideways |
 
 Depends on:
 
@@ -437,6 +438,7 @@ A DocumentSession shown in a view: the visible pages and their rendering, the in
 | [`CanvasPage`](../../src/canvas/CanvasPage.h) | one page in a view, the tools' dispatch; implements the shadow XojPageView (port of gui/PageView.cpp) |
 | [`CanvasInput`](../../src/canvas/CanvasInput.h) | pen, touch, mouse; palm rejection, gestures (port of upstream's input handlers) |
 | [`WheelGlide`](../../src/canvas/WheelGlide.h) | the speed of a touchpad scroll when the fingers are lifted, whatever phases the platform sends |
+| [`ScrollAxis`](../../src/canvas/ScrollAxis.h) | which way a scrolling finger keeps to, from its first movement |
 | [`DocumentLayout, ViewController`](../../src/canvas/ViewController.h) | where pages lie; zoom and scroll (port of gui/Layout and ZoomControl) |
 | [`CanvasMemory`](../../src/canvas/CanvasMemory.h) | the memory for rendered pages, shared by every view |
 | [`TextEditor, MarkdownEditor`](../../src/canvas/MarkdownEditor.h) | typing on the page |

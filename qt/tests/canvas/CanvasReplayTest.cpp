@@ -554,6 +554,107 @@ double fingerPan(CanvasInput& input, const QPointingDevice& screen, CanvasView& 
 }
 }  // namespace
 
+namespace {
+/// A finger goes down in the middle, moves through these places (relative to it), and is lifted at once or (`rest`)
+/// after it stood still
+void dragFinger(CanvasInput& input, const QPointingDevice& screen, ManualClock& clock, const std::vector<QPointF>& path,
+                bool rest = true) {
+    const QPointF from(450, 300);
+    touch(input, screen, QEvent::TouchBegin, QEventPoint::State::Pressed, from);
+    for (const QPointF& p: path) {
+        clock.advance(8);
+        touch(input, screen, QEvent::TouchUpdate, QEventPoint::State::Updated, from + p);
+    }
+    clock.advance(rest ? 300 : 1);
+    touch(input, screen, QEvent::TouchEnd, QEventPoint::State::Released, from + path.back());
+}
+}  // namespace
+
+// As on a phone: which way the finger started is the way it scrolls until it is lifted
+TEST_F(CanvasReplayTest, aFingerScrollsAlongTheAxisItStartedOn) {
+    app->getToolHandler()->selectTool(TOOL_HAND);
+    for (int i = 0; i < 6; ++i) {
+        session->insertNewPage(1);
+    }
+    auto& vc = view->getViewController();
+    vc.setViewSize(QSizeF(900, 600));
+    vc.zoomBy(3.0, QPointF(450, 300));  // the page is wider than the view: there is room sideways
+    processEvents();
+    ASSERT_GT(view->pageViewRect(0).width(), 1200);
+    vc.panBy(QPointF(0, -900));
+    auto moved = [&](const std::vector<QPointF>& path, bool rest = true) {
+        vc.stopMomentum();
+        const QPointF before = vc.scrollPosition();
+        dragFinger(*input, touchscreen, clock, path, rest);
+        processEvents(300);
+        return before - vc.scrollPosition();  // (as the finger moved)
+    };
+
+    QPointF d = moved({{1, -4}, {3, -12}, {20, -60}, {80, -120}});
+    EXPECT_NEAR(d.x(), 0, 1e-6) << "started up: only up, wherever it strays later, the first pixels included";
+    EXPECT_NEAR(d.y(), -120, 1e-6) << "nothing of the way up is lost";
+    d = moved({{2, -20}, {10, -60}, {30, -110}, {60, -160}}, false);
+    EXPECT_NEAR(d.x(), 0, 1e-6) << "the momentum too";
+    EXPECT_LT(d.y(), -200);
+    d = moved({{10, 12}, {40, 50}, {60, 100}});
+    EXPECT_NEAR(d.x(), 60, 1e-6) << "started diagonal: both ways";
+    EXPECT_NEAR(d.y(), 100, 1e-6);
+    d = moved({{12, 2}, {40, 10}, {60, 50}});
+    EXPECT_NEAR(d.x(), 60, 1e-6) << "sideways on a page wider than the view: looking around on it";
+    EXPECT_NEAR(d.y(), 50, 1e-6);
+    // The next finger chooses anew
+    d = moved({{-12, 12}, {-40, 30}});
+    EXPECT_NEAR(d.x(), -40, 1e-6);
+}
+
+TEST_F(CanvasReplayTest, aFingerThatStartedSidewaysDoesNotScrollAPageThatFits) {
+    app->getToolHandler()->selectTool(TOOL_HAND);
+    for (int i = 0; i < 6; ++i) {
+        session->insertNewPage(1);
+    }
+    auto& vc = view->getViewController();
+    vc.setViewSize(QSizeF(900, 600));
+    processEvents();
+    ASSERT_LE(view->pageViewRect(0).width(), 900);
+    vc.panBy(QPointF(0, -900));
+    const QPointF before = vc.scrollPosition();
+    dragFinger(*input, touchscreen, clock, {{10, 1}, {40, 8}, {90, 60}, {120, 120}}, false);
+    processEvents(300);
+    EXPECT_NEAR(vc.scrollPosition().y(), before.y(), 1e-6);
+}
+
+// Two fingers are not held to an axis, nor the one left of them
+TEST_F(CanvasReplayTest, aPinchAndTheFingerLeftOfItMoveFreely) {
+    app->getToolHandler()->selectTool(TOOL_HAND);
+    for (int i = 0; i < 6; ++i) {
+        session->insertNewPage(1);
+    }
+    auto& vc = view->getViewController();
+    vc.setViewSize(QSizeF(900, 600));
+    vc.zoomBy(3.0, QPointF(450, 300));
+    vc.panBy(QPointF(0, -900));
+    processEvents();
+    using S = QEventPoint::State;
+    touchN(*input, touchscreen, QEvent::TouchBegin, {{1, S::Pressed, {300, 300}}});
+    clock.advance(8);
+    touchN(*input, touchscreen, QEvent::TouchUpdate, {{1, S::Updated, {300, 280}}});  // (up: held to it so far)
+    touchN(*input, touchscreen, QEvent::TouchUpdate, {{1, S::Stationary, {300, 280}}, {2, S::Pressed, {500, 280}}});
+    QPointF before = vc.scrollPosition();
+    clock.advance(8);
+    touchN(*input, touchscreen, QEvent::TouchUpdate, {{1, S::Updated, {350, 310}}, {2, S::Updated, {550, 310}}});
+    EXPECT_NEAR(before.x() - vc.scrollPosition().x(), 50, 1);
+    EXPECT_NEAR(before.y() - vc.scrollPosition().y(), 30, 1);
+    touchN(*input, touchscreen, QEvent::TouchUpdate, {{1, S::Stationary, {350, 310}}, {2, S::Released, {550, 310}}});
+    before = vc.scrollPosition();
+    clock.advance(8);
+    touchN(*input, touchscreen, QEvent::TouchUpdate, {{1, S::Updated, {350, 340}}});
+    touchN(*input, touchscreen, QEvent::TouchUpdate, {{1, S::Updated, {380, 360}}});
+    EXPECT_NEAR(before.x() - vc.scrollPosition().x(), 30, 1);
+    EXPECT_NEAR(before.y() - vc.scrollPosition().y(), 50, 1);
+    clock.advance(300);
+    touchN(*input, touchscreen, QEvent::TouchEnd, {{1, S::Released, {380, 360}}});
+}
+
 TEST_F(CanvasReplayTest, pastedTextLandsWhereItWasPasted) {
     QGuiApplication::clipboard()->setText("from somewhere else");
     const QPointF where = viewPos(0, QPointF(120, 220));
