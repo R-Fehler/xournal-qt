@@ -22,15 +22,22 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 - [x] The options of a tool: the ◢ in the corner of what has options (app items with a list, groups, snips, the tool
   in hand), a tap there opens them; the second tap keeps cycling; the long-press menu only arranges. The curtain and
   spotlight stay in the setsquare's list (they work with any tool).
-- [ ] Overflowing entries of the left sidebar's menus (find which, at which width).
+- [ ] Overflowing entries of the left sidebar's menus (find which, at which width). Moved to block B of
+  [the handoff of 2027-01](qt/docs/agents/handoff-2027-01.md).
 - [x] A "new" tile in the library grid and the tab overview: a note, a Markdown file, Import, a hint about dropping
   files and folders. Quick note is off the home screen (the tile makes a note there).
-- [~] Upstream merge of 2026-12 (`qt/upstream-2026-12`, worktree `../xournal_qt-upstream`): merged and committed
-  there, the undo ring buffer at 10,000 steps; the full suite passes and the full golden run against the pre-merge
-  CLI matches 190 of 191 (the one left: the PDF link export under Bugs, the same before the merge). The comparison
-  with upstream's own binary needs GTK's development packages (not installed). Waits for the author's look before
-  `master-qt`.
+- [x] Upstream merge of 2026-12 (`qt/upstream-2026-12`): merged into `master-qt` on 2026-12-27, the undo ring
+  buffer at 10,000 steps; the full suite (2068 tests) passes and the golden run against the pre-merge CLI matches 190
+  of 191 (the one left: the PDF link export under Bugs, the same before the merge). Not done: the comparison with
+  upstream's own binary (needs GTK's development packages).
 - [ ] Android: the top bar's blank area at its end (postponed: the author needs the phone).
+
+## The round of 2027-01 (picked by the author on 2026-12-27)
+
+The blocks, the agreed design and what needs the laptop with the phone: [the handoff](qt/docs/agents/handoff-2027-01.md).
+A `qt/input-feel`, B `qt/sidebar`, C `qt/capture` (after B), D `qt/markdown-writing`, E `qt/mode-toolsets`, F
+`qt/documents-p2`, G `qt/recordings-sidebar`; on the laptop: L1 the Android top bar, L2 the device pass, L3 the
+touchpad glide.
 
 
 The plan, the five reviews and the reasons: [qt/docs/review/2026-10/README.md](qt/docs/review/2026-10/README.md).
