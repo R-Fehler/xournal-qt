@@ -3,6 +3,8 @@
 // as a tree.
 // LibraryDrawer shows it beside the library's grid (or over it): a section shows its page there, a folder opens in
 // the grid, a document opens as a tab.
+// The page sidebar's Library tab (PageSidebar.qml) shows the same beside a document (`inDocument`): there a folder
+// unfolds in the sidebar and the page stays; "Open in library" at its end goes to the library tab at that folder.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -17,6 +19,8 @@ Rectangle {
     required property var tree
     /// The home screen (its pages, its dialogs)
     required property var home
+    /// Beside a document's page, not in the library tab
+    property bool inDocument: false
     /// Room at the bottom for the system's navigation bar (the tree ends above it; the color goes on below)
     property real bottomInset: 0
     /// Something was chosen that is shown elsewhere now (a drawer closes then)
@@ -29,12 +33,16 @@ Rectangle {
     /// A page of the home screen (HomeView's `page`)
     function showPage(page) {
         home.page = page
-        side.chosen()
+        toLibrary()
     }
     /// A folder of the library (relative) in the grid
     function showFolder(folder) {
         home.showFolder(folder)
+        toLibrary()
+    }
+    function toLibrary() {
         side.chosen()
+        if (side.inDocument) app.homeVisible = true
     }
     function openDocument(path) {
         side.chosen()
@@ -314,11 +322,18 @@ Rectangle {
         rightPadding: 0
         Accessible.name: name
         // (deep folders: no further in, the names keep their room)
-        readonly property real indent: 6 + Math.min(depth, 6) * 12
+        readonly property bool narrow: side.width < 240  // (beside a page: the names need the room)
+        readonly property real indent: narrow ? 2 + Math.min(depth, 5) * 9 : 6 + Math.min(depth, 6) * 12
+        /// The arrow's place before the icon (a finger's target reaches under the icon where it is narrow)
+        readonly property int foldRoom: !side.touch ? 24 : narrow ? 30 : 40
         ToolTip.visible: hovered && nameLabel.truncated
         ToolTip.text: name
         ToolTip.delay: 600
-        onClicked: isFolder ? side.showFolder(folder) : side.openDocument(path)
+        onClicked: {
+            if (!isFolder) side.openDocument(path)
+            else if (!side.inDocument) side.showFolder(folder)
+            else if (hasChildren) side.tree.setExpanded(folder, !expanded)
+        }
         background: Rectangle {
             anchors.fill: parent
             anchors.leftMargin: 6
@@ -338,7 +353,8 @@ Rectangle {
                 onClicked: side.tree.setExpanded(row.folder, !row.expanded)
                 contentItem: Item {
                     Image {
-                        anchors.centerIn: parent
+                        x: Math.round((row.foldRoom - width) / 2)
+                        anchors.verticalCenter: parent.verticalCenter
                         source: app.iconUrl(row.expanded ? "xqt-chevron-down" : "xqt-chevron-right")
                         sourceSize.width: 16
                         sourceSize.height: 16
@@ -348,7 +364,7 @@ Rectangle {
             }
             Image {
                 id: rowIcon
-                x: row.indent + (side.touch ? 40 : 24)
+                x: row.indent + row.foldRoom
                 anchors.verticalCenter: parent.verticalCenter
                 source: app.iconUrl(row.isFolder ? "xqt-folder" : side.iconOf(row.kind, row.fileIcon))
                 sourceSize.width: 17
@@ -361,12 +377,51 @@ Rectangle {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.left: rowIcon.right
                 anchors.leftMargin: 7
-                anchors.right: parent.right
-                anchors.rightMargin: 12
+                anchors.right: openInLibrary.visible ? openInLibrary.left : parent.right
+                anchors.rightMargin: openInLibrary.visible ? 2 : 12
                 text: row.name
                 elide: Text.ElideMiddle
                 font.weight: row.current ? Font.DemiBold : Font.Normal
                 color: row.foreign ? "#80868b" : "#202124"
+            }
+            // Beside a document a folder unfolds here; this goes to it in the library tab (in words where they fit)
+            AbstractButton {
+                id: openInLibrary
+                objectName: "libraryTreeOpen"
+                visible: side.inDocument && row.isFolder
+                readonly property bool worded: side.width >= 320
+                anchors.right: parent.right
+                anchors.rightMargin: 6
+                width: worded ? openWords.implicitWidth + 20 : side.touch ? 40 : 30
+                height: parent.height
+                focusPolicy: Qt.TabFocus
+                Accessible.name: qsTr("Open %1 in the library").arg(row.name)
+                ToolTip.visible: hovered && !worded
+                ToolTip.text: qsTr("Open in library")
+                ToolTip.delay: 600
+                onClicked: side.showFolder(row.folder)
+                background: Rectangle {
+                    radius: 8
+                    color: openInLibrary.pressed ? "#c9ccd1" : openInLibrary.hovered ? "#d5d8dc" : "transparent"
+                }
+                contentItem: Item {
+                    Image {
+                        visible: !openInLibrary.worded
+                        anchors.centerIn: parent
+                        source: app.iconUrl("xqt-library")
+                        sourceSize.width: 15
+                        sourceSize.height: 15
+                        opacity: 0.7
+                    }
+                    Label {
+                        id: openWords
+                        visible: openInLibrary.worded
+                        anchors.centerIn: parent
+                        text: qsTr("Open in library ›")
+                        font.pixelSize: 12
+                        color: Material.accentColor
+                    }
+                }
             }
         }
     }

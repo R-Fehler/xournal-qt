@@ -724,11 +724,15 @@ header (`librarySidebarButton`) opens and closes it.
   as long as it is left open there; else, and on a phone, a drawer over the grid, closed at first, which closes once
   something was chosen.
 
+**Beside a document** the page sidebar's first tab, **Library**, shows the same sidebar (`inDocument`). There a tap on a
+folder only unfolds it and the page stays; **Open in library ›** at the folder's end goes to the library tab at that
+folder, a section to its page there. The open document is marked, and its folder unfolded once it is opened.
+
 Recent, Tags, To-dos and the ▾ menu were in the header's switch until 0.13.1; they have this one place now.
 
 `LibraryTreeModel` (`qt/src/shell/LibraryTree.h`) is the tree: only unfolded folders are read, and only while it is
 shown. `LibraryCounts` has the numbers, from the library's index. `LibrarySidebar.qml` draws it, `LibraryDrawer.qml` puts
-it beside the grid or over it, `LibraryMenu.qml` is the menu.
+it beside the grid or over it, `PageSidebar.qml` beside a document; `LibraryMenu.qml` is the menu.
 
 ### In the code
 

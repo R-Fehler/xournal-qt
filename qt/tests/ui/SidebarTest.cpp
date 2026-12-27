@@ -303,7 +303,7 @@ protected:
         ASSERT_TRUE(until([&] { return sidebar->isVisible() && (window->property("drawerSlide").toDouble() == 1 ||
                                                                  sidebar->x() >= 0); }));
         const QRectF box = sceneRect(sidebar);
-        for (const char* mode: {"Pages", "Layers", "Contents", "Annotations", "History"}) {
+        for (const char* mode: {"Library", "Pages", "Layers", "Contents", "Annotations", "History"}) {
             QQuickItem* tab = findUnder(sidebar, "sidebar" + QString(mode) + "Button", true);
             ASSERT_NE(tab, nullptr) << at << ": " << mode;
             const QRectF r = sceneRect(tab);
@@ -312,6 +312,13 @@ protected:
             expectTextsFit(at + ": the tab " + mode, tab, r);
             sidebar->setProperty("mode", QString(mode).toLower());
             wait(30);
+            if (QString(mode) == "Library") {  // (the names of files and folders may end in "…")
+                QQuickItem* library = findUnder(sidebar, "documentLibrarySidebar", true);
+                ASSERT_NE(library, nullptr) << at;
+                expectTextsFit(at + ": the Library tab", library, box, [](QQuickItem* t) {
+                    return t->objectName() == "libraryTreeName" || t->objectName() == "librarySidebarName";
+                });
+            }
         }
         sidebar->setProperty("mode", "pages");
         ASSERT_NO_FATAL_FAILURE(checkMenus(at, sidebar));  // (of all its panels, shown or not)
@@ -572,4 +579,80 @@ TEST_F(SidebarTest, aDrawerWithoutRoom) {
         QTest::keyClick(window, Qt::Key_Escape);
         EXPECT_TRUE(until(closed)) << at;
     }
+}
+
+// Beside a document the page sidebar's Library tab shows the same: a folder unfolds there and the page stays, its end
+// goes to the library tab at that folder, a document opens as a tab
+TEST_F(SidebarTest, theLibraryBesideADocument) {
+    start();
+    touch(true);
+    const QString open = QString::fromStdString((root / "Lectures" / "Mechanics" / "Week 01.xopp").string());
+    ASSERT_TRUE(controller->openPath(open));
+    for (const QSize size: {QSize(1500, 950), QSize(768, 1024), QSize(412, 915)}) {
+        resize(size.width(), size.height());
+        const std::string at = std::to_string(size.width());
+        controller->setHomeVisible(false);
+        ASSERT_TRUE(controller->openPath(open));
+        wait(100);
+        QQuickItem* sidebar = findItem("sidebar");
+        const bool drawer = size.width() < 1000;
+        auto show = [&] {
+            QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+            return until([&] { return sidebar->isVisible() && sidebar->x() >= 0; });
+        };
+        auto put = [&] { return !drawer || until([&] { return !sidebar->isVisible(); }); };
+        ASSERT_TRUE(show()) << at;
+        click(findUnder(sidebar, "sidebarLibraryButton", true));
+        QQuickItem* side = nullptr;
+        ASSERT_TRUE(until([&] { return (side = findUnder(sidebar, "documentLibrarySidebar", true)) != nullptr; })) << at;
+        ASSERT_TRUE(until([&] { return treeRow(side, "Week 01.xopp") != nullptr; })) << at;
+        EXPECT_TRUE(treeRow(side, "Week 01.xopp")->property("current").toBool()) << at << ": the open one is marked";
+
+        // A folder folds and unfolds; the page stays, the grid's folder too
+        library->setFolder("Projects");
+        click(treeRow(side, "Mechanics"));
+        ASSERT_TRUE(until([&] { return treeRow(side, "Week 01.xopp") == nullptr; })) << at;
+        click(treeRow(side, "Mechanics"));
+        ASSERT_TRUE(until([&] { return treeRow(side, "Week 01.xopp") != nullptr; })) << at;
+        EXPECT_FALSE(controller->homeVisible()) << at;
+        EXPECT_TRUE(sidebar->isVisible()) << at;
+        EXPECT_EQ(library->folder(), "Projects") << at;
+
+        // A document: a tab, and the drawer goes
+        click(treeRow(side, "pages.xopp"));
+        EXPECT_FALSE(controller->homeVisible());
+        EXPECT_EQ(controller->tabCount(), 2) << at;
+        EXPECT_TRUE(controller->documentFile().endsWith("/pages.xopp")) << at;
+        EXPECT_TRUE(put()) << at << ": the drawer closes";
+
+        // Open in library: the library tab at that folder
+        ASSERT_TRUE(show()) << at;
+        ASSERT_TRUE(until([&] { return treeRow(side, "pages.xopp")->property("current").toBool(); })) << at;
+        click(findUnder(treeRow(side, "Mechanics"), "libraryTreeOpen", true));
+        EXPECT_TRUE(controller->homeVisible()) << at;
+        EXPECT_EQ(library->folder(), "Lectures/Mechanics") << at;
+
+        // A section: its page in the library tab
+        controller->setHomeVisible(false);
+        ASSERT_TRUE(show()) << at;
+        click(findUnder(side, "todosPageButton", true));
+        EXPECT_TRUE(controller->homeVisible()) << at;
+        EXPECT_EQ(findItem("homeView")->property("page").toInt(), 3) << at;
+        controller->setHomeVisible(false);
+        EXPECT_TRUE(put()) << at;
+    }
+    // The menu of the libraries works from here too: its dialogs are the home screen's
+    resize(1500, 950);
+    QQuickItem* side = findUnder(findItem("sidebar"), "documentLibrarySidebar", true);
+    ASSERT_NE(side, nullptr);
+    click(findUnder(side, "libraryMenuButton", true));
+    QObject* menu = side->findChild<QObject*>("libraryMenu");
+    ASSERT_TRUE(waitOpened(menu, true));
+    EXPECT_FALSE(menu->findChild<QObject*>("shareThisFolderItem")->property("offered").toBool())
+            << "the grid's folder is not in sight";
+    QMetaObject::invokeMethod(menu->findChild<QObject*>("shareLibraryItem"), "triggered");
+    ASSERT_TRUE(waitOpened(find("shareZipDialog"), true));
+    EXPECT_FALSE(controller->homeVisible());
+    QMetaObject::invokeMethod(find("shareZipDialog"), "close");
+    ASSERT_TRUE(waitOpened(find("shareZipDialog"), false));
 }

@@ -100,7 +100,8 @@ AdaptiveMenu {
     AdaptiveMenuItem {
         objectName: "shareThisFolderItem"
         text: qsTr("Share this folder…")
-        offered: app.library.folder !== "" && !app.library.flat
+        // (the folder the grid shows: beside a document it is not in sight)
+        offered: app.homeVisible && app.library.folder !== "" && !app.library.flat
         enabled: app.library.available && !app.libraryShare.running
         onTriggered: home.shareFolder(app.library.folder)
     }

@@ -1311,6 +1311,9 @@ QObject* AppController::view() const { return canvas(); }
 QString AppController::title() const {
     return session() ? QString::fromStdString(session()->getDisplayName()) : QString();
 }
+QString AppController::documentFile() const {
+    return session() ? QString::fromStdString(session()->documentFile().string()) : QString();
+}
 bool AppController::modified() const { return session() && session()->isModified(); }
 bool AppController::saving() const { return session() && session()->isSaving(); }
 bool AppController::anySaving() const { return tabs->anySaving(); }

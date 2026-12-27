@@ -156,6 +156,8 @@ class AppController: public QObject {
     Q_PROPERTY(int currentTab READ currentTab WRITE setCurrentTab NOTIFY documentChanged)
     Q_PROPERTY(QObject* view READ view NOTIFY documentChanged)
     Q_PROPERTY(QString title READ title NOTIFY titleChanged)
+    /// The file the current document is known by in the library ("": a new document, or none)
+    Q_PROPERTY(QString documentFile READ documentFile NOTIFY titleChanged)
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged)
     /// The current document is being saved (in the background; it stays modified until the file is written).
     Q_PROPERTY(bool saving READ saving NOTIFY savingChanged)
@@ -390,6 +392,7 @@ public:
     void setCurrentTab(int index);
     QObject* view() const;
     QString title() const;
+    QString documentFile() const;
     bool modified() const;
     bool saving() const;
     bool anySaving() const;

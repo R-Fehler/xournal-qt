@@ -24,7 +24,7 @@ AbstractButton {
     hoverEnabled: true
     Accessible.name: open ? qsTr("Close the page sidebar") : qsTr("Open the page sidebar")
     ToolTip.visible: hovered
-    ToolTip.text: open ? qsTr("Close the pages") : qsTr("Pages, layers, contents, annotations")
+    ToolTip.text: open ? qsTr("Close the sidebar") : qsTr("Library, pages, layers, contents, annotations")
     ToolTip.delay: 600
     onClicked: win.layout.showSidebar(!open)
     background: null

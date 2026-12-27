@@ -108,11 +108,15 @@ size, and "Reset the layout choices".
   presenting. With the top bar put away it stays: nothing else opens the sidebar then (until 0.12.0 it went with the
   bar, testers in xournalpp/xournalpp#7770).
 
-Its **modes** (Pages, Layers, Contents, Annotations, Version history) are icons at its top (`sidebarPagesButton`, …),
+Its **modes** (Library, Pages, Layers, Contents, Annotations, Version history) are icons at its top (`sidebarPagesButton`, …),
 with the name of the one shown below them (`sidebarModeName`), a tip on hover and the name above a finger held on
 one. (Until 0.13.1 the first three were words: in the 210 px beside the page their texts ran over each other's
 buttons, in English too.) The icons share the width; where a finger's targets do not all fit into one row, they take
 two.
+
+**Library** is the library's sidebar ([library.md](library.md), "The sidebar") beside the page: the same sections and the
+same tree, but the page stays. A folder unfolds there; the button at its end ("Open in library ›" in words from 320 px,
+the library's icon in the 210 px beside the page) goes to the library tab at that folder. A document opens as a tab.
 
 `win.layout.showSidebar(shown)` and `win.layout.dockSidebar()` are the functions; `sidebarDocked`, `sidebarDrawerOpen`
 and `sidebarShown` the state.

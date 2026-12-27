@@ -3,19 +3,20 @@
 // empty or the bar's ✕); press and hold, then move, to drag the selected pages to another place; right click or ⋮
 // for the page menu; Ctrl+C/X/V,
 // Delete and Ctrl+Z (the one undo of the document) with the keyboard. While searching, pages with hits are framed and the list can
-// be limited to them. The other modes: the layers, the contents, the document's annotations (AnnotationList) and its version history
+// be limited to them. The other modes: the library (LibrarySidebar, the same as in the library tab), the layers, the contents, the document's annotations (AnnotationList) and its version history
 // (HistoryPanel: the versions a PDF with notes keeps; while it keeps none, what that is and the switch).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Window
+import XournalQt.Shell
 import "DevicePixels.js" as DevicePixels
 
 Rectangle {
     id: sidebar
     color: "#eceef1"
-    /// "pages", "layers", "contents", "annotations" or "history"
+    /// "library", "pages", "layers", "contents", "annotations" or "history"
     property string mode: "pages"
     readonly property bool showContents: mode === "contents"
     /// A table of contents, or bookmarks (listed at the top of it)
@@ -43,6 +44,7 @@ Rectangle {
     // finger's targets do not fit in one), the name of the one shown below them. A tip on hover, the name above a
     // finger held on it.
     readonly property var modes: [
+        { key: "library", text: qsTr("Library"), icon: "xqt-library", shown: true },
         { key: "pages", text: qsTr("Pages"), icon: "xqt-pages-grid", shown: true },
         { key: "layers", text: qsTr("Layers"), icon: "xqt-layers", shown: true },
         // (when the document has a table of contents, or bookmarks)
@@ -105,6 +107,35 @@ Rectangle {
                 for (const m of sidebar.modes) if (m.key === sidebar.mode) return m.text
                 return ""
             }
+        }
+    }
+    // The library's sidebar, made when it is first looked at. Its folders stay as they were unfolded; the document
+    // shown is marked
+    LibraryTreeModel {
+        id: libraryTree
+        library: app.library
+        currentFile: app.documentFile
+        active: libraryLoader.visible
+    }
+    Loader {
+        id: libraryLoader
+        objectName: "sidebarLibrary"
+        property bool used: false
+        onVisibleChanged: if (visible) used = true
+        active: used
+        visible: sidebar.visible && sidebar.mode === "library"
+        anchors.top: switchRow.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        sourceComponent: LibrarySidebar {
+            objectName: "documentLibrarySidebar"
+            home: homeView
+            tree: libraryTree
+            inDocument: true
+            color: "transparent"
+            bottomInset: sidebar.bottomInset
+            onChosen: sidebar.pagePicked()
         }
     }
     HistoryPanel {
