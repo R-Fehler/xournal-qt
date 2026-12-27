@@ -5,6 +5,8 @@
  * work on the selection (anchor, caret: byte offsets in the UTF-8 source), as in Typora, Obsidian and Zettlr:
  * - inline marks (bold, italic, strikethrough, code, math, link) are toggled around the selection, or inserted empty
  *   with the cursor between them; on a text that has the mark, the mark goes;
+ * - a colour or a size goes on the selection as <span style="color:…;font-size:…pt"> (MdHtml.h; Pandoc keeps it): one
+ *   span per line and between the marks it would cross; a span around just the selection is changed, not wrapped;
  * - line marks (headings, lists, check boxes, quotes) are toggled on every line of the selection;
  * - blocks (code, formula, rule, page break, table) go on lines of their own, with blank lines around them.
  *
@@ -41,6 +43,8 @@ enum class Action {
     Rule,
     Image,      ///< arg: the image's path (a placeholder without one)
     PageBreak,
+    TextColor,  ///< arg: "#rrggbb"; empty: the text's own colour again
+    TextSize,   ///< arg: a size in points ("14"); empty: the text's own size again
 };
 
 /// "bold", "heading2", "codeBlock", ... (the names the tool bar uses); nothing for an unknown name.
@@ -76,6 +80,8 @@ struct State {
     bool quote = false;
     bool codeBlock = false;  ///< in a fenced code block
     bool table = false;
+    std::string color;       ///< "#rrggbb": of the <span style> around it; empty: the text's own
+    std::string size;        ///< its font-size in points ("14"), or as it is written ("1.5em"); empty: the text's own
 };
 State stateAt(std::string_view text, size_t anchor, size_t caret);
 

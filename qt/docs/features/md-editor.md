@@ -42,6 +42,7 @@ without knowing Markdown's marks, grouped as in Typora, Obsidian and Zettlr:
   go in with the cursor between them. On text that has the mark (the cursor in it, or it selected, with its marks or
   not), the mark goes. A link around a selected text selects the address to type (`[text](https://)`); a selected
   address becomes the target (`[](../address)`); on a link, Link makes it its text again.
+- **Size and color** (the "A" with a color bar): below.
 - **Marks of the lines**: bullet list, numbered list, check boxes, quote, for every line of the selection (empty
   lines are left out; a quote goes on over them with `>`). If all of them have it, it goes; else they all get it (a
   list mark or heading they had is replaced; a numbered list goes on from the item before it). The quote stays when
@@ -64,6 +65,19 @@ without knowing Markdown's marks, grouped as in Typora, Obsidian and Zettlr:
   loses its word (a "+"), then ¶/H1/H2/H3 become one button with the level at the cursor and a menu. The marks and
   the lists always stay in the row. On a phone the row scrolls sideways instead, with fading edges where there is
   more. A finger held on a button shows its name. In the touch profile the level buttons are 40 px wide.
+
+### Size and colour of a text
+The "A" button opens the sizes (8 to 48 points) and the colours of the palette chosen in Settings → Pen → Colors (its
+ink colours, by role). A tap on one applies it to the selected text, and the choice stays open, so a text can get
+both; **Normal** gives the text's own size or colour again. The button's bar shows the colour at the cursor, and the
+size and colour there are marked in the choice. The text keeps the keys.
+
+Markdown has no syntax for either, so it is written as HTML that Pandoc keeps:
+`<span style="color:#c62828;font-size:14pt">word</span>` ([markdown-boxes.md](markdown-boxes.md), "HTML"). One span
+holds both. A selection over several lines, or over the end of a bold text or a link, gets a span for each piece, as
+a span cannot cross them; colours inside the selection give way to the new one; in the middle of a coloured text,
+"Normal" ends the span before and starts it again after. In code and formulas nothing is done (they show what is
+typed). A colour does not follow the palette when another one is chosen: the file holds the colour.
 
 ### Tables
 The table button opens a table editor: the table at the cursor, or a new one (a header and two rows of three

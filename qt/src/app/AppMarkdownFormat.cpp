@@ -50,7 +50,9 @@ QVariantMap stateMap(const md::format::State& s) {
                                                 : ""},
             {"quote", s.quote},
             {"codeBlock", s.codeBlock},
-            {"table", s.table}};
+            {"table", s.table},
+            {"color", QString::fromStdString(s.color)},
+            {"size", QString::fromStdString(s.size)}};
 }
 
 QString alignName(md::table::Align a) {

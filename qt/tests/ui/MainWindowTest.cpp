@@ -9537,6 +9537,49 @@ TEST_F(MainWindowTest, aPicturePastedBesideThePageIsKeptWithTheNotes) {
     QMetaObject::invokeMethod(panel, "close", Q_ARG(QVariant, false));
 }
 
+// The size and the colour of a text (qt/docs/features/md-editor.md): one button; its popup stays open for both, the text
+// keeps the keys; what is at the cursor is marked; "Normal" gives the text's own again. Each is one undo step.
+TEST_F(MainWindowTest, theSizeAndColourOfAText) {
+    controller->setMarkdownInPanel(false);
+    ASSERT_TRUE(controller->writeMarkdownOnPage());
+    wait(50);
+    auto* canvasItem = find<QQuickItem>("canvas");
+    auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
+    xqt::MarkdownEditor* editor = view->getMarkdownEditor();
+    ASSERT_NE(editor, nullptr);
+    type("a word");
+    key(Qt::Key_Left, Qt::ControlModifier | Qt::ShiftModifier);
+    auto* button = find<QQuickItem>("mdTextStyle");
+    ASSERT_TRUE(button->isVisible());
+    EXPECT_FALSE(button->property("checked").toBool());
+    click(button);
+    auto* popup = find<QObject>("mdTextStylePopup");
+    ASSERT_TRUE(waitOpened(popup, true));
+    EXPECT_TRUE(canvasItem->hasActiveFocus()) << "the text keeps the keys";
+    click(findItem("mdSize_18"));
+    EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt\">word</span>");
+    EXPECT_TRUE(popup->property("opened").toBool()) << "open for the colour too";
+    const QString red = controller->paletteColor(controller->colorPalette(), "warnings", false).name();
+    click(findItem("mdColor_warnings"));
+    EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt;color:" + red.toStdString() + "\">word</span>");
+    EXPECT_TRUE(button->property("checked").toBool());
+    EXPECT_TRUE(findItem("mdSize_18")->property("current").toBool());
+    EXPECT_TRUE(findItem("mdColor_warnings")->property("current").toBool());
+    if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
+        wait(1000);
+        window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT"));
+    }
+    click(findItem("mdSizeNormal"));
+    EXPECT_EQ(editor->text(), "a <span style=\"color:" + red.toStdString() + "\">word</span>");
+    editor->undo();
+    editor->undo();
+    EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt\">word</span>") << "one undo step each";
+    editor->undo();
+    EXPECT_EQ(editor->text(), "a word");
+    click(button);
+    EXPECT_TRUE(waitOpened(popup, false));
+}
+
 // A .md: the bar is there all the time (its text is written with the keyboard); a tool starts writing if needed.
 TEST_F(HomeScreenMarkdownTest, aMarkdownFileHasTheFormattingBar) {
     ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));

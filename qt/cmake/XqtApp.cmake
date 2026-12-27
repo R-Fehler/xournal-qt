@@ -403,6 +403,7 @@ set(XQT_QML_FILES
     src/app/qml/ToolCycleButton.qml
     src/app/qml/MarkdownFormatBar.qml
     src/app/qml/MarkdownTableEditor.qml
+    src/app/qml/MarkdownTextStyle.qml
     src/app/qml/LookUpMenu.qml
     src/app/qml/WebConfirm.qml
     src/app/qml/WebImageConfirm.qml

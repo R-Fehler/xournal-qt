@@ -22,7 +22,7 @@ import "Popups.js" as Popups
 Rectangle {
     id: bar
     objectName: named("markdownFormatBar")
-    /// What is at the cursor: {bold, italic, strike, code, math, link, heading, list, quote, codeBlock, table}
+    /// What is at the cursor: {bold, italic, strike, code, math, link, heading, list, quote, codeBlock, table, color, size}
     property var format: ({})
     /// A second bar (the editor beside the page): its items' names start with this
     property string namePrefix: ""
@@ -79,7 +79,7 @@ Rectangle {
         return best
     }
     function groupWidth(n, w) { return n * w + (n - 1) * spacing }
-    readonly property real marksWidth: groupWidth(6, buttonWidth) + separatorWidth + groupWidth(4, buttonWidth)
+    readonly property real marksWidth: groupWidth(7, buttonWidth) + separatorWidth + groupWidth(4, buttonWidth)
                                        + 4 * spacing
     readonly property real levelsWidth: groupWidth(4, levelWidth) + separatorWidth + spacing
     readonly property real levelButtonWidth: levelMenuButton.implicitWidth + separatorWidth + spacing
@@ -267,6 +267,39 @@ Rectangle {
             FormatButton { objectName: bar.named("mdCode"); iconName: "xqt-code"; tool: "code"; checked: !!bar.format.code; tip: qsTr("Code in the text (Ctrl+E)"); label: qsTr("Code in the text") }
             FormatButton { objectName: bar.named("mdLink"); iconName: "xqt-link"; tool: "link"; checked: !!bar.format.link; tip: qsTr("Link (Ctrl+K); on a link: its text again"); label: qsTr("Link") }
             FormatButton { objectName: bar.named("mdMath"); iconName: "xqt-sigma"; tool: "inlineMath"; checked: !!bar.format.math; tip: qsTr("Formula in the text ($…$)"); label: qsTr("Formula in the text") }
+            // Its size and colour: a tap opens the choice (as the headings' and the code block's menus)
+            FormatButton {
+                id: styleButton
+                objectName: bar.named("mdTextStyle")
+                text: "A"
+                display: AbstractButton.TextOnly
+                font.bold: true
+                font.pixelSize: 17
+                bottomPadding: 8
+                enabled: !bar.format.codeBlock
+                checked: !!bar.format.color || !!bar.format.size
+                tip: qsTr("Size and color of the text")
+                label: qsTr("Size and color")
+                onClicked: textStyle.opened ? textStyle.close() : textStyle.open()
+                Rectangle {  // (the color at the cursor)
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 7
+                    width: 18
+                    height: 4
+                    radius: 1
+                    color: bar.format.color || "#303030"
+                    opacity: styleButton.enabled ? 1 : 0.4
+                }
+                MarkdownTextStyle {
+                    id: textStyle
+                    objectName: bar.named("mdTextStylePopup")
+                    owner: styleButton
+                    namePrefix: bar.namePrefix
+                    format: bar.format
+                    onFormatRequested: function(action, arg) { bar.act(action, arg) }
+                }
+            }
             ToolSeparator {}
             // Marks of the lines (all selected lines): again, they go
             FormatButton { objectName: bar.named("mdBulletList"); iconName: "xqt-list"; tool: "bulletList"; checked: bar.format.list === "bullet"; tip: qsTr("Bullet list (- )"); label: qsTr("Bullet list") }
