@@ -21,7 +21,7 @@ endif()
 ## Project related Variables
 ## Also update changelog in debian folder!
 project(xournalpp
-        VERSION 1.3.7
+        VERSION 1.3.8
         DESCRIPTION "Xournal++ - Open source hand note-taking program"
         HOMEPAGE_URL "https://xournalpp.github.io/"
         LANGUAGES CXX C)
@@ -308,8 +308,9 @@ option(DEBUG_SCHEDULER "Scheduler debug: show jobs etc" OFF)
 option(DEBUG_SHOW_ELEMENT_BOUNDS "Draw a surrounding border to all elements" OFF)
 option(DEBUG_SHOW_REPAINT_BOUNDS "Draw a border around all repaint rects" OFF)
 option(DEBUG_SHOW_PAINT_BOUNDS "Draw a border around all painted rects" OFF)
+option(DEBUG_UNDO_TRACE "Enable printing the content of the undo stack" OFF)
 mark_as_advanced(FORCE
-        DEBUG_INPUT DEBUG_RECOGNIZER DEBUG_SHEDULER DEBUG_SHOW_ELEMENT_BOUNDS DEBUG_SHOW_REPAINT_BOUNDS DEBUG_SHOW_PAINT_BOUNDS
+        DEBUG_INPUT DEBUG_RECOGNIZER DEBUG_SHEDULER DEBUG_SHOW_ELEMENT_BOUNDS DEBUG_SHOW_REPAINT_BOUNDS DEBUG_SHOW_PAINT_BOUNDS DEBUG_UNDO_TRACE
         )
 
 # Advanced development config

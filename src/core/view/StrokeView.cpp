@@ -40,7 +40,7 @@ void StrokeView::draw(const Context& ctx) const {
     if (ctx.showCurrentEdition && filledHighlighter && s->getErasable() != nullptr) {
         // Currently being erased filled highlighter strokes need a special treatment
         ErasableStrokeView erasableStrokeView(*s->getErasable());
-        erasableStrokeView.paintFilledHighlighter(ctx.cr);
+        erasableStrokeView.paintFilledHighlighter(ctx.cr, ctx.highlighterOperator);
         return;
     }
 

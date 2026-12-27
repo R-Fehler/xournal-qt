@@ -62,6 +62,7 @@ set(XOJ_CORE_SOURCES
     ${XOJ_SRC}/core/control/xml/IntAttribute.cpp
     ${XOJ_SRC}/core/control/xml/SizeTAttribute.cpp
     ${XOJ_SRC}/core/control/xml/TextAttribute.cpp
+    ${XOJ_SRC}/core/control/xml/XmlBase64Writer.cpp
     ${XOJ_SRC}/core/control/xml/XmlImageNode.cpp
     ${XOJ_SRC}/core/control/xml/XmlNode.cpp
     ${XOJ_SRC}/core/control/xml/XmlPointNode.cpp

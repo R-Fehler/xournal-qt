@@ -41,6 +41,7 @@ public:
     void flagDirtyRegion(const Range&) const override {}
     void drawAndDeleteToolView(xoj::view::ToolView*, const Range&) override {}
     void deleteOverlayView(xoj::view::OverlayView*, const Range&) override {}
+    cairo_operator_t getHighlighterOperator() const override { return CAIRO_OPERATOR_MULTIPLY; }
 
     double zoom;
     ZoomControl zoomControl;

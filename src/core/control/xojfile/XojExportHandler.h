@@ -17,7 +17,9 @@
 #include "SaveHandler.h"  // for SaveHandler
 
 class AudioContent;
+class Image;
 class Stroke;
+class XmlImageNode;
 class XmlNode;
 class XmlPointNode;
 
@@ -25,9 +27,11 @@ class XmlPointNode;
 class XojExportHandler: public SaveHandler {
 public:
     XojExportHandler();
-    virtual ~XojExportHandler();
+    ~XojExportHandler() override;
 
 protected:
+    void visitImage(XmlImageNode* image, const Image* i) override;
+
     /**
      * Export the fill attributes
      */

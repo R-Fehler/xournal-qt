@@ -105,6 +105,29 @@ TEST(QtUndoRedo, savedStateTracking) {
     EXPECT_FALSE(session.undoRedo->isChanged());
 }
 
+// Upstream's ring buffer of undo steps (2026-11) keeps 128; the fork keeps 10,000 (the author: 128 is too few): 1000
+// strokes are all undone, back to an empty page.
+TEST(QtUndoRedo, aLongWorkIsUndoneToItsStart) {
+    TestSession session;
+    auto page = std::make_shared<XojPage>(595.0, 842.0);
+    session.doc->addPage(page);
+    Layer* layer = page->getSelectedLayer();
+    constexpr int STROKES = 1000;
+    for (int i = 0; i < STROKES; ++i) {
+        auto stroke = makeStroke();
+        const Stroke* raw = stroke.get();
+        layer->addElement(std::move(stroke));
+        session.undoRedo->addUndoAction(std::make_unique<InsertUndoAction>(page, layer, raw));
+    }
+    int undone = 0;
+    while (session.undoRedo->canUndo()) {
+        session.undoRedo->undo();
+        ++undone;
+    }
+    EXPECT_EQ(undone, STROKES);
+    EXPECT_EQ(layer->getElementsView().size(), 0u);
+}
+
 // xournal-qt: web addresses inside a text (they are drawn as links and can be tapped)
 TEST(TextLinks, findsAddressesAndLeavesTheRest) {
     using xoj::util::findLinks;

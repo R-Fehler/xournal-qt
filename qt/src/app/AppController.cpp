@@ -601,7 +601,7 @@ void AppController::shutdown() {
     for (int i = 0; i < tabs->count(); ++i) {
         tabs->session(i)->deleteAutosaveFile();
     }
-    context().getToolHandler()->saveSettings();
+    context().getToolHandler()->saveState();
     context().getSettings()->save();
 }
 
@@ -1398,7 +1398,7 @@ void AppController::setLineStyle(const QString& name) {
     }
     // Upstream's names (StrokeStyle::parseStyle: dash, dashdot, dot; anything else is a plain line)
     th->setLineStyle(StrokeStyle::parseStyle(name.toStdString()));
-    th->saveSettings();
+    th->saveState();
     Q_EMIT toolChanged();
 }
 
@@ -1414,7 +1414,7 @@ void AppController::setFillEnabled(bool on) {
         return;
     }
     th->setFillEnabled(on);
-    th->saveSettings();
+    th->saveState();
     Q_EMIT toolChanged();
 }
 
@@ -1433,7 +1433,7 @@ void AppController::setFillAlpha(int alpha) {
     } else {
         return;
     }
-    th->saveSettings();
+    th->saveState();
     Q_EMIT toolChanged();
 }
 
@@ -5095,7 +5095,7 @@ bool AppController::exportPdf(const QUrl& url) {
     try {
         // Port of PdfExportJob: upstream blocks the UI while exporting, too.
         ExportHelper::exportPdf(session()->getDocument(), target, nullptr, nullptr, EXPORT_BACKGROUND_ALL, false,
-                                secret ? ExportBackend::CAIRO : ExportBackend::DEFAULT);
+                                secret ? PdfExportBackend::CAIRO : PdfExportBackend::DEFAULT);
         if (secret) {
             fs::path from;
             {
