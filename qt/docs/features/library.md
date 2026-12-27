@@ -789,7 +789,8 @@ What only a real device, screen or another app can show; walked before a release
 - [ ] The new tile on the Fold folded and unfolded: its links big enough for a finger, Note and Markdown at once.
 - [ ] The library's sidebar with a finger: pulled in from the left edge (Android's own back gesture starts there too: a
       little further in, the drawer comes), let go half way, closed by a tap beside it and by Back; its rows big enough;
-      a long name held shows whole above the finger, and scrolling the tree does not bring it up; on a tablet held sideways it stays beside the cards.
+      a long name held shows whole above the finger, and scrolling the tree does not bring it up; the arrow at the edge of a
+      document's sidebar dragged with a finger and with a pen; on a tablet held sideways it stays beside the cards.
 - [ ] The quick switcher on a phone with its on-screen keyboard: the sheet stays above it, the list scrolls; with some
       thousand documents on a network drive or a memory card the first letters are not held up.
 - [ ] On the Fold (folded, unfolded, sideways) and a desktop: the home screen's header, switch, breadcrumbs, search,

@@ -73,6 +73,7 @@ is stored per class in the app's settings (the `xournalQt` part of `settings.xml
 | `<what>` | Values | Used by |
 | --- | --- | --- |
 | `sidebar` | `shown`, `hidden` (none: automatic) | the page sidebar (below) |
+| `sidebarWidth` | the page sidebar's width, `200` to `520` (none: 256 beside the page, 320 as a drawer; a phone: always none) | the page sidebar (below) |
 | `librarySidebar` | `shown`, `hidden` (none: automatic) | the library's sidebar (below) |
 | `zen` | `off` in a tiny window: Zen left there by hand (none: automatic, Zen in a tiny window) | Zen ([zen.md](zen.md)) |
 | `sourceSplit` | the page's share of the height above the Markdown source below it, `0.2` to `0.8` (none: 0.5, a phone 0.4) | the source panel (below) |
@@ -108,6 +109,14 @@ size, and "Reset the layout choices".
   presenting. With the top bar put away it stays: nothing else opens the sidebar then (until 0.12.0 it went with the
   bar, testers in xournalpp/xournalpp#7770).
 
+**Its width** is 256 px beside the page and 320 px as a drawer until it is dragged: the arrow at its edge with a finger, a
+pen or the mouse (a tap on it still closes the sidebar), or the whole edge with the mouse (`SidebarEdge.qml`; a finger or
+a pen that begins there goes to the page, so a stroke may begin right beside the sidebar). 200 to 520 px, beside the page at
+most half of the window. It is remembered per size class (`sidebarWidth`), one width for both places; let go within 6 px of
+the width it has by itself, nothing is remembered. A phone's drawer is not dragged: it has nearly the whole width. The
+pages' thumbnails grow with a sidebar dragged wider; they are drawn again once it is let go. In a window of 1280 px a
+split page's reference shows its buttons as a menu once the sidebar is wider than it is by itself.
+
 Its **modes** (Library, Pages, Layers, Contents, Annotations, Version history) are icons at its top (`sidebarPagesButton`, …),
 with the name of the one shown below them (`sidebarModeName`), a tip on hover and the name above a finger held on
 one. (Until 0.13.1 the first three were words: in the 210 px beside the page their texts ran over each other's
@@ -127,7 +136,7 @@ The drawer:
   a tap slides it (the arrow, the dimmed page, a page, a chapter or an annotation picked, Esc, the back key); a change
   of the size class takes it away at once;
 - **Esc and Android's back key** close it;
-- its width (`win.layout.drawerWidth`): 320 px on a tablet and a desktop (it lies over the page, so it takes no room from it); on a phone up to 85 % of the window (at most
+- its width (`win.layout.drawerWidth`, until it is dragged): 320 px on a tablet and a desktop (it lies over the page, so it takes no room from it); on a phone up to 85 % of the window (at most
   360 px: 350 at 412), so the thumbnails are larger (the list is one column as wide as the drawer); a phone held
   sideways 260 px (a page's thumbnail stays shorter than the window);
 - Pages, Layers, Contents and Annotations work the same in it; a page, a chapter or an annotation picked closes it,

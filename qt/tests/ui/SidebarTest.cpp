@@ -24,9 +24,14 @@
 #include <QTranslator>
 #include <gtest/gtest.h>
 
+#include "model/Document.h"
+#include "model/Layer.h"
+#include "model/XojPage.h"
+#include "session/DocumentSession.h"
 #include "shell/Library.h"
 #include "shell/LibraryModel.h"
 #include "shell/RecentFiles.h"
+#include "shell/TabManager.h"
 #include "shell/SystemApps.h"
 
 #include "AppController.h"
@@ -723,4 +728,111 @@ TEST_F(SidebarTest, longNamesInDeepFoldersAreReadable) {
         QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, false));
         QMetaObject::invokeMethod(controller->settingsModel(), "resetLayoutChoices");
     }
+}
+
+// The document sidebar's width: the arrow dragged with a finger, the edge with the mouse; remembered per size class, let
+// go near the width it has by itself it is that one again. A tap on the arrow still closes it, and nothing is drawn
+TEST_F(SidebarTest, theDocumentSidebarsWidthIsDraggedAndRememberedPerClass) {
+    start();
+    ASSERT_NO_FATAL_FAILURE(openDocument());
+    touch(false);
+    resize(1440, 900);
+    auto* sidebar = findItem("sidebar");
+    auto* arrow = findItem("sidebarArrow");
+    auto* edge = findItem("sidebarEdge");
+    auto* canvas = findItem("canvas");
+    ASSERT_NE(edge, nullptr);
+    auto choice = [&] {
+        QVariant chosen;
+        QMetaObject::invokeMethod(window, "layoutChoice", Q_RETURN_ARG(QVariant, chosen), Q_ARG(QVariant, "sidebarWidth"));
+        return chosen.toString();
+    };
+    auto* layer = controller->tabManager().currentSession()->getDocument()->getPage(0)->getSelectedLayer();
+    const size_t elements = layer->getElements().size();
+    auto dragEdge = [&](int by) {
+        const QPoint from = edge->mapToScene(QPointF(edge->width() / 2, 100)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from);
+        for (int i = 1; i <= 8; ++i) {
+            QTest::mouseMove(window, from + QPoint(by * i / 8, 0));
+            wait(5);
+        }
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, from + QPoint(by, 0));
+        wait(60);
+    };
+    auto* finger = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
+    auto dragArrow = [&](int by) {
+        const QPoint from = arrow->mapToScene(QPointF(10, arrow->height() / 2)).toPoint();
+        QTest::touchEvent(window, finger).press(0, from);
+        for (int i = 1; i <= 8; ++i) {
+            QTest::touchEvent(window, finger).move(0, from + QPoint(by * i / 8, 0));
+            wait(5);
+        }
+        QTest::touchEvent(window, finger).release(0, from + QPoint(by, 0));
+        wait(60);
+    };
+
+    // Beside the page, with the mouse
+    ASSERT_TRUE(sidebar->isVisible());
+    EXPECT_NEAR(sidebar->width(), 256, 1);
+    const QPoint over = edge->mapToScene(QPointF(edge->width() / 2, 100)).toPoint();
+    for (int dx: {-1, 0, 1}) {
+        QTest::mouseMove(window, over + QPoint(dx, 0));
+        wait(10);
+    }
+    EXPECT_NEAR(sidebar->width(), 256, 1) << "only pointed at";
+    dragEdge(100);
+    EXPECT_NEAR(sidebar->width(), 356, 2);
+    EXPECT_NEAR(sceneRect(canvas).left(), sceneRect(sidebar).right(), 1) << "the page beside it";
+    EXPECT_EQ(choice().toInt(), std::lround(sidebar->width())) << "remembered";
+    dragEdge(900);
+    EXPECT_NEAR(sidebar->width(), 520, 1) << "no wider";
+    dragEdge(-900);
+    EXPECT_NEAR(sidebar->width(), 200, 1) << "no narrower";
+    dragEdge(53);
+    EXPECT_NEAR(sidebar->width(), 256, 1) << "near its own width: that one";
+    EXPECT_EQ(choice(), "") << "and nothing is remembered";
+    dragEdge(60);
+    const double wide = sidebar->width();
+
+    // A tablet upright: its own width, dragged at the arrow with a finger; a tap on it still closes the drawer
+    touch(true);
+    resize(800, 1200);
+    QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+    ASSERT_TRUE(until([&] { return window->property("drawerSlide").toDouble() >= 1.0; }));
+    EXPECT_NEAR(sidebar->width(), 320, 1);
+    dragArrow(120);
+    EXPECT_TRUE(window->property("sidebarShown").toBool()) << "dragged, not tapped";
+    EXPECT_NEAR(sidebar->width(), 440, 3);
+    const double drawer = sidebar->width();
+    // A finger on the edge beside the arrow is not taken for the sidebar's width
+    const QPoint beside = edge->mapToScene(QPointF(edge->width() / 2, 60)).toPoint();
+    QTest::touchEvent(window, finger).press(0, beside);
+    QTest::touchEvent(window, finger).move(0, beside + QPoint(40, 0));
+    QTest::touchEvent(window, finger).release(0, beside + QPoint(40, 0));
+    wait(60);
+    EXPECT_NEAR(sidebar->width(), drawer, 1);
+    if (!window->property("sidebarShown").toBool()) {  // (it may have been a tap on the dimmed page)
+        QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+        ASSERT_TRUE(until([&] { return window->property("drawerSlide").toDouble() >= 1.0; }));
+    }
+    click(arrow);
+    EXPECT_TRUE(until([&] { return !sidebar->isVisible(); })) << "a tap closes it";
+
+    // A phone: nearly the whole width, not dragged
+    resize(412, 915);
+    QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+    ASSERT_TRUE(until([&] { return window->property("drawerSlide").toDouble() >= 1.0; }));
+    EXPECT_FALSE(edge->isVisible());
+    dragArrow(-100);
+    EXPECT_NEAR(sidebar->width(), 350, 1);
+    QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, false));
+
+    // Back: each its own
+    resize(800, 1200);
+    QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+    EXPECT_NEAR(sidebar->width(), drawer, 1);
+    touch(false);
+    resize(1440, 900);
+    EXPECT_NEAR(sidebar->width(), wide, 1);
+    EXPECT_EQ(layer->getElements().size(), elements) << "nothing drawn";
 }

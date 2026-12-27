@@ -288,8 +288,10 @@ Rectangle {
             Rectangle {
                 id: frame
                 anchors.horizontalCenter: parent.horizontalCenter
-                // (a wider sidebar is for the names in Library: as many pages in sight as in the 210 px it had)
-                width: win.adaptive.phone ? list.width - 36 : Math.min(list.width - 36, 174)
+                // (at its own width the sidebar has room for the names in Library, and the pages stay small enough
+                // to see several; dragged wider they grow with it)
+                width: win.adaptive.phone ? list.width - 36
+                     : Math.min(list.width - 36, 174 + Math.max(0, sidebar.width - win.layout.sidebarAuto))
                 height: width * entry.aspect
                 color: "white"
                 border.width: DevicePixels.whole(entry.current || entry.selected || entry.searchHitCount > 0 ? 3 : 1, Screen.devicePixelRatio)
@@ -304,7 +306,14 @@ Rectangle {
                     racing: list.race.racing
                     // By the frame, not by this image: the frame's border is thicker on the current page, and a new
                     // size would draw the page again - each page that is scrolled past blinked
-                    sourceWidth: Math.round(frame.width)
+                    // (while the sidebar's width is dragged the picture is only scaled: drawn again once let go)
+                    sourceWidth: drawnWidth
+                    property int drawnWidth: Math.round(frame.width)
+                    Binding on drawnWidth {
+                        when: win.layout.sidebarWidthLive === 0
+                        value: Math.round(frame.width)
+                        restoreMode: Binding.RestoreNone
+                    }
                 }
                 Repeater {
                     model: entry.searchHits

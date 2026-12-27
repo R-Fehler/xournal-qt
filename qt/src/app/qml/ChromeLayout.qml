@@ -41,13 +41,42 @@ Item {
         drawerSlideAnimation.stop()
         drawerSlide = 0
     }
-    /// The sidebar's width beside the page: a deep folder's names have room in its Library tab, and at 1280 px each half
-    /// of a split page keeps 480 px (a narrower one folds the reference's pill: ReferenceSplit.qml)
-    readonly property real dockedWidth: 256
-    /// The drawer's width: 320 px (it lies over the page); on a phone up to 85 % of the window, 260 px when
+    /// The width it has by itself beside the page: a deep folder's names have room in its Library tab, and at 1280 px
+    /// each half of a split page keeps 480 px (a narrower one folds the reference's pill: ReferenceSplit.qml)
+    readonly property real dockedAuto: 256
+    /// As a drawer: 320 px (it lies over the page); on a phone up to 85 % of the window (larger thumbnails), 260 px when
     /// the phone is held sideways (a page's thumbnail stays shorter than the window)
-    readonly property real drawerWidth: !win.adaptive.phone ? Math.min(320, Math.round(win.width * 0.85))
-                                        : layoutClass === "phoneShort" ? 260 : Math.min(360, Math.round(win.width * 0.85))
+    readonly property real drawerAuto: !win.adaptive.phone ? Math.min(320, Math.round(win.width * 0.85))
+                                       : layoutClass === "phoneShort" ? 260 : Math.min(360, Math.round(win.width * 0.85))
+    /// Dragged by hand (SidebarArrow.qml, SidebarEdge.qml), remembered per size class (layout/<class>/sidebarWidth) for
+    /// both places; 0: by itself. Not on a phone: the drawer has nearly all of its width.
+    readonly property real sidebarWidthChosen: win.adaptive.phone ? 0 : (parseFloat(win.layoutChoice("sidebarWidth")) || 0)
+    /// While it is dragged: the width under the finger (0: not dragged)
+    property real sidebarWidthLive: 0
+    readonly property real sidebarWidthByHand: sidebarWidthLive > 0 ? sidebarWidthLive : sidebarWidthChosen
+    readonly property real sidebarWidthMin: 200
+    readonly property real dockedWidth: sidebarWidthByHand > 0 ? withinWidths(sidebarWidthByHand, 0.5) : dockedAuto
+    readonly property real drawerWidth: sidebarWidthByHand > 0 ? withinWidths(sidebarWidthByHand, 0.8) : drawerAuto
+    /// 200 to 520 px, at most this share of the window (beside the page half of it: the page keeps the rest)
+    function withinWidths(w, share) {
+        return Math.round(Math.max(sidebarWidthMin, Math.min(w, 520, win.width * share)))
+    }
+    readonly property real sidebarAuto: sidebarDocked ? dockedAuto : drawerAuto
+    property real sidebarDragStart: 0
+    function beginSidebarDrag() {
+        sidebarDragStart = sidebarDocked ? dockedWidth : drawerWidth
+        sidebarWidthLive = sidebarDragStart
+    }
+    /// `by`: how far from where the drag began. Near the width it has by itself it takes that one.
+    function dragSidebar(by) {
+        const w = withinWidths(sidebarDragStart + by, sidebarDocked ? 0.5 : 0.8)
+        sidebarWidthLive = Math.abs(w - sidebarAuto) <= 6 ? sidebarAuto : w
+    }
+    function endSidebarDrag() {
+        if (sidebarWidthLive > 0)
+            win.chooseLayout("sidebarWidth", sidebarWidthLive === sidebarAuto ? "" : String(sidebarWidthLive))
+        sidebarWidthLive = 0
+    }
     /// The Pages button: hides the sidebar (remembered for this size class), or shows it again - beside the page where
     /// there is room, else as a drawer (for the moment, not remembered)
     function showSidebar(shown) {

@@ -269,6 +269,7 @@ set(XQT_QML_FILES
     src/app/qml/TabDragHint.qml
     src/app/qml/SourceDivider.qml
     src/app/qml/SidebarArrow.qml
+    src/app/qml/SidebarEdge.qml
     src/app/qml/SidebarScrim.qml
     src/app/qml/FullScreenTabs.qml
     src/app/qml/TabToast.qml

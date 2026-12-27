@@ -556,6 +556,7 @@ ApplicationWindow {
         z: sidebar.z
         color: sidebar.color
     }
+    SidebarEdge {}
     SidebarArrow { id: sidebarArrow }
     SidebarScrim {}
 
