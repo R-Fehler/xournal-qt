@@ -49,7 +49,10 @@ A document is in one of three modes (`win.modes.docMode`): **ink** (the pen writ
 sideways beside the page number in the app bar (`phoneModeButton`). Read
 only ends the text on the page (also what is written beside it); ink ends both. The toolbox and the top bar have a set
 of tools for each mode ([toolbox.md](toolbox.md), "A set for each mode"). Not where read only
-is not offered (the home screen, a text file, the replay).
+is not offered (the home screen, the replay, a file that is only shown).
+
+A **text file** (`.md`, `.txt`) has no ink: it is written (text) or read only, and the switcher goes from one to the
+other.
 
 In Zen the dot takes the mode's color, and holding it goes to the next mode; the mode's name shows above the dot for a
 moment (`zenDotModeName`). A tap still opens the dot's pill.
@@ -89,6 +92,14 @@ mode switcher is the one way back"). It is the window's mode, for every document
 - **The way back** is the mode switcher (Read ends with its own keys and Esc). Choosing a tool does not end read only. The
   tool in hand when it began is back in hand when it ends, whatever was taken to read (`AppController::setReadingMode`).
   A new document and a quick note end it too: they are made to be written in.
+
+**A Markdown file** (`.md`; a `.txt` the same) is read only as any document: no cursor, nothing typed, no check box
+switched. The select tools are the hand there (a page's text is one element: selected, it would be missing from the
+file for as long, `CanvasView::readsTextFile`). Its format bar goes, the toolbox comes with reading's tools (it has none while a text file is written,
+`win.layout.toolboxFits`) and the top bar has reading's commands; on a phone the dock has them, and the switch is a
+cell of the dock while it is written (`dockModeButton`). The edges turn its pages; on one continuous page they go a
+screen on or back. Zen, full screen and Read work with it. A change made by another program is still read in: the file changed, not the
+reader.
 
 There is no lock mark. The first stroke tried while read only (a pen or mouse drag with a tool that writes;
 `CanvasView::writingRefused`) shows a small note at the pen for a moment, once until read only is turned off; a key or a
@@ -137,7 +148,8 @@ Elsewhere Back with no step left is the system's.
 `ReadingFields.qml`, `WindowShortcuts.qml` (the keys and the Esc/Back list), `LeaveAppDialog.qml`.
 
 Tests (label `ui`): `ReadingTest` (in ToolboxTest.cpp: Read, read only on its own, Zen hides all but the page and the
-dot, the pill and its entries, Zen writes, the note once; `readOnlyLocksTheDocumentAndTheSwitcherIsTheWayBack`), `ReadingPhoneTest` (`ReadingPhone.ui@phone`),
+dot, the pill and its entries, Zen writes, the note once; `readOnlyLocksTheDocumentAndTheSwitcherIsTheWayBack`), `HomeScreenMarkdownTest.aMarkdownFileIsReadOnlyByTheModeSwitcher`
+and `aPhoneSwitchesAMarkdownFileToReadOnly`, `ReadingPhoneTest` (`ReadingPhone.ui@phone`),
 `ToolboxTest.zenIsOnTheTopBarAtEverySize`, `ToolboxTest.backLeavesZen`, `EscapeOrBackTest` (each order with Esc and
 with Back; the page grid before presenting and full screen), `EscapeKeysTest.backWithNothingLeftAsksBeforeLeaving`, `PhoneChromeTest.zenIsAutomaticOnlyInATinyWindow`,
 `PhoneChromeTest.presentingWithoutControlsHasTheZenDot`, `MainWindowTest.presentingWithoutControls`,
@@ -151,6 +163,7 @@ What only a real device, screen or another app can show; walked before a release
 
 - [ ] Zen's dot is faint but findable on a projector and in sunlight.
 - [ ] Read only, a stroke with the pen: the note is read before it fades and names a button that is found at once.
+- [ ] A `.md` on a phone, read only: a tap in the text opens no keyboard; the edges turn its pages.
 - [ ] The mode's hue on the pill and the dot: told apart at a glance, not loud on a white page; the dot held with a
       finger switches without opening the pill.
 - [ ] Presenting on a touch screen: the faint pill wakes on the first tap, acts on the second.

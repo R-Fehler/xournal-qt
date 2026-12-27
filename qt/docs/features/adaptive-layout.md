@@ -611,8 +611,8 @@ pill?"; the pill takes the mode's hue, see-through; `dockPillPage`: all pages; t
 a finger or the mouse is on the page (`DocumentCanvas.inking`: the canvas holds it) both fade almost away, so they
 neither hide the writing nor take a palm's touch at the edge, and come back when it lifts (`DockPills.qml`). Held
 sideways the rail keeps undo and redo at its head (`toolboxUndoButton`, `toolboxRedoButton`). While the soft keyboard is open (the dock gone) undo and redo are at the end of the format bar above it
-(`keyboardUndoButton`, `keyboardRedoButton`). A text document (no ink tools) keeps the dock's own cells: undo, redo
-(`dockUndoButton`, `dockRedoButton`) and the page number (`dockPageButton`); its commands are the top bar's and ⋮'s.
+(`keyboardUndoButton`, `keyboardRedoButton`). A text document while it is written (no ink tools) keeps the dock's own cells: undo, redo
+(`dockUndoButton`, `dockRedoButton`), its mode (`dockModeButton`) and the page number (`dockPageButton`); its commands are the top bar's and ⋮'s.
 
 - Phone portrait: at the bottom, above the navigation bar (`win.insets.bottom`), in the window's footer: the page ends
   above it and keeps the whole width.

@@ -21,12 +21,15 @@ Item {
     width: canvas.width
     height: canvas.height
     readonly property real fieldWidth: Math.round(Math.max(48, width * 0.2))
+    /// (a text file as one continuous page has no next one: a screen on or back)
+    readonly property bool byScreens: win.textDoc && app.textContinuous
     function turn(step) {
+        if (byScreens) app.scrollKeys(0, step)
         if (step < 0) {
-            app.previousPage()
+            if (!byScreens) app.previousPage()
             previousFieldHint.flash()
         } else {
-            app.nextPage()
+            if (!byScreens) app.nextPage()
             nextFieldHint.flash()
         }
     }

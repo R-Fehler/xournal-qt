@@ -326,7 +326,7 @@ Row {
                 // Read: Zen and read only, in full screen
                 AdaptiveMenuItem {
                     objectName: "readItem"
-                    offered: !win.textDoc
+                    offered: win.modes.readOnlyOffered
                     text: win.withKeys(qsTr("Read (Zen, read only)"), "read")
                     icon.source: app.iconUrl("xqt-book-open")
                     onTriggered: win.modes.startReading()

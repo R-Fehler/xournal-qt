@@ -630,6 +630,7 @@ void AppController::setReadingMode(bool on) {
         }
     }
     Q_EMIT readingModeChanged();
+    Q_EMIT titleChanged();  // (canBookmark)
     Q_EMIT undoRedoChanged();
 }
 

@@ -67,12 +67,13 @@ Rectangle {
         y: dock.vertical ? 4 : 0
         width: dock.vertical ? dock.barSize : dock.width - 8 - dock.safeLeft - dock.safeRight
         height: dock.vertical ? dock.height - 8 - dock.safeBottom : dock.barSize
-        columns: dock.vertical ? 1 : 3
-        rows: dock.vertical ? 3 : 1
+        columns: dock.vertical ? 1 : 4
+        rows: dock.vertical ? 4 : 1
         rowSpacing: 0
         columnSpacing: 0
 
         Cell {
+            visible: win.modes.docMode !== "read"
             IconButton {
                 objectName: "dockUndoButton"
                 anchors.centerIn: parent
@@ -86,6 +87,7 @@ Rectangle {
             }
         }
         Cell {
+            visible: win.modes.docMode !== "read"
             IconButton {
                 objectName: "dockRedoButton"
                 anchors.centerIn: parent
@@ -96,6 +98,14 @@ Rectangle {
                 tip: win.withKeys(qsTr("Redo"), "redo")
                 enabled: app.canRedo
                 onClicked: app.redo()
+            }
+        }
+        // Its mode: written or read (a tap: the other; the way back is the page pill's, DockPills.qml)
+        Cell {
+            visible: win.modes.docModeOffered
+            DocModeButton {
+                objectName: "dockModeButton"
+                anchors.centerIn: parent
             }
         }
         // The page number: all pages (and there the contents and the zoom)

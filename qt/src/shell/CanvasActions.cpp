@@ -159,7 +159,7 @@ bool CanvasActions::canPaste() const {
 }
 
 void CanvasActions::selectAllOnPage() {
-    if (shown) {
+    if (shown && !shown->readsTextFile()) {
         chooseSelectTool(TOOL_SELECT_REGION);  // (so that the selection can be moved right away)
         shown->selectAllOnPage();
     }

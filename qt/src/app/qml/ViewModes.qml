@@ -49,8 +49,9 @@ Item {
     /// pen and the fingers scroll, PDF text can still be selected and copied; the edges turn the pages. Anywhere, with
     /// or without Zen and full screen; off again when the home screen is shown.
     property bool readOnly: false
-    /// Where read only can be on: a document with pages
-    readonly property bool readOnlyOffered: !app.homeVisible && !win.textDoc && !replaying
+    /// Where read only can be on: a document that can be written in (also a .md or .txt; a code file is shown for reading
+    /// anyway)
+    readonly property bool readOnlyOffered: !app.homeVisible && !replaying && (!win.textDoc || app.textEditable)
     onReadOnlyOfferedChanged: if (!readOnlyOffered) readOnly = false
     /// Read only is on (DocumentCanvas.readingOnly; the edges turn the pages, readingTapFields)
     readonly property bool readOnlyOn: readOnly && readOnlyOffered
@@ -79,11 +80,12 @@ Item {
 
     // --- the document's mode (qt/docs/features/zen.md, "The mode switcher"; the author, 2026-12-17: "a prominent mode
     // switcher between: normal mode (ink mode), markdown on page mode (text mode) and readonly mode") ---------------------
-    /// Where it can be switched: a document with pages (not a text document, not the home screen, not a replay)
+    /// Where it can be switched: not on the home screen, not in a replay, not in a file that is only shown
     readonly property bool docModeOffered: readOnlyOffered
     /// "ink" (the pen and the tools), "text" (Markdown written on the page, formatted while typing) or "read" (read
-    /// only: nothing changes, the edges turn the pages)
-    readonly property string docMode: readOnlyOn ? "read" : app.markdownOnPage ? "text" : "ink"
+    /// only: nothing changes, the edges turn the pages). A text file has no ink: text or read
+    readonly property string docMode: readOnlyOn || (win.textDoc && !app.textEditable) ? "read"
+                                      : win.textDoc || app.markdownOnPage ? "text" : "ink"
     function setDocMode(m) {
         if (!docModeOffered || m === docMode) return
         if (m === "read") {
@@ -92,6 +94,7 @@ Item {
             return
         }
         readOnly = false
+        if (win.textDoc) return
         if (m === "text") app.writeMarkdownOnPage()
         else if (app.markdownOnPage) app.endMarkdownOnPage()
     }
@@ -102,8 +105,10 @@ Item {
         // (what is written beside the page is kept, as on the page)
         if (readOnlyOn && markdownPanel.visible) markdownPanel.close(true)
     }
-    /// ink → text → read → ink (the Zen dot held)
-    function cycleDocMode() { setDocMode(docMode === "ink" ? "text" : docMode === "text" ? "read" : "ink") }
+    /// ink → text → read → ink, in a text file text → read → text (the switcher, the Zen dot held)
+    function cycleDocMode() {
+        setDocMode(docMode === "ink" ? "text" : docMode === "text" ? "read" : win.textDoc ? "text" : "ink")
+    }
     /// Its color: a light hue for a pill's background, a strong one for a mark (ink warm, text blue, read none)
     function docModeTint(m) { return m === "ink" ? "#f2fdeceb" : m === "text" ? "#f2e4eefc" : "#f2fafafa" }
     function docModeColor(m) { return m === "ink" ? "#d6342c" : m === "text" ? "#1d5fd1" : "#5f6368" }

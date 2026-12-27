@@ -99,7 +99,7 @@ Item {
         onActivated: windowShortcuts.takeStep(windowShortcuts.backStep, true)
     }
     // Read (Zen, read only, full screen) and Zen: their keys (changeable)
-    Shortcut { sequences: win.keysOf("read"); enabled: !app.homeVisible && !win.textDoc && !win.modes.replaying; onActivated: win.modes.toggleReading() }
+    Shortcut { sequences: win.keysOf("read"); enabled: win.modes.readOnlyOffered; onActivated: win.modes.toggleReading() }
     Shortcut { sequences: win.keysOf("zen"); enabled: !app.homeVisible; onActivated: win.modes.setZen(!win.modes.zenShown) }
     Shortcut { sequence: "Space"; enabled: win.modes.replaying && !app.homeVisible; onActivated: app.timeline.toggle() }
     Shortcut { sequence: "Left"; enabled: win.modes.replaying && !app.homeVisible; onActivated: app.timeline.skip(-5000) }

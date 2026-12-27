@@ -165,6 +165,9 @@ Item {
     readonly property bool textToolsOnKeyboard: phoneLayout && win.insets.keyboardOpen && app.markdownOnPage
 
     // --- the toolbox (qt/docs/features/toolbox.md) -------------------------------------------------------------------
+    /// The document has tools for it: not a text file while it is written (it has no ink, its formatting is in its format
+    /// bar); read only gives it reading's tools as any other
+    readonly property bool toolboxFits: !win.textDoc || win.modes.readOnlyOn
     /// Its edge chosen by hand in this size class (⋮ → View → Toolbox position): "left", "right", "top", "bottom"
     readonly property string toolboxChoice: {
         const c = win.layoutChoice("toolbox")
@@ -178,14 +181,14 @@ Item {
     function chooseToolboxEdge(edge) { win.chooseLayout("toolbox", edge === toolboxAuto ? "" : edge) }
     /// Docked beside the page, taking its strip: the toolbox in the full chrome of a desktop or a tablet (a text
     /// document has no ink tools: its format bar holds undo and redo)
-    readonly property bool toolboxDocked: win.modes.fullChrome && !phoneLayout && !app.homeVisible && !win.textDoc
+    readonly property bool toolboxDocked: win.modes.fullChrome && !phoneLayout && !app.homeVisible && toolboxFits
                                           && !win.modes.replaying
     /// Floating over the page, a little off its edge: the compact chrome (full screen, presenting with the tools), on
     /// a phone too
-    readonly property bool toolboxFloating: win.modes.chromeMode === "compact" && !app.homeVisible && !win.textDoc
+    readonly property bool toolboxFloating: win.modes.chromeMode === "compact" && !app.homeVisible && toolboxFits
                                             && !win.modes.hudHidden && !textToolsOnKeyboard
     /// In the phone's dock (at the bottom, or the rail at the right held sideways): its first tools, "My tools"
-    readonly property bool toolboxInDock: dockShown && !win.textDoc && !win.modes.replaying
+    readonly property bool toolboxInDock: dockShown && toolboxFits && !win.modes.replaying
     /// A phone held upright with its tools in the dock: undo, redo and the page number float over the page's lower
     /// corners as pills (DockPills.qml); the dock's whole width goes to the tools
     readonly property bool dockPills: toolboxInDock && !dockVertical

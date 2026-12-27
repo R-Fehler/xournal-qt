@@ -274,6 +274,7 @@ ApplicationWindow {
         leftInset: win.insets.left
         rightInset: win.insets.right
         readonly property bool shown: !app.homeVisible && !app.presenting && !win.modes.hudHidden && !markdownPanel.visible
+                                      && !win.modes.readOnlyOn
                                       && ((app.textDocument === "markdown" && app.textEditable) || win.layout.textToolsOnKeyboard)
         visible: shown
         // (a text document: its commands at the end of the row, the top bar; nothing folds, the row scrolls)

@@ -111,7 +111,7 @@ Item {
             id: handTool
             objectName: "handButton"
             parent: toolBank
-            property bool offered: !win.textDoc
+            property bool offered: win.layout.toolboxFits
             iconName: "xopp-hand"
             label: qsTr("Hand")
             tip: qsTr("Hand: scroll with the pen or the mouse (A)")
@@ -601,7 +601,7 @@ Item {
             id: readTool
             objectName: "readButton"
             parent: toolBank
-            property bool offered: !win.textDoc
+            property bool offered: win.modes.readOnlyOffered
             iconName: "xqt-book-open"
             label: qsTr("Read")
             tip: win.withKeys(qsTr("Read: Zen and read only, in full screen (the edges turn the pages)"), "read")

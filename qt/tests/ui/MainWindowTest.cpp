@@ -9572,6 +9572,125 @@ TEST_F(HomeScreenMarkdownTest, aMarkdownFileHasTheFormattingBar) {
     EXPECT_TRUE(find<QQuickItem>("mdTaskList")->property("checked").toBool());
 }
 
+// A .md has two modes, written and read only (qt/docs/features/zen.md, "Read only"; qt/mode-toolsets): the switcher goes
+// from one to the other; read only has reading's tools instead of the formatting, nothing typed or tapped changes the
+// text, and Zen and full screen work with it as in any document
+TEST_F(HomeScreenMarkdownTest, aMarkdownFileIsReadOnlyByTheModeSwitcher) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
+    wait(100);
+    auto* canvas = find<QQuickItem>("canvas");
+    auto* bar = find<QQuickItem>("markdownFormatBar");
+    auto* box = find<QQuickItem>("toolbox");
+    auto* mode = find<QQuickItem>("docModeButton");
+    auto text = [&] { return controller->tabManager().currentSession()->currentText(); };
+    auto reads = [&] { return window->property("readOnlyOn").toBool(); };
+    ASSERT_TRUE(mode->isVisible()) << "a text file can be read only too";
+    EXPECT_EQ(mode->property("mode").toString(), "text") << "no ink in a text file";
+    click(canvas);
+    type("Hello");
+    const std::string before = text();
+    ASSERT_NE(before.find("Hello"), std::string::npos);
+
+    click(mode);
+    wait(300);
+    ASSERT_TRUE(reads());
+    EXPECT_EQ(mode->property("mode").toString(), "read");
+    EXPECT_FALSE(bar->isVisible()) << "no formatting";
+    EXPECT_TRUE(box->isVisible()) << "reading's tools";
+    EXPECT_TRUE(find<QQuickItem>("handButton")->isVisible());
+    EXPECT_FALSE(find<QQuickItem>("toolboxUndoButton")->isVisible());
+    EXPECT_FALSE(controller->canUndo());
+    // Clicked and typed: nothing (the click is a reader's)
+    click(canvas);
+    type("World");
+    key(Qt::Key_Return);
+    key(Qt::Key_Backspace);
+    controller->formatMarkdown("bold", "");
+    EXPECT_FALSE(controller->writeMarkdownTable({QVariant(QStringList{"a", "b"})}, {}));
+    EXPECT_FALSE(controller->insertMarkdownImages({QUrl::fromLocalFile("/nowhere.png")}));
+    controller->undo();
+    EXPECT_EQ(text(), before);
+    // The page's text is no element to select: lifted out, it would be missing from the file
+    controller->selectTool("selectRect");
+    ASSERT_EQ(controller->tool(), "selectRect");
+    click(canvas);
+    EXPECT_EQ(text(), before);
+    controller->selectAllOnPage();
+    EXPECT_EQ(text(), before);
+    // The edges: a screen on, on one continuous page; the next page, on pages
+    controller->firstPage();
+    wait(100);
+    auto* next = find<QQuickItem>("readingNextField");
+    ASSERT_TRUE(next->isVisible());
+    const bool continuous = controller->textContinuous();
+    controller->setTextContinuous(true);
+    wait(300);
+    const double top = canvas->property("contentY").toDouble();
+    click(next);
+    wait(300);
+    EXPECT_GT(canvas->property("contentY").toDouble(), top + canvas->height() * 0.5);
+    controller->setTextContinuous(false);
+    wait(300);
+    ASSERT_GT(controller->pageCount(), 1);
+    controller->firstPage();
+    wait(100);
+    click(next);
+    wait(300);
+    EXPECT_EQ(controller->pageNumber(), 2);
+    EXPECT_EQ(text(), before) << "(pages or one page: the same text)";
+    controller->setTextContinuous(continuous);
+    // Zen and full screen
+    QMetaObject::invokeMethod(window, "setZen", Q_ARG(QVariant, true));
+    wait(100);
+    EXPECT_FALSE(box->isVisible());
+    EXPECT_TRUE(find<QQuickItem>("zenDot")->isVisible());
+    EXPECT_TRUE(reads());
+    QMetaObject::invokeMethod(window, "setZen", Q_ARG(QVariant, false));
+    window->setProperty("fullScreenMode", true);
+    wait(300);
+    EXPECT_TRUE(box->isVisible());
+    EXPECT_TRUE(box->property("floating").toBool());
+    EXPECT_FALSE(bar->isVisible());
+    EXPECT_TRUE(reads());
+    window->setProperty("fullScreenMode", false);
+    wait(300);
+    // Read: the three together; Esc ends them
+    EXPECT_TRUE(find<QObject>("readItem")->property("offered").toBool());
+
+    click(mode);
+    wait(300);
+    EXPECT_FALSE(reads()) << "the one other mode";
+    EXPECT_EQ(mode->property("mode").toString(), "text");
+    EXPECT_TRUE(bar->isVisible());
+    EXPECT_FALSE(box->isVisible());
+    controller->firstPage();
+    wait(100);
+    click(canvas);
+    type("Again");
+    EXPECT_NE(text().find("Again"), std::string::npos) << "written again";
+}
+
+// On a phone a .md has its switch in the dock beside the page number, held sideways too
+TEST_F(HomeScreenMarkdownTest, aPhoneSwitchesAMarkdownFileToReadOnly) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
+    for (const QSize& size: {QSize(412, 915), QSize(915, 412)}) {
+        SCOPED_TRACE(size.width());
+        window->resize(size);
+        wait(400);
+        auto* written = find<QQuickItem>("dockModeButton");
+        ASSERT_TRUE(written->isVisible());
+        click(written);
+        wait(300);
+        EXPECT_TRUE(window->property("readOnlyOn").toBool());
+        EXPECT_FALSE(find<QQuickItem>("dockUndoButton")->isVisible());
+        auto* back = find<QQuickItem>(size.width() < size.height() ? "dockPillMode" : "phoneModeButton");
+        ASSERT_TRUE(back->isVisible());
+        click(back);
+        wait(300);
+        EXPECT_FALSE(window->property("readOnlyOn").toBool());
+    }
+}
+
 // Pictures in a .md (qt/docs/features/md-images.md): the formatting bar's image opens a file picker, a picked file is
 // copied into "kalman.assets/" and linked at the cursor; a pasted picture is saved there as image-….png; picture files
 // dropped on the page are copied and linked. Each is one undo step of the text; undo leaves the files.

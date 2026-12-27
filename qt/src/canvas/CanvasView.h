@@ -185,6 +185,10 @@ public:
     /// Upright again (the double tap, the fits, the chip): about a point of the screen, or the middle
     void resetRotation(std::optional<QPointF> screenAnchor = std::nullopt);
     bool isReadingOnly() const { return readingOnly || replaying; }
+    /// A text file (a .md, a .txt) shown for reading only: a page's text is one element there, so nothing selects
+    /// elements (lifted out of its page, the text would be missing from the file for as long); the select tools are the
+    /// hand
+    bool readsTextFile() const;
 
     // --- the replay of the timeline (qt/docs/features/timeline.md, "Replay") -----------------------------------------
     /// Shows the document as of bar time `at` of `timeline` (built from this view's document), read-only, until

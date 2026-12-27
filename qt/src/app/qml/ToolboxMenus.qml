@@ -329,7 +329,7 @@ Item {
             delegate: AdaptiveMenuItem {
                 required property var modelData
                 objectName: "toolType_" + modelData.type
-                offered: (!win.textDoc || toolTypeMenu.purpose === "replace") && toolTypeMenu.types.indexOf(modelData.type) >= 0
+                offered: (win.layout.toolboxFits || toolTypeMenu.purpose === "replace") && toolTypeMenu.types.indexOf(modelData.type) >= 0
                 text: modelData.name
                 icon.source: app.iconUrl(modelData.icon)
                 onTriggered: toolTypeMenu.chosen(modelData.type)

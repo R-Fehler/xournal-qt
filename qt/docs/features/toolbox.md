@@ -182,7 +182,7 @@ sheet) makes it the one its group shows.
 | full screen (the compact chrome), presenting with the tools | the same toolbox floating 8 px off its edge, rounded, as long as its tools (it ends above the view pill); ⋯ at its end: present, present without controls (presenting: hide the tools; all pages), read only, Zen, search, settings, leave full screen, then **what the top bar holds** (full screen hides it) and **New document** (below, "The top bar"). On a phone too: at the bottom upright (the view pill moves above it), at the right held sideways. Presenting (one screen or the console of two), a rail without a laser pointer of its own leads with one after undo and redo ([presenter-view.md](presenter-view.md), "The laser pointer on the rail"): not an item of the arrangement |
 | phone portrait | the dock at the bottom, the same rail at the bottom edge: the same items scrolling sideways (the one in hand scrolled into view) with **"+"** after them (not pinned: its room goes to the tools), the dock's whole width; undo / redo and the page number float over the page's lower corners as see-through pills that fade while writing ([adaptive-layout.md](adaptive-layout.md), "The phone chrome") |
 | phone held sideways | the same as a rail at the right; the page number is in the app bar (the rail's room goes to the tools) |
-| a text document (`.md`) | no toolbox (no ink): undo and redo lead its format bar |
+| a text document (`.md`) | no toolbox while it is written (no ink): undo and redo lead its format bar; read only: reading's tools, as any document |
 | replaying the writing | no toolbox, and no top bar, its tab or phone dock either: the play bar only ([timeline.md](timeline.md)) |
 
 ## The top bar

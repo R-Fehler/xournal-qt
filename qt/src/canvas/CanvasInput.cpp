@@ -518,7 +518,7 @@ bool CanvasInput::readsWithMouse(QPointF viewPos) const {
         return false;  // (a read-only file or the replay: as before)
     }
     const ToolType toolType = s.getToolHandler()->getToolType();
-    if (isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType) ||
+    if ((!view.readsTextFile() && (isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType))) ||
         toolType == TOOL_LASER_POINTER_PEN || toolType == TOOL_LASER_POINTER_HIGHLIGHTER) {
         return false;  // (the select tools select as they do; the laser points)
     }
@@ -770,15 +770,17 @@ bool CanvasInput::actionStart(const Event& event) {
         return true;
     }
     // A read-only document (a Markdown file shown): every tool is the hand. A document shown for reading only (the
-    // reference beside another one): every tool but the select tools, which select to copy.
-    const bool readingTool = isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType);
+    // reference beside another one): every tool but the select tools, which select to copy
+    // (not in a text file: CanvasView::readsTextFile).
+    const bool selectTool = isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType);
+    const bool readingTool = selectTool && !view.readsTextFile();
     // The laser pointer changes nothing: it points on documents shown for reading too
     const bool laser = toolType == TOOL_LASER_POINTER_PEN || toolType == TOOL_LASER_POINTER_HIGHLIGHTER;
     this->readOnlyPress = (view.getSession().isReadOnly() || (view.isReadingOnly() && !readingTool)) &&
                           toolType != TOOL_HAND && !laser && !snipping;  // (a snip only reads)
     // (the window's read only: a stroke tried with a writing tool is told once, CanvasView::writingRefused)
-    this->refusedPress =
-            this->readOnlyPress && view.isReadingOnly() && !view.getSession().isReadOnly() && !view.replay();
+    this->refusedPress = this->readOnlyPress && !selectTool && view.isReadingOnly() &&
+                         !view.getSession().isReadOnly() && !view.replay();
     if (view.replay() && !snipping) {
         // replaying (qt/docs/features/timeline.md): every tool scrolls, a tap goes to its moment
         this->readOnlyPress = true;

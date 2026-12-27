@@ -2193,7 +2193,7 @@ void CanvasView::selectAllOnPage() {
     // Port of Control::selectAllOnPage
     const size_t pageNr = currentPageNo();
     const auto scope = actingScope(pageNr);
-    if (pageNr >= pages.size()) {
+    if (pageNr >= pages.size() || readsTextFile()) {
         return;
     }
     clearSelection();
@@ -2327,6 +2327,8 @@ bool CanvasView::markdownBoxAt(CanvasPage& page, double x, double y) const {
 }
 
 bool CanvasView::textMode() const { return session.isEditableText() && !isReadingOnly(); }
+
+bool CanvasView::readsTextFile() const { return session.isEditableText() && isReadingOnly(); }
 
 void CanvasView::textPress(CanvasPage& page, double x, double y) {
     if (markdownEditor && (markdownEditor->toggleCheckBox(page, x, y) || markdownEditor->tapAnywhere(page, x, y))) {
