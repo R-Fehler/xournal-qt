@@ -2,8 +2,8 @@
 
 Goes with [the Typst research](README.md). The author's shortlist of what else Rust could bring (2026-12-27): **`.bib`
 support with the references as a table, Loro, iroh, Harper, ocrs**. The author's question with it: which architecture keeps
-Rust so decoupled that all of it can be thrown out and the app still works. **Nothing here is decided or built**; the
-designs are the agent's proposals. None of the five libraries was tried in the app.
+Rust so decoupled that all of it can be thrown out and the app still works. **Nothing here is built, and only what
+is marked so is decided**; the designs are the agent's proposals. None of the five libraries was tried in the app.
 
 ## The libraries
 
@@ -86,7 +86,15 @@ finds papers by title, reads arXiv IDs and downloads from arXiv; it has no list 
 Without Rust the table still works if the reading of `.bib` is C++; only the formatting by styles needs hayagriva.
 Worth deciding first: a small `.bib` reader of our own (C++), needed anyway for replacing one entry's text.
 
-**Decide**: one `.bib` per library, per document, or both? Which styles come with the app?
+**Which `.bib` (decided by the author, 2026-12-27): both**, one for the library and one of a document's own. How, as
+proposed:
+- The library's `.bib` is the default; a document can name its own, as LaTeX users expect.
+- To settle: where a document names its file (front matter `bibliography:` in a `.md`, as Pandoc reads it;
+  `#bibliography("…")` in a `.typ`; a `.xopp` has no place for it yet), and whether a key that its own file lacks is
+  then looked up in the library's (and which wins when both have it: the document's own).
+- The table says which file it shows, and copies an entry from one to the other.
+
+**Decide**: which styles come with the app?
 
 ## 2. Loro: merging and collaboration
 
