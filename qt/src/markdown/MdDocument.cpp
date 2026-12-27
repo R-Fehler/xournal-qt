@@ -8,6 +8,7 @@
 
 #include "md4c.h"
 
+#include "MdHtml.h"
 #include "MdTexDelimiters.h"
 #include "MdText.h"
 
@@ -201,7 +202,7 @@ public:
     }
 
     int enterSpan(MD_SPANTYPE type, void* detail) {
-        uint16_t flag = 0;
+        uint32_t flag = 0;
         switch (type) {
             case MD_SPAN_EM:
                 flag = Emphasis;
@@ -277,7 +278,7 @@ public:
 
     int text(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size) {
         Run r;
-        for (uint16_t f: spans) {
+        for (uint32_t f: spans) {
             r.flags |= f;
         }
         r.link = links.empty() ? -1 : links.back();
@@ -527,7 +528,7 @@ private:
     const tex::Rewritten& rewritten;
     Document doc;
     std::vector<Block*> stack;
-    std::vector<uint16_t> spans;
+    std::vector<uint32_t> spans;
     std::vector<int> links;
     /// The formula being read: its runs wait for its end (endFormula)
     struct Formula {
@@ -593,12 +594,9 @@ Document parsePlain(std::string_view source) {
     }
     return doc;
 }
-}  // namespace
 
-Document parse(std::string_view source) {
-    if (isPlain(source)) {
-        return parsePlain(source);
-    }
+/// A Markdown text as md4c reads it. `extra`: more of its flags.
+Document parseMarkdown(std::string_view source, unsigned extra) {
     // \(…\) and \[…\] (as chat apps write formulas) as $…$ and $$…$$; the places md4c reports are mapped back
     const tex::Rewritten rewritten = tex::rewrite(source);
     const std::string_view parsed = rewritten.changed ? std::string_view(rewritten.text) : source;
@@ -607,7 +605,7 @@ Document parse(std::string_view source) {
     parser.abi_version = 0;
     // GitHub: tables, ~~strike~~, task lists, bare web addresses; [[wiki links]] as in Obsidian / Zettlr; formulas
     // $…$ and $$…$$ as in Obsidian, Zettlr and GitHub (MdMath)
-    parser.flags = MD_DIALECT_GITHUB | MD_FLAG_WIKILINKS | MD_FLAG_LATEXMATHSPANS;
+    parser.flags = MD_DIALECT_GITHUB | MD_FLAG_WIKILINKS | MD_FLAG_LATEXMATHSPANS | extra;
     parser.enter_block = [](MD_BLOCKTYPE t, void* d, void* u) { return static_cast<Builder*>(u)->enterBlock(t, d); };
     parser.leave_block = [](MD_BLOCKTYPE t, void*, void* u) { return static_cast<Builder*>(u)->leaveBlock(t); };
     parser.enter_span = [](MD_SPANTYPE t, void* d, void* u) { return static_cast<Builder*>(u)->enterSpan(t, d); };
@@ -617,6 +615,16 @@ Document parse(std::string_view source) {
     };
     md_parse(parsed.data(), static_cast<MD_SIZE>(parsed.size()), &parser, &builder);
     return builder.take();
+}
+}  // namespace
+
+Document parse(std::string_view source) {
+    if (isPlain(source)) {
+        return parsePlain(source);
+    }
+    Document doc = parseMarkdown(source, 0);
+    html::resolve(doc, [](const std::string& part) { return parseMarkdown(part, MD_FLAG_NOHTMLBLOCKS); });
+    return doc;
 }
 
 std::vector<BlockSpan> topLevelSpans(std::string_view src, const Document& doc) {

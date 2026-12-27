@@ -6,6 +6,7 @@
 
 #include <pango/pango.h>
 
+#include "MdHtml.h"
 #include "MdText.h"
 
 namespace xqt::md {
@@ -14,7 +15,8 @@ namespace {
 using namespace text;
 
 constexpr size_t MAX_PAGES = 1000;
-constexpr uint16_t INLINE_SPANS = Strong | Emphasis | Strike | Code | Link | Underline | Image | Math;
+constexpr uint32_t INLINE_SPANS = Strong | Emphasis | Strike | Code | Link | Underline | Image | Math | Subscript |
+                                  Superscript | Highlight | Styled;
 
 std::string marker(const std::string& kind) { return std::string(CONTINUATION) + " " + kind + " -->\n"; }
 
@@ -56,6 +58,10 @@ public:
                spans[j - 1].begin > contentStart) {
             --j;
         }
+        // (nor between a picture and its caption: a <figure> goes as a whole)
+        if (const size_t f = figureAround(j); spans[f].begin > contentStart) {
+            j = f;
+        }
         if (spans[j].begin > contentStart) {
             return {spans[j].begin, "", marker("block"), 0};
         }
@@ -82,6 +88,9 @@ public:
 private:
     std::optional<Split> inside(size_t k) const {
         const Block& b = doc.root.children[k];
+        if (figureAround(k) != k) {
+            return std::nullopt;
+        }
         switch (b.kind) {
             case BlockKind::Paragraph:
                 return inParagraph(k);
@@ -132,11 +141,22 @@ private:
         for (int l = fits; l >= (n >= 4 ? 1 : 0); --l) {
             const int byte = lines[static_cast<size_t>(l + 1)].start;
             const auto at = sourceOf(it, byte);
-            if (at && *at > contentStart && *at < rest.size() && !startsBlock(lineAt(rest, *at))) {
+            if (at && *at > contentStart && *at < rest.size() && (!startsBlock(lineAt(rest, *at)) || startsFormatting(lineAt(rest, *at)))) {
                 return Split{*at, "", marker("p"), 0};
             }
         }
         return std::nullopt;
+    }
+
+    /// Whether a line begins with "**word" or "<mark>word": no block starts there, though its first character could
+    /// start one (startsBlock).
+    static bool startsFormatting(std::string_view line) {
+        if (line.substr(0, 2) == "**") {
+            return line.size() > 2 && line[2] != '*' && line[2] != ' ';
+        }
+        const size_t close = line.find('>');
+        return line.size() > 1 && line[0] == '<' && line[1] >= 'a' && line[1] <= 'z' && close != std::string_view::npos &&
+               !blank(line.substr(close + 1)) && html::parseTag(line.substr(0, close + 1));
     }
 
     /// The source offset of a byte of an item's text; nothing inside inline formatting (**, links, ...) or where
@@ -160,8 +180,12 @@ private:
             }
             return at->source + static_cast<size_t>(byte - at->start);
         }
-        if (before && (before->flags & at->flags & INLINE_SPANS)) {
-            return std::nullopt;  // between two runs of the same formatting
+        if (at->flags & INLINE_SPANS) {
+            // The start of something formatted: before its marks (all that is between it and a plain text before it)
+            if (!before || (before->flags & INLINE_SPANS) || at->source == NO_SOURCE) {
+                return std::nullopt;
+            }
+            return before->source == NO_SOURCE ? lineStart(rest, at->source) : before->source + before->sourceLength;
         }
         if (at->source != NO_SOURCE) {
             return at->source;
@@ -258,6 +282,16 @@ private:
         const size_t a = s.find_first_not_of(" \t\r\n");
         const size_t z = s.find_last_not_of(" \t\r\n");
         return a != std::string_view::npos && z >= a + 6 && s.substr(a, 4) == "<!--" && s.substr(z - 2, 3) == "-->";
+    }
+
+    /// The <figure> that is open where block k begins (the block that opens it); k if none is.
+    size_t figureAround(size_t k) const {
+        for (size_t i = k; i-- > 0;) {
+            if (const int f = doc.root.children[i].figure; f != 0) {
+                return f > 0 ? i : k;
+            }
+        }
+        return k;
     }
 
     /// Whether block k is the first block after the continuation lines.

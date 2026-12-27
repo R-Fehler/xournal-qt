@@ -7,6 +7,7 @@ in `canvas` (`MarkdownEditor`, `MarkdownSession`, `MarkdownFile`).
 | Class | Job |
 | --- | --- |
 | `MdDocument` | a parsed text (CommonMark + GitHub extensions via md4c) as blocks of formatted runs that know their source range |
+| `MdHtml` | the small set of HTML that is drawn (`<span style>`, `<sub>`, `<figure>`, …); everything else is text |
 | `MdLayout` | a parsed text laid out for a width (Pango, zoom-independent) and drawn with cairo |
 | `MdPaginate` | a text split into pages, each a Markdown text of its own |
 | `MdBox` | Markdown boxes on pages: texts flagged as Markdown (the page's "Markdown" layer, a sticky note's text); registers the renderer and sizer upstream's `TextView` and `Text` ask |

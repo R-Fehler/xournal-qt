@@ -63,6 +63,27 @@ only past that do words break, and a table is never wider than the box and no ce
 Each page lays out the rows it holds on its own, so a table split over pages can have slightly different column
 widths on each page.
 
+## HTML
+A small set of HTML is drawn, for what Markdown has no marks for. It stays in the text as it was typed (also in the
+exported Markdown); the block with the cursor shows its tags dimmed, like any other mark.
+
+| HTML | Drawn as |
+| --- | --- |
+| `<span style="color: #c62828; font-size: 14pt">…</span>` | text in that colour and size. Colours: `#rgb`, `#rrggbb`, `rgb(r, g, b)`, the common names. Sizes: `pt`, `px`, `em`, `%` |
+| `<sub>`, `<sup>`, `<mark>`, `<u>` | subscript, superscript, marked (yellow), underlined |
+| `<br>` | a line break (also in a table's cell) |
+| `<figure>` … `<figcaption>…</figcaption></figure>` | a picture (`![…](…)`, or `<img src="…" alt="…">`) in the middle of the column with its caption below. The two stay on one page |
+| `<details><summary>…</summary>` … `</details>` | the summary, bold with a ▾, and what is in the details below it. Always open: a page cannot fold |
+
+- Between these block tags the text is Markdown, as Pandoc reads it (`markdown_in_html_blocks`).
+- **Everything else is text**, shown as typed: other tags, a tag without its other half, a `<span>` without a colour or
+  a size, an HTML block with any other tag in it.
+- Nothing runs and nothing is loaded: attributes other than the ones above are not looked at (no scripts, no `on…`,
+  no `url()`), and a web picture shows its "Load image" button as everywhere ([md-images.md](md-images.md)).
+
+Code: `qt/src/markdown/MdHtml.*` (read by `md::parse`), drawn by `MdLayout`. Tests:
+`qt/tests/markdown/MdHtmlTest.cpp`.
+
 ## Flowing onto pages
 The page's Markdown text goes on on the next pages when it is longer than the page: while typing, it is split onto
 the pages again, pages are added after them (the same size and background; after a PDF page a plain one), and the

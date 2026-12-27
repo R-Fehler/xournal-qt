@@ -34,10 +34,17 @@ constexpr Color MATH_ERROR(0xc6, 0x28, 0x28);  // (a formula that cannot be laid
 constexpr Color IMAGE_ERROR(0xc6, 0x28, 0x28);  // (the path of a picture that is not there)
 constexpr Color IMAGE_ERROR_BACKGROUND(0xfd, 0xec, 0xea);
 constexpr Color BUTTON_BACKGROUND(0xe3, 0xec, 0xfb);  // ("Load image" of a web picture)
+constexpr Color HIGHLIGHT_BACKGROUND(0xff, 0xf1, 0x9c);  // (<mark>)
 
 constexpr double LINE_SPACING = 1.25;
 constexpr double CODE_LINE_SPACING = 1.15;
 constexpr double PLAIN_LINE_SPACING = 1.2;
+/// <sub> and <sup>: their size and how far below and above the line they are (of the text's size), as TeX's.
+constexpr double SCRIPT_SCALE = 0.7;
+constexpr double SUBSCRIPT_DROP = 0.16;
+constexpr double SUPERSCRIPT_RISE = 0.36;
+/// The text of a caption (of the body's size).
+constexpr double CAPTION_SCALE = 0.92;
 
 guint16 u16(uint8_t c) { return static_cast<guint16>(c * 257); }
 
@@ -166,6 +173,12 @@ PictureSize pictureSize(const images::Info& info, double fontSize, double column
     return p;
 }
 
+/// The size of a run's text in a text of a size: its <span style="font-size: …">, smaller as a sub- or superscript.
+double sizeOf(const Run& r, double textSize) {
+    const double size = (r.size.points > 0 ? r.size.points : textSize) * r.size.scale;
+    return r.flags & (Subscript | Superscript) ? size * SCRIPT_SCALE : size;
+}
+
 struct Ctx {
     Color color;
     bool tight = false;  ///< in a tight list: no space between paragraphs
@@ -176,6 +189,12 @@ double pangoWidth(PangoLayout* l) {
     PangoRectangle logical;
     pango_layout_get_extents(l, nullptr, &logical);
     return logical.width / static_cast<double>(PANGO_SCALE);
+}
+/// Where its text ends on the right (a centered text starts to the right of the layout's left end).
+double pangoRight(PangoLayout* l) {
+    PangoRectangle logical;
+    pango_layout_get_extents(l, nullptr, &logical);
+    return (logical.x + logical.width) / static_cast<double>(PANGO_SCALE);
 }
 double pangoHeight(PangoLayout* l) {
     PangoRectangle logical;
@@ -424,6 +443,11 @@ private:
             const uint32_t n = static_cast<uint32_t>(r.text.size());
             add(&n, sizeof n);
             add(&r.flags, sizeof r.flags);
+            if (r.flags & Styled) {
+                add(&r.color, sizeof r.color);
+                add(&r.size.points, sizeof r.size.points);
+                add(&r.size.scale, sizeof r.size.scale);
+            }
             key += r.text;
             if (drawsPicture(r)) {
                 pictures[k] = images::info(out.links[static_cast<size_t>(r.link)]);
@@ -520,7 +544,7 @@ private:
         std::vector<Run> out;
         out.reserve(runs.size());
         for (const Run& r: runs) {
-            const uint16_t kind = Math | DisplayMath;
+            const uint32_t kind = Math | DisplayMath;
             if (!out.empty() && (r.flags & Math) && (out.back().flags & kind) == (r.flags & kind) &&
                 out.back().link == r.link) {
                 Run& m = out.back();
@@ -580,7 +604,7 @@ private:
                 span.link = r.link;
                 span.start = static_cast<int>(from);
                 const PictureSize size = info.state == images::Info::State::Ok
-                                                 ? pictureSize(info, o.size, o.width, o.blockImage)
+                                                 ? pictureSize(info, sizeOf(r, o.size), o.width, o.blockImage)
                                                  : PictureSize{};
                 if (size.width > 0 && size.height > 0) {
                     s += FORMULA_CHAR;
@@ -655,7 +679,7 @@ private:
             Shape sh;
             sh.from = from;
             sh.shape.formula = formula;
-            sh.shape.size = o.size * MATH_SCALE;
+            sh.shape.size = sizeOf(r, o.size) * MATH_SCALE;
             if (o.width > 0 && formula->width * sh.shape.size > o.width) {
                 sh.shape.size = o.width / formula->width;
             }
@@ -693,6 +717,20 @@ private:
             const Run& r = runs[k];
             const auto from = static_cast<size_t>(sources[k].start);
             const auto to = from + static_cast<size_t>(sources[k].length);
+            const double size = sizeOf(r, o.size);
+            if (size != o.size) {
+                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(size * PANGO_SCALE)), from, to);
+            }
+            if (r.flags & (Subscript | Superscript)) {
+                const double rise = (r.flags & Superscript ? SUPERSCRIPT_RISE : -SUBSCRIPT_DROP) * size / SCRIPT_SCALE;
+                insert(attrs, pango_attr_rise_new(static_cast<int>(rise * PANGO_SCALE)), from, to);
+            }
+            if (r.flags & Highlight) {
+                insert(attrs,
+                       pango_attr_background_new(u16(HIGHLIGHT_BACKGROUND.red), u16(HIGHLIGHT_BACKGROUND.green),
+                                                 u16(HIGHLIGHT_BACKGROUND.blue)),
+                       from, to);
+            }
             if (r.flags & Strong) {
                 insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD), from, to);
             }
@@ -712,7 +750,7 @@ private:
             }
             if (r.flags & Code) {
                 insert(attrs, pango_attr_family_new(st.monoFamily.c_str()), from, to);
-                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(o.size * 0.9 * PANGO_SCALE)), from, to);
+                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(size * 0.9 * PANGO_SCALE)), from, to);
                 insert(attrs,
                        pango_attr_background_new(u16(INLINE_CODE_BACKGROUND.red), u16(INLINE_CODE_BACKGROUND.green),
                                                  u16(INLINE_CODE_BACKGROUND.blue)),
@@ -728,12 +766,16 @@ private:
                 // A formula's source: while it is written (the block with the cursor), or one that cannot be laid
                 // out (in red)
                 insert(attrs, pango_attr_family_new(st.monoFamily.c_str()), from, to);
-                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(o.size * 0.9 * PANGO_SCALE)), from, to);
+                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(size * 0.9 * PANGO_SCALE)), from, to);
                 if (!mathAsSource) {
                     insert(attrs,
                            pango_attr_foreground_new(u16(MATH_ERROR.red), u16(MATH_ERROR.green), u16(MATH_ERROR.blue)),
                            from, to);
                 }
+            }
+            if (r.color >= 0) {
+                const Color c(static_cast<uint32_t>(r.color));
+                insert(attrs, pango_attr_foreground_new(u16(c.red), u16(c.green), u16(c.blue)), from, to);
             }
             if (r.flags & Marker) {
                 insert(attrs, pango_attr_foreground_new(u16(MARKER.red), u16(MARKER.green), u16(MARKER.blue)), from,
@@ -783,7 +825,7 @@ private:
         it.kind = Item::Kind::Text;
         it.x = x;
         it.y = atY;
-        it.width = pangoWidth(l.get());
+        it.width = pangoRight(l.get());
         it.height = pangoHeight(l.get());
         it.layout = std::move(l.layout);
         it.links = std::move(l.links);
@@ -846,10 +888,16 @@ private:
                 margin(st.size);
                 break;
             case BlockKind::Html:
-                html(b, x, w);
+                html(b, x, w, c);
                 break;
             case BlockKind::Table:
                 table(b, x, w, c);
+                break;
+            case BlockKind::Caption:
+                caption(b, x, w, c);
+                break;
+            case BlockKind::Summary:
+                summary(b, x, w, c);
                 break;
             default:
                 for (const Block& child: b.children) {
@@ -862,11 +910,40 @@ private:
         margin(c.tight ? 0 : 0.75 * st.size);
         open();
         const bool block = isImageOnly(b.runs);  // (a picture alone: as wide as the column, no line spacing)
-        auto l = text(b.runs, {st.size, false, false, w, block ? 0.0 : LINE_SPACING, PANGO_ALIGN_LEFT, block});
+        const bool centered = block && (inFigure || b.inFigure);
+        auto l = text(b.runs, {st.size, false, false, w, block ? 0.0 : LINE_SPACING,
+                               centered ? PANGO_ALIGN_CENTER : PANGO_ALIGN_LEFT, block});
         const double h = pangoHeight(l.get());
         mainItem(addText(std::move(l), x, y, c.color));
         y += h;
         margin(c.tight ? 0.15 * st.size : 0.75 * st.size);
+    }
+
+    /// The caption of a <figure>: centered below (or above) its picture.
+    void caption(const Block& b, double x, double w, const Ctx& c) {
+        margin(0.4 * st.size);
+        open();
+        auto l = text(b.runs, {st.size * CAPTION_SCALE, false, false, w, LINE_SPACING,
+                               inFigure || b.inFigure ? PANGO_ALIGN_CENTER : PANGO_ALIGN_LEFT});
+        const double h = pangoHeight(l.get());
+        addText(std::move(l), x, y, c.color);
+        y += h;
+        margin(0.75 * st.size);
+    }
+
+    /// The <summary> of <details>: bold, with the mark of something open. A page cannot fold, so what is in the
+    /// <details> is always shown below it.
+    void summary(const Block& b, double x, double w, const Ctx& c) {
+        margin(0.75 * st.size);
+        open();
+        auto mark = text({Run{"\xe2\x96\xbe"}}, {st.size});  // ▾
+        const double gutter = pangoWidth(mark.get()) + 0.35 * st.size;
+        auto l = text(b.runs, {st.size, true, false, w - gutter});
+        const double h = pangoHeight(l.get());
+        addText(std::move(mark), x, y + baseline(l.get()) - baseline(mark.get()), MUTED);
+        addText(std::move(l), x + gutter, y, c.color);
+        y += h;
+        margin(0.45 * st.size);
     }
 
     void heading(const Block& b, double x, double w, const Ctx& c) {
@@ -1019,7 +1096,14 @@ private:
         margin(c.tight ? 0.15 * st.size : 0.75 * st.size);
     }
 
-    void html(const Block& b, double x, double w) {
+    void html(const Block& b, double x, double w, const Ctx& c) {
+        if (b.known) {  // (<figure>, <details>: the blocks in it)
+            for (const Block& child: b.children) {
+                block(child, x, w, c);
+            }
+            inFigure = b.figure > 0 || (b.figure == 0 && inFigure);
+            return;
+        }
         std::string s = plainText(b);
         const auto first = s.find_first_not_of(" \t\r\n");
         const auto last = s.find_last_not_of(" \t\r\n");
@@ -1396,6 +1480,7 @@ private:
     Layout out;
     Layout::Extent current;  ///< item and parts of the top-level block being laid out
     int nesting = 0;         ///< in a list or quote
+    bool inFigure = false;   ///< between a <figure> and its </figure> (blank lines are between them)
     unsigned continuedListStart = 0;
     size_t top = 0;
     double y = 0;
@@ -1721,15 +1806,16 @@ std::vector<ImageHit> imageRects(const Layout& layout) {
             }
             // Where its character is, on its line's baseline (see pictureSize)
             int line = 0;
-            int xpos = 0;
-            pango_layout_index_to_line_x(it.layout.get(), p.start, false, &line, &xpos);
+            pango_layout_index_to_line_x(it.layout.get(), p.start, false, &line, nullptr);
+            PangoRectangle at;
+            pango_layout_index_to_pos(it.layout.get(), p.start, &at);  // (also in a centered line)
             PangoLayoutIter* iter = pango_layout_get_iter(it.layout.get());
             for (int i = 0; i < line && pango_layout_iter_next_line(iter); ++i) {
             }
             const double base = pango_layout_iter_get_baseline(iter) / static_cast<double>(PANGO_SCALE);
             pango_layout_iter_free(iter);
             out.push_back({link,
-                           Rect{it.x + xpos / static_cast<double>(PANGO_SCALE),
+                           Rect{it.x + std::min(at.x, at.x + at.width) / static_cast<double>(PANGO_SCALE),
                                 it.y + base - (p.height - p.descent), p.width, p.height},
                            true});
         }

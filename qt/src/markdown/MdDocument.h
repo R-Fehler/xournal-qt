@@ -20,7 +20,7 @@ namespace xqt::md {
 constexpr size_t NO_SOURCE = static_cast<size_t>(-1);
 
 /// Inline formatting of a run (combined).
-enum RunFlag : uint16_t {
+enum RunFlag : uint32_t {
     Strong = 1 << 0,
     Emphasis = 1 << 1,
     Strike = 1 << 2,
@@ -32,14 +32,27 @@ enum RunFlag : uint16_t {
     Html = 1 << 8,   ///< raw inline HTML (shown as it is)
     Marker = 1 << 9, ///< Markdown marks shown while editing (the source of the block being edited)
     DisplayMath = 1 << 10,  ///< with Math: a $$…$$ formula (a centered block of its own)
+    Subscript = 1 << 11,    ///< <sub> (the small set of HTML that is read: MdHtml.h)
+    Superscript = 1 << 12,  ///< <sup>
+    Highlight = 1 << 13,    ///< <mark>
+    Styled = 1 << 14,       ///< <span style="…">: Run::color, Run::size
+};
+
+/// The size of a run's text: `scale` times `points` (0: times the size of the text around it).
+struct TextSize {
+    double points = 0;
+    double scale = 1;
+    bool operator==(const TextSize&) const = default;
 };
 
 struct Run {
     std::string text;         ///< as shown (UTF-8): entities decoded, a soft break is a space, a hard break U+2028
-    uint16_t flags = 0;
+    uint32_t flags = 0;
     int link = -1;            ///< index into Document::links (Link / Image)
     size_t source = NO_SOURCE;  ///< offset of the text in the source (NO_SOURCE: made up, e.g. a soft break)
     size_t sourceLength = 0;
+    int32_t color = -1;       ///< 0xRRGGBB (-1: the text's; with Styled)
+    TextSize size;            ///< (with Styled)
 };
 
 enum class BlockKind {
@@ -59,6 +72,8 @@ enum class BlockKind {
     TableRow,
     TableHeaderCell,
     TableCell,
+    Caption,  ///< the text below a picture or beside a table: <figcaption>
+    Summary,  ///< the <summary> of <details>
 };
 
 enum class Align { Default, Left, Center, Right };
@@ -77,6 +92,10 @@ struct Block {
     std::string info;         ///< the fence's info string
     std::string language;     ///< its first word
     bool fenced = false;
+    // HTML blocks (MdHtml.h)
+    bool known = false;       ///< made of <figure> and <details>: drawn as `children`, not as text
+    int figure = 0;           ///< the blocks after it are in its <figure> (1), or no more (-1)
+    bool inFigure = false;    ///< a block in an HTML block's <figure>
     // table cells
     Align align = Align::Default;
 

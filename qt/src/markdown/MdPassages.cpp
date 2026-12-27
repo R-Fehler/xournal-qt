@@ -63,7 +63,7 @@ void walk(const Block& b, std::vector<size_t>& path, std::vector<Passage>& out, 
             return;
         case BlockKind::Paragraph:
         case BlockKind::Html:
-            appendRuns(p, b.runs);
+            appendBlock(p, b);  // (<figure>, <details>: the text in them)
             add(out, std::move(p), b, path);
             return;
         case BlockKind::CodeBlock:

@@ -52,7 +52,7 @@ struct SourceMap {
     int length = 0;
     size_t source = NO_SOURCE;
     size_t sourceLength = 0;
-    uint16_t flags = 0;
+    uint32_t flags = 0;
 };
 
 /// A formula ($…$, $$…$$) in the text of an item: bytes [start, start + length) of its Pango layout's text. A formula
