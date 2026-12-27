@@ -39,6 +39,12 @@ A `qt/input-feel`, B `qt/sidebar`, C `qt/capture` (after B), D `qt/markdown-writ
 `qt/documents-p2`, G `qt/recordings-sidebar`; on the laptop: L1 the Android top bar, L2 the device pass, L3 the
 touchpad glide.
 
+- [x] **E `qt/mode-toolsets`**: a set of tools for each mode, read only that changes nothing (the mode switcher is the
+  one way back), read only for `.md` and `.txt`, smaller bars in a small window. Left: text size and colour in the text
+  mode's set (when block D is merged), the look on a real phone (the device lists of
+  [toolbox.md](qt/docs/features/toolbox.md), [zen.md](qt/docs/features/zen.md) and
+  [adaptive-layout.md](qt/docs/features/adaptive-layout.md)).
+
 ### Noted, not picked for 2027-01 (the author's notes of 2026-12-27; kept so nothing is lost)
 
 Picked or not on the author's picker page; move a point into a block when it is picked.
