@@ -78,15 +78,6 @@ Item {
             icon.source: app.iconUrl("xqt-pages-grid")
             onTriggered: pageGrid.open()
         }
-        // Read only: the pen does not write, the edges turn the pages (qt/docs/features/zen.md)
-        AdaptiveMenuItem {
-            objectName: "toolboxReadOnlyItem"
-            text: qsTr("Read only")
-            icon.source: app.iconUrl("xqt-lock")
-            checkable: true
-            checked: win.modes.readOnlyOn
-            onTriggered: win.modes.readOnly = !win.modes.readOnlyOn
-        }
         // Zen: only the page and the dot (qt/docs/features/zen.md)
         AdaptiveMenuItem {
             objectName: "toolboxZenItem"

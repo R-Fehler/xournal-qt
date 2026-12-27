@@ -192,6 +192,9 @@ class AppController: public QObject {
     Q_PROPERTY(QString adoptableApp READ adoptableApp NOTIFY adoptableChanged)
     /// Making them editable runs (on a worker).
     Q_PROPERTY(bool adopting READ adopting NOTIFY adoptableChanged)
+    /// The window's read only (ViewModes.qml sets it; qt/docs/features/zen.md, "Read only"): nothing here changes the
+    /// document, and no tool that writes is taken (refuseWhileReading)
+    Q_PROPERTY(bool readingMode READ isReadingMode WRITE setReadingMode NOTIFY readingModeChanged)
     Q_PROPERTY(bool canUndo READ canUndo NOTIFY undoRedoChanged)
     Q_PROPERTY(bool canRedo READ canRedo NOTIFY undoRedoChanged)
     Q_PROPERTY(QString tool READ tool NOTIFY toolChanged)
@@ -439,6 +442,10 @@ public:
     /// Read a document again from its files (changed by another program): the tab keeps its place and page. False if
     /// it could not be read (the tab stays as it was, with a message).
     bool reloadDocument(xqt::DocumentSession* s);
+    bool isReadingMode() const { return readingMode; }
+    void setReadingMode(bool on);
+    /// Read only is on: true, and the window says so (refusedWhileReading). What changes the document asks this first.
+    Q_INVOKABLE bool refuseWhileReading();
     bool canUndo() const;
     bool canRedo() const;
     QString tool() const;
@@ -1584,6 +1591,11 @@ Q_SIGNALS:
     void savingChanged();
     void anySavingChanged();
     void undoRedoChanged();
+    void readingModeChanged();
+    /// Something that changes the document was tried while read only is on (a key, a tool): the window names the way back
+    void refusedWhileReading();
+    /// A new document is made to be written in (a new document, a quick note): the window leaves read only
+    void newDocumentStarted();
     void toolChanged();
     /// The curtain came or went, or its handles did (also: another tab)
     void curtainChanged();
@@ -1741,6 +1753,12 @@ private:
     mutable std::shared_ptr<const xqt::FuzzyQuery> fuzzyParsed;
     xqt::DocumentSession* session() const;
     xqt::CanvasView* canvas() const;
+    bool readingMode = false;
+    QString toolBeforeReading;   ///< the tool in hand when read only began, back in hand when it ends
+    QString entryBeforeReading;  ///< its toolbox entry ("": none)
+    /// Takes a tool, or the toolbox's entry, also while reading (selectTool and applyToolEntry refuse those that write)
+    void takeTool(const QString& tool);
+    bool takeToolEntry(const QString& id);
     /// The current document is a text file: its pages follow its text (no page operations, no ink, no images).
     bool textPagesFixed() const;
     /// Presenting: the view that presents (the current one; another tab takes it over)

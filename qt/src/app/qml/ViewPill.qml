@@ -92,7 +92,7 @@ Pane {
         // The document's mode, one button that cycles (DocModeButton.qml)
         DocModeButton {
             objectName: "docModeButton"
-            visible: win.modes.docModeOffered && !viewPill.tight
+            visible: win.modes.docModeOffered  // (also in the narrowest pill: the one way out of read only)
         }
         ToolSeparator { visible: win.modes.docModeOffered && !viewPill.tight }
         // Undo and redo while the tool bar is not shown (it leads with them otherwise: one place at a time)

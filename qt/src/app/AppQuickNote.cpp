@@ -46,6 +46,7 @@ bool AppController::quickNoteAt(const QDateTime& when) {
         if (!createDocumentAt(inbox / (stem + (pdfOnly() ? ".pdf" : ".xopp")))) {
             return false;
         }
+        Q_EMIT newDocumentStarted();
         // Ready for the pen (the toolbox's pen used last; the pen in hand stays)
         if (tool() != QLatin1String("pen")) {
             takeToolOfType("pen");

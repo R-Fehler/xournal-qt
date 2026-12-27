@@ -338,6 +338,7 @@ Item {
             CheckBox {
                 id: removeBox
                 objectName: "extractRemove"
+                visible: !win.modes.readOnlyOn
                 enabled: extractDialog.pages.length < app.pageCount
                 text: extractDialog.pages.length === 1 ? qsTr("Remove the page from this document")
                                                        : qsTr("Remove the pages from this document")

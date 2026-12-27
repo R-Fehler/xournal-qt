@@ -53,7 +53,7 @@ void AppController::syncTemplates() const {
 }
 
 bool AppController::canInsertTemplate() const {
-    return session() && !session()->isReadOnly() && !textPagesFixed() && textDocument().isEmpty();
+    return !readingMode && session() && !session()->isReadOnly() && !textPagesFixed() && textDocument().isEmpty();
 }
 
 QVariantMap AppController::templateDraft(int page, bool appWide) const {

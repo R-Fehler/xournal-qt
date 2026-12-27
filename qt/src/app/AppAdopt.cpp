@@ -122,7 +122,7 @@ void AppController::declineAdoption() {
 
 void AppController::adoptAnnotations() {
     DocumentSession* s = session();
-    if (!s || adoptRunning) {
+    if (!s || adoptRunning || refuseWhileReading()) {
         return;
     }
     const QString title = tr("Adopt annotations");

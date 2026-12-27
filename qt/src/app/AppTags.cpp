@@ -77,7 +77,7 @@ QVariantMap AppController::documentTags(const QString& path) const {
 bool AppController::setDocumentTags(const QString& path, const QStringList& wanted) {
     const fs::path file = pathOf(path);
     const QString title = tr("Tags not changed");
-    if (!isPdfFile(file)) {
+    if (!isPdfFile(file) || refuseWhileReading()) {
         return false;
     }
     QStringList list;

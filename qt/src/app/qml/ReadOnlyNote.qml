@@ -5,7 +5,9 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// Read only: the first stroke tried says so, once until read only is turned off, at the pen; it fades
+// Read only: the first stroke tried says so, once until read only is turned off, at the pen; a key that changes the
+// document or takes a tool that writes says it every time, over the page's lower edge. It names the mode switcher, the one
+// way back (qt/docs/features/zen.md, "Read only"), and fades.
 Rectangle {
     id: readOnlyNote
     objectName: "readOnlyNote"
@@ -33,15 +35,19 @@ Rectangle {
         width: Math.min(implicitWidth, readOnlyNote.width - 28)
         wrapMode: Text.Wrap
         horizontalAlignment: Text.AlignHCenter
-        text: win.modes.zenShown ? qsTr("Read only — tap the dot to write")
-              : win.modes.chromeMode === "compact" ? qsTr("Read only — ⋯ → Read only to write")
-              : qsTr("Read only — ⋮ → View → Read only to write")
+        text: win.modes.zenShown ? qsTr("Read only — to write, hold the dot (the mode switcher)")
+                                 : qsTr("Read only — to write, tap the mode switcher (the eye by the page number)")
         color: "#ffffff"
         font.pixelSize: 14
     }
     function tell(pos) {
         if (told) return
         told = true
+        say(pos)
+    }
+    /// Nothing was changed by a key or a command: said where the switcher is seen too
+    function tellRefused() { say(Qt.point(canvas.width / 2, canvas.height - 56)) }
+    function say(pos) {
         ++toldCount
         at = pos
         noteFade.restart()
@@ -54,6 +60,15 @@ Rectangle {
     }
     Connections {
         target: win
-        function onReadOnlyOnChanged() { if (!win.modes.readOnlyOn) readOnlyNote.told = false }
+        function onReadOnlyOnChanged() {
+            if (win.modes.readOnlyOn) return
+            readOnlyNote.told = false
+            noteFade.stop()
+            readOnlyNote.opacity = 0  // (writes again: the note would be wrong)
+        }
+    }
+    Connections {
+        target: app
+        function onRefusedWhileReading() { readOnlyNote.tellRefused() }
     }
 }

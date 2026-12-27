@@ -45,7 +45,7 @@ Item {
         }
         zenByHand = on
     }
-    /// Read only (⋮ → View → Read only, the dot's pill, the floating toolbox's ⋯): the page cannot be written on, the
+    /// Read only (the mode switcher, Read): the page cannot be written on, the
     /// pen and the fingers scroll, PDF text can still be selected and copied; the edges turn the pages. Anywhere, with
     /// or without Zen and full screen; off again when the home screen is shown.
     property bool readOnly: false
@@ -95,17 +95,12 @@ Item {
         if (m === "text") app.writeMarkdownOnPage()
         else if (app.markdownOnPage) app.endMarkdownOnPage()
     }
-    /// A tool that writes taken while reading (the tool bar, its keys): ink again, the document is to be written in
-    /// (a mouse only selects text while reading; the author, 2026-12-17: "on a desktop without a touchscreen… how do
-    /// i draw on the page"). The hand, the select tools and the laser keep reading.
-    Connections {
-        target: app
-        function onToolChanged() {
-            const t = app.tool
-            if (modes.readOnlyOn && !modes.replaying && t !== "hand" && t !== "none" && t.indexOf("select") !== 0
-                    && t.indexOf("laser") !== 0)
-                modes.readOnly = false
-        }
+    // Read only locks the document for the whole window: the controller refuses what would change it, and the tools that
+    // write (qt/docs/features/zen.md, "Read only"). The mode switcher is the way back (Read ends with its own keys).
+    Binding { target: app; property: "readingMode"; value: modes.readOnlyOn }
+    onReadOnlyOnChanged: {
+        // (what is written beside the page is kept, as on the page)
+        if (readOnlyOn && markdownPanel.visible) markdownPanel.close(true)
     }
     /// ink → text → read → ink (the Zen dot held)
     function cycleDocMode() { setDocMode(docMode === "ink" ? "text" : docMode === "text" ? "read" : "ink") }
@@ -211,6 +206,8 @@ Item {
             modes.zenByHand = false
             modes.readStarted = false
         }
+        // (a new document or a quick note is made to be written)
+        function onNewDocumentStarted() { modes.readOnly = false }
         function onPresentingChanged() { if (!app.presenting) modes.presentClean = false }
     }
 }

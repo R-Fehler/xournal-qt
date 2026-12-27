@@ -2521,10 +2521,10 @@ TEST_F(AdaptiveLayoutTest, toolBarPictures) {
 TEST_F(AdaptiveLayoutTest, moreMenuRepeatsNoButton) {
     openDocument();
     for (const char* gone: {"settingsItem", "fullScreenItem", "presentItem", "allPagesItem", "insertImageItem",
-                            "insertStickyNoteItem", "openExternallyItem", "editAsNotesItem", "hideToolbarItem"}) {
+                            "insertStickyNoteItem", "openExternallyItem", "editAsNotesItem", "hideToolbarItem", "readOnlyItem"}) {
         EXPECT_EQ(window->findChild<QObject*>(gone), nullptr) << gone << " is a button: not in ⋮ too";
     }
-    for (const char* kept: {"presentCleanItem", "insertPagesItem", "readItem", "zenItem", "readOnlyItem", "allDocumentsItem",
+    for (const char* kept: {"presentCleanItem", "insertPagesItem", "readItem", "zenItem", "allDocumentsItem",
                             "toolboxPositionMenu"}) {
         EXPECT_NE(window->findChild<QObject*>(kept), nullptr) << kept << " differs from any button: kept";
     }

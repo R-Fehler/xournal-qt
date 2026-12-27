@@ -235,7 +235,7 @@ Rectangle {
         TouchpadMomentum { flickable: list }
         property RaceWatch race: RaceWatch { flickable: list }
         // At the end: add pages
-        footer: AppendPages { width: list.width; visible: !app.homeVisible }
+        footer: AppendPages { width: list.width; visible: !app.homeVisible && !win.modes.readOnlyOn }
 
         Keys.onShortcutOverride: function(event) { event.accepted = pageKeys.isPageKey(event) }
         Keys.onPressed: function(event) {

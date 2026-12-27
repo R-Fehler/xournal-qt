@@ -103,6 +103,8 @@ public:
     bool focused() const;
     bool editing() const;
     void setEditing(bool on);
+    /// The window's read only: the reference is not written in either (its own switch keeps what was chosen)
+    void setLocked(bool on);
     void setFocused(bool on);
     bool hasSelection() const;
     double ratio() const;
@@ -187,6 +189,7 @@ private:
     std::unique_ptr<PagesModel> pages;
     std::unique_ptr<CanvasActions> edits;
     DocumentSession* shownSession = nullptr;
+    bool locked = false;
     std::vector<QMetaObject::Connection> connections;
     bool focus = false;
     bool gridShown = false;

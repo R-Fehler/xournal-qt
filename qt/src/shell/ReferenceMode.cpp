@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <utility>
 
 #include <QUrl>
 
@@ -178,7 +179,13 @@ void ReferenceMode::setScrollLocked(bool on) {
     relock();
 }
 
-bool ReferenceMode::editable() const { return shownSession && !shownSession->isReadOnly(); }
+bool ReferenceMode::editable() const { return shownSession && !shownSession->isReadOnly() && !locked; }
+
+void ReferenceMode::setLocked(bool on) {
+    if (std::exchange(locked, on) != on) {
+        Q_EMIT changed();
+    }
+}
 
 QObject* ReferenceMode::view() const { return shownView.data(); }
 CanvasView* ReferenceMode::canvas() const { return shownView.data(); }

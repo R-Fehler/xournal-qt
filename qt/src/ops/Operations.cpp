@@ -232,7 +232,7 @@ DocumentSession& Context::readable() const {
 
 DocumentSession& Context::writable() const {
     DocumentSession& s = readable();
-    if (s.isReadOnly() || s.isReplaying()) {
+    if (s.isReadOnly() || s.isReplaying() || (operations.readingOnly && operations.readingOnly())) {
         throw Error(Error::Kind::ReadOnly, QStringLiteral("the document cannot be changed now (read only)"));
     }
     return s;

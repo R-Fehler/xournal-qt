@@ -188,6 +188,8 @@ public:
     void add(const QString& name, const QString& opClass, bool writes, Handler handler);
     const Info* find(const QString& name) const;
     QStringList names() const;
+    /// The window's read only (qt/docs/features/zen.md): the document of these operations cannot be changed now
+    std::function<bool()> readingOnly;
 
 private:
     std::map<QString, Info> table;

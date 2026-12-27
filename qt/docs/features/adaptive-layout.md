@@ -206,7 +206,7 @@ whether a bar shows it or not (the bars are the user's to arrange, ⋮ is not; [
 | **Export ▸** | Export as plain PDF…, Export pages as pictures…, Export for the archive…, Export as Markdown |
 | **Page ▸** (not for text files) | Insert pages…, Background of this page…, Page size…, Space for notes…, Start a chapter here…, Rotate ▸, … |
 | **Tools ▸** (not for text files) | Hand, Select, Snip, Mark PDF text, Write on the page, Setsquare / compass, The finger draws; Image, Stickers, Add a page, Record audio (the bars' buttons: `moreCmd_<name>`) |
-| **View ▸** | Search, Full screen, Present, All open documents (not in the phone chrome), Page layout… (where the view pill has no button for it), Curtain, Spotlight, Present without controls (Ctrl+F5), Zen, Read only, Read, Dark pages ▸, Replay the writing, Toolbox position ▸ (not in the phone classes) |
+| **View ▸** | Search, Full screen, Present, All open documents (not in the phone chrome), Page layout… (where the view pill has no button for it), Curtain, Spotlight, Present without controls (Ctrl+F5), Zen, Read, Dark pages ▸, Replay the writing, Toolbox position ▸ (not in the phone classes) |
 | **Help ▸** | Introduction, Tutorial, Keyboard shortcuts |
 | **Settings** | |
 
@@ -373,8 +373,8 @@ first key, " (Ctrl+P)", for the other tips, the menus and sentences). No label w
 text; the keys that cannot be changed (Esc, Enter, Space, the format bar's Ctrl+B …) are written as they are.
 
 Zen hides everything; its dot and the dot's pill bring the controls back ([zen.md](zen.md)). Zen: the top bar (on every
-screen, phones too), ⋮ → View → Zen, Ctrl+Alt+Z, the floating toolbox's ⋯; Android's Back leaves it. Read only: ⋮ →
-View → Read only, the dot's pill, the floating toolbox's ⋯.
+screen, phones too), ⋮ → View → Zen, Ctrl+Alt+Z, the floating toolbox's ⋯; Android's Back leaves it. Read only: the
+mode switcher (the view pill's, on a phone the page pill's or, held sideways, the app bar's; the Zen dot held).
 
 ## Panels
 
@@ -590,7 +590,7 @@ upright):
 | left | the library (`phoneHomeButton`) |
 | middle | the document's title (`phoneTitle`, elided in the middle, ● when it has changes) with small dots for the open documents under it (`phoneTabDots`; more than 12: "3 / 14"). A **swipe along the title** (`phoneTabSwipe`, 40 px): to the left the next document, to the right the previous one (round the ends); only there, the page keeps every touch and the top bar scrolls |
 | the top bar | **the same top bar as on a larger screen** (its items in the user's order, scrolling, "+" at its end; `phoneToolsSlot`): upright (a bar narrower than 600 px) a row of its own under the title (the app bar is then 48 px + the top bar's 56 taller); held sideways in the row between the title (a quarter of the width) and the tab count. Zen is on it |
-| held sideways | the page number (`phonePageButton`: all pages), before the tab count: the dock at the side gives its room to the tools |
+| held sideways | the document's mode (`phoneModeButton`) and the page number (`phonePageButton`: all pages), before the tab count: the dock at the side gives its room to the tools |
 | right | the **tab count** (`phoneTabCount`, the number in a square): a tap shows all open documents (after the double-tap time, like the zoom %, so a double tap does not flash them); a **double tap** goes back to the document used before (Alt+Tab: `app.previousUsedTab()`, the order of use kept by `TabManager::usedOrder`); a **long press** lists the documents used lately, the current one first (`recentTabsMenu`, a sheet) |
 | far right | ⋮, the top bar's own (`toolEnd` goes into `phoneAppBar.moreSlot`) |
 

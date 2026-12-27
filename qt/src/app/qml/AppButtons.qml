@@ -33,6 +33,9 @@ Item {
         openExternally: openExternallyTool,
         share: shareTool, print: printTool, bookmark: bookmarkTool, favourite: favouriteTool, tags: tagsTool
     })
+    /// What changes the document: not for the time of read only (⋮; the bars of reading hold none of them,
+    /// ToolboxModel::appItemNamesOf)
+    readonly property var changing: ["image", "sticker", "addPage", "write", "geometry", "touchDrawing", "record", "tags"]
     /// The buttons of the moment: not items of the arrangement; at the top bar's end while they are offered
     readonly property var momentary: ["emoji", "editAsNotes", "openExternally"]
     Component.onCompleted: {

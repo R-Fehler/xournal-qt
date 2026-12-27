@@ -92,6 +92,9 @@ bool AppController::setTodoIn(DocumentSession& s, const QString& rawText, int oc
 }
 
 bool AppController::setTodoDone(const QString& path, const QString& rawText, int occurrence, bool done) {
+    if (refuseWhileReading()) {
+        return false;
+    }
     const fs::path file = pathOf(path);
     const QString title = tr("To-do not changed");
     // Open in a tab: there, one undo step
@@ -243,7 +246,7 @@ bool AppController::todoStampArmed() const { return todostamp::isArmed(); }
 
 void AppController::startTodoStamp() {
     DocumentSession* s = session();
-    if (!s || s->isReadOnly() || !canvas()) {
+    if (!s || s->isReadOnly() || !canvas() || refuseWhileReading()) {
         return;
     }
     if (!todostamp::isArmed()) {
@@ -272,7 +275,7 @@ void AppController::endTodoStamp(bool restore) {
     const bool wasArmed = todostamp::isArmed();
     todostamp::disarm();
     if (restore && !previous.isEmpty() && context().getToolHandler()->getToolType() == TOOL_HAND) {
-        selectTool(previous);
+        takeTool(previous);
     }
     if (wasArmed || restore) {
         Q_EMIT todoStampChanged();

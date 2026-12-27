@@ -163,6 +163,11 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
         }
+        // The document's mode, beside the page number as in the pills (DocModeButton.qml)
+        DocModeButton {
+            objectName: "phoneModeButton"
+            visible: bar.pageShown && win.modes.docModeOffered
+        }
         // The page number (a phone held sideways: the dock at the side gives its room to the tools): all pages
         ToolButton {
             objectName: "phonePageButton"

@@ -5312,7 +5312,7 @@ TEST_F(MainWindowTest, theCanvasKeepsItsInputWhilePdfTextIsSelected) {
 
 // Reading with a mouse (qt/docs/features/zen.md, "Selecting text with the mouse"): the left button selects PDF text as
 // in any reader (a drag from a word, two clicks the word); the right one opens the menu only; the pen in hand draws
-// nothing; a tool that writes taken from the bar ends read only.
+// nothing, and none that writes is taken; the mode switcher is the way back to ink.
 TEST_F(MainWindowTest, readingTheLeftButtonSelectsTextAndTheRightOpensTheMenu) {
     ASSERT_TRUE(controller->openPath(fixturePath(u8"packaged_xopp/pdfBackground/old.xopp")));
     wait(100);
@@ -5387,11 +5387,14 @@ TEST_F(MainWindowTest, readingTheLeftButtonSelectsTextAndTheRightOpensTheMenu) {
     QMetaObject::invokeMethod(pill, "close");
     wait(100);
 
-    // The pen taken from the bar: ink again, and the left button draws
+    // A tool that writes is not taken; the mode switcher: ink again, and the left button draws
     controller->selectTool("highlighter");
-    controller->selectTool("pen");
+    wait(50);
+    EXPECT_EQ(controller->tool(), "pen");
+    EXPECT_TRUE(window->property("readOnlyOn").toBool()) << "a tool does not end read only";
+    QMetaObject::invokeMethod(find<QObject>("docModeButton"), "clicked");
     until([&] { return !window->property("readOnlyOn").toBool(); });
-    EXPECT_FALSE(window->property("readOnlyOn").toBool()) << "a tool that writes ends read only";
+    EXPECT_FALSE(window->property("readOnlyOn").toBool());
     wait(200);
     QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, beside);
     for (int k = 1; k <= 4; ++k) {

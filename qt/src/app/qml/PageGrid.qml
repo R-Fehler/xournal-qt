@@ -20,6 +20,8 @@ Rectangle {
     property real cellTarget: 200
     /// Touch: taps select pages instead of opening them.
     property bool selectionMode: false
+    /// The window's read only: pages are looked at, copied and printed, not changed
+    readonly property bool reading: win.modes.readOnlyOn
     /// The phone chrome (its page number opens the grid): the contents and the zoom are here, the columns follow the
     /// pinch (no − / +: no room)
     property bool phoneTools: false
@@ -97,7 +99,7 @@ Rectangle {
         // Add pages at the end, and room so the last row is not under the zoom controls
         footer: Column {
             width: grid.width
-            AppendPages { width: parent.width }
+            AppendPages { width: parent.width; visible: !pageGrid.reading }
             Item { width: 1; height: 80 }
         }
         ScrollBar.vertical: ScrollBar { minimumSize: 0.05 }
@@ -311,9 +313,9 @@ Rectangle {
             }
             ToolSeparator {}
             ToolButton { text: qsTr("Copy"); enabled: app.pages.selectionCount > 0; onClicked: app.copyPages(app.pages.selectedPages()) }
-            ToolButton { text: qsTr("Cut"); enabled: app.pages.selectionCount > 0; onClicked: app.cutPages(app.pages.selectedPages()) }
-            ToolButton { text: qsTr("Paste"); enabled: app.copiedPages > 0; onClicked: app.pastePages(-1) }
-            ToolButton { text: qsTr("Duplicate"); enabled: app.pages.selectionCount > 0; onClicked: app.duplicatePages(app.pages.selectedPages()) }
+            ToolButton { text: qsTr("Cut"); visible: !pageGrid.reading; enabled: app.pages.selectionCount > 0; onClicked: app.cutPages(app.pages.selectedPages()) }
+            ToolButton { text: qsTr("Paste"); visible: !pageGrid.reading; enabled: app.copiedPages > 0; onClicked: app.pastePages(-1) }
+            ToolButton { text: qsTr("Duplicate"); visible: !pageGrid.reading; enabled: app.pages.selectionCount > 0; onClicked: app.duplicatePages(app.pages.selectedPages()) }
             ToolButton {
                 objectName: "printSelectedButton"
                 text: qsTr("Print")
@@ -323,6 +325,7 @@ Rectangle {
             IconButton {
                 id: rotateLeftButton
                 objectName: "pageGridRotateLeft"
+                visible: !pageGrid.reading
                 iconName: "xqt-rotate-left"
                 implicitWidth: 44; implicitHeight: 44
                 readonly property var rotation: (app.pages.selectionCount, actionBar.visible ? app.rotationOf(app.pages.selectedPages()) : ({}))
@@ -332,6 +335,7 @@ Rectangle {
             }
             IconButton {
                 objectName: "pageGridRotateRight"
+                visible: !pageGrid.reading
                 iconName: "xqt-rotate-right"
                 implicitWidth: 44; implicitHeight: 44
                 tip: rotateLeftButton.rotation.possible === false && (rotateLeftButton.rotation.reason || "") !== ""
@@ -341,6 +345,7 @@ Rectangle {
             }
             ToolButton {
                 text: qsTr("Delete")
+                visible: !pageGrid.reading
                 enabled: app.pages.selectionCount > 0 && app.pages.selectionCount < app.pages.count
                 onClicked: app.deletePages(app.pages.selectedPages())
             }
@@ -384,7 +389,7 @@ Rectangle {
                     }
                     AdaptiveMenuItem {
                         objectName: "pageGridInsertFileItem"
-                        offered: app.canInsertTemplate
+                        offered: app.canInsertTemplate && !pageGrid.reading
                         text: qsTr("Insert pages from a file…")
                         icon.source: app.iconUrl("xqt-import")
                         onTriggered: win.actions.openPageFiles("insert", filesMenu.chosen)
@@ -393,6 +398,7 @@ Rectangle {
             }
             ToolSeparator {}
             IconButton {
+                visible: !pageGrid.reading
                 iconName: "xopp-edit-undo"; tip: qsTr("Undo page change") + win.keyNote("undo")
                 implicitWidth: 44; implicitHeight: 44
                 enabled: app.canUndoPages

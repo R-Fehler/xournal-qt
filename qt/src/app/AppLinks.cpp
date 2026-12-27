@@ -585,6 +585,9 @@ void AppController::rewriteLinksAfter(const std::vector<std::pair<fs::path, fs::
 }
 
 bool AppController::updateFoundLink() {
+    if (refuseWhileReading()) {
+        return false;
+    }
     Relink r = std::exchange(relink, {});
     if (!r.source || r.target.empty()) {
         return false;
@@ -597,6 +600,9 @@ bool AppController::updateFoundLink() {
 }
 
 bool AppController::relinkTo(const QUrl& file) {
+    if (refuseWhileReading()) {
+        return false;
+    }
     Relink r = std::exchange(relink, {});
     const fs::path target(file.toLocalFile().toStdString());
     if (!r.source || target.empty() || tabs->indexOf(r.source) < 0) {

@@ -335,7 +335,7 @@ void AppController::writePageFiles(DocumentSession& s, std::vector<std::pair<fs:
 
 bool AppController::extractPages(const QList<int>& list, const QString& name, bool asPdf, bool remove) {
     DocumentSession* s = session();
-    if (!s || !extractDraft(list).value(QStringLiteral("offered")).toBool()) {
+    if (!s || !extractDraft(list).value(QStringLiteral("offered")).toBool() || (remove && refuseWhileReading())) {
         return false;
     }
     if (s->isProtected() && !asPdf) {

@@ -109,7 +109,7 @@ Item {
     // (A is the hand's key otherwise: the tools' keys are off while replaying)
     Shortcut { objectName: "replayAudioShortcut"; sequence: "A"; enabled: win.modes.replaying && !app.homeVisible && app.timeline.hasRecordings; onActivated: app.timeline.toggleAudio() }
     // Recording (qt/docs/features/audio.md): starts or stops it for this document
-    Shortcut { sequences: win.keysOf("record"); enabled: app.audio.available && !app.homeVisible; onActivated: app.audio.toggleRecording() }
+    Shortcut { sequences: win.keysOf("record"); enabled: app.audio.available && !app.homeVisible; onActivated: if (app.audio.recording || !app.refuseWhileReading()) app.audio.toggleRecording() }
     // Document shortcuts do nothing while the home screen is shown.
     readonly property bool docKeys: !app.homeVisible && !app.markdownActive && !win.modes.replaying
     Shortcut { sequences: win.keysOf("undo"); enabled: docKeys; onActivated: app.undo() }
@@ -200,7 +200,7 @@ Item {
     Shortcut { sequences: win.keysOf("snipLasso"); enabled: toolKeys; onActivated: app.startSnip("lasso") }
     Shortcut { sequences: win.keysOf("copyInkText"); enabled: toolKeys; onActivated: win.toolGroups.activate("text", "copyInkText") }
     Shortcut { sequences: win.keysOf("toolHand"); enabled: toolKeys; onActivated: app.selectTool("hand") }
-    Shortcut { sequences: win.keysOf("insertImage"); enabled: toolKeys; onActivated: imageDialog.open() }
+    Shortcut { sequences: win.keysOf("insertImage"); enabled: toolKeys; onActivated: if (!app.refuseWhileReading()) imageDialog.open() }
     // The curtain: out or away again (whatever is out); Esc hides its handles first (escapeStep)
     Shortcut { sequences: win.keysOf("curtain"); enabled: toolKeys && !win.textDoc; onActivated: app.toggleCurtain(app.curtain !== "" ? "" : "curtain") }
     Shortcut { sequences: win.keysOf("spotlight"); enabled: toolKeys && !win.textDoc; onActivated: app.toggleCurtain("spotlight") }

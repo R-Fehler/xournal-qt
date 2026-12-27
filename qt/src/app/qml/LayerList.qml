@@ -50,7 +50,7 @@ Item {
                     implicitWidth: panel.target; implicitHeight: panel.target
                     icon.width: 19; icon.height: 19
                     icon.color: row.layerVisible ? "#3c4043" : "#9aa0a6"
-                    enabled: !row.isBackground
+                    enabled: !row.isBackground && !win.modes.readOnlyOn
                     opacity: row.isBackground ? 0.35 : 1
                     onClicked: app.layers.setVisible(row.index, !row.layerVisible)
                 }
@@ -77,7 +77,7 @@ Item {
                     tip: qsTr("More")
                     implicitWidth: panel.target; implicitHeight: panel.target
                     icon.width: 18; icon.height: 18
-                    visible: !row.isBackground
+                    visible: !row.isBackground && !win.modes.readOnlyOn
                     onClicked: Popups.openAt(layerMenu)
                     AdaptiveMenu {
                         id: layerMenu
@@ -114,12 +114,14 @@ Item {
         spacing: 4
         Button {
             objectName: "addLayerButton"
+            visible: !win.modes.readOnlyOn
             text: qsTr("New layer")
             Layout.fillWidth: true
             onClicked: app.layers.addLayer(false)
         }
         IconButton {
             objectName: "showAllLayersButton"
+            visible: !win.modes.readOnlyOn
             iconName: "xqt-eye"
             tip: qsTr("Show all layers")
             implicitWidth: Math.max(38, panel.target); implicitHeight: Math.max(38, panel.target)

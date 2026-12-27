@@ -278,12 +278,12 @@ screen."
 
 - **Zen** (`win.modes.zen`): only the page and a faint dot in its lower left corner; everything around the page is hidden
   (`win.modes.hudHidden`: this toolbox, docked or floating, the top bar, the tabs, the sidebar's arrow, the pills). The
-  tool in hand keeps writing, P, H, E, T take the tools. The dot's pill: Show controls, Read only, the page number,
+  tool in hand keeps writing, P, H, E, T take the tools. The dot's pill: the mode, the page number,
   fit the width / the whole page. ⋮ → View → Zen, the top bar's Zen, Ctrl+Alt+Z, the floating toolbox's ⋯;
   automatic in a tiny window (leaving it there is remembered for the class). Esc leaves it.
-- **Read only** (`win.modes.readOnly`; anywhere, with or without Zen or full screen; ⋮ → View → Read only, the dot's pill,
-  the floating toolbox's ⋯ → "Read only"). The tools stay where they are (Zen hides them, read only does not). While it
-  is on:
+- **Read only** (`win.modes.readOnly`; anywhere, with or without Zen or full screen; the mode switcher, [zen.md](zen.md)).
+  The toolbox stays, with reading's tools ("A set for each mode"). Nothing changes the document, no tool that writes is
+  taken. While it is on:
   - the page cannot be written on (`DocumentCanvas.readingOnly`): the pen and the fingers scroll, PDF text can still be
     selected, copied and looked up (decided: selecting text writes nothing, and reading is where one copies a quote);
     no ink by accident;
@@ -295,9 +295,8 @@ screen."
     `readingTapFields`) only show the hint and let the presses through (`inputTransparent`). In Zen a finger's tap
     in the middle opens the dot's pill (`middleTapped`);
   - **no lock**: the first stroke tried says so once, at the pen, for a moment
-    ("Read only — tap the dot to write"; outside Zen where to turn it off; `CanvasView::writingRefused`,
-    `readOnlyNote`).
-  - It ends with its switches and when the home screen is shown (`onReadOnlyOfferedChanged`).
+    (`CanvasView::writingRefused`, `readOnlyNote`), and names the mode switcher.
+  - It ends with the mode switcher, with a new document and when the home screen is shown (`onReadOnlyOfferedChanged`).
 - **Read** (Ctrl+Alt+R, changeable; ⋮ → View → Read, the top bar's Read): Zen and read only in full screen (a tiny
   window stays a window). The keys again end it (and what it turned on); Esc too.
 - **Presenting** (F5): full screen, black around the pages, page by page; writing on the slides stays possible: the

@@ -179,12 +179,13 @@ Try it: open this tutorial beside itself and scroll the two sides independently.
 ## 11. Full screen, Zen and presenting
 
 - **Full screen** (the button in the tool bar, or **F11**): only the page, the toolbox floating at its edge (its ⋯:
-  present, read only, Zen, search, settings, leave full screen) and the page pill. Esc leaves it.
+  present, Zen, search, settings, leave full screen) and the page pill. Esc leaves it.
 - **Zen** (**⋮ → View → Zen**, or **Ctrl+Alt+Z**): everything around the page goes; a faint dot stays in its lower left
   corner. The pen still writes, and P, H, E and T take the pen, the highlighter, the eraser and the text box. Tap the
-  dot: **Show controls**, **Read only**, the page number (all pages, to go to one), fit the width or the whole page.
-  Esc leaves Zen too. A very small window (a split screen) is in Zen by itself.
-- **Read only** (**⋮ → View → Read only**, or the dot's pill): the pen and the fingers do not write. Tap the left or the
+  dot for the page pill, with the switch that leaves Zen. Esc leaves Zen too. A very small window (a split screen) is in Zen by itself.
+- **The mode** is the first button of the page pill: a tap goes from **ink** to **text on the page** to **read only** and
+  back to ink, and the toolbox changes its tools with it. In Zen, hold the dot instead.
+- **Read only**: nothing changes the document, and the toolbox has the tools for reading. Tap the left or the
   right edge of the page for the previous or the next page; a swipe still scrolls, and text of a PDF can still be
   selected. Try to write and a short note tells you how to write again.
 - **Read** (**⋮ → View → Read**, or **Ctrl+Alt+R**): Zen and read only together, in full screen. Ctrl+Alt+R again or Esc

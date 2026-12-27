@@ -10,7 +10,7 @@ Three switches, each on its own; the window's state (full screen) is the third:
 | --- | --- | --- |
 | **Full screen** (`win.modes.fullScreenMode`) | the compact chrome in a full-screen window | F11, the top bar's button |
 | **Zen** (`win.modes.zen`) | everything around the page hidden: the toolbox (docked, floating, the phone's dock), the top bar, the tab strip and the tab dots, the phone's app bar, the sidebar and its arrow, the view pill, the back / forward pill and the other pills over the page (`win.modes.hudHidden`). The pen keeps writing | the top bar's Zen (`zenButton`, in its first layout on every screen, phones too), ⋮ → View → Zen (checkable), **Ctrl+Alt+Z** (changeable), the floating toolbox's ⋯; automatic in a tiny window |
-| **Read only** (`win.modes.readOnly`) | the page cannot be written on (`DocumentCanvas.readingOnly`): the pen and the fingers scroll, PDF text can be selected and copied; the left and right fifths of the page turn the pages | ⋮ → View → Read only (checkable), the dot's pill, the floating toolbox's ⋯ |
+| **Read only** (`win.modes.readOnly`) | the page cannot be written on (`DocumentCanvas.readingOnly`): the pen and the fingers scroll, PDF text can be selected and copied; the left and right fifths of the page turn the pages; nothing changes the document (below) | the mode switcher (below), the Zen dot held |
 
 Combinations:
 
@@ -45,7 +45,10 @@ time: a double tap still zooms).
 A document is in one of three modes (`win.modes.docMode`): **ink** (the pen writes; red), **text on the page**
 (Markdown written on the page; blue) and **read only** (grey). One button at the start of the view pill shows the mode
 (its icon in the mode's color, the pill tinted with it) and a tap goes to the next one: ink → text → read only → ink
-(`docModeButton`, `ViewModes.cycleDocMode`). Read only ends the text on the page; ink ends both. Not where read only
+(`docModeButton`, `ViewModes.cycleDocMode`). On a phone it is in the pill with the page number (`dockPillMode`), held
+sideways beside the page number in the app bar (`phoneModeButton`). Read
+only ends the text on the page (also what is written beside it); ink ends both. The toolbox and the top bar have a set
+of tools for each mode ([toolbox.md](toolbox.md), "A set for each mode"). Not where read only
 is not offered (the home screen, a text file, the replay).
 
 In Zen the dot takes the mode's color, and holding it goes to the next mode; the mode's name shows above the dot for a
@@ -68,16 +71,29 @@ select tools and the laser (`CanvasInput::readsWithMouse`):
   does. Outside reading it still does (the mouse's quick way to PDF text with the pen in hand).
 
 Only the mouse and the touch pad: the pen and fingers are not mouse events (`CanvasInput::mouseEvent` returns early
-for them) and keep their way (a long press selects the word, the knobs widen it). Taking a tool that writes (the pen,
-the highlighter, the eraser, a shape, text…: the tool bar or its keys) ends read only: ink again, and the mouse draws
-(`ViewModes`, `onToolChanged`). The hand, the select tools and the laser keep reading.
+for them) and keep their way (a long press selects the word, the knobs widen it). The hand taken from the rail scrolls
+where the mouse drags, on text too; its clicks select as above.
 
 ## Read only
 
+The document cannot change (the author: "read only must not modify the document"; "with pens hidden in read-only … the
+mode switcher is the one way back"). It is the window's mode, for every document in it:
+
+- **What writes is not there**: the toolbox has reading's tools; ⋮, the page menu, the page grid, the layers, the to-dos
+  and the reference show nothing that changes the document (pages added, moved, turned, their background and size,
+  chapters, layers, tags, a password, other apps' annotations, find and replace, writing in the reference). Saving,
+  sharing, exporting, copying and extracting pages stay, and so do bookmarks (the author's list for the reading rail).
+- **What is tried all the same does nothing**: every command that changes the document asks
+  `AppController::refuseWhileReading()` first (plugins: `ops::Operations::readingOnly`; the canvas: `readingOnly`). The keys
+  of the tools that write (P, H, E, T, …), undo, a new page, an image and the others only show the note.
+- **The way back** is the mode switcher (Read ends with its own keys and Esc). Choosing a tool does not end read only. The
+  tool in hand when it began is back in hand when it ends, whatever was taken to read (`AppController::setReadingMode`).
+  A new document and a quick note end it too: they are made to be written in.
+
 There is no lock mark. The first stroke tried while read only (a pen or mouse drag with a tool that writes;
-`CanvasView::writingRefused`) shows a small note at the pen for a moment, once until read only is turned off
-(`readOnlyNote`): "Read only — tap the dot to write" in Zen, "Read only — ⋯ → Read only to write" in full screen,
-"Read only — ⋮ → View → Read only to write" in a window. The edge fields turn the pages (`readingTapFields`,
+`CanvasView::writingRefused`) shows a small note at the pen for a moment, once until read only is turned off; a key or a
+command that is refused shows it each time, over the page's lower edge (`readOnlyNote`): "Read only — to write, tap the
+mode switcher (the eye by the page number)", in Zen "… hold the dot (the mode switcher)". The edge fields turn the pages (`readingTapFields`,
 [toolbox.md](toolbox.md), "Zen, read only and presenting").
 
 ## Leaving
@@ -121,7 +137,7 @@ Elsewhere Back with no step left is the system's.
 `ReadingFields.qml`, `WindowShortcuts.qml` (the keys and the Esc/Back list), `LeaveAppDialog.qml`.
 
 Tests (label `ui`): `ReadingTest` (in ToolboxTest.cpp: Read, read only on its own, Zen hides all but the page and the
-dot, the pill and its entries, Zen writes, the note once), `ReadingPhoneTest` (`ReadingPhone.ui@phone`),
+dot, the pill and its entries, Zen writes, the note once; `readOnlyLocksTheDocumentAndTheSwitcherIsTheWayBack`), `ReadingPhoneTest` (`ReadingPhone.ui@phone`),
 `ToolboxTest.zenIsOnTheTopBarAtEverySize`, `ToolboxTest.backLeavesZen`, `EscapeOrBackTest` (each order with Esc and
 with Back; the page grid before presenting and full screen), `EscapeKeysTest.backWithNothingLeftAsksBeforeLeaving`, `PhoneChromeTest.zenIsAutomaticOnlyInATinyWindow`,
 `PhoneChromeTest.presentingWithoutControlsHasTheZenDot`, `MainWindowTest.presentingWithoutControls`,
@@ -134,6 +150,7 @@ itself is on the device checklist.
 What only a real device, screen or another app can show; walked before a release from the [device checklist](../testing/device-checklist.md).
 
 - [ ] Zen's dot is faint but findable on a projector and in sunlight.
+- [ ] Read only, a stroke with the pen: the note is read before it fades and names a button that is found at once.
 - [ ] The mode's hue on the pill and the dot: told apart at a glance, not loud on a white page; the dot held with a
       finger switches without opening the pill.
 - [ ] Presenting on a touch screen: the faint pill wakes on the first tap, acts on the second.
