@@ -720,6 +720,11 @@ header (`librarySidebarButton`) opens and closes it.
   opens it in the grid and unfolds it; the arrow only folds and unfolds. A document opens as a tab, a file that is not
   a document with the system's app. The tree follows the grid: the folder shown there is marked and the folders above it
   are unfolded, also after a breadcrumb or a folder card.
+- **Long names, deep folders**: a name takes up to three lines before it is cut at its end; a document's has no `.xopp` (as
+  on the cards; with Files the whole file name). A folder is set in by 12 px a level (9 beside a document), from the sixth
+  or seventh on no further. What is still cut shows whole, with the folders above it, while the mouse rests on it. A
+  finger held on any row shows the same, and letting go then opens nothing. Recent, Tags, To-dos and the switch scroll
+  away with the tree, so a low window has room for the folders; the library's name stays.
 - **Where it is** ([adaptive-layout.md](adaptive-layout.md), "The library's sidebar"): beside the grid in a wide window
   as long as it is left open there; else, and on a phone, a drawer over the grid, closed at first, which closes once
   something was chosen.
@@ -783,7 +788,7 @@ What only a real device, screen or another app can show; walked before a release
 - [ ] The new tile on the Fold folded and unfolded: its links big enough for a finger, Note and Markdown at once.
 - [ ] The library's sidebar with a finger: pulled in from the left edge (Android's own back gesture starts there too: a
       little further in, the drawer comes), let go half way, closed by a tap beside it and by Back; its rows big enough;
-      on a tablet held sideways it stays beside the cards.
+      a long name held shows whole above the finger, and scrolling the tree does not bring it up; on a tablet held sideways it stays beside the cards.
 - [ ] The quick switcher on a phone with its on-screen keyboard: the sheet stays above it, the list scrolls; with some
       thousand documents on a network drive or a memory card the first letters are not held up.
 - [ ] On the Fold (folded, unfolded, sideways) and a desktop: the home screen's header, switch, breadcrumbs, search,

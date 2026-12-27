@@ -3801,7 +3801,8 @@ TEST_F(MainWindowTest, zoomPercentageTapDoubleTapAndHold) {
     // The keys still zoom
     key(Qt::Key_0, Qt::ControlModifier);
     wait(50);
-    EXPECT_EQ(controller->zoomPercent(), wide) << "Ctrl+0: the width";
+    // (the finger above switched to the touch profile, whose toolbox is 4 px wider)
+    EXPECT_NEAR(controller->zoomPercent(), wide, 1) << "Ctrl+0: the width";
 }
 
 // The command bar is put away by the tab on its edge, and back by a slim strip; the toolbox stays where it is

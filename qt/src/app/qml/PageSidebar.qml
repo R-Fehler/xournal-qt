@@ -288,7 +288,8 @@ Rectangle {
             Rectangle {
                 id: frame
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: list.width - 36
+                // (a wider sidebar is for the names in Library: as many pages in sight as in the 210 px it had)
+                width: win.adaptive.phone ? list.width - 36 : Math.min(list.width - 36, 174)
                 height: width * entry.aspect
                 color: "white"
                 border.width: DevicePixels.whole(entry.current || entry.selected || entry.searchHitCount > 0 ? 3 : 1, Screen.devicePixelRatio)

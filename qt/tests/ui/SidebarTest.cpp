@@ -656,3 +656,71 @@ TEST_F(SidebarTest, theLibraryBesideADocument) {
     QMetaObject::invokeMethod(find("shareZipDialog"), "close");
     ASSERT_TRUE(waitOpened(find("shareZipDialog"), false));
 }
+
+// Deep folders and long names: a name takes more lines instead of losing its middle, without the .xopp; what is still cut
+// shows whole, with its folder, while a finger is held on it (and that does not open it)
+TEST_F(SidebarTest, longNamesInDeepFoldersAreReadable) {
+    const fs::path deep = root / "Lectures" / "2026 Winter" / "Engineering Mechanics III" / "Exercises";
+    fs::create_directories(deep);
+    const std::string open = "Sheet 07 - Lagrange equations of the second kind.xopp";
+    const std::string other = "Sheet 08 - Lagrange equations with constraints.xopp";
+    const std::string longest =
+            "Sheet 09 - Lagrange equations with constraints, corrected after the lecture on Tuesday, with the "
+            "solutions of all groups and the drawings, version 2.xopp";
+    for (const std::string& n: {open, other, longest}) {
+        fs::copy_file(fs::path(GET_TESTFILE(u8"load/strokes.xopp")), deep / n);
+    }
+    start();
+    auto* finger = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
+    for (const Window& w: {Window{1440, 1000, false, false}, Window{1280, 1000, true, false},
+                           Window{800, 1200, true, false}, Window{412, 915, true, false}}) {
+        const std::string at = nameOf(w);
+        touch(w.touch);
+        resize(w.width, w.height);
+        ASSERT_TRUE(controller->openPath(QString::fromStdString((deep / open).string())));
+        controller->setHomeVisible(false);
+        QQuickItem* sidebar = findItem("sidebar");
+        QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+        ASSERT_TRUE(until([&] { return sidebar->isVisible() && sidebar->x() >= 0; })) << at;
+        EXPECT_GE(sidebar->width(), 270) << at;
+        click(findUnder(sidebar, "sidebarLibraryButton", true));
+        ASSERT_TRUE(until([&] { return treeRow(sidebar, open.c_str()) != nullptr; })) << at;
+        wait(100);
+        QQuickItem* tree = findUnder(sidebar, "libraryTree", true);
+        ASSERT_NE(tree, nullptr);
+        QQuickItem* marked = treeRow(sidebar, open.c_str());
+        EXPECT_TRUE(sceneRect(tree).adjusted(0, -1, 0, 1).contains(sceneRect(marked))) << at << ": the open one is in sight";
+        for (const std::string& n: {open, other}) {
+            QQuickItem* row = treeRow(sidebar, n.c_str());
+            if (!row) {
+                continue;  // (scrolled out)
+            }
+            QQuickItem* label = findUnder(row, "libraryTreeName");
+            EXPECT_FALSE(label->property("truncated").toBool()) << at << ": " << n;
+            EXPECT_FALSE(label->property("text").toString().contains(".xopp")) << at;
+            EXPECT_GE(row->height(), label->height()) << at << ": " << n;
+        }
+
+        // Held: the whole name and its folder; let go, it is not opened
+        QMetaObject::invokeMethod(tree, "positionViewAtEnd");
+        wait(100);
+        QQuickItem* row = treeRow(sidebar, longest.c_str());
+        ASSERT_NE(row, nullptr) << at;
+        EXPECT_TRUE(findUnder(row, "libraryTreeName")->property("truncated").toBool()) << at;
+        if (w.touch) {
+            const QPoint p = sceneRect(row).center().toPoint();
+            QTest::touchEvent(window, finger).press(0, p);
+            QObject* tip = nullptr;
+            ASSERT_TRUE(until([&] { return (tip = row->findChild<QObject*>("libraryTreeHeld")) != nullptr; })) << at;
+            EXPECT_EQ(tip->property("text").toString(),
+                      QString::fromStdString(longest) +
+                              QString::fromUtf8("\nLectures › 2026 Winter › Engineering Mechanics III › Exercises"));
+            QTest::touchEvent(window, finger).release(0, p);
+            EXPECT_TRUE(until([&] { return !row->property("held").toBool(); })) << at;
+            wait(50);
+            EXPECT_TRUE(controller->documentFile().endsWith(QString::fromStdString(open))) << at << ": only looked at";
+        }
+        QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, false));
+        QMetaObject::invokeMethod(controller->settingsModel(), "resetLayoutChoices");
+    }
+}

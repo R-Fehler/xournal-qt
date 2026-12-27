@@ -526,7 +526,7 @@ ApplicationWindow {
         // (sidebarLeftFill has the sidebar's color there)
         x: (win.layout.sideEdge === "left" && sideTools.width > 0 ? sideTools.width : win.insets.left)
            - (win.layout.sidebarDocked ? 0 : Math.round((1 - win.layout.drawerSlide) * (width + win.insets.left)))
-        width: win.layout.sidebarDocked ? 210 : win.layout.drawerWidth
+        width: win.layout.sidebarDocked ? win.layout.dockedWidth : win.layout.drawerWidth
         bottomInset: Math.max(0, height - win.insets.controlsBottom)
         visible: win.modes.fullChrome && (win.layout.sidebarShown || (!win.layout.sidebarDocked && win.layout.drawerSlide > 0))
         // As a drawer (no room beside the page): over the page, below the home screen; it closes once a page is picked

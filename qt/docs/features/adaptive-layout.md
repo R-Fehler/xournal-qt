@@ -95,7 +95,7 @@ size, and "Reset the layout choices".
 `win.layout.sidebarShown` (`ChromeLayout.qml`) is a binding:
 
 - **docked** (beside the page) when this class chose `shown`, or nothing was chosen and `roomForSidebar`: the window
-  is at least 1110 px wide (the page keeps ~900 px beside its 210 px), and the class is a desktop one. So a portrait
+  is at least 1110 px wide (the page keeps ~840 px beside its 270 px, `win.layout.dockedWidth`), and the class is a desktop one. So a portrait
   tablet and a phone never get it docked automatically: a single A4 page must stay well visible;
 - otherwise hidden. The **arrow** at the left edge of the canvas area (`sidebarArrow`) then opens it as a **drawer** over the page, with the rest dimmed. Picking a
   page (or a chapter, or an annotation) closes it, and so does a tap on the dimmed page. The drawer is for the
@@ -111,12 +111,13 @@ size, and "Reset the layout choices".
 Its **modes** (Library, Pages, Layers, Contents, Annotations, Version history) are icons at its top (`sidebarPagesButton`, …),
 with the name of the one shown below them (`sidebarModeName`), a tip on hover and the name above a finger held on
 one. (Until 0.13.1 the first three were words: in the 210 px beside the page their texts ran over each other's
-buttons, in English too.) The icons share the width; where a finger's targets do not all fit into one row, they take
+buttons, in English too. The sidebar is 270 px wide since, for the names in Library; the pages' thumbnails kept their
+size, so as many are in sight.) The icons share the width; where a finger's targets do not all fit into one row, they take
 two.
 
 **Library** is the library's sidebar ([library.md](library.md), "The sidebar") beside the page: the same sections and the
 same tree, but the page stays. A folder unfolds there; the button at its end ("Open in library ›" in words from 320 px,
-the library's icon in the 210 px beside the page) goes to the library tab at that folder. A document opens as a tab.
+the library's icon in the 270 px beside the page) goes to the library tab at that folder. A document opens as a tab.
 
 `win.layout.showSidebar(shown)` and `win.layout.dockSidebar()` are the functions; `sidebarDocked`, `sidebarDrawerOpen`
 and `sidebarShown` the state.
@@ -126,7 +127,7 @@ The drawer:
   a tap slides it (the arrow, the dimmed page, a page, a chapter or an annotation picked, Esc, the back key); a change
   of the size class takes it away at once;
 - **Esc and Android's back key** close it;
-- its width (`win.layout.drawerWidth`): 210 px on a tablet and a desktop; on a phone up to 85 % of the window (at most
+- its width (`win.layout.drawerWidth`): 320 px on a tablet and a desktop (it lies over the page, so it takes no room from it); on a phone up to 85 % of the window (at most
   360 px: 350 at 412), so the thumbnails are larger (the list is one column as wide as the drawer); a phone held
   sideways 260 px (a page's thumbnail stays shorter than the window);
 - Pages, Layers, Contents and Annotations work the same in it; a page, a chapter or an annotation picked closes it,
@@ -403,7 +404,7 @@ window has room for it (`win.layout.sourceAtBottom`, `win.layout.sourcePanel`):
 
 | Where | When | Size |
 | --- | --- | --- |
-| **beside the page** (right) | desktop wide and narrow, a phone held sideways (915×412), "Adapt the layout" off | 38 % of the window, 360 to 600 px, never more than half of it (`win.layout.sourceSideWidth`) |
+| **beside the page** (right) | desktop wide and narrow, a phone held sideways (915×412), "Adapt the layout" off | 38 % of the window, 360 to 600 px, never more than half of it; less than the 38 % where the page would have under 480 px beside the sidebar (`win.layout.sourceSideWidth`) |
 | **below the page** | tablet portrait, phone portrait, and a desktop-narrow or tiny window whose area is portrait (600×800) | the page above keeps the whole width; the source takes the bottom half on a tablet, the bottom 60 % on a phone |
 
 Below the page, the **divider** between them (`sourceDivider`, a touch-sized grip; the whole edge takes a drag) moves
@@ -771,7 +772,7 @@ so they are not size classes either:
 | --- | --- | --- |
 | `ChromeLayout.qml` `sourceAtBottom` | the class (tablet portrait, phone portrait), or a portrait area in desktop narrow / tiny | the Markdown source below the page |
 | `ChromeLayout.qml` `sourceSideWidth` | `min(600, max(min(360, area / 2), 0.38 w))` | the source beside the page |
-| `ChromeLayout.qml` `drawerWidth` | 210; phone: `min(360, 0.85 w)`; phone held sideways: 260 | the sidebar as a drawer |
+| `ChromeLayout.qml` `drawerWidth` | 320; phone: `min(360, 0.85 w)`; phone held sideways: 260 | the sidebar as a drawer |
 | `ViewPill.qml` `compact`, `tight` | canvas < 520, < 360 | the compact view pill |
 | `ReferenceSplit.qml` `vertical` | the area h > w (16 px margin) | top and bottom |
 | `ReferenceSplit.qml` `narrow` | the reference's half < 480 | the pill: page and ⋮ |

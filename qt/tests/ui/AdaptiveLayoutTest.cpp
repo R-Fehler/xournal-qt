@@ -2305,7 +2305,7 @@ TEST_F(AdaptiveLayoutTest, sidebarDrawerKeysAndPhoneWidth) {
         EXPECT_TRUE(sidebar->isVisible());
         until([&] { return window->property("drawerSlide").toDouble() >= 1.0; });
         EXPECT_NEAR(sceneRect(sidebar).left(), 0, 1) << "slid in";
-        EXPECT_NEAR(sidebar->width(), 210, 1) << "a tablet: the sidebar's width";
+        EXPECT_NEAR(sidebar->width(), 320, 1) << "a tablet: wider than beside the page";
         QTest::keyClick(window, k);
         EXPECT_FALSE(flag("sidebarShown")) << k;
         until([&] { return !sidebar->isVisible(); });

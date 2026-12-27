@@ -41,9 +41,11 @@ Item {
         drawerSlideAnimation.stop()
         drawerSlide = 0
     }
-    /// The drawer's width: the sidebar's 210 px; on a phone up to 85 % of the window (larger thumbnails), 260 px when
+    /// The sidebar's width beside the page (a deep folder's names have room in its Library tab)
+    readonly property real dockedWidth: 270
+    /// The drawer's width: 320 px (it lies over the page); on a phone up to 85 % of the window, 260 px when
     /// the phone is held sideways (a page's thumbnail stays shorter than the window)
-    readonly property real drawerWidth: !win.adaptive.phone ? 210
+    readonly property real drawerWidth: !win.adaptive.phone ? Math.min(320, Math.round(win.width * 0.85))
                                         : layoutClass === "phoneShort" ? 260 : Math.min(360, Math.round(win.width * 0.85))
     /// The Pages button: hides the sidebar (remembered for this size class), or shows it again - beside the page where
     /// there is room, else as a drawer (for the moment, not remembered)
@@ -109,7 +111,9 @@ Item {
     /// Beside the page: 38 % of the window, 360 to 600 px, never more than half of it (a small window keeps its page)
     readonly property real sourceSideWidth: {
         const room = win.width - sideTools.width - (dockRail ? phoneDock.width : 0)
-        return Math.round(Math.min(600, Math.max(Math.min(360, room * 0.5), win.width * 0.38)))
+        // (the page keeps 480 px beside the sidebar and the panel, where the panel can give way)
+        const besidePage = room - (sidebarDocked ? dockedWidth : 0) - 480
+        return Math.round(Math.min(600, Math.max(Math.min(360, room * 0.5), Math.min(win.width * 0.38, besidePage))))
     }
     /// Below the page: the page's share of the height, dragged at the divider and remembered per size class
     /// (layout/<class>/sourceSplit); half on a tablet, 40 % on a phone (the source gets the bottom 60 %)

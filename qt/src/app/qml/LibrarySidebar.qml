@@ -110,85 +110,6 @@ Rectangle {
             LibraryMenu { id: libraryMenu; home: side.home; onLeaving: side.chosen() }
         }
 
-        // --- the sections ---
-        SectionRow {
-            objectName: "recentPageButton"
-            page: 1
-            text: qsTr("Recent")
-            iconName: "xqt-history"
-            note: app.recent.count > 0 ? app.recent.count : ""
-        }
-        SectionRow {
-            objectName: "tagsPageButton"
-            page: 4
-            text: qsTr("Tags")
-            iconName: "xqt-tag"
-            note: counts.tags > 0 ? counts.tags : ""
-            visible: app.library.available
-        }
-        SectionRow {
-            objectName: "todosPageButton"
-            page: 3
-            text: qsTr("To-dos")
-            iconName: "xqt-list-todo"
-            note: counts.openTodos > 0 ? qsTr("%1 open").arg(counts.openTodos) : ""
-            visible: app.library.available
-        }
-        // The library's folder of audio memos and its sticker collections: there once the folder is
-        SectionRow {
-            objectName: "memosSectionRow"
-            folder: "Memos"
-            text: qsTr("Memos")
-            iconName: "xqt-mic"
-            visible: app.library.available && counts.hasMemos
-        }
-        SectionRow {
-            objectName: "stickersSectionRow"
-            folder: "Stickers"
-            text: qsTr("Stickers")
-            iconName: "xqt-sticker"
-            visible: app.library.available && counts.hasStickers
-        }
-
-        // --- the folders ---
-        Rectangle {
-            visible: app.library.available
-            Layout.fillWidth: true
-            Layout.topMargin: 6
-            Layout.leftMargin: 14
-            Layout.rightMargin: 14
-            implicitHeight: 1
-            color: "#d5d8dc"
-        }
-        // Folders: the documents the library shows. Files: everything on disk (kept per library; the grid the same)
-        Rectangle {
-            visible: app.library.available
-            Layout.fillWidth: true
-            Layout.leftMargin: 10
-            Layout.rightMargin: 10
-            Layout.topMargin: 8
-            Layout.bottomMargin: 4
-            implicitHeight: side.touch ? 44 : 30
-            radius: height / 2
-            color: "#e1e4e8"
-            RowLayout {
-                anchors.fill: parent
-                anchors.margins: 2
-                spacing: 2
-                ListedTab {
-                    objectName: "librarySidebarFolders"
-                    text: qsTr("Folders")
-                    files: false
-                    tip: qsTr("The folders with the documents the library shows")
-                }
-                ListedTab {
-                    objectName: "librarySidebarFiles"
-                    text: qsTr("Files")
-                    files: true
-                    tip: qsTr("Every file in the folders; one that is not a document opens with its app")
-                }
-            }
-        }
         ListView {
             id: list
             objectName: "libraryTree"
@@ -197,12 +118,97 @@ Rectangle {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             model: side.tree
+            // (the sections scroll with the tree: a short window has room for the folders)
+            header: ColumnLayout {
+                width: list.width
+                spacing: 0
+                // --- the sections ---
+                SectionRow {
+                    objectName: "recentPageButton"
+                    page: 1
+                    text: qsTr("Recent")
+                    iconName: "xqt-history"
+                    note: app.recent.count > 0 ? app.recent.count : ""
+                }
+                SectionRow {
+                    objectName: "tagsPageButton"
+                    page: 4
+                    text: qsTr("Tags")
+                    iconName: "xqt-tag"
+                    note: counts.tags > 0 ? counts.tags : ""
+                    visible: app.library.available
+                }
+                SectionRow {
+                    objectName: "todosPageButton"
+                    page: 3
+                    text: qsTr("To-dos")
+                    iconName: "xqt-list-todo"
+                    note: counts.openTodos > 0 ? qsTr("%1 open").arg(counts.openTodos) : ""
+                    visible: app.library.available
+                }
+                // The library's folder of audio memos and its sticker collections: there once the folder is
+                SectionRow {
+                    objectName: "memosSectionRow"
+                    folder: "Memos"
+                    text: qsTr("Memos")
+                    iconName: "xqt-mic"
+                    visible: app.library.available && counts.hasMemos
+                }
+                SectionRow {
+                    objectName: "stickersSectionRow"
+                    folder: "Stickers"
+                    text: qsTr("Stickers")
+                    iconName: "xqt-sticker"
+                    visible: app.library.available && counts.hasStickers
+                }
+
+                // --- the folders ---
+                Rectangle {
+                    visible: app.library.available
+                    Layout.fillWidth: true
+                    Layout.topMargin: 6
+                    Layout.leftMargin: 14
+                    Layout.rightMargin: 14
+                    implicitHeight: 1
+                    color: "#d5d8dc"
+                }
+                // Folders: the documents the library shows. Files: everything on disk (kept per library; the grid the same)
+                Rectangle {
+                    visible: app.library.available
+                    Layout.fillWidth: true
+                    Layout.leftMargin: 10
+                    Layout.rightMargin: 10
+                    Layout.topMargin: 8
+                    Layout.bottomMargin: 4
+                    implicitHeight: side.touch ? 44 : 30
+                    radius: height / 2
+                    color: "#e1e4e8"
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.margins: 2
+                        spacing: 2
+                        ListedTab {
+                            objectName: "librarySidebarFolders"
+                            text: qsTr("Folders")
+                            files: false
+                            tip: qsTr("The folders with the documents the library shows")
+                        }
+                        ListedTab {
+                            objectName: "librarySidebarFiles"
+                            text: qsTr("Files")
+                            files: true
+                            tip: qsTr("Every file in the folders; one that is not a document opens with its app")
+                        }
+                    }
+                }
+            }
             ScrollBar.vertical: ScrollBar {}
             TouchpadMomentum { flickable: list }
             footer: Item { width: 1; height: 8 + side.bottomInset }
             // The folder the grid shows (the open document) stays in view
             readonly property int marked: side.tree ? side.tree.currentRow : -1
             onMarkedChanged: showMarked()
+            onHeightChanged: showMarked()
             Component.onCompleted: showMarked()
             function showMarked() { if (marked >= 0) Qt.callLater(list.positionViewAtIndex, marked, ListView.Contain) }
             delegate: TreeRow {}
@@ -210,7 +216,7 @@ Rectangle {
                 objectName: "libraryTreeEmpty"
                 visible: app.library.available && list.count === 0
                 x: 14
-                y: 6
+                y: (list.headerItem ? list.headerItem.height : 0) + 6
                 width: list.width - 28
                 wrapMode: Text.Wrap
                 font.pixelSize: 13
@@ -316,18 +322,48 @@ Rectangle {
         readonly property bool foreign: kind === "other"
         objectName: isFolder ? "libraryTreeFolder" : "libraryTreeDocument"
         width: ListView.view ? ListView.view.width : 0
-        height: side.rowHeight
+        // (a long name takes up to three lines)
+        height: Math.max(side.rowHeight, Math.ceil(nameLabel.implicitHeight) + 10)
+        /// Without the .xopp every note has (as on the cards); with Files the whole file name
+        readonly property string shownName: isFolder || app.library.allFiles ? name : name.replace(/\.(xopp|xoj)$/i, "")
+        /// A finger held on it: the whole name and where it is, while held
+        property bool held: false
+        PointHandler { id: finger; acceptedDevices: PointerDevice.TouchScreen }
+        property bool heldPointer: false  // (a mouse or a pen held on it: a click, once it is let go)
+        onPressAndHold: if (finger.active) held = true; else heldPointer = true
+        onReleased: {
+            const click = heldPointer
+            held = false
+            heldPointer = false
+            if (click) row.clicked()
+        }
+        onCanceled: { held = false; heldPointer = false }
+        /// The whole name, and below it the folder it is in
+        readonly property string whole: {
+            const above = isFolder ? folder.substring(0, Math.max(0, folder.lastIndexOf("/"))) : folder
+            return above !== "" ? name + "\n" + above.replace(/\//g, " › ") : name
+        }
+        Loader {
+            active: row.held
+            sourceComponent: ToolTip {
+                objectName: "libraryTreeHeld"
+                visible: true
+                delay: 0
+                text: row.whole
+                y: -height - 12
+            }
+        }
         focusPolicy: Qt.TabFocus
         leftPadding: 0
         rightPadding: 0
         Accessible.name: name
         // (deep folders: no further in, the names keep their room)
-        readonly property bool narrow: side.width < 240  // (beside a page: the names need the room)
+        readonly property bool narrow: side.inDocument  // (beside a page: the names need the room)
         readonly property real indent: narrow ? 2 + Math.min(depth, 5) * 9 : 6 + Math.min(depth, 6) * 12
         /// The arrow's place before the icon (a finger's target reaches under the icon where it is narrow)
         readonly property int foldRoom: !side.touch ? 24 : narrow ? 30 : 40
-        ToolTip.visible: hovered && nameLabel.truncated
-        ToolTip.text: name
+        ToolTip.visible: !held && hovered && nameLabel.truncated
+        ToolTip.text: whole
         ToolTip.delay: 600
         onClicked: {
             if (!isFolder) side.openDocument(path)
@@ -379,8 +415,11 @@ Rectangle {
                 anchors.leftMargin: 7
                 anchors.right: openInLibrary.visible ? openInLibrary.left : parent.right
                 anchors.rightMargin: openInLibrary.visible ? 2 : 12
-                text: row.name
-                elide: Text.ElideMiddle
+                text: row.shownName
+                wrapMode: Text.Wrap
+                maximumLineCount: 3
+                elide: Text.ElideRight
+                lineHeight: 0.95
                 font.weight: row.current ? Font.DemiBold : Font.Normal
                 color: row.foreign ? "#80868b" : "#202124"
             }
