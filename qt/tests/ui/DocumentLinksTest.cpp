@@ -508,6 +508,9 @@ TEST_F(DocumentLinksTest, theNamesOfReferencesAreSet) {
         key(Qt::Key_Return);
     };
     ASSERT_TRUE(findItem("refFigureField")->isVisible());
+    auto* sections = findItem("settingsSections");
+    auto* help = findItem("helpTab");
+    EXPECT_LE(help->mapToItem(sections, QPointF(help->width(), 0)).x(), sections->width()) << "every tab is in sight";
     EXPECT_FALSE(findItem("captionSectionField")) << "a section has no caption";
     EXPECT_FALSE(findItem("referenceNamesReset")->isEnabled());
     write("refFigureField", "Abb.");
