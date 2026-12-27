@@ -22,6 +22,7 @@
 #include "model/Text.h"
 #include "model/XojPage.h"
 #include "session/AppContext.h"
+#include "session/DocumentLink.h"
 #include "session/DocumentSession.h"
 #include "session/TextFile.h"
 #include "shell/DocumentFiles.h"
@@ -31,11 +32,14 @@
 #include "shell/SystemApps.h"
 #include "shell/TabManager.h"
 #include "shell/TodoCalendar.h"
+#include "shell/TodoLists.h"
+#include "shell/TodoListsModel.h"
 #include "shell/Todos.h"
 #include "undo/TextBoxUndoAction.h"
 #include "undo/UndoRedoHandler.h"
 
 #include "CanvasView.h"
+#include "MarkdownFile.h"
 #include "MdBox.h"
 #include "MdTasks.h"
 #include "TodoStamp.h"
@@ -47,6 +51,98 @@ fs::path pathOf(const QString& s) { return fs::path(s.toStdString()); }
 }  // namespace
 
 QObject* AppController::libraryTodosModel() const { return libraryTodos; }
+
+QObject* AppController::todoListsModel() const { return todoListsView.get(); }
+QObject* AppController::documentTodosModel() const { return documentTodosView.get(); }
+
+// --- the library's to-do lists (TodoLists.h) ---
+
+void AppController::makeTodoLists() {
+    const TodoListsModel::Files files{
+            [this](const fs::path& file) -> std::optional<std::string> {
+                const auto open = appServices->openDocuments().find(file, {.textFiles = true});
+                return open.empty() ? std::nullopt : std::optional(open.front().second->currentText());
+            },
+            [this](const fs::path& file, const todolists::Change& change) { return changeTodoList(file, change); }};
+    todoListsView = std::make_unique<TodoListsModel>(library, libraryTodos, files);
+    documentTodosView = std::make_unique<TodoListsModel>(library, nullptr, files);
+    connect(todoListsView.get(), &TodoListsModel::changed, documentTodosView.get(), [this] {
+        if (documentTodosView->active()) {
+            documentTodosView->refresh();
+        }
+    });
+    connect(documentTodosView.get(), &TodoListsModel::changed, todoListsView.get(), [this] {
+        if (todoListsView->active()) {
+            todoListsView->refresh();
+        }
+    });
+}
+
+bool AppController::changeTodoList(const fs::path& file,
+                                   const std::function<std::optional<std::string>(const std::string&)>& change) {
+    if (refuseWhileReading()) {
+        return false;
+    }
+    const QString title = tr("To-do not changed");
+    TodoChange done{file, {}, {}};
+    const auto kept = [&](const std::string& before) {
+        done.before = before;
+        auto after = change(before);
+        done.after = after.value_or(std::string());
+        return after;
+    };
+    if (const auto open = appServices->openDocuments().find(file, {.textFiles = true}); !open.empty()) {
+        auto [window, s] = open.front();
+        if (s->isReadOnly()) {
+            Q_EMIT message(title, tr("%1 is open read-only.").arg(QString::fromStdString(file.filename().string())), false);
+            return false;
+        }
+        const auto text = kept(s->currentText());
+        if (!text) {
+            return false;
+        }
+        const bool wasModified = s->isModified();
+        MarkdownFile::setText(*s, *text);
+        if (!wasModified && !s->isSaving()) {
+            window->startSave(SaveWay::Save, {}, [](bool) {}, s);
+        }
+    } else {
+        std::string error;
+        if (!todolists::changeFile(file, kept, error)) {
+            if (!error.empty()) {
+                Q_EMIT message(title, QString::fromStdString(error), true);
+            }
+            return false;
+        }
+        library->refresh();  // (the index reads it again; a new file is listed)
+    }
+    lastTodoChange = std::move(done);
+    return true;
+}
+
+bool AppController::undoTodoChange() {
+    const auto last = std::exchange(lastTodoChange, std::nullopt);
+    const bool ok = last && changeTodoList(last->file, [&](const std::string& now) {
+        return now == last->after ? std::optional(last->before) : std::nullopt;
+    });
+    lastTodoChange.reset();
+    for (TodoListsModel* m: {todoListsView.get(), documentTodosView.get()}) {
+        if (m->active()) {
+            m->refresh();
+        }
+    }
+    return ok;
+}
+
+void AppController::openLinkOf(const QString& file, const QString& uri) {
+    if (links::isDocumentLink(uri)) {
+        followDocumentLinkFrom(uri, QStringLiteral("tab"), pathOf(file));
+    } else {
+        openLink(uri);
+    }
+}
+
+// --- a to-do of any document ---
 
 bool AppController::setTodoIn(DocumentSession& s, const QString& rawText, int occurrence, bool done) {
     Document* doc = s.getDocument();
@@ -324,7 +420,7 @@ bool AppController::exportTodos(const QUrl& target) {
         path += QStringLiteral(".md");
     }
     std::vector<todocal::Item> items;
-    for (const QVariant& row: libraryTodos->listed()) {
+    for (const QVariant& row: todoListsView->listed() + libraryTodos->listed()) {
         if (!row.toMap().value("done").toBool()) {
             items.push_back(todocal::itemOf(row.toMap()));
         }

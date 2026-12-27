@@ -93,6 +93,7 @@
 #include "shell/LibraryMigration.h"
 #include "shell/LibraryBookmarks.h"
 #include "shell/LibraryTodos.h"
+#include "shell/TodoListsModel.h"
 #include "shell/LibraryTags.h"
 #include "shell/LibraryModel.h"
 #include "shell/Stickers.h"
@@ -177,6 +178,7 @@ void AppController::setUp(AppServices& services) {
     libraryBookmarks = &services.libraryBookmarks();
     libraryTags = &services.libraryTags();
     libraryTodos = &services.libraryTodos();
+    makeTodoLists();  // (AppTodos.cpp)
     quickSwitch = new QuickSwitchModel(this);
     quickSwitchStop = std::make_shared<std::atomic<bool>>(false);
     recent = &services.recent();

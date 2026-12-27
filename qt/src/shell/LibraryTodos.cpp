@@ -10,6 +10,7 @@
 #include "DocumentPlaces.h"
 #include "HitPages.h"
 #include "LibraryModel.h"
+#include "TodoLists.h"
 
 namespace xqt {
 
@@ -191,6 +192,14 @@ QString LibraryTodosModel::dueState(const QString& due, const QDate& today) {
     return d <= today.addDays(daysLeft) ? QStringLiteral("week") : QStringLiteral("later");
 }
 
+bool LibraryTodosModel::dueShown(const QString& filter, const QString& due, const QString& state, bool done) {
+    return filter == QLatin1String("overdue") ? state == QLatin1String("overdue") && !done
+           : filter == QLatin1String("today") ? state == QLatin1String("today")
+           : filter == QLatin1String("week")  ? state == QLatin1String("today") || state == QLatin1String("week")
+           : filter == QLatin1String("none")  ? due.isEmpty()
+                                              : true;
+}
+
 void LibraryTodosModel::setPending(const QString& path, const QString& rawText, int occurrence, bool done) {
     pending[{toPath(path), rawText, occurrence}] = done;
     for (size_t i = 0; i < rows.size(); ++i) {
@@ -240,7 +249,7 @@ void LibraryTodosModel::refresh() {
                     isPending = true;
                 }
             }
-            if (!todos::listed(t, rules)) {
+            if (!todos::listed(t, rules) || (listsApart && todolists::isListFile(t.file))) {
                 continue;
             }
             auto it = docs.find(t.file);
@@ -272,10 +281,7 @@ void LibraryTodosModel::refresh() {
                 continue;
             }
             const QString ds = dueState(t.due, day);
-            if ((dueFilter == QLatin1String("overdue") && (ds != QLatin1String("overdue") || t.done)) ||
-                (dueFilter == QLatin1String("today") && ds != QLatin1String("today")) ||
-                (dueFilter == QLatin1String("week") && ds != QLatin1String("today") && ds != QLatin1String("week")) ||
-                (dueFilter == QLatin1String("none") && !t.due.isEmpty())) {
+            if (!dueShown(dueFilter, t.due, ds, t.done)) {
                 continue;
             }
             if (inFolder && !within(t.file, folderDir)) {

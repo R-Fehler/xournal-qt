@@ -3,7 +3,7 @@
 // empty or the bar's ✕); press and hold, then move, to drag the selected pages to another place; right click or ⋮
 // for the page menu; Ctrl+C/X/V,
 // Delete and Ctrl+Z (the one undo of the document) with the keyboard. While searching, pages with hits are framed and the list can
-// be limited to them. The other modes: the library (LibrarySidebar, the same as in the library tab), the layers, the contents, the document's annotations (AnnotationList) and its version history
+// be limited to them. The other modes: the library (LibrarySidebar, the same as in the library tab), the layers, the contents, the document's annotations (AnnotationList), the to-dos linked to it (DocumentTodos) and its version history
 // (HistoryPanel: the versions a PDF with notes keeps; while it keeps none, what that is and the switch).
 import QtQuick
 import QtQuick.Controls
@@ -16,7 +16,7 @@ import "DevicePixels.js" as DevicePixels
 Rectangle {
     id: sidebar
     color: "#eceef1"
-    /// "library", "pages", "layers", "contents", "annotations" or "history"
+    /// "library", "pages", "layers", "contents", "annotations", "todos" or "history"
     property string mode: "pages"
     readonly property bool showContents: mode === "contents"
     /// A table of contents, or bookmarks (listed at the top of it)
@@ -50,6 +50,8 @@ Rectangle {
         // (when the document has a table of contents, or bookmarks)
         { key: "contents", text: qsTr("Contents"), icon: "xqt-toc", shown: hasContents },
         { key: "annotations", text: qsTr("Annotations"), icon: "xopp-tool-highlighter", shown: true },
+        // (the to-dos linked to it, of the library's lists)
+        { key: "todos", text: qsTr("To-dos"), icon: "xqt-list-todo", shown: app.library.available },
         // (the versions a PDF with notes keeps)
         { key: "history", text: qsTr("Version history"), icon: "xqt-history", shown: true }
     ]
@@ -64,7 +66,7 @@ Rectangle {
             id: switchFlow
             width: parent.width
             /// The smallest tab, and how many of them go into a row
-            readonly property int smallest: win.adaptive.touchProfile ? win.adaptive.minTarget : 32
+            readonly property int smallest: win.adaptive.touchProfile ? win.adaptive.minTarget : 30
             readonly property int count: {
                 let n = 0
                 for (const m of sidebar.modes) if (m.shown) ++n
@@ -143,6 +145,16 @@ Rectangle {
         onPicked: sidebar.pagePicked()
         onMessageRequested: function(id) { sidebar.versionMessageRequested(id) }
         visible: sidebar.mode === "history"
+        anchors.top: switchRow.bottom
+        anchors.topMargin: 4
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: sidebar.bottomInset
+        anchors.left: parent.left
+        anchors.right: parent.right
+    }
+    DocumentTodos {
+        objectName: "documentTodos"
+        visible: sidebar.mode === "todos"
         anchors.top: switchRow.bottom
         anchors.topMargin: 4
         anchors.bottom: parent.bottom

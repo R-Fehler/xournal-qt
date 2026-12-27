@@ -84,14 +84,10 @@ void LibraryCounts::lookForFolders() {
     if (!isActive) {
         return;  // (looked for when it is shown)
     }
-    auto there = [this](const char* name) {
-        std::error_code ec;
-        return library && library->library() && fs::is_directory(library->library()->root() / name, ec);
-    };
-    const bool stickers = there(stickers::FOLDER), memos = there(MEMOS_FOLDER);
-    if (stickers != stickersThere || memos != memosThere) {
+    std::error_code ec;
+    const bool stickers = library && library->library() && fs::is_directory(library->library()->root() / stickers::FOLDER, ec);
+    if (stickers != stickersThere) {
         stickersThere = stickers;
-        memosThere = memos;
         Q_EMIT changed();
     }
 }

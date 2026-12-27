@@ -370,6 +370,9 @@ blocks:
       - name: QuickSwitchModel
         path: qt/src/shell/QuickSwitch.h
         what: the quick switcher's list (open and recent documents, every library's documents, the libraries)
+      - name: TodoLists, TodoListsModel
+        path: qt/src/shell/TodoListsModel.h
+        what: the library's own to-do lists (To-dos/To-dos.md), reordered and linked to documents
       - name: LibraryTreeModel, LibraryCounts
         path: qt/src/shell/LibraryTree.h
         what: the library's sidebar, its folder tree and its numbers

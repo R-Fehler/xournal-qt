@@ -69,6 +69,7 @@ public:
     /// The row of a file or library shown (-1: none): the choice stays on it when more documents come
     Q_INVOKABLE int rowOf(const QString& path) const;
     Q_INVOKABLE QString pathAt(int row) const;
+    Q_INVOKABLE bool isLibrary(int row) const { return at(row) && at(row)->group == Libraries; }
 
     const QString& query() const { return text; }
     void setQuery(const QString& q);

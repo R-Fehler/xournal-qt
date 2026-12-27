@@ -319,6 +319,7 @@ The library: a plain folder of documents, its index of every document's text and
 | [`LibraryModel`](../../src/shell/LibraryModel.h) | the grid and its file operations (QML list model) |
 | [`RecentFiles, LibraryBookmarks, LibraryTodos, LibraryTags`](../../src/shell/RecentFiles.h) | the home screen's other lists |
 | [`QuickSwitchModel`](../../src/shell/QuickSwitch.h) | the quick switcher's list (open and recent documents, every library's documents, the libraries) |
+| [`TodoLists, TodoListsModel`](../../src/shell/TodoListsModel.h) | the library's own to-do lists (To-dos/To-dos.md), reordered and linked to documents |
 | [`LibraryTreeModel, LibraryCounts`](../../src/shell/LibraryTree.h) | the library's sidebar, its folder tree and its numbers |
 | [`LibraryInkJob`](../../src/shell/LibraryInkJob.h) | reads the handwriting of the library's documents |
 

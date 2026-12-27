@@ -79,6 +79,7 @@ LibraryModel::~LibraryModel() {
 void LibraryModel::setLibrary(std::unique_ptr<Library> library) {
     beginResetModel();
     rows.clear();
+    foldersFound.clear();
     idx.reset();
     watcher.reset();
     lib = std::move(library);
@@ -503,11 +504,19 @@ void LibraryModel::refresh() {
     auto all = DocumentFiles::scanRecursive(lib->root(), filter.text ? DocumentFiles::TextFiles : DocumentFiles::Documents);
     idx->update(all);
     QThreadPool::globalInstance()->start([all] { DocumentCovers::prune(all); });
-    auto folders = DocumentFiles::foldersRecursive(lib->root());
-    folders.push_back(lib->root());
-    watchFolders(folders);
+    foldersFound = DocumentFiles::foldersRecursive(lib->root());
+    auto watched = foldersFound;
+    watched.push_back(lib->root());
+    watchFolders(watched);
     rebuild();
     Q_EMIT filesChanged();
+}
+
+std::vector<fs::path> LibraryModel::foldersNamed(const std::string& name) const {
+    std::vector<fs::path> found;
+    std::copy_if(foldersFound.begin(), foldersFound.end(), std::back_inserter(found),
+                 [&](const fs::path& f) { return f.filename() == name; });
+    return found;
 }
 
 void LibraryModel::watchFolders(const std::vector<fs::path>& folders) {

@@ -19,7 +19,7 @@ certain way is in [decisions/](../decisions/README.md); what changed in a releas
 | [links.md](links.md) | links between documents, pages and chapters |
 | [bookmarks.md](bookmarks.md) | favourites (documents) and bookmarks (pages) |
 | [tags.md](tags.md) | `#tags`, PDF keywords, the Tags tab |
-| [todos.md](todos.md) | to-dos from Markdown task lines, the check-box stamp, the calendar |
+| [todos.md](todos.md) | to-do lists of one's own, linked to documents; to-dos from Markdown task lines, the check-box stamp, the calendar |
 | [quick-note.md](quick-note.md) | a new note (or a line in today's note) at once |
 | [citations.md](citations.md) | looking up selected text, papers in the library, arXiv |
 | [annotations-md.md](annotations-md.md) | the Annotations panel and its Markdown export |

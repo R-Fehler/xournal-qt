@@ -76,6 +76,7 @@ class LibraryShare;
 class LibraryUnzip;
 class LibraryBookmarksModel;
 class LibraryTodosModel;
+class TodoListsModel;
 class LibraryTagsModel;
 class LibraryMove;
 namespace LibraryMigration {
@@ -895,6 +896,16 @@ public:
     /// The library's To-dos view (LibraryTodosModel)
     Q_PROPERTY(QObject* libraryTodos READ libraryTodosModel CONSTANT)
     QObject* libraryTodosModel() const;
+    /// The library's to-do lists as rows to write in (TodoListsModel): every one of the library, for the To-dos view,
+    /// and only the to-dos linked to the current document, for the sidebar beside it
+    Q_PROPERTY(QObject* todoLists READ todoListsModel CONSTANT)
+    Q_PROPERTY(QObject* documentTodos READ documentTodosModel CONSTANT)
+    QObject* todoListsModel() const;
+    QObject* documentTodosModel() const;
+    /// Takes the last change of a to-do list back, if nothing changed the file since
+    Q_INVOKABLE bool undoTodoChange();
+    /// Follow a link written in this file (a chip of a to-do): a document in a tab, a web address in the browser
+    Q_INVOKABLE void openLinkOf(const QString& file, const QString& uri);
     /// Tick or untick a to-do of the To-dos view (its text as written and its occurrence, LibraryIndex::Todo): in its
     /// document where it is open (one undo step there; saved when it had no other changes), else in its file in the
     /// background (a Markdown file through its text; a .xopp or a PDF with notes loaded, changed and saved as the app
@@ -2017,6 +2028,18 @@ private:
     xqt::LibraryBookmarksModel* libraryBookmarks = nullptr;
     xqt::LibraryTagsModel* libraryTags = nullptr;
     xqt::LibraryTodosModel* libraryTodos = nullptr;
+    std::unique_ptr<xqt::TodoListsModel> todoListsView;
+    std::unique_ptr<xqt::TodoListsModel> documentTodosView;
+    void makeTodoLists();
+    /// Change a to-do list: one undo step in its tab where it is open (saved when it had no other changes), else its
+    /// file. A message says why it was not done.
+    bool changeTodoList(const fs::path& file, const std::function<std::optional<std::string>(const std::string&)>& change);
+    /// The last change of a list (undoTodoChange)
+    struct TodoChange {
+        fs::path file;
+        std::string before, after;
+    };
+    std::optional<TodoChange> lastTodoChange;
     /// Documents that are not open, loaded to tick a to-do in them and saved (gone once saved)
     std::vector<std::unique_ptr<xqt::DocumentSession>> todoSaves;
     /// Set a to-do in an open document: one undo step (false: it is not there)

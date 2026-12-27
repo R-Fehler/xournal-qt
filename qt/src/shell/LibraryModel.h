@@ -271,6 +271,8 @@ public:
 
     /// Scan the library again (after changes).
     Q_INVOKABLE void refresh();
+    /// The folders of this name in the library, at any depth, as the last refresh found them ("To-dos", "Memos")
+    std::vector<fs::path> foldersNamed(const std::string& name) const;
     /// Documents were read meanwhile (when, and at which page): shown anew, sorted anew if by that.
     void placesChanged();
     Q_INVOKABLE void goUp();
@@ -363,6 +365,7 @@ private:
 
     std::unique_ptr<Library> lib;
     std::unique_ptr<LibraryIndex> idx;
+    std::vector<fs::path> foldersFound;  ///< the library's, below its top (refresh)
     std::unique_ptr<QFileSystemWatcher> watcher;
     QTimer refreshTimer;  ///< changes on disk come in bursts
     QTimer searchTimer;   ///< search again while indexing

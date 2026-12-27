@@ -51,6 +51,10 @@ Block A (`qt/input-feel`; [scrolling.md](qt/docs/features/scrolling.md), [toolbo
 - [x] One finger scrolls along the axis it started on: canvas, page grid, library. Left: a phone and a tablet.
 - [x] A pen with constant width: "Pressure changes the width" in each pen's editor. Left: nothing.
 
+Block C (`qt/capture`; [todos.md](qt/docs/features/todos.md)):
+- [x] To-do lists to write in, reorder and link to documents, and a document's own ones beside it. Left: the taps and the
+  drag on a tablet and the phone.
+
 Block B (`qt/sidebar`), built:
 - [x] The library's sidebar in the library tab. Left: Memos opens the folder `Memos` until block C fills it; the swipe
   from the left edge against Android's back gesture is for the device pass.

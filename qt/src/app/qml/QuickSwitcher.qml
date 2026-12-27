@@ -9,13 +9,23 @@ import QtQuick.Layouts
 AdaptiveDialog {
     id: switcher
     objectName: "quickSwitcher"
-    title: qsTr("Go to")
+    title: picking ? pickTitle : qsTr("Go to")
     kind: "question"
     fillBody: true
     preferredWidth: 620
     preferredHeight: 620
     closeButton: true
 
+    /// Asked for a document instead of going to it (pick())
+    property var picking: null
+    property string pickTitle: ""
+    /// The same list to choose a document from: `picked(path)`
+    function pick(title, picked) {
+        pickTitle = title
+        picking = picked
+        open()
+    }
+    onClosed: picking = null
     /// What was chosen with the arrows: it stays chosen when the documents read from the disk come into the list
     property string chosenPath: ""
     onAboutToShow: {
@@ -33,6 +43,13 @@ AdaptiveDialog {
     }
     function goTo(row) {
         if (row < 0 || row >= list.count) return
+        if (picking) {
+            const picked = picking, path = app.quickSwitch.pathAt(row)
+            if (path === "" || app.quickSwitch.isLibrary(row)) return  // (not saved yet, or no document)
+            close()
+            picked(path)
+            return
+        }
         // (closed first: the page has the keys again, and a dialog the document asks with is in front)
         close()
         app.openQuickSwitch(row)
@@ -54,7 +71,7 @@ AdaptiveDialog {
             Layout.fillWidth: true
             Layout.topMargin: 8  // (the placeholder moves up onto its frame)
             placeholderText: qsTr("Name or folder")
-            Accessible.name: qsTr("Go to a document or library")
+            Accessible.name: switcher.picking ? switcher.pickTitle : qsTr("Go to a document or library")
             selectByMouse: true
             inputMethodHints: Qt.ImhNoPredictiveText
             onTextChanged: {

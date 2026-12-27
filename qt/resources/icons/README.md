@@ -76,3 +76,5 @@ reading tools (qt/docs/features/toolbox.md, "A set for each mode").
 
 `xqt-text-style` is Lucide's `baseline`: the size and the colour of a text, on the rail while text is written on the page
 (qt/docs/features/md-editor.md, "Size and colour of a text").
+
+`xqt-grip` is Lucide's `grip-vertical`: the handle a to-do is dragged by to another place (qt/docs/features/todos.md).

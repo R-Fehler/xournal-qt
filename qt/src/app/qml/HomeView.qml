@@ -133,6 +133,11 @@ Rectangle {
         (page === 0 ? libraryPage.libraryGrid : page === 2 ? bookmarksView : page === 3 ? todosView : page === 4 ? tagsView
                                                                                                : recentPage.recentGrid).forceActiveFocus()
     }
+    /// Write a new to-do (the "+" of the sidebar, the launcher's shortcut)
+    function newTodo() {
+        page = 3
+        todosView.startNew()
+    }
     function focusSearch() {
         page = 0
         searchGroup.searchField.forceActiveFocus()
