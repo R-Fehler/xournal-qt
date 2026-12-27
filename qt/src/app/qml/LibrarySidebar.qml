@@ -444,13 +444,27 @@ Rectangle {
                     color: openInLibrary.pressed ? "#c9ccd1" : openInLibrary.hovered ? "#d5d8dc" : "transparent"
                 }
                 contentItem: Item {
-                    Image {
+                    // (short for the words: the library and their ›. Without it, it would be the icon of the sidebar's
+                    // Library tab, which does not leave the page)
+                    Row {
+                        objectName: "libraryTreeOpenShort"
                         visible: !openInLibrary.worded
                         anchors.centerIn: parent
-                        source: app.iconUrl("xqt-library")
-                        sourceSize.width: 15
-                        sourceSize.height: 15
-                        opacity: 0.7
+                        spacing: 2
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            source: app.iconUrl("xqt-library")
+                            sourceSize.width: 14
+                            sourceSize.height: 14
+                            opacity: 0.8
+                        }
+                        Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "›"
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
+                            color: Material.accentColor
+                        }
                     }
                     Label {
                         id: openWords

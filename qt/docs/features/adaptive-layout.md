@@ -126,7 +126,8 @@ two.
 
 **Library** is the library's sidebar ([library.md](library.md), "The sidebar") beside the page: the same sections and the
 same tree, but the page stays. A folder unfolds there; the button at its end ("Open in library ›" in words from 320 px,
-the library's icon in the 256 px beside the page) goes to the library tab at that folder. A document opens as a tab.
+the library's icon with the same › in the 256 px beside the page: the icon alone is the tab's, which does not leave
+the page) goes to the library tab at that folder. A document opens as a tab.
 
 `win.layout.showSidebar(shown)` and `win.layout.dockSidebar()` are the functions; `sidebarDocked`, `sidebarDrawerOpen`
 and `sidebarShown` the state.

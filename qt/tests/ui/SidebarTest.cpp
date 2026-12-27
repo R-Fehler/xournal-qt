@@ -633,7 +633,13 @@ TEST_F(SidebarTest, theLibraryBesideADocument) {
         // Open in library: the library tab at that folder
         ASSERT_TRUE(show()) << at;
         ASSERT_TRUE(until([&] { return treeRow(side, "pages.xopp")->property("current").toBool(); })) << at;
-        click(findUnder(treeRow(side, "Mechanics"), "libraryTreeOpen", true));
+        QQuickItem* leave = findUnder(treeRow(side, "Mechanics"), "libraryTreeOpen", true);
+        ASSERT_NE(leave, nullptr) << at;
+        if (QQuickItem* brief = findUnder(leave, "libraryTreeOpenShort", true)) {
+            EXPECT_LT(sidebar->width(), 320) << at << ": in words where they fit";
+            EXPECT_TRUE(sceneRect(leave).contains(sceneRect(brief))) << at;
+        }
+        click(leave);
         EXPECT_TRUE(controller->homeVisible()) << at;
         EXPECT_EQ(library->folder(), "Lectures/Mechanics") << at;
 
