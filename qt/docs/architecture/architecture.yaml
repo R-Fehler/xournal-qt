@@ -453,6 +453,9 @@ blocks:
       - name: TouchGestures
         path: qt/src/quick/TouchGestures.h
         what: four- and five-finger gestures for the window
+      - name: FlickableGlide
+        path: qt/src/quick/FlickableGlide.h
+        what: lists and grids glide on when the fingers leave the touchpad (TouchpadMomentum.qml)
     docs: [qt/src/quick/README.md, qt/docs/decisions/0001-ui-host.md, qt/docs/features/dark-pages.md]
   - id: canvas
     name: canvas
@@ -475,6 +478,9 @@ blocks:
       - name: CanvasInput
         path: qt/src/canvas/CanvasInput.h
         what: pen, touch, mouse; palm rejection, gestures (port of upstream's input handlers)
+      - name: WheelGlide
+        path: qt/src/canvas/WheelGlide.h
+        what: the speed of a touchpad scroll when the fingers are lifted, whatever phases the platform sends
       - name: DocumentLayout, ViewController
         path: qt/src/canvas/ViewController.h
         what: where pages lie; zoom and scroll (port of gui/Layout and ZoomControl)

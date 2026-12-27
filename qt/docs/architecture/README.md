@@ -412,6 +412,7 @@ The bridge between a CanvasView and the Qt Quick scene graph: page tiles as scen
 | [`DarkTileMaterial`](../../src/quick/DarkTileMaterial.h) | dark pages on the GPU (shaders in shaders/) |
 | [`AdaptiveLayout`](../../src/quick/AdaptiveLayout.h) | the window's size class and touch profile (win.adaptive) |
 | [`TouchGestures`](../../src/quick/TouchGestures.h) | four- and five-finger gestures for the window |
+| [`FlickableGlide`](../../src/quick/FlickableGlide.h) | lists and grids glide on when the fingers leave the touchpad (TouchpadMomentum.qml) |
 
 Depends on:
 
@@ -435,6 +436,7 @@ A DocumentSession shown in a view: the visible pages and their rendering, the in
 | [`CanvasView`](../../src/canvas/CanvasView.h) | a session in a view: visible pages, rendering, selection, clipboard, links; implements the shadows XournalView and Layout |
 | [`CanvasPage`](../../src/canvas/CanvasPage.h) | one page in a view, the tools' dispatch; implements the shadow XojPageView (port of gui/PageView.cpp) |
 | [`CanvasInput`](../../src/canvas/CanvasInput.h) | pen, touch, mouse; palm rejection, gestures (port of upstream's input handlers) |
+| [`WheelGlide`](../../src/canvas/WheelGlide.h) | the speed of a touchpad scroll when the fingers are lifted, whatever phases the platform sends |
 | [`DocumentLayout, ViewController`](../../src/canvas/ViewController.h) | where pages lie; zoom and scroll (port of gui/Layout and ZoomControl) |
 | [`CanvasMemory`](../../src/canvas/CanvasMemory.h) | the memory for rendered pages, shared by every view |
 | [`TextEditor, MarkdownEditor`](../../src/canvas/MarkdownEditor.h) | typing on the page |

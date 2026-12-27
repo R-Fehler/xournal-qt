@@ -14,6 +14,8 @@ add_library(xqt-quick STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/DocumentCanvasItem.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/TouchGestures.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/TouchGestures.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/quick/FlickableGlide.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/quick/FlickableGlide.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/AdaptiveLayout.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/AdaptiveLayout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/InputLog.h

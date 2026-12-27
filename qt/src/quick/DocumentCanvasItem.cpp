@@ -1,6 +1,7 @@
 #include "DocumentCanvasItem.h"
 #include "EmojiNames.h"
 #include "AdaptiveLayout.h"
+#include "FlickableGlide.h"
 #include "TouchGestures.h"
 #include "DarkTileMaterial.h"
 
@@ -677,6 +678,7 @@ void xqt::registerQuickTypes() {
     qmlRegisterType<DocumentCanvasItem>("XournalQt.Canvas", 1, 0, "DocumentCanvas");
     qmlRegisterType<TouchGestures>("XournalQt.Canvas", 1, 0, "TouchGestures");
     qmlRegisterType<AdaptiveLayout>("XournalQt.Canvas", 1, 0, "AdaptiveLayout");
+    qmlRegisterType<FlickableGlide>("XournalQt.Canvas", 1, 0, "FlickableGlide");
     qmlRegisterSingletonType<EmojiNames>("XournalQt.Canvas", 1, 0, "Emoji",
                                          [](QQmlEngine*, QJSEngine*) -> QObject* { return new EmojiNames; });
 }
@@ -1006,6 +1008,8 @@ void DocumentCanvasItem::setView(QObject* object) {
             return toView(mapFromScene(hoverScenePos));
         });
         input = std::make_unique<xqt::CanvasInput>(*canvasView);
+        connect(input.get(), &xqt::CanvasInput::touchpadLifted, this,
+                [](QPointF velocity) { xqt::inputlog::lifted("the canvas", velocity); });
         connect(canvasView, &xqt::CanvasView::updateRequested, this, &QQuickItem::update);
         connect(canvasView, &xqt::CanvasView::edgeTapped, this, &DocumentCanvasItem::edgeTapped);
         connect(canvasView, &xqt::CanvasView::middleTapped, this, [this](QPointF viewPos, int count) {

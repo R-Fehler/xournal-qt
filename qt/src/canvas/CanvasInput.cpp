@@ -88,12 +88,20 @@ CanvasInput::CanvasInput(CanvasView& view, QObject* parent): QObject(parent), vi
     wheelSnapTimer.setSingleShot(true);
     wheelSnapTimer.setInterval(180);
     connect(&wheelSnapTimer, &ClockTimer::timeout, this, [this] { this->view.getViewController().endScroll({}); });
+    wheelEndTimer.setSingleShot(true);
+    wheelEndTimer.setInterval(WheelGlide::NO_PHASE_END_MS);
+    connect(&wheelEndTimer, &ClockTimer::timeout, this, [this] {
+        const QPointF v = wheelGlide.lift();
+        if (!deviceClassPressed && touches.empty()) {  // (not under a pen or a finger that came down meanwhile)
+            endWheelScroll(v);
+        }
+    });
     setClock(*clock);
 }
 
 void CanvasInput::setClock(Clock& to) {
     clock = &to;
-    for (ClockTimer* timer: {&longPressTimer, &penHoldTimer, &straightenTimer, &wheelSnapTimer}) {
+    for (ClockTimer* timer: {&longPressTimer, &penHoldTimer, &straightenTimer, &wheelSnapTimer, &wheelEndTimer}) {
         timer->setClock(to);
     }
 }
@@ -1808,6 +1816,8 @@ bool CanvasInput::wheelEvent(QWheelEvent* e, QPointF viewPos) {
     ViewController& vc = view.getViewController();
     if (e->modifiers() & Qt::ControlModifier) {
         vc.stopMomentum();
+        wheelGlide.reset();
+        wheelEndTimer.stop();
         vc.zoomBy(std::pow(1.0015, e->angleDelta().y()), viewPos);
         return true;
     }
@@ -1831,62 +1841,62 @@ bool CanvasInput::wheelEvent(QWheelEvent* e, QPointF viewPos) {
                 }
                 break;
             }
-            // Mouse wheel (no gesture phases): plain scrolling.
+            // Mouse wheel (no gesture phases): plain scrolling. On X11 the touchpad's comes like this too: it glides
+            // on once nothing more comes.
             vc.stopMomentum();
             vc.panBy(delta);
             if (vc.snapping()) {
                 wheelSnapTimer.start();  // (within a zoomed-in page: to rest once the wheel stops)
+            } else if (wheelWithoutPhases && wheelGlide.addWithoutPhase(WheelGlide::timeOf(*e, now), delta, *e)) {
+                wheelEndTimer.start();
             }
             break;
         case Qt::ScrollBegin:
             // Fingers on the touchpad: stop a running fling.
             vc.stopMomentum();
-            wheelSamples.clear();
+            wheelGlide.reset();
+            wheelScrolling = true;
             if (!delta.isNull()) {
                 vc.panBy(delta);
-                wheelSamples.push_back({now, delta});
+                wheelGlide.add(WheelGlide::timeOf(*e, now), delta);
             }
             break;
         case Qt::ScrollUpdate:
+            wheelScrolling = true;
             vc.panBy(delta);
-            wheelSamples.push_back({now, delta});
-            while (wheelSamples.size() > 2 && wheelSamples.front().t < now - 120.0) {
-                wheelSamples.erase(wheelSamples.begin());
-            }
+            wheelGlide.add(WheelGlide::timeOf(*e, now), delta);
             break;
         case Qt::ScrollMomentum:
             // The platform generates the momentum itself (macOS): just follow it (when snapping, the view is on its
-            // way to a page already).
+            // way to a page already), and add none after its end.
+            wheelGlide.reset();
             if (!vc.snapping()) {
                 vc.panBy(delta);
             }
             break;
         case Qt::ScrollEnd: {
             // Fingers lifted: continue with the recent velocity (like GTK's kinetic scrolling on touchpads).
+            if (!std::exchange(wheelScrolling, false)) {
+                break;  // (Wayland: Qt sends the end twice; the view is on its way already)
+            }
+            const double t = WheelGlide::timeOf(*e, now);
             if (!delta.isNull()) {
                 vc.panBy(delta);
-                wheelSamples.push_back({now, delta});
+                wheelGlide.add(t, delta);
             }
-            // Only if the fingers were still moving when lifted.
-            QPointF v;
-            if (wheelSamples.size() >= 2 && now - wheelSamples.back().t < 60.0) {
-                const double dt = wheelSamples.back().t - wheelSamples.front().t;
-                QPointF distance;
-                for (size_t i = 1; i < wheelSamples.size(); ++i) {
-                    distance += wheelSamples[i].delta;  // the first delta happened before the first timestamp
-                }
-                if (dt > 5.0) {
-                    v = distance / dt;
-                }
-            }
-            if (!v.isNull() || vc.snapping()) {
-                vc.endScroll(v);  // momentum, or on to the page it comes to rest on
-            }
-            wheelSamples.clear();
+            endWheelScroll(wheelGlide.lift(t));
             break;
         }
     }
     return true;
+}
+
+void CanvasInput::endWheelScroll(QPointF v) {
+    ViewController& vc = view.getViewController();
+    Q_EMIT touchpadLifted(v);
+    if (!v.isNull() || vc.snapping()) {
+        vc.endScroll(v);  // momentum, or on to the page it comes to rest on
+    }
 }
 
 bool CanvasInput::nativeGestureEvent(QNativeGestureEvent* e, QPointF viewPos) {

@@ -361,6 +361,110 @@ TEST_F(CanvasReplayTest, touchpadScrollContinuesWithMomentumAfterLift) {
     EXPECT_DOUBLE_EQ(vc.visibleContentRect().top(), stopped);
 }
 
+namespace {
+/// As Qt's Wayland plugin sends it: the compositor's time on every event, the begin and the end without a delta, and
+/// those (and every diagonal move) twice, the second time without a delta (QWindowSystemInterface::handleWheelEvent)
+void sendWaylandWheel(CanvasInput& input, quint64 time, QPoint delta, Qt::ScrollPhase phase) {
+    const bool twice = delta.isNull() || (delta.x() != 0 && delta.y() != 0);
+    for (int i = 0; i < (twice ? 2 : 1); ++i) {
+        const QPoint d = i == 0 ? delta : QPoint();
+        QWheelEvent e(QPointF(400, 300), QPointF(400, 300), d, d * 12, Qt::NoButton, Qt::NoModifier, phase, false,
+                      phase == Qt::ScrollUpdate ? Qt::MouseEventSynthesizedBySystem : Qt::MouseEventNotSynthesized);
+        e.setTimestamp(time);
+        input.wheelEvent(&e, QPointF(400, 300));
+    }
+}
+}  // namespace
+
+// The fingers seldom leave the touchpad together: libinput waits up to 100 ms with one finger left before it calls the
+// scroll ended, and sends nothing meanwhile. That is still a lift, not a rest.
+TEST_F(CanvasReplayTest, touchpadGlidesWhenTheFingersLiftOneAfterTheOther) {
+    for (int i = 0; i < 6; ++i) {
+        session->insertNewPage(1);
+    }
+    view->getViewController().setViewSize(QSizeF(900, 600));
+    processEvents();
+    auto& vc = view->getViewController();
+    auto swipe = [&](int liftedAfterMs) {
+        vc.stopMomentum();
+        sendWheel(*input, touchpad, QPoint(), Qt::ScrollBegin);
+        for (int i = 0; i < 8; ++i) {
+            clock.advance(8);
+            sendWheel(*input, touchpad, QPoint(0, -12), Qt::ScrollUpdate);
+        }
+        clock.advance(liftedAfterMs);
+        const double atLift = vc.visibleContentRect().top();
+        sendWheel(*input, touchpad, QPoint(), Qt::ScrollEnd);
+        processEvents(300);
+        return vc.visibleContentRect().top() - atLift;
+    };
+    EXPECT_GT(swipe(80), 50) << "one finger left the touchpad 80 ms before the other";
+    EXPECT_DOUBLE_EQ(swipe(250), 0) << "the fingers rested before they were lifted";
+}
+
+// A busy UI thread takes a whole swipe from the queue at once: the speed goes by the events' own times
+TEST_F(CanvasReplayTest, touchpadGlidesWhenTheEventsArriveInOneGo) {
+    for (int i = 0; i < 6; ++i) {
+        session->insertNewPage(1);
+    }
+    view->getViewController().setViewSize(QSizeF(900, 600));
+    processEvents();
+    auto& vc = view->getViewController();
+    quint64 time = 5000;
+    sendWaylandWheel(*input, time, QPoint(), Qt::ScrollBegin);
+    for (int i = 0; i < 8; ++i) {
+        sendWaylandWheel(*input, time, QPoint(1, -12), Qt::ScrollUpdate);
+        time += 8;
+    }
+    const double atLift = vc.visibleContentRect().top();
+    sendWaylandWheel(*input, time, QPoint(), Qt::ScrollEnd);
+    processEvents(300);
+    EXPECT_GT(vc.visibleContentRect().top(), atLift + 50);
+}
+
+// X11 (and the AppImage on XWayland): no phases, a touchpad's scroll looks like a fine wheel's
+TEST_F(CanvasReplayTest, touchpadWithoutPhasesGlidesAndAWheelDoesNot) {
+    for (int i = 0; i < 6; ++i) {
+        session->insertNewPage(1);
+    }
+    view->getViewController().setViewSize(QSizeF(900, 600));
+    processEvents();
+    auto& vc = view->getViewController();
+    auto scroll = [&](QPoint angle) {
+        for (int i = 0; i < 8; ++i) {
+            QWheelEvent e(QPointF(400, 300), QPointF(400, 300), QPoint(), angle, Qt::NoButton, Qt::NoModifier,
+                          Qt::NoScrollPhase, false);
+            input->wheelEvent(&e, QPointF(400, 300));
+            clock.advance(8);
+        }
+        return vc.visibleContentRect().top();
+    };
+    input->setWheelWithoutPhases(true);
+    double atLift = scroll(QPoint(0, -31));
+    processEvents(400);
+    EXPECT_GT(vc.visibleContentRect().top(), atLift + 50) << "the touchpad";
+    vc.stopMomentum();
+    atLift = scroll(QPoint(0, -15));
+    processEvents(400);
+    EXPECT_DOUBLE_EQ(vc.visibleContentRect().top(), atLift) << "a high-resolution wheel";
+    atLift = scroll(QPoint(0, 120));
+    processEvents(400);
+    EXPECT_DOUBLE_EQ(vc.visibleContentRect().top(), atLift) << "a wheel";
+
+    // The pen comes down before the scroll is known to have ended: nothing moves under it
+    atLift = scroll(QPoint(0, -31));
+    tablet(QEvent::TabletPress, QPointF(400, 300), 0.5, Qt::LeftButton, Qt::LeftButton);
+    processEvents(400);
+    EXPECT_DOUBLE_EQ(vc.visibleContentRect().top(), atLift) << "the pen writes";
+    tablet(QEvent::TabletRelease, QPointF(400, 300), 0, Qt::LeftButton, Qt::NoButton);
+
+    // Elsewhere a scroll without phases is a wheel's (or the system's own glide, Windows)
+    input->setWheelWithoutPhases(false);
+    atLift = scroll(QPoint(0, -31));
+    processEvents(400);
+    EXPECT_DOUBLE_EQ(vc.visibleContentRect().top(), atLift) << "another platform";
+}
+
 TEST_F(CanvasReplayTest, mouseWheelHasNoMomentum) {
     for (int i = 0; i < 6; ++i) {
         session->insertNewPage(1);
@@ -2221,6 +2325,20 @@ TEST_F(SidewaysTest, aSwipeGoesOnePageOnAndASlowDragComesBack) {
     EXPECT_GT(vc().currentGroup(), 2u) << "further than one page";
     EXPECT_NEAR(x(), vc().restRange(vc().currentGroup()).first, 0.5);
     EXPECT_GT(x(), before);
+}
+
+// Qt's Wayland plugin sends the end twice: the second one must not call the view back from the page it is on its way to
+TEST_F(SidewaysTest, theTouchpadsSecondEndLeavesThePageItGoesTo) {
+    sideways(true);
+    quint64 time = 5000;
+    sendWaylandWheel(*input, time, QPoint(), Qt::ScrollBegin);
+    for (int i = 0; i < 6; ++i) {
+        clock.advance(8);
+        sendWaylandWheel(*input, time += 8, QPoint(-5, 0), Qt::ScrollUpdate);
+    }
+    sendWaylandWheel(*input, time + 8, QPoint(), Qt::ScrollEnd);
+    settle(clock, vc(), *app);
+    EXPECT_EQ(vc().currentGroup(), 1u);
 }
 
 TEST_F(SidewaysTest, theTouchpadComesToRestOnAPage) {

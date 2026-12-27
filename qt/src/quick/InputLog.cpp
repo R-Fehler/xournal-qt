@@ -4,12 +4,14 @@
 
 #include <QElapsedTimer>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QInputDevice>
 #include <QMouseEvent>
 #include <QPointingDevice>
 #include <QStringList>
 #include <QTabletEvent>
 #include <QTouchEvent>
+#include <QWheelEvent>
 
 namespace xqt::inputlog {
 
@@ -21,6 +23,8 @@ struct State {
     const QEvent* lastEvent = nullptr;
     int lastType = 0;
     quint64 lastTimestamp = 0;
+    Qt::ScrollPhase lastPhase = Qt::NoScrollPhase;
+    QPoint lastDelta;
     int penMoves = 0;
     int penHovers = 0;
     int mouseMoves = 0;
@@ -53,6 +57,7 @@ const char* typeName(QEvent::Type t) {
         case QEvent::TouchUpdate: return "TouchUpdate";
         case QEvent::TouchEnd: return "TouchEnd";
         case QEvent::TouchCancel: return "TouchCancel";
+        case QEvent::Wheel: return "Wheel";
         default: return "other";
     }
 }
@@ -79,6 +84,17 @@ const char* pointerTypeName(QPointingDevice::PointerType t) {
         case QPointingDevice::PointerType::Cursor: return "Cursor";
         default: return "Unknown";
     }
+}
+
+const char* phaseName(Qt::ScrollPhase p) {
+    switch (p) {
+        case Qt::NoScrollPhase: return "none";
+        case Qt::ScrollBegin: return "begin";
+        case Qt::ScrollUpdate: return "update";
+        case Qt::ScrollEnd: return "end";
+        case Qt::ScrollMomentum: return "momentum";
+    }
+    return "unknown";
 }
 
 QString capabilities(QInputDevice::Capabilities c) {
@@ -150,6 +166,8 @@ bool wanted(const QEvent* e) {
             return true;
         case QEvent::TouchUpdate:
             return s.touchMoves++ < MOVES_PER_STROKE;
+        case QEvent::Wheel:
+            return true;  // (all of them: the glide goes by the last ones and the time to the end)
         default:
             return false;
     }
@@ -160,9 +178,16 @@ bool seen(const QEvent* e) {
     State& s = state();
     const auto* pe = dynamic_cast<const QPointerEvent*>(e);
     const quint64 timestamp = pe ? pe->timestamp() : 0;
-    if (s.lastEvent == e && s.lastType == e->type() && s.lastTimestamp == timestamp) {
+    // (wheel events follow each other at the same address and with the same time: the begin and the first update)
+    const auto* w = e->type() == QEvent::Wheel ? static_cast<const QWheelEvent*>(e) : nullptr;
+    const Qt::ScrollPhase phase = w ? w->phase() : Qt::NoScrollPhase;
+    const QPoint delta = w ? w->angleDelta() : QPoint();
+    if (s.lastEvent == e && s.lastType == e->type() && s.lastTimestamp == timestamp && s.lastPhase == phase &&
+        s.lastDelta == delta) {
         return true;
     }
+    s.lastPhase = phase;
+    s.lastDelta = delta;
     s.lastEvent = e;
     s.lastType = e->type();
     s.lastTimestamp = timestamp;
@@ -240,9 +265,40 @@ void event(const QEvent* e) {
                          .arg(QLatin1String(type), device(t->pointingDevice()), points.join(' ')));
             break;
         }
+        case QEvent::Wheel: {
+            static const bool platform = [] {
+                line(QStringLiteral("platform=%1 Qt %2").arg(QGuiApplication::platformName(), QLatin1String(qVersion())));
+                return true;
+            }();
+            Q_UNUSED(platform)
+            const auto* w = static_cast<const QWheelEvent*>(e);
+            line(QStringLiteral("%1 phase=%2 pixel=(%3,%4) angle=(%5,%6) time=%7 source=%8 modifiers=%9 %10")
+                         .arg(QLatin1String(type), QLatin1String(phaseName(w->phase())))
+                         .arg(w->pixelDelta().x())
+                         .arg(w->pixelDelta().y())
+                         .arg(w->angleDelta().x())
+                         .arg(w->angleDelta().y())
+                         .arg(w->timestamp())
+                         .arg(int(w->source()))
+                         .arg(int(w->modifiers()))
+                         .arg(device(w->pointingDevice())));
+            break;
+        }
         default:
             break;
     }
+}
+
+void lifted(const char* what, QPointF velocity) {
+    if (!enabled()) {
+        return;
+    }
+    line(QStringLiteral("  -> the fingers left the touchpad: %1 %2")
+                 .arg(QLatin1String(what),
+                      velocity.isNull() ? QStringLiteral("stays (they rested, or moved too little)")
+                                        : QStringLiteral("glides on at (%1,%2) px/ms")
+                                                  .arg(velocity.x(), 0, 'f', 2)
+                                                  .arg(velocity.y(), 0, 'f', 2)));
 }
 
 void decision(const QEvent* e, bool taken, const char* as) {

@@ -113,6 +113,7 @@
 #include "AppController.h"
 #include "AppServices.h"
 #include "UiFixture.h"
+#include "FlickableGlide.h"
 #include "MarkdownFile.h"
 #include "support/SearchHits.h"
 #include "config-test.h"
@@ -1005,6 +1006,64 @@ TEST_F(MainWindowTest, pageGridKeepsScrollingAfterTouchpadLift) {
     };
     until(moved, 3000);
     EXPECT_TRUE(moved()) << "no momentum after lifting the fingers";
+}
+
+namespace {
+/// A swipe of two fingers on the touchpad over `list`, as a platform sends it: the begin, moves and the end, or
+/// (X11) moves that look like a fine wheel's. True if the list went on after the last move.
+bool glides(QQuickWindow* window, QQuickItem* list, const QPointingDevice* device, bool phases, QPoint angle) {
+    const QPointF pos = list->mapToScene(QPointF(list->width() / 2, list->height() / 2));
+    auto wheel = [&](QPoint d, Qt::ScrollPhase phase) {
+        QWheelEvent e(pos, window->mapToGlobal(pos), phases ? d / 12 : QPoint(), d, Qt::NoButton, Qt::NoModifier, phase,
+                      false, Qt::MouseEventNotSynthesized, device);
+        QCoreApplication::sendEvent(window, &e);
+    };
+    QMetaObject::invokeMethod(list, "cancelFlick");
+    if (phases) {
+        wheel({}, Qt::ScrollBegin);
+        wheel({}, Qt::ScrollBegin);  // (Wayland's come twice)
+    }
+    for (int i = 0; i < 6; ++i) {
+        wheel(angle, phases ? Qt::ScrollUpdate : Qt::NoScrollPhase);
+        QTest::qWait(10);
+    }
+    const double atLift = list->property("contentY").toDouble();
+    if (phases) {
+        wheel({}, Qt::ScrollEnd);
+        wheel({}, Qt::ScrollEnd);
+    }
+    return QTest::qWaitFor([&] { return list->property("contentY").toDouble() > atLift + 50; }, 3000);
+}
+/// The glide of this list (TouchpadMomentum.qml)
+xqt::FlickableGlide* glideOf(QQuickWindow* window, QQuickItem* list) {
+    for (auto* g: window->findChildren<xqt::FlickableGlide*>()) {
+        if (g->flickable() == list) {
+            return g;
+        }
+    }
+    return nullptr;
+}
+}  // namespace
+
+// Qt names the core pointer (a mouse) as the device of a touchpad's scroll on Wayland, and X11 sends no phases
+TEST_F(MainWindowTest, gridsGlideWhateverTheDeviceAndThePhases) {
+    ASSERT_TRUE(controller->openPath(fixturePath(u8"load/pages.xopp")));
+    for (int i = 0; i < 80; ++i) {
+        controller->addPageAfterCurrent();
+    }
+    key(Qt::Key_G, Qt::ControlModifier | Qt::AltModifier);
+    auto* grid = find<QQuickItem>("pageGridView");
+    ASSERT_NE(grid, nullptr);
+    wait(50);
+    static QPointingDevice corePointer("core pointer", 2004, QInputDevice::DeviceType::Mouse,
+                                       QPointingDevice::PointerType::Generic, QInputDevice::Capability::Position, 1, 3);
+    grid->setProperty("contentY", 0);
+    EXPECT_TRUE(glides(window, grid, &corePointer, true, QPoint(0, -240))) << "Wayland";
+    auto* glide = glideOf(window, grid);
+    ASSERT_NE(glide, nullptr);
+    glide->setProperty("withoutPhases", true);
+    grid->setProperty("contentY", 0);
+    EXPECT_TRUE(glides(window, grid, &corePointer, false, QPoint(0, -83))) << "X11";
 }
 
 namespace {
@@ -2074,6 +2133,15 @@ TEST_F(MainWindowTest, theSearchBarHasAFuzzyToggle) {
         wait(500);
         window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT").replace(".png", "-narrow.png"));
     }
+}
+
+TEST_F(HomeScreenTest, theLibraryGridGlidesAfterTouchpadLift) {
+    for (int i = 0; i < 60; ++i) {
+        fs::copy_file(root / "notes.xopp", root / ("copy" + std::to_string(i) + ".xopp"));
+    }
+    QMetaObject::invokeMethod(controller->libraryModel(), "refresh");
+    ASSERT_TRUE(waitFor([&] { return gridCount() > 60; }));
+    EXPECT_TRUE(glides(window, grid(), QPointingDevice::primaryPointingDevice(), true, QPoint(0, -180)));
 }
 
 // Typing on the library starts a search, but keys that only have a control character as their text do not type it.
