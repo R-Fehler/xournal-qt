@@ -242,10 +242,7 @@ ApplicationWindow {
         onOverviewRequested: tabOverview.open()
         onUndockRequested: function(index) { app.undockTab(index) }
         onDockRequested: function(index) { app.dockTab(index) }
-        onShowInLibraryRequested: function(path) {
-            app.homeVisible = true
-            homeView.showFile(path)
-        }
+        onShowInLibraryRequested: function(path) { win.showInLibrary(path) }
         onShareRequested: function(index) {
             app.currentTab = index
             app.homeVisible = false
@@ -1009,6 +1006,17 @@ ApplicationWindow {
     RenameDialog { id: renameDocumentDialog }
     TagsDialog { id: documentTagsDialog }
     ContextPill { id: contextPill; onImageRequested: imageDialog.open() }
+    function showInLibrary(path) {
+        app.homeVisible = true
+        homeView.showFile(path)
+    }
+    // A picture of a Markdown text (qt/docs/features/md-images.md)
+    PictureMenu {
+        id: pictureMenu
+        onEditRequested: function(picture) { pictureEditDialog.openFor(picture, target) }
+        onShowInLibraryRequested: function(path) { win.showInLibrary(path) }
+    }
+    PictureEditDialog { id: pictureEditDialog }
     WebConfirm { id: webConfirm }
     WebImageConfirm { id: webImageConfirm }
     UnusedImagesDialog { id: unusedImagesDialog }
@@ -1018,8 +1026,9 @@ ApplicationWindow {
     Connections {
         target: app
         // On PDF text a long press (or right click) selects the word, and its actions offer paste as well; elsewhere
-        // it offers what can be done here
+        // it offers what can be done here; on a picture of a Markdown text, with the picture
         function onContextRequested(viewPos) {
+            if (pictureMenu.openAt(viewPos)) return
             if (app.edit.selectPdfTextAt(viewPos.x, viewPos.y)) {
                 pdfTextBar.offerPaste(viewPos)
                 return

@@ -110,6 +110,8 @@ public:
         return box && std::any_of(parts.begin(), parts.end(), [box](const Part& p) { return p.box == box; });
     }
     const std::string& text() const { return md.text(); }
+    /// Where an offset of a box's own text is in text() (nothing: not a box of this text).
+    std::optional<size_t> offsetInText(const Text* box, size_t local) const;
     /// The cursor and the other end of the selection (source offsets).
     size_t cursorPosition() const { return caret; }
     size_t anchorPosition() const { return anchor; }

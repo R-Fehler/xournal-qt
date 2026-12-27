@@ -1,16 +1,19 @@
 /*
- * xournal-qt: web pictures of Markdown texts (qt/docs/features/md-images.md, "Web images"). A picture at an https://
+ * xournal-qt: pictures of Markdown texts opened in another program (qt/docs/features/md-images.md, "The menu of a
+ * picture"), and those from the web ("Web images"). A picture at an https://
  * address is never fetched unasked: its "Load image" asks the window (webImageRequested), which shows the whole
  * address, and loadWebImage() fetches it through NetFetch (opt-in: `networkAccess`) into the app cache only. The texts
  * that show it are laid out again.
  *
  * @license GNU GPLv2 or later
  */
+#include <algorithm>
 #include <mutex>
 
 #include <QFileInfo>
 #include <QImage>
 #include <QPointer>
+#include <QTimer>
 #include <QUrl>
 
 #include "control/settings/Settings.h"
@@ -89,6 +92,48 @@ bool AppController::loadWebImage(const QString& address) {
         self->relayoutPictures(address.toStdString());
         Q_EMIT self->pageActionDone(tr("Picture loaded"), false);
     });
+    return true;
+}
+
+bool AppController::openPicture(const QString& file, const QString& link) {
+    if (!openWithSystemApp(file)) {
+        return false;
+    }
+    if (!pictureWatcher) {
+        pictureWatcher = std::make_unique<QFileSystemWatcher>();
+        connect(pictureWatcher.get(), &QFileSystemWatcher::fileChanged, this, [this](const QString& changed) {
+            // (a program may write it in several steps, or as a new file under the old name: looked at once it is done,
+            // and watched again)
+            QTimer::singleShot(300, this, [this, changed] {
+                const auto it = std::find_if(openedPictures.begin(), openedPictures.end(),
+                                             [&](const auto& p) { return p.first == changed; });
+                if (it == openedPictures.end() || !QFileInfo::exists(changed)) {
+                    return;
+                }
+                if (!pictureWatcher->files().contains(changed)) {
+                    pictureWatcher->addPath(changed);
+                }
+                md::images::changed();
+                relayoutPictures(it->second.toStdString());
+                for (DocumentSession* s: appServices->openDocuments().all()) {
+                    if (const md::images::Root* root = s->imageRootOf();
+                        root && !root->assetsDir.empty() &&
+                        changed.startsWith(QString::fromStdString(root->assetsDir) + QLatin1Char('/'))) {
+                        s->setUnsaved();  // (nothing for a .md: its pictures are files next to it)
+                    }
+                }
+            });
+        });
+    }
+    std::erase_if(openedPictures, [&](const auto& p) { return p.first == file; });
+    openedPictures.emplace_back(file, link);
+    if (openedPictures.size() > WATCHED_PICTURES) {
+        pictureWatcher->removePath(openedPictures.front().first);
+        openedPictures.erase(openedPictures.begin());
+    }
+    if (!pictureWatcher->files().contains(file)) {
+        pictureWatcher->addPath(file);
+    }
     return true;
 }
 

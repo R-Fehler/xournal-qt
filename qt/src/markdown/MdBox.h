@@ -57,6 +57,9 @@ std::vector<LinkHit> linkBoxes(const Text& text);
 std::optional<MathHit> mathAt(const Text& text, double x, double y);
 /// The "Load image" button of a web picture drawn at a point of the page (page coordinates): its address.
 std::optional<std::string> imageButtonAt(const Text& text, double x, double y);
+/// The picture drawn at a point of the page (page coordinates), as the box is drawn (also while it is written on the
+/// page); none where a picture is missing or not loaded.
+std::optional<ImageHit> imageAt(const Text& text, double x, double y);
 /// The check box of a task drawn at a point of the page (page coordinates): its mark's offset in the box's text.
 std::optional<size_t> checkBoxAt(const Text& text, double x, double y);
 /// Where the check box of the task whose mark is at `mark` is drawn (page coordinates), if the box draws one.

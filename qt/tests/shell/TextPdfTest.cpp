@@ -299,6 +299,20 @@ TEST_F(TextPdf, picturesAreCarriedInsideAPdfTextDocument) {
     EXPECT_EQ(attachment(pdf, *second), png);
     EXPECT_EQ(attachment(pdf, *first), png);
 
+    // Changed by another program ("Open with the system's app"): the document counts as changed, the next save has it
+    EXPECT_FALSE(current(c).isModified());
+    const fs::path work = DocumentImages::workFolder(pdf) / "Report.assets" / "image-2026-09-26-101112.png";
+    red.fill(Qt::green);
+    ASSERT_TRUE(red.save(qstr(work)));
+    current(c).setUnsaved();
+    EXPECT_TRUE(current(c).isModified());
+    ASSERT_TRUE(current(c).saveNow(save).ok);
+    EXPECT_FALSE(current(c).isModified());
+    EXPECT_EQ(attachment(pdf, *first), readFile(work));
+    EXPECT_NE(attachment(pdf, *first), png);
+    writeFile(work, png);
+    ASSERT_TRUE(current(c).saveNow(save).ok);
+
     // The first one no longer linked: kept by an incremental save, dropped by a full write
     MarkdownFile::setText(current(c), "# Report\n\n![](" + *second + ")\n");
     ASSERT_TRUE(current(c).saveNow(save).ok);

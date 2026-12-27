@@ -163,6 +163,14 @@ Item {
             onImageRequested: referenceImageDialog.open()
             onGoToPageRequested: split.openPagePopup()
         }
+        PictureMenu {
+            id: referencePictureMenu
+            canvasItem: referenceCanvas
+            target: app.reference.edit
+            namePrefix: "reference"
+            onEditRequested: function(picture) { pictureEditDialog.openFor(picture, target) }
+            onShowInLibraryRequested: function(path) { win.showInLibrary(path) }
+        }
         FileDialog {
             id: referenceImageDialog
             title: qsTr("Insert image")
@@ -174,6 +182,7 @@ Item {
         Connections {
             target: app.reference
             function onContextRequested(viewPos) {
+                if (referencePictureMenu.openAt(viewPos)) return
                 if (app.reference.edit.selectPdfTextAt(viewPos.x, viewPos.y)) {
                     referencePdfTextPill.offerPaste(viewPos)
                     return

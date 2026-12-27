@@ -11,6 +11,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 #include <QColor>
@@ -20,12 +21,17 @@
 #include <QRectF>
 #include <QString>
 #include <QUrl>
+#include <QVariantMap>
 
 #include "control/ToolEnums.h"
 
 namespace xqt {
 
 class CanvasView;
+class DocumentSession;
+namespace MarkdownPictures {
+struct Picture;
+}
 
 class CanvasActions final: public QObject {
     Q_OBJECT
@@ -136,6 +142,17 @@ public:
     /// The selected text (PDF text, or of the text being written): the look-up actions
     Q_INVOKABLE QString selectedText() const;
 
+    // --- the pictures of a Markdown text (qt/docs/features/md-images.md, "The menu of a picture") ---
+    /// The picture drawn at a place of the canvas item, for its menu: {file: its path ("" for a web picture), link: its
+    /// address as written, url: the file to show it from, width, height: pixels, reading: nothing may be changed
+    /// here, change: it can be turned, cropped and resized}. Empty: none there, or something is selected (its own menu comes first).
+    Q_INVOKABLE QVariantMap pictureAt(qreal x, qreal y);
+    /// A changed copy in place of the picture pictureAt() found last: turned by quarter turns clockwise, then `part` of it
+    /// (fractions), `width` pixels wide (0: as many as there are). One undo step; the old file stays.
+    Q_INVOKABLE bool changePicture(int turns, const QRectF& part, int width);
+    /// The path of a picture's file, or the address of one from the web, on the clipboard
+    Q_INVOKABLE void copyPath(const QString& path);
+
     // --- the view ---
     bool canGoBack() const;
     bool canGoForward() const;
@@ -184,6 +201,8 @@ private:
 
     Policy rules;
     QPointer<CanvasView> shown;
+    std::unique_ptr<MarkdownPictures::Picture> picture;  ///< pictureAt's
+    QPointer<DocumentSession> pictureOf;
     std::vector<QMetaObject::Connection> connections;
 };
 

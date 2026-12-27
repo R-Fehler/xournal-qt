@@ -54,7 +54,8 @@ without knowing Markdown's marks, grouped as in Typora, Obsidian and Zettlr:
   the cursor, its text at the end, [md-references.md](md-references.md)), horizontal rule and page break (below), each a button of its own where there is room; else in the **Insert** menu (below).
 - **Pictures**: Ctrl+V with a picture on the clipboard saves it as `name.assets/image-YYYY-MM-DD-HHMMSS.png` and
   links it at the cursor; picture files dropped on the page are copied there and linked. One undo step each; undo
-  leaves the files ([md-images.md](md-images.md)).
+  leaves the files. A right click or a long press on a picture opens its menu: its path, open it elsewhere, crop, rotate
+  and resize ([md-images.md](md-images.md)).
 - The buttons show what is at the cursor: bold, italic, …, the list, quote, code block, table. It is worked out from
   the cursor's line (and the fences before it), not from the whole parse.
 - Every tool is one undo step, as are the keys; they are the same operations (`md::format`). The tools do not take

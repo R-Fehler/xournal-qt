@@ -52,6 +52,26 @@ notes and PDFs. Related: [markdown-boxes.md](markdown-boxes.md) (drawing, formul
     inside the file from the next save on, below);
   - notes not saved yet: none ("Pictures can be added once the document is saved.").
 
+## The menu of a picture
+
+The right mouse button on a picture, or a finger or the pen held on it, opens its menu (`PictureMenu.qml`; a sheet on a
+phone) in place of the usual pill. With something selected the pill comes as before.
+
+- **Copy path**: the file's path as text (**Copy address** for a picture from the web, which has nothing else here).
+- **Open with the system's app**: the program the system has for it (an image editor, a viewer). The app watches the
+  file while it runs (the last 16 opened so): when that program saves it, the pages show it at once. In a document that
+  carries its pictures (a PDF, a `.xopp`) the file is the one in its work folder, and the document then counts as
+  changed: the next save takes the new picture in.
+- **Show in file manager** (desktop), and **Show in library** for a picture that the library lists (not one in a
+  `name.assets` folder, which is part of its `.md`'s card).
+- **Crop, rotate, resize…**: a dialog with the picture, a frame of what stays (its corners and sides are dragged, or the
+  whole frame), quarter turns, and the width in pixels. **Save** writes a new file beside the old one under a free name
+  (`gear.png`: `gear (2).png`) and points the link at it, as one undo step. The old file is never changed, so undo needs
+  nothing else, and "Remove unused images…" finds it later. A JPEG, WebP or BMP stays one (quality 92), anything else
+  becomes a PNG; a photo taken upright is written as it is shown. Not for SVG.
+- For reading only (the reference beside the notes, a file that cannot be written): copying the path and showing the
+  file, nothing that could change the picture or the text.
+
 ## `.md` and `name.assets/`: one document
 
 - The library shows one card for the pair and does not list its `name.assets` folder (the index and "all files"
@@ -82,8 +102,8 @@ notes and PDFs. Related: [markdown-boxes.md](markdown-boxes.md) (drawing, formul
   and pictures added go into `name.assets/` in it), after it the folder the PDF is in. Saved under another name, the
   document takes its work folder's pictures along.
 - A full write packs the pictures the text links to (unreferenced ones are dropped). An incremental save adds the new
-  ones and keeps what the file has (a picture's data never changes under its name), also pictures the text no longer
-  links to, until the next full write. (A small file grows by more than a quarter with a picture: the policy of
+  ones, writes one again that another program changed (by its size and checksum), and keeps the others the file has, also
+  pictures the text no longer links to, until the next full write. (A small file grows by more than a quarter with a picture: the policy of
   incremental saves then writes it in full anyway.)
 - **Open as PDF document** copies the `.md`'s linked pictures into the new PDF's work folder, so its first save
   packs them; **Export as Markdown** writes `name.md` and the pictures into `name.assets/` next to it (links into
@@ -143,7 +163,13 @@ document, each with an attribute naming the picture and its data in base64 (as a
 | `qt/src/session/PictureSaveHandler.h` | a `.xopp` with its pictures |
 | `qt/src/session/HybridMarker.cpp`, `HybridOpen.cpp`, `TextDocument.cpp` | pictures as PDF attachments (`embedFiles`: incremental saves add new ones; extracted with the clean copy) |
 | `qt/src/canvas/MarkdownImages.*`, `qt/src/app/AppMarkdownFormat.cpp` | paste, drop, the picker |
-| `qt/src/app/AppMarkdownImages.cpp`, `qml/WebImageConfirm.qml`, `qml/UnusedImagesDialog.qml` | web pictures, removing unused ones |
+| `qt/src/canvas/MarkdownPictures.*`, `CanvasActions::pictureAt`, `changePicture`, `qml/PictureMenu.qml`, `qml/PictureEditDialog.qml` | the menu of a picture, a changed copy of it |
+| `qt/src/app/AppMarkdownImages.cpp`, `qml/WebImageConfirm.qml`, `qml/UnusedImagesDialog.qml` | pictures opened in other programs, web pictures, removing unused ones |
 | `qt/src/shell/DocumentFiles.cpp` | the `.md` and its `name.assets` in the library |
 | `DocumentSession::updateImageRoot`, `MarkdownFile::textDocument` | the root while a document is open, and while its pages are made |
-| `qt/tests/markdown/MdImagesTest.cpp`, `qt/tests/canvas/TextDocumentTest.cpp` | the tests (`XQT_MD_IMAGES_SHOTS=<dir>` draws a picture to look at) |
+| `qt/tests/markdown/MdImagesTest.cpp`, `qt/tests/canvas/TextDocumentTest.cpp`, `MarkdownPicturesTest.cpp` | the tests (`XQT_MD_IMAGES_SHOTS=<dir>` draws a picture to look at) |
+
+## On the device
+
+- [ ] Hold a finger on a picture (Android: the menu as a sheet); drag the frame's corners in the dialog with a finger.
+- [ ] Open a picture with GIMP or Krita, save it there: the page follows.

@@ -233,6 +233,8 @@ add_library(xqt-canvas STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MdImageDecoder.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownImages.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownImages.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownPictures.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownPictures.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/CanvasTextInput.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/StickyNotes.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/StickyNotes.cpp
@@ -318,6 +320,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/MarkdownSessionTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/MarkdownEditorTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/MarkdownBoxResizeTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/MarkdownPicturesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/PageSizeTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/PageRotateTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/TextDocumentTest.cpp

@@ -618,6 +618,8 @@ private:
                 const std::string& target = out.links[static_cast<size_t>(r.link)];
                 ImageSpan span;
                 span.link = r.link;
+                span.source = r.source;
+                span.sourceLength = r.sourceLength;
                 span.start = static_cast<int>(from);
                 const PictureSize size = info.state == images::Info::State::Ok
                                                  ? pictureSize(info, sizeOf(r, o.size), o.width, o.blockImage)
@@ -1897,7 +1899,7 @@ std::vector<ImageHit> imageRects(const Layout& layout) {
                                              : std::string();
             if (!p.drawn) {
                 for (const Rect& r: textRects(it, p.start, p.start + p.length)) {
-                    out.push_back({link, r, false});
+                    out.push_back({link, r, false, p.source, p.sourceLength});
                 }
                 continue;
             }
@@ -1914,7 +1916,7 @@ std::vector<ImageHit> imageRects(const Layout& layout) {
             out.push_back({link,
                            Rect{it.x + std::min(at.x, at.x + at.width) / static_cast<double>(PANGO_SCALE),
                                 it.y + base - (p.height - p.descent), p.width, p.height},
-                           true});
+                           true, p.source, p.sourceLength});
         }
     }
     return out;

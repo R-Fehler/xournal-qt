@@ -163,6 +163,15 @@ size_t MarkdownEditor::sourceOf(size_t part, size_t local) const {
     return p.begin + std::min(p.end - p.begin, local > p.prefix ? local - p.prefix : 0);
 }
 
+std::optional<size_t> MarkdownEditor::offsetInText(const Text* box, size_t local) const {
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (box && parts[i].box == box) {
+            return sourceOf(i, local);
+        }
+    }
+    return std::nullopt;
+}
+
 std::string MarkdownEditor::shownText(size_t part) const {
     std::string s = parts[part].box ? parts[part].box->getText() : std::string();
     if (part == current && !preedit.empty()) {

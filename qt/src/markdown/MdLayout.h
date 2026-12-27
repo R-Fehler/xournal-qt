@@ -84,6 +84,8 @@ struct ImageSpan {
     double width = 0;       ///< drawn: its size (points)
     double height = 0;
     double descent = 0;     ///< how far it goes below the baseline
+    size_t source = NO_SOURCE;  ///< where it is written: "![…](…)"
+    size_t sourceLength = 0;
 };
 
 /// One thing to draw, in box coordinates (top left of the box at 0, 0).
@@ -187,6 +189,8 @@ struct ImageHit {
     std::string link;
     Rect rect;
     bool drawn = false;
+    size_t source = NO_SOURCE;  ///< where it is written in the text: "![…](…)" (NO_SOURCE: not known)
+    size_t sourceLength = 0;
 };
 std::vector<ImageHit> imageRects(const Layout& layout);
 /// Where a range of the source, [begin, end), is drawn (box coordinates): a rectangle per line of each text it is in.

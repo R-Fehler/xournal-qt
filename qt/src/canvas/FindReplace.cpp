@@ -81,17 +81,6 @@ std::string sourceOf(Document& doc, const Target& t, std::vector<md::Part>* part
     return t.box ? t.box->getText() : std::string();
 }
 
-/// Start a Markdown session on a target; false if it is not there any more
-bool begin(DocumentSession& session, MarkdownSession& md, const Target& t) {
-    if (t.pageText) {
-        // (the style of the text's boxes; new pages' boxes get MarkdownFile::setText's)
-        md.begin(t.page, session.textFile() ? MarkdownFile::style(*session.textFile()) : md::Style{});
-    } else {
-        md.beginText(t.page, t.box);
-    }
-    return md.active();
-}
-
 /// The terms the search counts for this query (to tell how many of its hits a replacement holds)
 std::vector<textmatch::Term> searchTerms(const QString& query, const Options& options) {
     return options.any() ? textmatch::optionTerms(query, options) : FuzzyQuery::textTerms(query, false);
@@ -103,6 +92,16 @@ double overlap(const QRectF& a, const QRectF& b) {
 }
 
 }  // namespace
+
+bool begin(DocumentSession& session, MarkdownSession& md, const Target& t) {
+    if (t.pageText) {
+        // (the style of the text's boxes; new pages' boxes get MarkdownFile::setText's)
+        md.begin(t.page, session.textFile() ? MarkdownFile::style(*session.textFile()) : md::Style{});
+    } else {
+        md.beginText(t.page, t.box);
+    }
+    return md.active();
+}
 
 std::vector<Target> targets(DocumentSession& session) {
     std::vector<Target> out;

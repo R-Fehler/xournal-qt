@@ -4,6 +4,7 @@
 
 #include <QClipboard>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QMimeData>
 
@@ -11,6 +12,7 @@
 
 #include "CanvasView.h"
 #include "ContentFiles.h"
+#include "MarkdownPictures.h"
 #include "MixedSelection.h"
 #include "StickyNotes.h"
 #include "ViewController.h"
@@ -328,6 +330,65 @@ void CanvasActions::clearPdfTextSelection() {
 }
 
 QString CanvasActions::selectedText() const { return shown ? shown->selectedText() : QString(); }
+
+// --- the pictures of a Markdown text --------------------------------------------------------------------------------
+
+QVariantMap CanvasActions::pictureAt(qreal x, qreal y) {
+    picture.reset();
+    if (!shown || hasSelection() || shown->hasPdfTextSelection() || !selectedText().isEmpty()) {
+        return {};
+    }
+    const QPointF where = shown->getViewController().screenToView(QPointF(x, y));
+    CanvasPage* page = shown->pageAt(where);
+    const auto index = page ? shown->indexOf(page) : std::nullopt;
+    if (!index) {
+        return {};
+    }
+    const QPointF at = (where - shown->pageViewRect(*index).topLeft()) / shown->getViewController().zoom();
+    const auto found = MarkdownPictures::at(shown->getSession(), *index, at.x(), at.y());
+    if (!found) {
+        return {};
+    }
+    picture = std::make_unique<MarkdownPictures::Picture>(*found);
+    pictureOf = &shown->getSession();
+    return {{QStringLiteral("file"), found->file},
+            {QStringLiteral("link"), QString::fromStdString(found->link)},
+            {QStringLiteral("url"), QUrl::fromLocalFile(found->file)},
+            {QStringLiteral("width"), found->size.width()},
+            {QStringLiteral("height"), found->size.height()},
+            {QStringLiteral("reading"), readingOnly()},
+            {QStringLiteral("change"), !readingOnly() && MarkdownPictures::canChange(*found)}};
+}
+
+bool CanvasActions::changePicture(int turns, const QRectF& part, int width) {
+    if (!shown || !picture || pictureOf != &shown->getSession() || readingOnly()) {
+        return false;
+    }
+    const MarkdownPictures::Change change{((turns % 4) + 4) % 4, part, width};
+    if (change.isNone()) {
+        return false;
+    }
+    QString error;
+    const auto name = MarkdownPictures::writeChanged(picture->file, change, error);
+    if (!name) {
+        Q_EMIT message(tr("Edit picture"), error, true);
+        return false;
+    }
+    const bool done = MarkdownPictures::relink(*pictureOf, shown, *picture,
+                                               MarkdownPictures::withFile(picture->source, picture->link, *name));
+    if (!done) {
+        // (the text changed meanwhile: the new file is nobody's)
+        QFile::remove(QFileInfo(picture->file).absolutePath() + QLatin1Char('/') + QString::fromStdString(*name));
+        Q_EMIT message(tr("Edit picture"), tr("The picture is not in the text any more."), true);
+    }
+    picture.reset();
+    return done;
+}
+
+void CanvasActions::copyPath(const QString& path) {
+    QGuiApplication::clipboard()->setText(path);
+    Q_EMIT notice(tr("Copied: %1").arg(path));
+}
 
 // --- the view -------------------------------------------------------------------------------------------------------
 

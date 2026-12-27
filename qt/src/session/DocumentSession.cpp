@@ -1276,6 +1276,13 @@ void DocumentSession::setMadeFrom(const fs::path& suggestion) {
     Q_EMIT filePathChanged();
 }
 
+void DocumentSession::setUnsaved() {
+    if (!text || hasFilePath()) {
+        madeUnsaved = true;
+        updateModified();
+    }
+}
+
 void DocumentSession::updateModified() {
     if (text && !hasFilePath()) {
         textModified = currentText() != text->text();

@@ -551,6 +551,9 @@ public:
     /// agreed; qt/docs/features/md-images.md) into the app cache, and lay out the texts that show it again. Choosing it
     /// is the opt-in to networking when that was not decided yet; false (a message) when networking is off.
     Q_INVOKABLE bool loadWebImage(const QString& url);
+    /// Open a picture of a Markdown text with the system's app for it, and watch the file: when that app has saved it,
+    /// the texts that show it are drawn again, and a document that carries its pictures counts as changed.
+    Q_INVOKABLE bool openPicture(const QString& file, const QString& link);
     /// "Remove unused images" of a .md: the files in its "name.assets" folder that its text (as it is now) does not
     /// link to, as paths relative to that folder; empty when there are none (or it is no .md).
     Q_INVOKABLE QStringList unusedMarkdownImages() const;
@@ -948,6 +951,10 @@ private:
     void followShownFile(xqt::DocumentSession& s, const fs::path& from, const fs::path& to);
     /// The Markdown texts of every open document that show this picture: laid out again and drawn.
     void relayoutPictures(const std::string& link);
+    /// The pictures opened in other programs (openPicture; the last WATCHED_PICTURES): file, link as written
+    static constexpr int WATCHED_PICTURES = 16;
+    std::vector<std::pair<QString, QString>> openedPictures;
+    std::unique_ptr<QFileSystemWatcher> pictureWatcher;
     void openReceived(const fs::path& folder, const std::vector<fs::path>& files, const QStringList& errors);
 
 public:

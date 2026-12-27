@@ -373,6 +373,8 @@ set(XQT_QML_FILES
     src/app/qml/ChapterDialog.qml
     src/app/qml/ContextPill.qml
     src/app/qml/PdfTextHandles.qml
+    src/app/qml/PictureEditDialog.qml
+    src/app/qml/PictureMenu.qml
     src/app/qml/GeometryPill.qml
     src/app/qml/CurtainPill.qml
     src/app/qml/PrintDialog.qml

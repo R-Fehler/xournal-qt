@@ -188,6 +188,19 @@ const Layout& shownLayout(const Text& text) {
 }
 }  // namespace
 
+std::optional<ImageHit> imageAt(const Text& text, double x, double y) {
+    const auto& shift = text.getTransformation().shift;
+    for (ImageHit& hit: imageRects(shownLayout(text))) {
+        hit.rect.x += shift.x;
+        hit.rect.y += shift.y;
+        const Rect& r = hit.rect;
+        if (hit.drawn && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height) {
+            return std::move(hit);
+        }
+    }
+    return std::nullopt;
+}
+
 std::vector<std::string> shownTexts(const Text& text) {
     std::vector<std::string> texts;
     for (const Item& it: shownLayout(text).items) {
