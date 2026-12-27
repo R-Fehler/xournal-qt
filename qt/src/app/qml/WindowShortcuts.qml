@@ -255,6 +255,7 @@ Item {
             else if (pageGrid.visible) pageGrid.close()
         }
     }
+    Shortcut { sequences: win.keysOf("goTo"); enabled: !app.presenting; onActivated: quickSwitcher.open() }
     Shortcut { sequences: win.keysOf("tabOverview"); onActivated: tabOverview.visible ? tabOverview.close() : tabOverview.open() }
     // Search: all open documents (in their overview), the whole library (on the home screen) - from anywhere
     Shortcut {

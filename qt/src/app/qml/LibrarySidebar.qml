@@ -107,7 +107,7 @@ Rectangle {
                 }
                 Item { Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0 }
             }
-            LibraryMenu { id: libraryMenu; home: side.home }
+            LibraryMenu { id: libraryMenu; home: side.home; onLeaving: side.chosen() }
         }
 
         // --- the sections ---

@@ -44,7 +44,10 @@ ShortcutsModel::ShortcutsModel(Settings& settings, QObject* parent): QAbstractLi
             // (version history: a milestone, qt/docs/features/hybrid-pdf.md "Version history")
             {"saveWithMessage", tr("Save with a message…"), document, {"Ctrl+Alt+S"}},
             {"export", tr("Export as plain PDF…"), document, {"Ctrl+E"}},
-            {"print", tr("Print…"), document, standard(QKeySequence::Print)},
+            // (qt/docs/features/library.md, "Going to a document or a library": Ctrl+P as in editors and note apps; Print
+            // has the key beside it)
+            {"goTo", tr("Go to a document or library…"), document, {"Ctrl+P"}},
+            {"print", tr("Print…"), document, {"Ctrl+Shift+P"}},
             {"closeTab", tr("Close the document"), document, standard(QKeySequence::Close)},
             {"quit", tr("Quit"), document, standard(QKeySequence::Quit)},
             {"home", tr("Library and recent documents"), document, {"Ctrl+Shift+L", "Alt+Home"}},

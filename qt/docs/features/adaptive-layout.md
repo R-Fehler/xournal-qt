@@ -214,7 +214,7 @@ whether a bar shows it or not (the bars are the user's to arrange, ⋮ is not; [
 | --- | --- |
 | Save as… (not for text files) | |
 | Share… | |
-| Print… (Ctrl+P) | |
+| Print… (Ctrl+Shift+P) | |
 | Find and replace (where text can be written) | |
 | **Document ▸** | New document, Open…, Save, Edit as notes / Open externally (where offered), Bookmark this page / Remove the bookmark, Add to / Remove from favourites, Quick note, Rename…, the password, Version history…, Save with a message… (the milestone), Edit anyway…, Open as PDF document, Remove unused images…, Tags…, Handwriting language ▸, Adopt annotations…, Linked from…, Copy link to this page |
 | **Export ▸** | Export as plain PDF…, Export pages as pictures…, Export for the archive…, Export as Markdown |
@@ -367,13 +367,14 @@ sight:
 | Present without controls | ⋮ → View (it differs from Present); Present's menu on a bar (held) | Ctrl+F5 | the floating toolbox's ⋯ | ⋮ → View |
 | Settings | the top bar's at a first start; ⋮ → Settings | Ctrl+, | the floating toolbox's ⋯; the home screen's settings | the top bar; ⋮ |
 | New | the tab strip's + where it is shown | Ctrl+Shift+N | the floating toolbox's ⋯ → New document | the catalog can place it; ⋮ → Document; the new tile after the last tab of the tab overview and the last card of the library |
-| Open, Save, share, print, a milestone, tags, favourite, bookmark | the top bar's at a first start | Ctrl+O, Ctrl+S, Ctrl+P | the floating toolbox's ⋯ | the top bar; ⋮ |
+| Open, Save, share, print, a milestone, tags, favourite, bookmark | the top bar's at a first start | Ctrl+O, Ctrl+S, Ctrl+Shift+P | the floating toolbox's ⋯ | the top bar; ⋮ |
 | Edit as notes, Open externally | the top bar's end, while offered (not items of the arrangement) | | | the top bar; ⋮ → Document |
 | All pages (was also ⋮ → View) | view pill (the compact pill: its page number) | Ctrl+Alt+G | the view pill stays in the compact chrome | the dock's page number |
 | Contents overview | view pill | Ctrl+Alt+O | as above | the page grid's pill (the dock's page number) |
 | Page layout | view pill (long press: the menu); phone portrait and the compact pill: ⋮ → View → Page layout… | | | ⋮ → View → Page layout… |
 | Zoom fits | view pill's percentage | Ctrl+0, Ctrl+1 | | the page grid's pill (its zoom %); pinch |
 | The page sidebar | the arrow at the canvas's edge / the sidebar's edge | | not in the compact chrome | the arrow (a drawer) |
+| Go to a document or library (the quick switcher) | the first entry of the menu of the libraries (the library's name in its sidebar) | Ctrl+P | the key | the same |
 | The library's sidebar: the libraries, Recent, Tags, To-dos, folders (were in the switch) | the first button of the library's header | | – | the same (a drawer) |
 | Hide the top bar (was also ⋮ → View) | the tab on the bar's edge | | the strip at the top edge shows it again | – (the dock stays; Zen hides everything) |
 | Toolbox position | ⋮ → View → Toolbox position; its grip dragged to an edge | | | – (the dock) |
@@ -384,7 +385,7 @@ sight:
 
 The keys in this table are the defaults: Settings → Shortcuts changes them, and every tip and menu entry names the keys
 as they are set (`win.withKeys(text, id)`: all of an action's keys, the tips of undo and redo; `win.keyNote(id)`: its
-first key, " (Ctrl+P)", for the other tips, the menus and sentences). No label writes a key that can be changed into its
+first key, " (Ctrl+Shift+P)", for the other tips, the menus and sentences). No label writes a key that can be changed into its
 text; the keys that cannot be changed (Esc, Enter, Space, the format bar's Ctrl+B …) are written as they are.
 
 Zen hides everything; its dot and the dot's pill bring the controls back ([zen.md](zen.md)). Zen: the top bar (on every

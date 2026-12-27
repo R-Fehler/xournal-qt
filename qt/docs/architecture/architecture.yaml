@@ -367,6 +367,9 @@ blocks:
       - name: RecentFiles, LibraryBookmarks, LibraryTodos, LibraryTags
         path: qt/src/shell/RecentFiles.h
         what: the home screen's other lists
+      - name: QuickSwitchModel
+        path: qt/src/shell/QuickSwitch.h
+        what: the quick switcher's list (open and recent documents, every library's documents, the libraries)
       - name: LibraryTreeModel, LibraryCounts
         path: qt/src/shell/LibraryTree.h
         what: the library's sidebar, its folder tree and its numbers

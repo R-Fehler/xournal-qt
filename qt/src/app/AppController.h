@@ -8,6 +8,7 @@
  */
 #pragma once
 
+#include <atomic>
 #include <map>
 #include <deque>
 #include <memory>
@@ -98,6 +99,7 @@ class ToolboxModel;
 class SessionRecovery;
 class Library;
 class LibraryModel;
+class QuickSwitchModel;
 class RecentFiles;
 class ReferenceMode;
 class VersionsModel;
@@ -1015,6 +1017,12 @@ public:
     Q_INVOKABLE void previousTab();
     /// The open documents in the order they were used, the current one first (a phone's sheet of recent tabs)
     Q_INVOKABLE QList<int> tabsByUse() const;
+    /// The quick switcher (AppQuickSwitch.cpp; qt/docs/features/library.md, "Going to a document or a library"): its
+    /// list, filled anew when it opens, and the way to what was chosen
+    Q_PROPERTY(QObject* quickSwitch READ quickSwitchModel CONSTANT)
+    QObject* quickSwitchModel() const;
+    Q_INVOKABLE void prepareQuickSwitch();
+    Q_INVOKABLE void openQuickSwitch(int row);
     /// Back to the document used before the current one, like Alt+Tab (a double tap on a phone's tab count); from the
     /// home screen: the document behind it
     Q_INVOKABLE void previousUsedTab();
@@ -1739,6 +1747,9 @@ private:
     void applySearchOptions();
     bool replaceRow = false;
     xqt::textmatch::Options replaceOptions;
+    /// The quick switcher's list, and the flag that ends the reading of the libraries for it (quitting)
+    xqt::QuickSwitchModel* quickSwitch = nullptr;
+    std::shared_ptr<std::atomic<bool>> quickSwitchStop;
     /// The last query fuzzyName() parsed
     mutable QString fuzzyText;
     mutable std::shared_ptr<const xqt::FuzzyQuery> fuzzyParsed;

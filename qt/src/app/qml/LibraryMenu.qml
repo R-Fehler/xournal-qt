@@ -10,6 +10,8 @@ AdaptiveMenu {
     title: app.library.available ? app.library.name : qsTr("Library")
     /// The home screen (its dialogs)
     required property var home
+    /// Something takes over that may lead elsewhere (a drawer with this menu closes)
+    signal leaving()
     minimumWidth: 300
     property var libraries: []
     onAboutToShow: libraries = app.libraries()
@@ -17,6 +19,13 @@ AdaptiveMenu {
     readonly property var currentEntry: {
         for (const e of libraries) if (e.current) return e
         return null
+    }
+    // The quick switcher, which a key opens too: here for a finger
+    AdaptiveMenuItem {
+        objectName: "goToItem"
+        text: qsTr("Go to a document or library…")
+        icon.source: app.iconUrl("xqt-search")
+        onTriggered: { libraryMenu.leaving(); quickSwitcher.open() }
     }
     Label {
         text: app.libraryWindows ? qsTr("Libraries (another one opens in a new window)")
@@ -54,8 +63,8 @@ AdaptiveMenu {
             // (a path, not "file://" + path: on Windows that makes the drive letter a host)
             onTriggered: current ? (app.homeVisible = true) : app.openLibraryAt(modelData.path)
         }
-        // after the heading
-        onObjectAdded: function(index, object) { libraryMenu.insertItem(index + 1, object) }
+        // after the first entry and the heading
+        onObjectAdded: function(index, object) { libraryMenu.insertItem(index + 2, object) }
         onObjectRemoved: function(index, object) { libraryMenu.removeItem(object) }
     }
     // A folder elsewhere opened as this window's library: kept in the list (it stays there), or out

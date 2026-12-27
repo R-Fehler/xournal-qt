@@ -131,6 +131,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryCounts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTree.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTree.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/QuickSwitch.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/QuickSwitch.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTags.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTags.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoCalendar.h
@@ -187,6 +189,7 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/WindowContext.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppTextFiles.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppQuickNote.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppQuickSwitch.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppLinks.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppSnip.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppInkCopy.cpp
@@ -333,6 +336,7 @@ set(XQT_QML_FILES
     src/app/qml/LibrarySidebar.qml
     src/app/qml/LibraryDrawer.qml
     src/app/qml/LibraryMenu.qml
+    src/app/qml/QuickSwitcher.qml
     src/app/qml/LibraryShowMenu.qml
     src/app/qml/LibrarySortMenu.qml
     src/app/qml/LibraryCrumbs.qml
@@ -521,6 +525,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/UiFixture.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/QmlApiTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/SidebarTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/QuickSwitcherTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/MainWindowTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/EscapeKeysTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/ReferenceWindowTest.cpp
@@ -598,6 +603,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TodosTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TagsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibraryTreeTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/QuickSwitchTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibraryTestSupport.h
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibraryTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibrarySearchTest.cpp

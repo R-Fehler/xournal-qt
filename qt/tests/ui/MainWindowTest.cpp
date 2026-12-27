@@ -4342,8 +4342,8 @@ TEST_F(MainWindowTest, printingAsksWhatAndWhichPages) {
     auto* dialog = find<QObject>("printDialog");
     ASSERT_NE(dialog, nullptr);
 
-    // Ctrl+P asks first (printer and copies come from the system afterwards)
-    key(Qt::Key_P, Qt::ControlModifier);
+    // Ctrl+Shift+P asks first (printer and copies come from the system afterwards)
+    key(Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
     until([&] { return dialog->property("visible").toBool(); });
     EXPECT_TRUE(dialog->property("visible").toBool());
     EXPECT_EQ(dialog->property("range").toString(), QString()) << "everything by default";

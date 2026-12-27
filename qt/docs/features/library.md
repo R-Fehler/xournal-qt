@@ -734,6 +734,33 @@ Recent, Tags, To-dos and the ▾ menu were in the header's switch until 0.13.1; 
 shown. `LibraryCounts` has the numbers, from the library's index. `LibrarySidebar.qml` draws it, `LibraryDrawer.qml` puts
 it beside the grid or over it, `PageSidebar.qml` beside a document; `LibraryMenu.qml` is the menu.
 
+### Going to a document or a library
+
+**Ctrl+P** (a shortcut like any other: Settings → Shortcuts, "Go to a document or library…"), or the first entry of the menu of
+the libraries, opens one field over a list, in the middle of the window; on a phone a sheet from the bottom. In this order:
+
+1. **Open**: the open documents, the one used last first and the one on the screen at the end, so Ctrl+P and Enter go
+   back to the document before (on the home screen: to the one behind it);
+2. **Recent**: the last eight, all of them once something is typed;
+3. **In the libraries**: every document of every library, once something is typed (this window's library first);
+4. **Libraries**: those of the menu, and folders opened as one before.
+
+Typing filters by name and by folder ("mech 02", "mechanics/week"): every word must be in one of them. A name that
+starts with it comes first, then a word that does, then the name, then the folder; with the library's **Fuzzy** search on
+the expression is read as there. Up, Down, Page Up and Page Down choose, Enter goes there, Esc closes; a tap goes there
+at once. A document opens as a tab of this window, also one of another library. A library is opened as from the menu:
+this window's shows its home screen, another one a window of its own (Android: the window switches to it).
+
+Each document is listed once. What the "Show" filter hides is found nevertheless; text files only where the library shows
+them; files that are not documents never. The Downloads folder is a library to go to, but its files are listed only while
+it is the library shown. At most 100 rows per group.
+
+Print, which had Ctrl+P until 0.13.1, has **Ctrl+Shift+P**.
+
+`QuickSwitchModel` (`qt/src/shell/QuickSwitch.h`) is the list, `AppQuickSwitch.cpp` fills it and goes to what was chosen,
+`QuickSwitcher.qml` shows it. The libraries' folders are read by a background job each time it opens; what was found the
+last time is listed until then (names and paths only, at most 50,000 documents, kept by the window).
+
 ### In the code
 
 `HomeView.qml` holds the home screen's state (the page shown, the columns of the grids, the selection's helpers, the
@@ -757,6 +784,8 @@ What only a real device, screen or another app can show; walked before a release
 - [ ] The library's sidebar with a finger: pulled in from the left edge (Android's own back gesture starts there too: a
       little further in, the drawer comes), let go half way, closed by a tap beside it and by Back; its rows big enough;
       on a tablet held sideways it stays beside the cards.
+- [ ] The quick switcher on a phone with its on-screen keyboard: the sheet stays above it, the list scrolls; with some
+      thousand documents on a network drive or a memory card the first letters are not held up.
 - [ ] On the Fold (folded, unfolded, sideways) and a desktop: the home screen's header, switch, breadcrumbs, search,
       grids, the floating "+", a card's menu and its dialogs (rename, move to, trash, import, archive); a card's menu,
       rename and trash act on that card, also on the Recent grid.

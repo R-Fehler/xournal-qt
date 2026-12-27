@@ -1005,6 +1005,7 @@ ApplicationWindow {
     TemplateSaveDialog { id: templateSaveDialog; parent: Overlay.overlay }
     PageFiles { id: pageFiles }
     PrintDialog { id: printDialog }
+    QuickSwitcher { id: quickSwitcher }
     ChapterDialog { id: chapterDialog }
     RenameDialog { id: renameDocumentDialog }
     TagsDialog { id: documentTagsDialog }

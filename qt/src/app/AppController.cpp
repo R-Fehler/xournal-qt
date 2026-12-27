@@ -124,6 +124,7 @@
 #include "session/PageNoteSpace.h"
 #include "session/TextFile.h"
 #include "shell/PageClipboard.h"
+#include "shell/QuickSwitch.h"
 #include "shell/RecentFiles.h"
 #include "shell/PageFilterModel.h"
 #include "shell/PagesModel.h"
@@ -171,6 +172,8 @@ void AppController::setUp(AppServices& services) {
     libraryBookmarks = &services.libraryBookmarks();
     libraryTags = &services.libraryTags();
     libraryTodos = &services.libraryTodos();
+    quickSwitch = new QuickSwitchModel(this);
+    quickSwitchStop = std::make_shared<std::atomic<bool>>(false);
     recent = &services.recent();
     pageClipboard = &services.pageClipboard();  // copied pages can be pasted in any window
     handwriting = &services.handwriting();
@@ -589,6 +592,9 @@ void AppController::shutdown() {
     // resort), then the work off the UI thread that may still write documents (tags, to-dos, links, exports)
     for (DocumentSession* s: appServices->openDocuments().all()) {
         s->waitForSaves();
+    }
+    if (quickSwitchStop) {
+        *quickSwitchStop = true;
     }
     appServices->jobs().waitForDone();
     // The image workers draw with Qt: they must be done before the application takes its plugins away
