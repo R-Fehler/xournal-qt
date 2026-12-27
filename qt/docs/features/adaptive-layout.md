@@ -212,7 +212,7 @@ whether a bar shows it or not (the bars are the user's to arrange, ⋮ is not; [
 | Share… | |
 | Print… (Ctrl+P) | |
 | Find and replace (where text can be written) | |
-| **Document ▸** | New document, Open…, Save, Edit as notes / Open externally (where offered), Bookmark this page / Remove the bookmark, Add to / Remove from favourites, Quick note, Rename…, the password, Version history…, Save with a message… (the milestone), Edit anyway…, Open as PDF document, Remove unused images…, Tags…, Handwriting language ▸, Adopt annotations…, Linked from…, Copy link to this page |
+| **Document ▸** | New document, Open…, Save, Markdown source (a `.md`) / Edit as notes / Open externally (where offered), Bookmark this page / Remove the bookmark, Add to / Remove from favourites, Quick note, Rename…, the password, Version history…, Save with a message… (the milestone), Edit anyway…, Open as PDF document, Remove unused images…, Tags…, Handwriting language ▸, Adopt annotations…, Linked from…, Copy link to this page |
 | **Export ▸** | Export as plain PDF…, Export pages as pictures…, Export for the archive…, Export as Markdown |
 | **Page ▸** (not for text files) | Insert pages…, Background of this page…, Page size…, Space for notes…, Start a chapter here…, Rotate ▸, … |
 | **Tools ▸** (not for text files) | Hand, Select, Snip, Mark PDF text, Write on the page, Setsquare / compass, The finger draws; Image, Stickers, Add a page, Record audio (the bars' buttons: `moreCmd_<name>`) |

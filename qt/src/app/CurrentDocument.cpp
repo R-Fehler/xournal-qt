@@ -33,6 +33,7 @@ void CurrentDocument::follow(DocumentSession* s, CanvasView* v) {
         relay(s, &DocumentSession::undoRedoStateChanged, &CurrentDocument::undoRedoChanged);
         relay(s, &DocumentSession::pageActionUndone, &CurrentDocument::pageActionUndone);
         relay(s, &DocumentSession::filePathChanged, &CurrentDocument::fileChanged);
+        relay(s, &DocumentSession::textSourceChanged, &CurrentDocument::textSourceChanged);
         relay(s, &DocumentSession::bookmarksChanged, &CurrentDocument::bookmarksChanged);
         relay(s, &DocumentSession::currentPageChanged, &CurrentDocument::pageChanged);
         relay(&s->search(), &DocumentSearch::changed, &CurrentDocument::searchChanged);

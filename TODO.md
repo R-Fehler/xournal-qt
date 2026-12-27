@@ -40,7 +40,8 @@ A `qt/input-feel`, B `qt/sidebar`, C `qt/capture` (after B), D `qt/markdown-writ
 touchpad glide.
 
 - [x] **E `qt/mode-toolsets`**: a set of tools for each mode, read only that changes nothing (the mode switcher is the
-  one way back), read only for `.md` and `.txt` (their text selected and copied), smaller bars in a small window. Left:
+  one way back), read only for `.md` and `.txt` (their text selected and copied), a `.md` as its source, smaller bars in
+  a small window. Left:
   text size and colour in the text mode's set (when block D is merged), the look on a real phone (the device lists of
   [toolbox.md](qt/docs/features/toolbox.md), [zen.md](qt/docs/features/zen.md) and
   [adaptive-layout.md](qt/docs/features/adaptive-layout.md)).

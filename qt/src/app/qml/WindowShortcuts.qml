@@ -295,6 +295,8 @@ Item {
             else markdownPanel.openBox(onPage.page, onPage.x, onPage.y)
         }
     }
+    // A .md as its source or formatted (in read only as well: nothing changes in the text)
+    Shortcut { sequences: win.keysOf("markdownSource"); enabled: docKeys && win.sourceOffered; onActivated: app.textSource = !app.textSource }
     Shortcut { sequences: win.keysOf("find"); onActivated: app.homeVisible ? homeView.focusSearch() : searchBar.openBar() }
     // Find and replace: the search bar with its replace row (where text can be written; elsewhere the search alone)
     Shortcut { sequences: win.keysOf("replace"); onActivated: app.homeVisible ? homeView.focusSearch() : searchBar.openReplace() }

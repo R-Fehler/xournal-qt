@@ -222,7 +222,8 @@ it, also when the text above it gets longer: move it yourself with Select if it 
 A Markdown text can also be a document of its own, in two ways:
 
 - **A Markdown file** (`.md`): plain text that other apps (Obsidian, Typora, VS Code, GitHub) open too. Xournal Qt
-  shows it formatted and edits it; nothing else is written into it.
+  shows it formatted and edits it; nothing else is written into it. **Markdown source** beside the mode (**Ctrl+Shift+M**)
+  shows the text as it is written, with its marks, to edit or copy it; again: formatted.
 - **A PDF text document**, like this tutorial: the text lives inside a PDF with notes. You write on it with the pen and
   keep editing the text with the keyboard; any PDF app shows it as a normal PDF, and the Markdown travels inside it
   (⋮ → Export → Export as Markdown gets it out again).

@@ -9771,6 +9771,96 @@ TEST_F(HomeScreenMarkdownTest, theTextOfAMarkdownFileIsSelectedAndCopiedWhileRea
 }
 
 // On a phone a .md has its switch in the dock beside the page number, held sideways too
+// A .md as its source (qt/docs/features/md-editor.md, "The source"): the button beside the mode and Ctrl+Shift+M switch,
+// the formatting bar works in it, and read only copies the Markdown as it is in the file
+TEST_F(HomeScreenMarkdownTest, aMarkdownFileIsWrittenAndCopiedAsItsSource) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
+    wait(100);
+    auto* canvas = find<QQuickItem>("canvas");
+    auto* bar = find<QQuickItem>("markdownFormatBar");
+    auto* button = find<QQuickItem>("markdownSourceButton");
+    const auto text = [&] { return controller->tabManager().currentSession()->currentText(); };
+    const auto lines = [&] {
+        auto* view = qobject_cast<xqt::CanvasView*>(canvas->property("view").value<QObject*>());
+        return xqt::md::shownTexts(*xqt::md::boxesOf(*view->getPage(0)->getPage()).front());
+    };
+    const std::string before = text();
+    const std::string first = before.substr(0, before.find('\n'));
+    ASSERT_EQ(first.substr(0, 2), "# ");
+    ASSERT_TRUE(button->isVisible());
+    EXPECT_FALSE(button->property("checked").toBool());
+    EXPECT_EQ(lines().front(), first.substr(2));
+
+    click(button);
+    wait(100);
+    EXPECT_TRUE(controller->textSource());
+    EXPECT_TRUE(button->property("checked").toBool());
+    EXPECT_EQ(lines().front(), first) << "the line with its mark";
+    EXPECT_EQ(text(), before);
+    EXPECT_FALSE(controller->modified());
+    ASSERT_TRUE(bar->isVisible()) << "the formatting works in the source";
+    click(canvas);
+    key(Qt::Key_Home, Qt::ControlModifier);
+    ASSERT_TRUE(controller->formatMarkdown("bulletList", ""));
+    EXPECT_EQ(text().substr(0, 4), "- " + first.substr(2, 2)) << "the list button, in place of the heading's mark";
+    EXPECT_TRUE(controller->markdownFormat().value("list").toString() == "bullet");
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_EQ(text(), before);
+
+    // Read only: the source stays, all of it is copied as it is; the keys switch there as well
+    window->setProperty("readOnly", true);
+    until([&] { return window->property("readOnlyOn").toBool(); });
+    wait(300);
+    EXPECT_TRUE(controller->textSource());
+    ASSERT_TRUE(button->isVisible());
+    canvas->forceActiveFocus();
+    key(Qt::Key_A, Qt::ControlModifier);
+    key(Qt::Key_C, Qt::ControlModifier);
+    std::string all = before;
+    while (!all.empty() && all.back() == '\n') {
+        all.pop_back();
+    }
+    std::string copied = QGuiApplication::clipboard()->text().toStdString();
+    while (!copied.empty() && copied.back() == '\n') {
+        copied.pop_back();
+    }
+    EXPECT_EQ(copied, all);
+    key(Qt::Key_M, Qt::ControlModifier | Qt::ShiftModifier);
+    wait(100);
+    EXPECT_FALSE(controller->textSource());
+    EXPECT_FALSE(button->property("checked").toBool());
+    EXPECT_EQ(lines().front(), first.substr(2));
+    EXPECT_EQ(text(), before);
+    window->setProperty("readOnly", false);
+    wait(300);
+
+    // A phone: ⋮ → Document has it, while writing and in read only
+    window->resize(412, 915);
+    wait(400);
+    auto* item = find<QObject>("showMarkdownSourceItem");
+    for (const bool reads: {false, true}) {
+        window->setProperty("readOnly", reads);
+        wait(300);
+        ASSERT_TRUE(item->property("offered").toBool());
+        QMetaObject::invokeMethod(item, "triggered");
+        EXPECT_TRUE(controller->textSource());
+        EXPECT_TRUE(item->property("checked").toBool());
+        QMetaObject::invokeMethod(item, "triggered");
+        EXPECT_FALSE(controller->textSource());
+        EXPECT_FALSE(item->property("checked").toBool());
+    }
+    window->setProperty("readOnly", false);
+    window->resize(1280, 900);
+    wait(400);
+
+    // A plain text file is its source already
+    std::ofstream(root / "plain.txt", std::ios::binary) << "# text\n";
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "plain.txt").string())));
+    wait(100);
+    EXPECT_FALSE(button->isVisible());
+    EXPECT_FALSE(item->property("offered").toBool());
+}
+
 TEST_F(HomeScreenMarkdownTest, aPhoneSwitchesAMarkdownFileToReadOnly) {
     ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
     for (const QSize& size: {QSize(412, 915), QSize(915, 412)}) {

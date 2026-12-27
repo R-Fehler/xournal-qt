@@ -10,6 +10,7 @@
 #include "model/XojPage.h"
 
 #include "MdBox.h"
+#include "MdRaw.h"
 
 namespace xqt::DocumentChapters {
 
@@ -81,7 +82,7 @@ std::vector<Chapter> find(Document& document) {
                 const auto* text = static_cast<const Text*>(element);
                 if (text->isMarkdown()) {
                     // A Markdown box: its headings 1-3, where they are drawn
-                    const md::Document doc = md::parse(text->getText());
+                    const md::Document doc = md::raw::parseContent(text->getText());
                     const md::Layout& laid = md::cachedLayout(text->getText(), md::styleOf(*text));
                     for (size_t i = 0; i < doc.root.children.size() && i < laid.blocks.size(); ++i) {
                         const md::Block& b = doc.root.children[i];
@@ -90,7 +91,13 @@ std::vector<Chapter> find(Document& document) {
                             chapter.page = p;
                             chapter.title = md::plainText(b);
                             chapter.level = b.level - 1;
-                            onThisPage.emplace_back(text->getTransformation().shift.y + laid.blocks[i].top,
+                            // (shown as its source, a block of the layout is a line: where the heading's text is)
+                            double top = laid.blocks[i].top;
+                            if (md::raw::isRaw(text->getText())) {
+                                const auto drawn = md::sourceRects(laid, b.textBegin, b.textEnd);
+                                top = drawn.empty() ? 0 : drawn.front().y;
+                            }
+                            onThisPage.emplace_back(text->getTransformation().shift.y + top,
                                                     std::move(chapter));
                         }
                     }

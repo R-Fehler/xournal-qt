@@ -456,6 +456,116 @@ TEST_F(TextDocumentTest, aContinuousPageGrowsWithTheTextAndSwitchesToPagesAndBac
     EXPECT_EQ(session->currentText(), expected);
 }
 
+// --- a .md as its source (qt/docs/features/md-editor.md, "The source") -----------------------------------------------
+
+TEST_F(TextDocumentTest, aMarkdownFileIsShownAsItsSourceAndFormattedAgain) {
+    const std::string bytes = longMarkdown("\n");
+    const fs::path p = file("source.md", bytes);
+    open(p);
+    view->showTextSource(true);
+    EXPECT_TRUE(session->isTextSource());
+    EXPECT_EQ(session->currentText(), bytes) << "the same text";
+    EXPECT_FALSE(session->isModified());
+    ASSERT_GT(session->getDocument()->getPageCount(), 2u);
+    // Written in: the Markdown keys work, Enter is a line and goes on with a list
+    cursorBefore("Paragraph 3 ");
+    key(Qt::Key_1, "1", Qt::ControlModifier);
+    EXPECT_NE(session->currentText().find("\n# Paragraph 3 with"), std::string::npos);
+    cursorBefore("The end.");
+    type("first");
+    key(Qt::Key_Return, "\r");
+    type("- a");
+    key(Qt::Key_Return, "\r");
+    type("b");
+    EXPECT_NE(session->currentText().find("\nfirst\n- a\n- bThe end.\n"), std::string::npos)
+            << "a line break without spaces, the next item";
+    // Saved: the text, nothing of how it is shown
+    const std::string written = session->currentText();
+    ASSERT_TRUE(session->save().ok);
+    EXPECT_EQ(readFile(p), written);
+    // Formatted again, with the cursor where it was; undo goes back over the switches to the steps before
+    const size_t cursor = view->getMarkdownEditor()->cursorPosition();
+    view->showTextSource(false);
+    EXPECT_FALSE(session->isTextSource());
+    EXPECT_EQ(session->currentText(), written);
+    ASSERT_NE(view->getMarkdownEditor(), nullptr);
+    EXPECT_EQ(view->getMarkdownEditor()->cursorPosition(), cursor);
+    view->endTextEditing();
+    UndoRedoHandler* undo = session->getUndoRedoHandler();
+    undo->undo();
+    EXPECT_TRUE(session->isTextSource()) << "the switch back";
+    EXPECT_EQ(session->currentText(), written);
+    undo->undo();
+    EXPECT_EQ(session->currentText(), bytes) << "what was typed";
+    EXPECT_TRUE(session->isTextSource());
+    undo->undo();
+    EXPECT_FALSE(session->isTextSource());
+    EXPECT_EQ(session->currentText(), bytes);
+    EXPECT_FALSE(undo->canUndo());
+    while (undo->canRedo()) {
+        undo->redo();
+    }
+    EXPECT_FALSE(session->isTextSource());
+    EXPECT_EQ(session->currentText(), written);
+}
+
+TEST_F(TextDocumentTest, theSourceIsCopiedAsItIsInTheFile) {
+    const std::string bytes = longMarkdown("\n");
+    open(file("copy.md", bytes));
+    view->showTextSource(true);
+    view->setReadingOnly(true);
+    EXPECT_TRUE(view->readsTextFile());
+    view->selectAllOnPage();
+    ASSERT_TRUE(view->hasPdfTextSelection());
+    // (the last line break is no text to select)
+    EXPECT_EQ(view->selectedPdfText() + "\n", bytes) << "every mark, blank line and indentation, over all pages";
+    view->showTextSource(false);
+    EXPECT_FALSE(view->hasPdfTextSelection());
+    EXPECT_FALSE(session->isTextSource()) << "switched while read only";
+}
+
+TEST_F(TextDocumentTest, switchingToTheSourceKeepsThePlace) {
+    const std::string bytes = longMarkdown("\n");
+    for (const bool continuous: {false, true}) {
+        open(file("place.md", bytes), TextFile::Kind::Markdown, continuous);
+        // The heading of a section in the middle at the top of the view
+        const auto top = [&](const std::string& what) {
+            for (size_t i = 0; i < session->getDocument()->getPageCount(); ++i) {
+                const Text* box = TextDocument::pageBoxOf(session->getDocument()->getPage(i));
+                const size_t at = box ? box->getText().find(what) : std::string::npos;
+                if (at == std::string::npos) {
+                    continue;
+                }
+                const auto rects = md::sourceRects(*box, at + 3, at + what.size() - 1);  // (without "## ")
+                EXPECT_FALSE(rects.empty());
+                return view->pageViewRect(i).top() + rects.front().y * view->getViewController().zoom();
+            }
+            ADD_FAILURE() << what;
+            return 0.0;
+        };
+        const std::string heading = "## Section 20\n";
+        auto& controller = view->getViewController();
+        controller.setScrollPosition(controller.scrollPosition() + QPointF(0, top(heading) - 10));
+        processEvents();
+        ASSERT_NEAR(top(heading), 10, 3) << continuous;
+        view->showTextSource(true);
+        processEvents();
+        EXPECT_NEAR(top(heading), 10, 25) << continuous;
+        view->showTextSource(false);
+        processEvents();
+        EXPECT_NEAR(top(heading), 10, 25) << continuous;
+        view.reset();
+        session.reset();
+    }
+}
+
+TEST_F(TextDocumentTest, aPlainTextHasNoSourceToShow) {
+    open(file("plain.txt", "# text\n"), TextFile::Kind::Plain);
+    view->showTextSource(true);
+    EXPECT_FALSE(session->isTextSource());
+    EXPECT_FALSE(session->getUndoRedoHandler()->canUndo());
+}
+
 // --- bookmarks in a .md (qt/docs/features/bookmarks.md, "Markdown") --------------------------------------------------
 
 namespace {
@@ -732,17 +842,20 @@ TEST_F(TextDocumentTest, benchTyping) {
     if (!qEnvironmentVariableIsSet("XQT_BENCH_TEXT")) {
         GTEST_SKIP() << "XQT_BENCH_TEXT not set";
     }
-    for (bool continuous: {false, true}) {
+    for (int mode = 0; mode < 4; ++mode) {
+        const bool continuous = mode % 2;
+        const bool source = mode >= 2;
         const fs::path p = file(continuous ? "b1.md" : "b2.md", longMarkdown("\n") + longMarkdown("\n"));
         QElapsedTimer t;
         t.start();
         open(p, TextFile::Kind::Markdown, continuous);
+        view->showTextSource(source);
         const qint64 opened = t.restart();
         cursorBefore("Paragraph 30");
         const qint64 started = t.restart();
         type("abcdefghijklmnopqrst");
         const qint64 typed = t.elapsed();
-        std::cerr << (continuous ? "continuous" : "pages") << ": open " << opened << " ms, start " << started
+        std::cerr << (source ? "source, " : "") << (continuous ? "continuous" : "pages") << ": open " << opened << " ms, start " << started
                   << " ms, 20 keys " << typed << " ms, pages " << session->getDocument()->getPageCount() << "\n";
         view.reset();
         session.reset();

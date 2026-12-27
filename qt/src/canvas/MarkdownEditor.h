@@ -205,6 +205,7 @@ private:
     std::vector<Change> redoStack;
     bool lastWasTyping = false;
     bool plain = false;  ///< plain text (a .txt): no Markdown keys
+    bool raw = false;    ///< a Markdown file's source (MdRaw.h): the Markdown keys, lines as they are typed
     QRectF lastArea;
     /// A sticky note's text: the note as it is now (its rectangle clips the text; read at every change)
     std::optional<sticky::Look> note;

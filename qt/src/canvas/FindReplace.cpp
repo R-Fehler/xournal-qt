@@ -85,7 +85,7 @@ std::string sourceOf(Document& doc, const Target& t, std::vector<md::Part>* part
 bool begin(DocumentSession& session, MarkdownSession& md, const Target& t) {
     if (t.pageText) {
         // (the style of the text's boxes; new pages' boxes get MarkdownFile::setText's)
-        md.begin(t.page, session.textFile() ? MarkdownFile::style(*session.textFile()) : md::Style{});
+        md.begin(t.page, session.textFile() ? MarkdownFile::style(session) : md::Style{});
     } else {
         md.beginText(t.page, t.box);
     }

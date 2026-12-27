@@ -239,9 +239,11 @@ std::optional<TextRange> wordAt(const Text& text, double x, double y, bool whole
 
 std::optional<TextRange> allOf(const Text& text) {
     const Layout& layout = shownLayout(text);
+    const bool plain = isPlain(text.getText());
     std::optional<TextRange> all;
     for (size_t i = 0; i < layout.items.size(); ++i) {
-        if (const Item& it = layout.items[i]; selectable(it) && lengthOf(it) > 0) {
+        // (a plain text's or a source's empty lines are of it, also at a page's start and end)
+        if (const Item& it = layout.items[i]; selectable(it) && (lengthOf(it) > 0 || plain)) {
             all = TextRange{all ? all->first : TextPlace{i, 0}, {i, lengthOf(it)}};
         }
     }

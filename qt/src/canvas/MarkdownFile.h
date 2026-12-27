@@ -55,6 +55,10 @@ md::Style style();
 /// monospaced (plainStyle()).
 md::Style style(const TextFile& file);
 md::Style plainStyle();
+/// A Markdown file shown as its source (MdRaw.h): as a plain text, in colours.
+md::Style sourceStyle();
+/// How the text of the file this session edits is drawn now (DocumentSession::isTextSource).
+md::Style style(const DocumentSession& session);
 
 /// The document that edits a text file: its text on plain A4 pages, or on one continuous page as high as the text
 /// (at least A4).
@@ -64,6 +68,9 @@ double continuousHeight(double textHeight);
 /// Switch a text file's document between pages and one continuous page: its pages are made anew from the text
 /// (the text written on the canvas ends first; the undo history starts anew, the text stays as it is).
 void relayout(DocumentSession& session, bool continuous);
+/// Show a Markdown file as its source, or formatted again: its pages are made anew from the text, which stays as it
+/// is. One undo step (the steps before stay: undo shows the text as it was when they were made).
+void showSource(DocumentSession& session, bool source);
 /// The pages of a text file's document get this text (one undo step, as an edit): e.g. the file as it is on disk
 /// now. Text written on the canvas ends first.
 void setText(DocumentSession& session, const std::string& text);

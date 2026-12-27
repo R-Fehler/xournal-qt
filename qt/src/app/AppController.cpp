@@ -807,6 +807,7 @@ void AppController::connectCurrentDocument() {
     // Another document: what the window shows of it
     connect(d, &CurrentDocument::changed, this, &AppController::documentChanged);
     connect(d, &CurrentDocument::changed, this, &AppController::textLayoutChanged);
+    connect(d, &CurrentDocument::textSourceChanged, this, &AppController::textLayoutChanged);
     connect(d, &CurrentDocument::changed, this, &AppController::titlePageChanged);
     // The document's
     connect(d, &CurrentDocument::modifiedChanged, this, &AppController::modifiedChanged);

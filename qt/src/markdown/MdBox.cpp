@@ -17,6 +17,7 @@
 #include "model/MarkdownText.h"
 #include "EmojiFont.h"
 #include "MdImages.h"
+#include "MdRaw.h"
 
 namespace xqt::md {
 
@@ -35,6 +36,7 @@ Style styleOf(const Text& text) {
     s.color.alpha = 0xff;
     s.width = text.getWrap() > 0 ? text.getWrap() : DEFAULT_WIDTH;
     s.plain = isPlain(text.getText());  // (a plain text's pages go on as plain text)
+    s.raw = raw::isRaw(text.getText());
     return s;
 }
 

@@ -94,12 +94,14 @@ struct Block {
 /// "<!-- xqt:cont plain -->" (MdPaginate.h).
 constexpr std::string_view PLAIN_MARKER = "<!-- xqt:plain -->";
 constexpr std::string_view PLAIN_CONTINUATION = "<!-- xqt:cont plain -->";
-/// Whether a source is a plain text (it starts with one of the lines above).
+/// Whether a source is a plain text (it starts with one of the lines above), or a Markdown file shown as its source
+/// (MdRaw.h: laid out the same way, in colours).
 bool isPlain(std::string_view source);
 
 struct Document {
     Block root;
     bool plain = false;  ///< a plain text (isPlain): its first block is the marker line, then one per line
+    bool raw = false;    ///< with plain: the source of a Markdown text (MdRaw.h)
     std::vector<std::string> links;  ///< link targets and image sources
     std::vector<bool> wikiLinks;     ///< per link: it is a [[wiki link]]
 };

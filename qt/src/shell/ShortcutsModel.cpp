@@ -73,6 +73,8 @@ ShortcutsModel::ShortcutsModel(Settings& settings, QObject* parent): QAbstractLi
             {"ungroup", tr("Ungroup what is selected"), edit, {"Ctrl+Shift+G"}},
             {"markdownMode", tr("Markdown box"), edit, {"Ctrl+Alt+M"}},
 
+            // (a .md: its text as it is written, in colours, or formatted; qt/docs/features/md-editor.md)
+            {"markdownSource", tr("Markdown source or formatted text"), view, {"Ctrl+Shift+M"}},
             {"zoomIn", tr("Zoom in"), view, standard(QKeySequence::ZoomIn)},
             {"zoomOut", tr("Zoom out"), view, standard(QKeySequence::ZoomOut)},
             {"fitWidth", tr("Fit the width"), view, {"Ctrl+0"}},

@@ -115,6 +115,34 @@ formatting and options; two generations of 1,500), so only the block that change
 ranges). `XQT_BENCH_TEXT=1 xqt-canvas-tests --gtest_filter='TextDocumentTest.bench*'` measures it. What is left is
 md4c's parse and the layout pass over the whole text.
 
+## The source
+A `.md` can be shown as its **source**: every line as it is in the file, in a monospaced font, with the Markdown in
+colours, as in a code editor. **Markdown source** (the Markdown sign on the page / zoom pill, beside the mode; on a phone
+⋮ → Document) or **Ctrl+Shift+M** switches, and switches back. It works while writing and in read only.
+
+- **Nothing is formatted**: no pictures, formulas, check boxes or tables drawn, and the app's own comments (bookmarks)
+  are lines as any other. Headings, bold and italic text, links, code (in its language's colours), formulas, HTML and
+  front matter have their colours; Markdown's marks are grey. A click on a link does not follow it.
+- **Writing**: the formatting bar and its keys work as in the formatted text, and so do pasted pictures, find and replace
+  and undo. Enter is one line break, without the two spaces of the formatted text, and keeps the line's indentation; in a
+  list or a quote it starts the next item.
+- **Read only**: the text is selected and copied as on any `.md` ([zen.md](zen.md), "Selecting text with the mouse"),
+  here with its marks: Ctrl+A, Ctrl+C is the whole Markdown.
+- The part of the text in view stays in view, the cursor where it is in the text. Switching does not change the file. It
+  is **a step of undo**, so what was written before it can still be undone (the pages of a step are those it was made on).
+- It is the tab's, not a setting: a file opens formatted. Pages or one continuous page work in both. Contents, bookmarks
+  and to-dos are those of the Markdown. Print and PDF export give what is shown, so the source here; "Edit as notes" and
+  "Open as PDF document" make formatted text.
+- Not for a file that opens read-only (over 2 MB, not UTF-8, not writable).
+
+In the engine (`MdRaw.h`) the source is a plain text (below) with a marker of its own, `<!-- xqt:plain markdown -->`, on a
+continuing page `<!-- xqt:cont plain markdown -->`; a page that starts in a code block says so (`` fence=```cpp ``), so
+each page is coloured alone. `raw::colours` takes the colours from the parsed Markdown, so what is coloured is what is
+drawn formatted. `raw::parseContent` is for everything that asks for a page's headings, tasks or bookmarks.
+`MarkdownFile::showSource` switches (one `SourceUndoAction`), `CanvasView::showTextSource` keeps the place. Tests:
+`MdRaw.*` (`-L markdown`), `TextDocumentTest.*Source*` (`-L canvas`), `LibraryFilesTest.*Source*` (`-L shell`),
+`HomeScreenMarkdownTest.aMarkdownFileIsWrittenAndCopiedAsItsSource` (`-L ui`).
+
 ## Plain text (`.txt`)
 A `.txt` opens as plain text, like a notepad: no Markdown, no highlighting. Every line is shown as it is, in a
 monospaced font (10 pt, so columns line up and code or LaTeX reads as written), wrapped at the page's width, and
@@ -251,6 +279,11 @@ program changed it (its bytes differ from what was read or saved last; our own s
 - Typora, Obsidian, Zettlr and iA Writer's keyboard bar: the formatting bar's groups, marks toggled on the selection
   or inserted empty, a style menu for the headings; Word and LibreOffice: the table grid (Tab to the next cell, Tab
   in the last one adds a row).
+
+## On the device
+- [ ] A phone: the source is reached from ⋮ → Document while writing and in read only; a long press and the knobs select
+      in it, and the copied Markdown pastes into another app with its marks.
+- [ ] The colours of the source are told apart on a phone in sunlight; the grey marks can still be read.
 
 ## Not yet
 - Obsidian vault detection and its warnings.

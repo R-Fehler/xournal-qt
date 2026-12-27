@@ -18,6 +18,7 @@
 #include "MdBox.h"
 #include "MdImages.h"
 #include "MdPaginate.h"
+#include "MdRaw.h"
 #include "PageMargins.h"
 #include "TextFile.h"
 
@@ -74,7 +75,7 @@ bool hasTextBookmarks(Document& doc, size_t* end) {
         return false;
     }
     const Text* first = pageBoxOf(doc.getPage(0));
-    if (!first || md::isPlain(first->getText())) {
+    if (!first || (md::isPlain(first->getText()) && !md::raw::isRaw(first->getText()))) {
         return false;  // (no text on page 1: bookmarks are the pages' own; a plain text has none)
     }
     size_t i = 1;

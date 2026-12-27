@@ -180,6 +180,14 @@ void AppController::setTextContinuous(bool on) {
     Q_EMIT textLayoutChanged();
 }
 
+bool AppController::textSource() const { return session() && session()->isTextSource(); }
+
+void AppController::setTextSource(bool on) {
+    if (CanvasView* v = canvas(); v && textDocument() == QLatin1String("markdown")) {
+        v->showTextSource(on);  // (says so when it changed: textLayoutChanged)
+    }
+}
+
 QString AppController::sharedTextFile(const QString& path) const {
     if (!path.isEmpty()) {
         const fs::path file(path.toStdString());

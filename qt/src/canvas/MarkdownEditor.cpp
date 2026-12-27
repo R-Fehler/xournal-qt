@@ -80,7 +80,8 @@ MarkdownEditor::MarkdownEditor(CanvasView& view, DocumentSession& session, size_
     } else {
         md.beginBox(pageNo, style, x, y);
     }
-    plain = md.boxStyle().plain || (md.text().empty() && style.plain);
+    raw = md.boxStyle().raw || (md.text().empty() && style.raw);
+    plain = !raw && (md.boxStyle().plain || (md.text().empty() && style.plain));
     parts = md.parts();
     PageRef tapped;
     {
@@ -697,7 +698,7 @@ size_t MarkdownEditor::nextChar(size_t pos) const { return text::graphemeStep(md
 std::optional<std::pair<size_t, size_t>> MarkdownEditor::bookmarkLineAt(size_t pos) const {
     using namespace md::text;
     const std::string& t = md.text();
-    if (plain || parts.empty() || pos > t.size()) {
+    if (plain || raw || parts.empty() || pos > t.size()) {  // (in the source it is a line as any other)
         return std::nullopt;
     }
     const size_t ls = lineStart(t, pos);
@@ -865,6 +866,12 @@ void MarkdownEditor::newLine(bool soft) {
             next = mark.substr(0, mark.find('[')) + "[ ] ";
         }
         insert("\n" + m[1].str() + next, EditKind::Other);
+        return;
+    }
+    if (raw) {
+        // The source: a line as it is typed, indented as this one
+        const size_t indent = line.find_first_not_of(" \t");
+        insert("\n" + line.substr(0, indent == std::string::npos ? line.size() : indent), EditKind::Other);
         return;
     }
     // Enter: a line break of the same paragraph, two spaces at the line's end (a single newline shows as a space);

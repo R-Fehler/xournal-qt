@@ -121,6 +121,10 @@ public:
     size_t pageCount() const { return pages.size(); }
     CanvasPage* getPage(size_t index) const { return pages[index].get(); }
     std::optional<size_t> indexOf(const CanvasPage* page) const;
+    /// A text file: where the first line in view is in its text, and how far below the top of the view (points).
+    std::pair<size_t, double> textAtTop() const;
+    /// Scroll so that this place of the text is `below` the top of the view (points).
+    void showTextAt(size_t offset, double below);
     QRectF pageViewRect(size_t index) const;
     /// Page under a view position (nullptr between pages).
     CanvasPage* pageAt(QPointF viewPos) const;
@@ -192,6 +196,9 @@ public:
     /// elements (lifted out of its page, the text would be missing from the file for as long); the select tools are the
     /// hand. Its text is selected as PDF text is, to copy it (textSelection)
     bool readsTextFile() const;
+    /// Show the Markdown file as its source, or formatted again (MarkdownFile::showSource): the same part of the text
+    /// stays in view, and the cursor where it is in it.
+    void showTextSource(bool source);
 
     // --- the replay of the timeline (qt/docs/features/timeline.md, "Replay") -----------------------------------------
     /// Shows the document as of bar time `at` of `timeline` (built from this view's document), read-only, until

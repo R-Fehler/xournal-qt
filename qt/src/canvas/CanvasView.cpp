@@ -2403,6 +2403,75 @@ bool CanvasView::markdownBoxAt(CanvasPage& page, double x, double y) const {
 
 bool CanvasView::textMode() const { return session.isEditableText() && !isReadingOnly(); }
 
+void CanvasView::showTextSource(bool source) {
+    // The place kept: what of the text is at the top of the view, and the cursor
+    const std::optional<size_t> cursor =
+            markdownEditor ? std::optional<size_t>(markdownEditor->cursorPosition()) : std::nullopt;
+    const auto [top, below] = textAtTop();
+    MarkdownFile::showSource(session, source);
+    showTextAt(top, below);
+    if (cursor && textMode() && ensureTextEditor()) {
+        markdownEditor->setCursorPosition(*cursor);
+    }
+}
+
+std::pair<size_t, double> CanvasView::textAtTop() const {
+    const double zoom = viewController.zoom();
+    const double viewTop = viewController.visibleContentRect().top();
+    Document& doc = *session.getDocument();
+    std::shared_lock lock(doc);
+    std::vector<md::Part> parts;
+    TextDocument::flowText(doc, 0, nullptr, &parts);
+    // The first line that begins in view (the next page's first one, when this page has none)
+    for (size_t i = 0; i < parts.size() && i < pages.size(); ++i) {
+        const QRectF rect = layout.pageRect(i, zoom);
+        const Text* box = rect.bottom() > viewTop ? TextDocument::pageBoxOf(doc.getPage(i)) : nullptr;
+        if (!box) {
+            continue;
+        }
+        const double top = (rect.top() - viewTop) / zoom + box->getTransformation().shift.y;
+        const md::Part& part = parts[i];
+        for (const md::Item& it: md::cachedLayout(box->getText(), md::styleOf(*box)).items) {
+            if (it.kind != md::Item::Kind::Text || it.height <= 0 || top + it.y + it.height / 2 < 0) {
+                continue;
+            }
+            for (const md::SourceMap& m: it.sources) {
+                if (m.source != md::NO_SOURCE && m.source >= part.prefix) {
+                    return {part.begin + (m.source - part.prefix), top + it.y};
+                }
+            }
+        }
+    }
+    return {parts.empty() ? 0 : parts.back().end, 0};
+}
+
+void CanvasView::showTextAt(size_t offset, double below) {
+    PageRef page;
+    double y = 0;
+    {
+        Document& doc = *session.getDocument();
+        std::shared_lock lock(doc);
+        std::vector<md::Part> parts;
+        TextDocument::flowText(doc, 0, nullptr, &parts);
+        for (size_t i = 0; i < parts.size() && !page; ++i) {
+            const Text* box = TextDocument::pageBoxOf(doc.getPage(i));
+            if (!box || (parts[i].end <= offset && i + 1 < parts.size())) {
+                continue;
+            }
+            // (from there on: a mark that is not drawn has no place of its own)
+            const size_t from = std::max(offset, parts[i].begin) - parts[i].begin + parts[i].prefix;
+            const auto drawn = md::sourceRects(*box, from, box->getText().size());
+            if (!drawn.empty() || i + 1 == parts.size()) {
+                page = doc.getPage(i);
+                y = drawn.empty() ? 0 : drawn.front().y;
+            }
+        }
+    }
+    if (page) {
+        restorePlace({page, {currentPlace().offset.x(), y - below}});
+    }
+}
+
 bool CanvasView::readsTextFile() const { return session.isEditableText() && isReadingOnly(); }
 
 void CanvasView::textPress(CanvasPage& page, double x, double y) {
@@ -2473,7 +2542,7 @@ void CanvasView::startMarkdown(size_t pageNo, bool pageText, double x, double y)
     if (textMode()) {
         // A text file: as it was opened (its boxes' style wins where there are boxes)
         markdownEditor = std::make_unique<MarkdownEditor>(*this, session, pageNo, true, x, y,
-                                                          MarkdownFile::style(*session.textFile()));
+                                                          MarkdownFile::style(session));
         Q_EMIT textEditingChanged(true);
         Q_EMIT updateRequested();
         return;

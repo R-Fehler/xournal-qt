@@ -110,6 +110,8 @@ ApplicationWindow {
     /// The document is a text file (a .md, a .txt): written with the keyboard, no ink tools
     /// (qt/docs/features/md-editor.md)
     readonly property bool textDoc: app.textDocument !== ""
+    /// A .md that can be shown as its source (qt/docs/features/md-editor.md, "The source")
+    readonly property bool sourceOffered: app.textDocument === "markdown" && app.textEditable
     /// The cycling buttons' groups (ToolGroups.qml): the fixed tools of the toolbox (select, snip, setsquare, text)
     readonly property ToolGroups toolGroups: ToolGroups {}
     /// A button's tip with the keys of its action as they are set ("Redo (Ctrl+Shift+Z, Ctrl+Y)")

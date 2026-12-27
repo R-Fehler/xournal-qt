@@ -31,14 +31,17 @@
 #include "model/PageType.h"
 #include "model/Point.h"
 #include "model/Stroke.h"
+#include "model/Text.h"
 #include "model/XojPage.h"
 #include "session/DocumentImages.h"
 #include "session/DocumentSearch.h"
 #include "session/DocumentSession.h"
 #include "session/HybridPdf.h"
+#include "session/TextDocument.h"
 #include "shell/TabManager.h"
 #include "AppController.h"
 #include "shell/ContentFiles.h"
+#include "shell/DocumentChapters.h"
 #include "shell/DocumentFiles.h"
 #include "shell/DocumentPlaces.h"
 #include "shell/Library.h"
@@ -708,6 +711,47 @@ TEST_F(LibraryFilesTest, aMarkdownFileOpensForEditingAndAHitAtItsPassage) {
     EXPECT_EQ(s->search().currentOnPage(), page40 == page ? 1 : 0) << "the hit of paragraph 40 comes before it";
     EXPECT_EQ(s->search().hitCount(), 4);
     EXPECT_EQ(fs::last_write_time(root / "notes.md"), before);
+}
+
+// A .md as its source (qt/docs/features/md-editor.md, "The source"): its contents, bookmarks and what is made from it are
+// those of its Markdown; the view is the tab's, not the file's
+TEST_F(LibraryFilesTest, aMarkdownFileShownAsItsSourceKeepsItsChaptersAndBookmarks) {
+    writeFile(root / "lecture.md", longMarkdown());
+    AppController c;
+    c.setLibraryRoot(root);
+    ASSERT_TRUE(c.openPath(qstr(root / "lecture.md")));
+    DocumentSession* md = c.tabManager().currentSession();
+    const auto titles = [&] {
+        std::vector<std::string> out;
+        for (const auto& chapter: DocumentChapters::find(*md->getDocument())) {
+            out.push_back(chapter.title);
+        }
+        return out;
+    };
+    const auto formatted = titles();
+    ASSERT_FALSE(formatted.empty());
+    const std::string before = md->currentText();
+    QSignalSpy told(&c, &AppController::textLayoutChanged);
+    c.setTextSource(true);
+    EXPECT_TRUE(c.textSource());
+    EXPECT_GE(told.count(), 1);
+    EXPECT_EQ(titles(), formatted);
+    EXPECT_EQ(c.textDocument(), "markdown");
+    ASSERT_TRUE(c.canBookmark());
+    c.toggleBookmark(0);
+    EXPECT_TRUE(c.isBookmarked(0));
+    EXPECT_NE(md->currentText().find("<!-- xqt:bookmark"), std::string::npos);
+    c.setTextSource(false);
+    EXPECT_TRUE(c.isBookmarked(0));
+    c.setTextSource(true);
+    c.toggleBookmark(0);
+    EXPECT_FALSE(c.isBookmarked(0));
+    EXPECT_EQ(md->currentText(), before);
+    // Notes made from it are formatted; opened again it is formatted
+    ASSERT_TRUE(c.editAsNotes());
+    EXPECT_FALSE(c.textSource());
+    EXPECT_EQ(TextDocument::flowText(*c.tabManager().currentSession()->getDocument()), before);
+    EXPECT_FALSE(md::isPlain(TextDocument::pageBoxOf(c.tabManager().currentSession()->getDocument()->getPage(0))->getText()));
 }
 
 TEST_F(LibraryFilesTest, editAsNotesMakesNotesFromTheMarkdownFileAndLeavesIt) {

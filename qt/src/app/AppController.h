@@ -178,6 +178,8 @@ class AppController: public QObject {
     /// Text files are shown on one continuous page (growing with the text) instead of A4 pages. A setting for all
     /// text documents; switching it lays the current one out again.
     Q_PROPERTY(bool textContinuous READ textContinuous WRITE setTextContinuous NOTIFY textLayoutChanged)
+    /// The current .md is shown as its source, in colours, not formatted (qt/docs/features/md-editor.md, "The source")
+    Q_PROPERTY(bool textSource READ textSource WRITE setTextSource NOTIFY textLayoutChanged)
     /// The document is saved as a hybrid PDF (Ctrl+S writes it again).
     Q_PROPERTY(bool isHybrid READ isHybrid NOTIFY titleChanged)
     // --- encrypted PDFs (AppEncryption.cpp; qt/docs/features/hybrid-pdf.md, "Encrypted PDFs")
@@ -407,6 +409,8 @@ public:
     bool canOpenExternally() const;
     bool textContinuous() const;
     void setTextContinuous(bool on);
+    bool textSource() const;
+    void setTextSource(bool on);
     /// Hand the current document's file to the app the system has for it (SystemApps). Unsaved changes are the
     /// window's business (it asks to save first). When the file comes back changed, the tab reads it again.
     Q_INVOKABLE bool openExternally();

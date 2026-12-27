@@ -58,6 +58,19 @@ Row {
                 CommandItem { slot: "new" }
                 CommandItem { slot: "open" }
                 CommandItem { slot: "save" }
+                // A .md as its source or formatted (qt/docs/features/md-editor.md, "The source"; also on the view pill)
+                AdaptiveMenuItem {
+                    objectName: "showMarkdownSourceItem"
+                    offered: win.sourceOffered
+                    text: qsTr("Markdown source") + win.keyNote("markdownSource")
+                    icon.source: app.iconUrl("xqt-markdown")
+                    checkable: true
+                    checked: app.textSource
+                    onTriggered: {
+                        app.textSource = !app.textSource
+                        checked = Qt.binding(function() { return app.textSource })  // (it toggled itself)
+                    }
+                }
                 CommandItem { slot: "editAsNotes" }
                 CommandItem { slot: "openExternally" }
                 AdaptiveMenuItem {
