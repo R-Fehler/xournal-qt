@@ -221,6 +221,9 @@ Remove the different cases to handle, just always on. If power consumption reall
   The crashes at start: a backtrace (2027-01, block E, a core of `PastedPdfPages` at 0.06 s) showed the plugin
   watchdog's thread reading its fields before they were set; fixed (`WatchdogTest`). Another crash at start now is a
   new one: get its backtrace.
+  `TextPdf.picturesAreCarriedInsideAPdfTextDocument` again in 2027-01, 9 of 100 runs alone on 4 CPUs. Not looked into
+  further; a likely place: two threads (the tab, the library) open the PDF at once, and `extractPictures`
+  (`HybridOpen.cpp`) removes the unpacked folder and puts its own there while `DocumentImages::unpack` reads it.
 - [ ] Under heavy load (four agents building, 2026-10-07) `StickerToolTest.theSelectionBecomesAStickerOfTheLibraryAndIsOnTheClipboard`,
   `ToolboxTest.aToolHeldThenMovedIsCarriedToAnotherPlace`, `AdaptiveLayoutTest.theHomeScreensPlusAndViewMenusWork` and
   `ColorChooserTest.theHighlighterTakesHighlightColors` failed once each in a full suite; all pass alone.
