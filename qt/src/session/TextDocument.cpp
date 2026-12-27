@@ -18,6 +18,7 @@
 #include "MdBox.h"
 #include "MdImages.h"
 #include "MdPaginate.h"
+#include "MdReferences.h"
 #include "PageMargins.h"
 #include "TextFile.h"
 
@@ -67,6 +68,50 @@ std::string flowText(Document& doc, size_t first, size_t* end, std::vector<md::P
         parts->clear();
     }
     return slices.empty() ? std::string() : md::join(slices, parts);
+}
+
+Anchors::Anchors(Document& doc) {
+    for (size_t i = 0; i < doc.getPageCount(); ++i) {
+        for (const Layer* layer: doc.getPage(i)->getLayersView()) {
+            for (const Element* e: layer->getElementsView()) {
+                const auto* text = e->getType() == ELEMENT_TEXT ? static_cast<const Text*>(e) : nullptr;
+                if (text && text->isMarkdown()) {
+                    if (md::Document parsed = md::parse(text->getText()); !parsed.labels.empty()) {
+                        boxes.push_back({i, text, std::move(parsed.labels), parsed.numberSections});
+                    }
+                }
+            }
+        }
+    }
+}
+
+std::optional<Anchor> Anchors::find(const std::string& anchor) const {
+    const Box* in = nullptr;
+    const md::Label* found = nullptr;
+    for (const Box& b: boxes) {
+        const md::Label* l = md::refs::find(b.labels, anchor);
+        // (the first one; a label that is written before the words of a heading)
+        if (l && (!found || (found->automatic && !l->automatic))) {
+            in = &b;
+            found = l;
+        }
+    }
+    if (!found) {
+        return std::nullopt;
+    }
+    const std::string& source = in->text->getText();
+    size_t end = std::min(found->offset + 1, source.size());
+    while (end < source.size() && (static_cast<unsigned char>(source[end]) & 0xC0) == 0x80) {
+        ++end;
+    }
+    Anchor a{in->page, *found, in->numberedSections, {}};
+    if (const auto rects = md::sourceRects(*in->text, found->offset, end); !rects.empty()) {
+        a.rect = rects.front();
+    } else {
+        const auto box = md::boxRect(*in->text);
+        a.rect = {box.x, box.y, 1, 1};
+    }
+    return a;
 }
 
 bool hasTextBookmarks(Document& doc, size_t* end) {

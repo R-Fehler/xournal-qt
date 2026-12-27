@@ -1263,6 +1263,8 @@ std::string MarkdownEditor::textBeforeCursor() const {
     return t.substr(ls, caret - ls) + preedit;
 }
 
+std::string MarkdownEditor::referableText() const { return md::isPlain(md.text()) ? std::string() : md.text(); }
+
 void MarkdownEditor::replaceBeforeCursor(size_t bytes, const std::string& text) {
     // (the part of the input method's text before those bytes is typed; the rest goes with them)
     const size_t fromPreedit = std::min(bytes, preedit.size());

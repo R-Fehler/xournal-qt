@@ -5,6 +5,7 @@
 #include <QRegularExpression>
 
 #include "MdDocument.h"
+#include "MdReferences.h"
 
 namespace xqt::tags {
 
@@ -50,26 +51,6 @@ std::string_view trimmed(std::string_view s) {
     return s;
 }
 
-/// Where the front matter ends (the offset after its closing line; 0: none)
-size_t frontMatterEnd(std::string_view source) {
-    size_t at = source.substr(0, 3) == "\xEF\xBB\xBF" ? 3 : 0;
-    const size_t first = source.find('\n', at);
-    if (first == std::string_view::npos || trimmed(source.substr(at, first - at)) != "---") {
-        return 0;
-    }
-    at = first + 1;
-    while (at < source.size()) {
-        const size_t nl = source.find('\n', at);
-        const size_t end = nl == std::string_view::npos ? source.size() : nl;
-        const std::string_view line = trimmed(source.substr(at, end - at));
-        if (line == "---" || line == "...") {
-            return nl == std::string_view::npos ? source.size() : nl + 1;
-        }
-        at = end + 1;
-    }
-    return 0;  // (not closed: no front matter)
-}
-
 /// A value of the front matter's list without its quotes and `#`
 QString item(QStringView v) {
     v = v.trimmed();
@@ -83,6 +64,7 @@ void collect(const md::Block& b, std::string& text) {
     switch (b.kind) {
         case md::BlockKind::CodeBlock:
         case md::BlockKind::Html:
+        case md::BlockKind::FrontMatter:
             return;
         default:
             break;
@@ -123,7 +105,7 @@ QStringList inText(QStringView text) {
 
 QStringList inFrontMatter(std::string_view source) {
     QStringList out;
-    const size_t end = frontMatterEnd(source);
+    const size_t end = md::refs::frontMatterEnd(source);
     if (end == 0) {
         return out;
     }
@@ -171,7 +153,7 @@ QStringList inFrontMatter(std::string_view source) {
 
 QStringList inMarkdown(std::string_view source) {
     QStringList out = inFrontMatter(source);
-    const std::string_view body = source.substr(frontMatterEnd(source));
+    const std::string_view body = source.substr(md::refs::frontMatterEnd(source));
     if (md::isPlain(body)) {
         merge(out, inText(QString::fromUtf8(body)));
         return out;

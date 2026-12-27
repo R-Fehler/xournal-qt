@@ -5,6 +5,8 @@
 #include <map>
 #include <shared_mutex>
 
+#include <QCoreApplication>
+
 #include "model/Document.h"
 #include "model/DocumentOutline.h"
 #include "model/Element.h"
@@ -17,6 +19,7 @@
 #include "LibraryIndex.h"
 #include "MarkdownFile.h"
 #include "session/DocumentSession.h"
+#include "session/TextDocument.h"
 #include "session/TextFile.h"
 #include "session/PageBookmarks.h"
 
@@ -56,6 +59,29 @@ std::string textOf(DocumentSession& s) {
         return MarkdownFile::read(s.shownFile());
     }
     return {};
+}
+/// What a label is called: "Figure 3: A gear", "1.2 The model" (`numbered`: the headings are), the text of a footnote.
+QString nameOf(const md::Label& l, bool numbered) {
+    const QString number = QString::fromStdString(l.number);
+    const QString text = QString::fromStdString(l.text).simplified();
+    const auto is = [&](const char* kind) { return l.id.rfind(kind, 0) == 0; };
+    const auto captioned = [&](const QString& what) { return text.isEmpty() ? what : what + QStringLiteral(": ") + text; };
+    if (is("fn:")) {
+        return text;
+    }
+    if (is("fnref:")) {
+        return QCoreApplication::translate("DocumentLinks", "Back to the text");
+    }
+    if (!l.automatic && is("fig:")) {
+        return captioned(QCoreApplication::translate("DocumentLinks", "Figure %1").arg(number));
+    }
+    if (!l.automatic && is("tbl:")) {
+        return captioned(QCoreApplication::translate("DocumentLinks", "Table %1").arg(number));
+    }
+    if (!l.automatic && is("eq:")) {
+        return QCoreApplication::translate("DocumentLinks", "Equation %1").arg(number);
+    }
+    return number.isEmpty() || !numbered ? text : number + QLatin1Char(' ') + text;
 }
 }  // namespace
 
@@ -118,6 +144,16 @@ std::vector<links::Page> pagesOf(Document& doc) {
 
 links::Place placeIn(DocumentSession& session, const links::Link& link) {
     Document& doc = *session.getDocument();
+    if (!link.heading.isEmpty()) {  // (a heading, a figure, a footnote, …)
+        std::shared_lock lock(doc);
+        if (const auto anchor = TextDocument::Anchors(doc).find(link.heading.toStdString())) {
+            links::Place place;
+            place.page = static_cast<int>(anchor->page);
+            place.rect = QRectF(anchor->rect.x, anchor->rect.y, anchor->rect.width, anchor->rect.height);
+            place.name = nameOf(anchor->label, anchor->numberedSections);
+            return place;
+        }
+    }
     const std::string text = textOf(session);
     if (!text.empty() || session.textFile()) {
         const links::TextPlace at = links::resolveInText(link, text);

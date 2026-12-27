@@ -450,6 +450,42 @@ TEST_F(DocumentLinksTest, aLinkWhoseFileWasMovedElsewhereIsFoundOrLocated) {
     EXPECT_NE(note->currentText().find("[lost](../Archive/kalman.xopp#page=1)"), std::string::npos) << note->currentText();
 }
 
+// References in a text (qt/docs/features/md-references.md): the popup says what is there (a figure's caption, the text of
+// a footnote); followed, the place is in sight, also on another page; Back comes back.
+TEST_F(DocumentLinksTest, referencesLeadToTheirPlaceInTheText) {
+    std::string text = "---\nnumbersections: true\n---\n\nSee @fig:gear, @sec:end and a note[^1].\n\n";
+    for (int i = 0; i < 80; ++i) {
+        text += "A line of the text, number " + std::to_string(i) + ".\n\n";
+    }
+    text += "![A gear](gear.png){#fig:gear}\n\n# The end {#sec:end}\n\n[^1]: What the note says.\n";
+    writeFile(root / "Notes" / "paper.md", text);
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "paper.md").string())));
+    wait(200);
+    ASSERT_GE(controller->pageCount(), 3);
+    EXPECT_EQ(controller->documentLink("#sec:end").value("place").toString(), "1 The end");
+    EXPECT_EQ(controller->documentLink("#fn:1").value("place").toString(), "What the note says.");
+    tapText("fig.");
+    until([&] { return popupOpen(); });
+    ASSERT_TRUE(popupOpen());
+    EXPECT_EQ(find("linkLabel")->property("text").toString(), "Figure 1: A gear");
+    click(find<QQuickItem>("linkButton"));
+    until([&] { return controller->pageNumber() == controller->pageCount(); });
+    EXPECT_EQ(controller->pageNumber(), controller->pageCount());
+    // The caption is in sight
+    auto* canvasItem = find<QQuickItem>("canvas");
+    auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
+    const auto page = static_cast<size_t>(controller->pageCount() - 1);
+    const Text* box = xqt::md::boxOf(*xqt::md::markdownLayer(current()->getDocument()->getPage(page)));
+    const auto rects = xqt::md::findText(*box, "Figure");
+    ASSERT_FALSE(rects.empty());
+    const QPointF at = view->pageViewRect(page).topLeft() + QPointF(rects[0].x, rects[0].y) * view->getViewController().zoom();
+    EXPECT_TRUE(QRectF(0, 0, canvasItem->width(), canvasItem->height()).contains(at)) << at.y();
+    ASSERT_TRUE(controller->canGoBack());
+    controller->navigateBack();
+    until([&] { return controller->pageNumber() == 1; });
+    EXPECT_EQ(controller->pageNumber(), 1);
+}
+
 // Links with the mouse (qt/docs/features/links.md): resting on a link shows where it leads in a line at the bottom of
 // the canvas; in a text being written a plain click puts the cursor there, Ctrl + click follows.
 TEST_F(DocumentLinksTest, hoveringALinkShowsWhereItLeadsAndAClickInWrittenTextPutsTheCursor) {

@@ -9852,6 +9852,39 @@ TEST_F(MainWindowTest, emojiSuggestionsAndPickerWhileWritingOnThePage) {
     EXPECT_FALSE(button->isVisible());
 }
 
+// The Markdown editor beside the page offers the labels of its text after "@" (qt/docs/features/md-references.md).
+TEST_F(MainWindowTest, labelsInTheMarkdownEditorBesideThePage) {
+    controller->setMarkdownInPanel(true);
+    controller->selectTool("text");
+    auto* panel = find<QQuickItem>("markdownPanel");
+    auto* area = find<QQuickItem>("markdownArea");
+    auto* canvasItem = find<QQuickItem>("canvas");
+    auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
+    ASSERT_NE(view, nullptr);
+    const QPointF at = view->pageViewRect(0).topLeft() + QPointF(150, 300) * view->getViewController().zoom();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, canvasItem->mapToScene(at).toPoint());
+    until([&] { return panel->isVisible(); });
+    ASSERT_TRUE(area->hasActiveFocus());
+    const QString labels = "# Method {#sec:method}\n\n![A gear](gear.png){#fig:gear}\n\n![Its shaft](shaft.png){#fig:shaft}\n\n";
+    area->setProperty("text", labels);
+    area->setProperty("cursorPosition", labels.size());
+    auto* list = findItem("markdownEmojiSuggestions");
+    ASSERT_NE(list, nullptr);
+    type("See @fig");
+    until([&] { return list->isVisible(); });
+    ASSERT_TRUE(list->isVisible());
+    wait(50);
+    if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
+        window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT"));
+    }
+    key(Qt::Key_Down);
+    key(Qt::Key_Return);
+    EXPECT_EQ(area->property("text").toString(), labels + "See @fig:shaft");
+    EXPECT_FALSE(list->isVisible());
+    key(Qt::Key_Return);
+    EXPECT_EQ(area->property("text").toString(), labels + "See @fig:shaft\n") << "typed whole: Enter is a new line";
+}
+
 // The Markdown editor beside the page: the same suggestions (Down, Enter), the picker, and the arrows and Backspace
 // over a whole flag.
 TEST_F(MainWindowTest, emojiInTheMarkdownEditorBesideThePage) {

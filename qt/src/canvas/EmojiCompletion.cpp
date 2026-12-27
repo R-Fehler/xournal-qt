@@ -3,6 +3,7 @@
 #include <QKeyEvent>
 
 #include "CanvasTextInput.h"
+#include "MdReferences.h"
 
 namespace xqt {
 
@@ -12,6 +13,8 @@ bool EmojiCompletion::update(const CanvasTextInput* input) {
         const std::string before = input->textBeforeCursor();
         if (const std::string_view name = emoji::typedShortcode(before); !name.empty()) {
             typed = ":" + std::string(name);
+        } else {
+            typed = std::string(md::refs::typedReference(before));
         }
     }
     if (typed == query) {
@@ -22,8 +25,18 @@ bool EmojiCompletion::update(const CanvasTextInput* input) {
         dismissed.clear();  // (another shortcode; the one closed with Escape stays closed while it is typed on)
     }
     const bool was = active();
-    items = query.empty() || !dismissed.empty() ? std::vector<emoji::Completion>{}
-                                                : emoji::complete(std::string_view(query).substr(1), LIMIT);
+    items.clear();
+    if (!query.empty() && dismissed.empty()) {
+        if (query[0] == ':') {
+            for (const emoji::Completion& c: emoji::complete(std::string_view(query).substr(1), LIMIT)) {
+                items.push_back({c.emoji->emoji, std::string(c.name), c.emoji->emoji});
+            }
+        } else {
+            for (md::refs::Suggestion& s: md::refs::complete(input->referableText(), query, LIMIT)) {
+                items.push_back({std::move(s.shown), s.text.empty() ? s.id : std::move(s.text), "@" + s.id, true});
+            }
+        }
+    }
     current = 0;
     return was || active();
 }
@@ -57,11 +70,11 @@ void EmojiCompletion::choose(int index, CanvasTextInput& input) {
     if (index < 0 || index >= static_cast<int>(items.size())) {
         return;
     }
-    const std::string emoji = items[static_cast<size_t>(index)].emoji->emoji;
+    const std::string text = items[static_cast<size_t>(index)].text;
     const size_t bytes = query.size();
     items.clear();
     query.clear();
-    input.replaceBeforeCursor(bytes, emoji);
+    input.replaceBeforeCursor(bytes, text);
 }
 
 void EmojiCompletion::dismiss() {

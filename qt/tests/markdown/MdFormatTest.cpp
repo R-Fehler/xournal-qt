@@ -299,6 +299,19 @@ std::string colored(const std::string& marked, const std::string& c = "#c62828")
 std::string sized(const std::string& marked, const std::string& s = "14") { return run(marked, Action::TextSize, s); }
 }  // namespace
 
+TEST(MdFormat, aFootnote) {
+    const auto on = [](std::string t, size_t at) {
+        const format::Edit e = format::apply(t, at, at, Action::Footnote);
+        t.replace(e.from, e.to - e.from, e.with);
+        EXPECT_EQ(e.anchor, e.caret);
+        return t.insert(e.caret, "|");
+    };
+    EXPECT_EQ(on("A claim. More.\n", 7), "A claim[^1]. More.\n\n[^1]: |\n");
+    EXPECT_EQ(on("A[^1] b\n\n[^1]: One\n", 7), "A[^1] b[^2]\n\n[^1]: One\n[^2]: |\n") << "below the one there is";
+    EXPECT_EQ(on("", 0), "[^1]\n\n[^1]: |\n");
+    EXPECT_EQ(format::actionNamed("footnote"), Action::Footnote);
+}
+
 TEST(MdFormat, colourOnTheSelection) {
     EXPECT_EQ(colored("a ⟨word⟩ b"), "a <span style=\"color:#c62828\">⟨word⟩</span> b");
     EXPECT_EQ(sized("a ⟨word⟩ b"), "a <span style=\"font-size:14pt\">⟨word⟩</span> b");

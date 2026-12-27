@@ -44,6 +44,7 @@ enum class Action {
     Image,      ///< arg: the image's path (a placeholder without one)
     PageBreak,
     TextColor,  ///< arg: "#rrggbb"; empty: the text's own colour again
+    Footnote,   ///< a mark at the cursor, its text begun at the end of the text (the cursor goes there)
     TextSize,   ///< arg: a size in points ("14"); empty: the text's own size again
 };
 

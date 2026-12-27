@@ -66,6 +66,7 @@ struct MathSpan {
     std::string error;    ///< empty when it is drawn
     double inkX = 0;      ///< where it is drawn in its line's room (a display formula is centered in a whole line)
     double inkWidth = 0;
+    std::string number;   ///< of one with a label: "(2)", drawn at the right end of its line
 };
 
 /// A picture (![alt](path)) in the text of an item: bytes [start, start + length) of its Pango layout's text. One

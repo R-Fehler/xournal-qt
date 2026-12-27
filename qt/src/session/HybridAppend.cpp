@@ -443,7 +443,7 @@ private:
         int number = 0;
         for (const LinkSpec* l: links) {
             std::string nm;
-            const std::string hash = hashOf(linkDict(*l, ++number, page, prep, nm));
+            const std::string hash = hashOf(linkDict(*l, ++number, order, prep, nm));
             QPDFObjectHandle old = oldHashes.isDictionary() ? oldHashes.getKey("/" + nm) : QPDFObjectHandle::newNull();
             if (!old.isString() || old.getStringValue() != hash) {
                 return false;
@@ -530,7 +530,7 @@ private:
         int number = 0;
         for (const LinkSpec* l: links) {
             std::string nm;
-            QPDFObjectHandle dict = linkDict(*l, ++number, page, prep, nm);
+            QPDFObjectHandle dict = linkDict(*l, ++number, order, prep, nm);
             const std::string text = dict.unparse();
             int cand = -1;
             for (size_t k = 0; k < ours.size() && cand < 0; ++k) {

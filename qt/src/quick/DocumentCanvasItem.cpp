@@ -1599,9 +1599,9 @@ QVariantList DocumentCanvasItem::emojiCompletions() const {
     QVariantList out;
     if (canvasView) {
         for (const auto& c: canvasView->emojiCompletion().suggestions()) {
-            out.append(QVariantMap{{QStringLiteral("emoji"), QString::fromUtf8(c.emoji->emoji)},
-                                   {QStringLiteral("name"), QString::fromUtf8(c.name.data(),
-                                                                              static_cast<qsizetype>(c.name.size()))}});
+            out.append(QVariantMap{{QStringLiteral("emoji"), QString::fromStdString(c.sign)},
+                                   {QStringLiteral("name"), QString::fromStdString(c.name)},
+                                   {QStringLiteral("label"), c.label}});
         }
     }
     return out;

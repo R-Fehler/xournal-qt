@@ -36,7 +36,9 @@ void appendBlock(Passage& p, const Block& b) {
     if (isList(b.kind)) {
         return;
     }
-    appendPart(p, b.runs);
+    if (b.kind != BlockKind::Paragraph || b.children.empty()) {  // (a figure: its caption, which is its alt text)
+        appendPart(p, b.runs);
+    }
     for (const Block& c: b.children) {
         appendBlock(p, c);
     }
@@ -63,6 +65,9 @@ void walk(const Block& b, std::vector<size_t>& path, std::vector<Passage>& out, 
             return;
         case BlockKind::Paragraph:
         case BlockKind::Html:
+        case BlockKind::FrontMatter:
+        case BlockKind::Caption:
+        case BlockKind::Footnote:
             appendBlock(p, b);  // (<figure>, <details>: the text in them)
             add(out, std::move(p), b, path);
             return;

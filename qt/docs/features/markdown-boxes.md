@@ -292,6 +292,9 @@ Code: `qt/src/markdown/` (parser `MdDocument`, layout `MdLayout`, boxes `MdBox`)
 as the line); a missing file shows its alt text and path in red, and a web picture is never fetched unasked:
 [md-images.md](md-images.md).
 
+## Numbers, references, footnotes
+`{#fig:gear}`, `@fig:gear`, `[^1]`, `numbersections: true`: [md-references.md](md-references.md).
+
 ## Not yet
 - Flattening into Text mode.
 - Math: the error of a formula on a touch screen (no mouse to rest on it); per-formula editing inside a block (the

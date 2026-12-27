@@ -30,6 +30,7 @@
 #include <string>
 #include <vector>
 
+#include <QRectF>
 #include <QString>
 
 #include "filesystem.h"
@@ -98,6 +99,8 @@ struct Page {
 };
 struct Place {
     int page = 0;  ///< 0-based
+    QString name;  ///< what is there ("Figure 3: A gear", the text of a footnote), if it is known
+    QRectF rect;   ///< where on the page (points; null: the page)
     /// Something was not found where the link said (the chapter, the page's text): shown to the reader.
     QString note;
 };

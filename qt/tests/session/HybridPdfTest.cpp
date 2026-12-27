@@ -555,6 +555,81 @@ TEST_F(HybridPdfTest, aPageShownTwiceHasItsOwnAnnotations) {
     EXPECT_EQ(describe(*loaded.document), describeAsXopp(*doc, path("reference.xopp")));
 }
 
+/// The references of a text ("fig. 1", a footnote's mark, [a heading](#it)) lead to their places in the PDF; a place
+/// that moved is written again though the reference stays where it is.
+TEST_F(HybridPdfTest, referencesInATextLeadToTheirPlaceInThePdf) {
+    Document doc(nullptr);
+    std::vector<Text*> boxes;
+    const auto addPage = [&](const std::string& source, double y) {
+        auto page = std::make_shared<XojPage>(595, 842);
+        auto* markdown = new Layer();
+        markdown->setName(std::string(xoj::markdown::LAYER_NAME));
+        page->getLayers().insert(page->getLayers().begin(), markdown);
+        auto box = std::make_unique<Text>();
+        box->setText(source);
+        box->setFont(XojFont("Sans", 10));
+        box->setWrap(400);
+        box->setTransformation(xoj::util::Matrix::TRANSLATION(56, y));
+        boxes.push_back(box.get());
+        markdown->addElement(std::move(box));
+        doc.addPage(page);
+    };
+    // (as md::paginate gives them: with the numbers a page can not know itself)
+    addPage("<!-- xqt:doc ref=eq:e~1,^n~1 -->\nSee @eq:e, a note[^n], [the end](#the-end) and [nothing](#nothing).\n", 56);
+    addPage("<!-- xqt:doc ref=^n~1 -->\n$$E$$ {#eq:e}\n\n# The end\n\n[^n]: The note.\n", 300);
+    const auto destinations = [&](const fs::path& file) {
+        QPDF pdf;
+        pdf.processFile(file.string().c_str());
+        auto pages = QPDFPageDocumentHelper(pdf).getAllPages();
+        std::vector<std::pair<int, double>> out;
+        QPDFObjectHandle annots = pages.at(0).getObjectHandle().getKey("/Annots");
+        for (int i = 0; annots.isArray() && i < annots.getArrayNItems(); ++i) {
+            QPDFObjectHandle a = annots.getArrayItem(i);
+            if (a.getKey("/Subtype").getName() != "/Link") {
+                continue;
+            }
+            QPDFObjectHandle act = a.getKey("/A");
+            EXPECT_EQ(act.getKey("/S").getName(), "/GoTo");
+            QPDFObjectHandle dest = act.getKey("/D");
+            int page = -1;
+            for (size_t p = 0; p < pages.size(); ++p) {
+                page = pages[p].getObjectHandle().getObjGen() == dest.getArrayItem(0).getObjGen() ? static_cast<int>(p) : page;
+            }
+            EXPECT_EQ(dest.getArrayItem(1).getName(), "/XYZ");
+            out.emplace_back(page, 842 - dest.getArrayItem(3).getNumericValue());
+        }
+        return out;
+    };
+    const fs::path out = path("paper.pdf");
+    HybridPdf::Revision revision;
+    HybridPdf::WriteOptions options;
+    options.written = &revision;
+    ASSERT_TRUE(HybridPdf::write(doc, out, {}, npos, {}, options).ok);
+    auto to = destinations(out);
+    ASSERT_EQ(to.size(), 3u) << "the equation, the note, the heading; not the one to nothing";
+    for (const auto& [page, y]: to) {
+        EXPECT_EQ(page, 1);
+        EXPECT_GT(y, 285);
+        EXPECT_LT(y, 420);
+    }
+    EXPECT_LT(to[0].second, to[2].second) << "the equation is above the heading";
+    EXPECT_LT(to[2].second, to[1].second) << "the note below it";
+
+    // The second page's text moves down: the links on the first page stay where they are and lead there now
+    boxes[1]->setTransformation(xoj::util::Matrix::TRANSLATION(56, 400));
+    options.revision = &revision;
+    const auto again = HybridPdf::write(doc, out, {}, npos, {}, options);
+    ASSERT_TRUE(again.ok) << again.error;
+    const auto moved = destinations(out);
+    ASSERT_EQ(moved.size(), 3u);
+    for (size_t i = 0; i < 3; ++i) {
+        EXPECT_NEAR(moved[i].second, to[i].second + 100, 0.2);
+    }
+    int code = -1;
+    const std::string report = qpdfCheck(out, code);
+    EXPECT_EQ(code, 0) << report;
+}
+
 TEST_F(HybridPdfTest, linksOfMarkdownBoxesBecomeLinksOtherViewersFollow) {
     // A lecture PDF with its notes, and a document of notes that links to it (a Markdown box on page 1)
     makeTextPdf(path("lecture.pdf"), {"lectureone", "lecturetwo", "lecturethree"});

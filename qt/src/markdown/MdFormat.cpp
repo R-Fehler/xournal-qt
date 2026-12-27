@@ -958,6 +958,30 @@ Edit fenced(std::string_view t, size_t anchor, size_t caret, const std::string& 
     return e;
 }
 
+/// "[^3]" at a place and "[^3]: " at the end of the text, the number one more than the highest there is.
+Edit footnote(std::string_view t, size_t at) {
+    unsigned long n = 0;
+    for (size_t i = t.find("[^"); i != std::string_view::npos; i = t.find("[^", i + 2)) {
+        size_t end = i + 2;
+        while (end < t.size() && t[end] >= '0' && t[end] <= '9' && end - i < 8) {
+            ++end;
+        }
+        if (end > i + 2 && end < t.size() && t[end] == ']') {
+            n = std::max(n, std::strtoul(std::string(t.substr(i + 2, end - i - 2)).c_str(), nullptr, 10));
+        }
+    }
+    const std::string mark = "[^" + std::to_string(n + 1) + "]";
+    size_t last = t.find_last_not_of(" \t\r\n");
+    last = last == std::string_view::npos ? at : std::max(at, last + 1);
+    std::string rest = mark + std::string(t.substr(at, last - at));
+    // (below the notes that are there already: a line of theirs)
+    const std::string_view line = lineAt(t, lineStart(t, last));
+    const bool notes = line.substr(0, 2) == "[^" && line.find("]:") != std::string_view::npos && lineStart(t, last) > at;
+    rest += (notes ? "\n" : "\n\n") + mark + ": ";
+    const size_t caret = at + rest.size();
+    return {at, t.size(), rest + "\n", caret, caret};
+}
+
 Edit block(std::string_view t, size_t anchor, size_t caret, const std::string& text) {
     const auto [from, to] = blockPlace(t, std::min(anchor, caret), std::max(anchor, caret));
     return placeBlock(t, from, to, text, std::string::npos);
@@ -977,7 +1001,8 @@ std::optional<Action> actionNamed(std::string_view name) {
             {"inlineMath", Action::InlineMath}, {"bulletList", Action::BulletList}, {"numberedList", Action::NumberedList},
             {"taskList", Action::TaskList},     {"quote", Action::Quote},           {"codeBlock", Action::CodeBlock},
             {"mathBlock", Action::MathBlock},   {"rule", Action::Rule},             {"image", Action::Image},
-            {"pageBreak", Action::PageBreak},   {"textColor", Action::TextColor},   {"textSize", Action::TextSize}};
+            {"pageBreak", Action::PageBreak},   {"textColor", Action::TextColor},   {"textSize", Action::TextSize},
+            {"footnote", Action::Footnote}};
     for (const auto& [n, a]: names) {
         if (n == name) {
             return a;
@@ -1028,6 +1053,8 @@ Edit apply(std::string_view t, size_t anchor, size_t caret, Action action, std::
             return block(t, anchor, caret, std::string(PAGE_BREAK));
         case Action::Image:
             return image(t, anchor, caret, arg);
+        case Action::Footnote:
+            return footnote(t, std::max(anchor, caret));
         case Action::TextColor:
         case Action::TextSize: {
             // (only a value that is one: it goes into a tag)

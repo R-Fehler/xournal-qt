@@ -55,13 +55,14 @@ TEST(DocumentLinkTest, parsesTheFormsOfTheDesign) {
             // The same document
             {"#page=5", make("", 5)},
             {"#chapter=Intro", make("", 0, 0, "Intro")},
+            {"#heading-in-this-text", make("", 0, 0, {}, "heading-in-this-text")},
+            {"#fig:gear", make("", 0, 0, {}, "fig:gear")},
             // Not links to documents
             {"https://example.org/a.pdf#page=2", std::nullopt},
             {"mailto:me@example.org", std::nullopt},
             {"#Page:12", std::nullopt},
             {"", std::nullopt},
             {"#", std::nullopt},
-            {"#heading-in-this-text", std::nullopt},
             {"example.org/page", std::nullopt},
             {"javascript:alert(1)", std::nullopt},
             {"/home/someone/x.sh", std::nullopt},

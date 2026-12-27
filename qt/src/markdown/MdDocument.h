@@ -10,7 +10,9 @@
 #pragma once
 
 #include <cstddef>
+#include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -36,6 +38,8 @@ enum RunFlag : uint32_t {
     Superscript = 1 << 12,  ///< <sup>
     Highlight = 1 << 13,    ///< <mark>
     Styled = 1 << 14,       ///< <span style="…">: Run::color, Run::size
+    Reference = 1 << 15,    ///< with Link: the number of a label or footnote ("fig. 3"), MdReferences.h
+    BadReference = 1 << 16, ///< a reference to a label that is not there (its source)
 };
 
 /// The size of a run's text: `scale` times `points` (0: times the size of the text around it).
@@ -53,6 +57,7 @@ struct Run {
     size_t sourceLength = 0;
     int32_t color = -1;       ///< 0xRRGGBB (-1: the text's; with Styled)
     TextSize size;            ///< (with Styled)
+    std::string number;       ///< of a display formula with a label: "(2)" (on its last run)
 };
 
 enum class BlockKind {
@@ -74,6 +79,9 @@ enum class BlockKind {
     TableCell,
     Caption,  ///< the text below a picture or beside a table: <figcaption>
     Summary,  ///< the <summary> of <details>
+    FrontMatter,  ///< "---" … "---" at the start of the text (not drawn)
+    Footnotes,    ///< the texts of footnotes, "[^1]: …": its children
+    Footnote,
 };
 
 enum class Align { Default, Left, Center, Right };
@@ -96,6 +104,9 @@ struct Block {
     bool known = false;       ///< made of <figure> and <details>: drawn as `children`, not as text
     int figure = 0;           ///< the blocks after it are in its <figure> (1), or no more (-1)
     bool inFigure = false;    ///< a block in an HTML block's <figure>
+    // what is numbered (MdReferences.h)
+    std::string number;       ///< of a heading ("1.2"), a caption ("Figure 3"), a footnote ("2"); not in the runs
+    std::string label;        ///< a footnote's id
     // table cells
     Align align = Align::Default;
 
@@ -116,15 +127,51 @@ constexpr std::string_view PLAIN_CONTINUATION = "<!-- xqt:cont plain -->";
 /// Whether a source is a plain text (it starts with one of the lines above).
 bool isPlain(std::string_view source);
 
+/// What can be referred to: {#sec:intro}, {#fig:gear}, …; a heading without one by the id Pandoc makes of its words
+/// (`automatic`); a footnote's text and its first use ("fn:1", "fnref:1", automatic).
+struct Label {
+    std::string id;
+    std::string number;   ///< "1.2", "3" ("": an unnumbered heading)
+    std::string text;     ///< the heading, the caption, the formula's TeX
+    size_t offset = 0;    ///< in the source
+    bool automatic = false;
+};
+/// A reference to a label ("fig:gear") or a footnote ("^1").
+struct Use {
+    std::string id;
+    size_t offset = 0;
+};
+/// How many of each kind were counted so far.
+struct Counters {
+    std::array<int, 6> section{};
+    int figure = 0;
+    int equation = 0;
+    int table = 0;
+    bool operator==(const Counters&) const = default;
+};
+struct Step {
+    size_t offset = 0;  ///< of what was counted
+    Counters after;
+};
+
 struct Document {
     Block root;
     bool plain = false;  ///< a plain text (isPlain): its first block is the marker line, then one per line
     std::vector<std::string> links;  ///< link targets and image sources
     std::vector<bool> wikiLinks;     ///< per link: it is a [[wiki link]]
+    bool numberSections = false;     ///< `numbersections: true` in the front matter
+    std::vector<Label> labels;       ///< in the order of the text (headings, figures, equations, tables)
+    std::vector<Use> uses;
+    std::vector<Step> steps;
+    std::map<int, std::vector<Run>> alts;  ///< the formatted alt text of the image links (while parsing)
 };
 
-/// Parse a Markdown text (UTF-8). Never fails: anything is some Markdown.
-Document parse(std::string_view source);
+namespace refs {
+struct Numbers;
+}
+/// Parse a Markdown text (UTF-8). Never fails: anything is some Markdown. `numbers`: what a part of a text knows of the
+/// rest (MdReferences.h); null: what its first line says.
+Document parse(std::string_view source, const refs::Numbers* numbers = nullptr);
 
 /// Where a top-level block is in the source: whole lines, [begin, end). What matters most is where each block begins
 /// (splitting pages, editing): the lines between two blocks (blank lines) are after the end of the one before.

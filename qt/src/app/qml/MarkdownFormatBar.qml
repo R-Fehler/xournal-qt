@@ -83,7 +83,7 @@ Rectangle {
                                        + 4 * spacing
     readonly property real levelsWidth: groupWidth(4, levelWidth) + separatorWidth + spacing
     readonly property real levelButtonWidth: levelMenuButton.implicitWidth + separatorWidth + spacing
-    readonly property real insertsWidth: separatorWidth + spacing + groupWidth(6, buttonWidth) + spacing
+    readonly property real insertsWidth: separatorWidth + spacing + groupWidth(7, buttonWidth) + spacing
     readonly property real insertLabelWidth: separatorWidth + spacing + insertProbe.implicitWidth + spacing
     readonly property real insertIconWidth: separatorWidth + spacing + buttonWidth + spacing
     /// 1. The inserts go into the "Insert" menu (not on a phone: its row scrolls)
@@ -342,6 +342,7 @@ Rectangle {
             }
             FormatButton { objectName: bar.named("mdMathBlock"); visible: !bar.insertsInMenu; iconName: "xqt-sigma-block"; tool: "mathBlock"; tip: qsTr("Formula block ($$ … $$)"); label: qsTr("Formula block") }
             FormatButton { objectName: bar.named("mdImage"); visible: !bar.insertsInMenu; iconName: "xopp-tool-image"; tip: qsTr("Image… (a picture file, saved with the document)"); label: qsTr("Image…"); onClicked: imagePicker.open() }
+            FormatButton { objectName: bar.named("mdFootnote"); visible: !bar.insertsInMenu; enabled: !bar.format.codeBlock; iconName: "xqt-footnote"; tool: "footnote"; tip: qsTr("Footnote (its text goes to the end)"); label: qsTr("Footnote") }
             FormatButton { objectName: bar.named("mdRule"); visible: !bar.insertsInMenu; iconName: "xqt-rule"; tool: "rule"; tip: qsTr("Horizontal rule (---)"); label: qsTr("Horizontal rule") }
             FormatButton { objectName: bar.named("mdPageBreak"); visible: !bar.insertsInMenu; iconName: "xqt-page-break"; tool: "pageBreak"; tip: qsTr("Page break"); label: qsTr("Page break") }
 
@@ -363,7 +364,7 @@ Rectangle {
                 focusPolicy: Qt.NoFocus
                 checked: !!bar.format.codeBlock || !!bar.format.table
                 label: qsTr("Insert")
-                tip: qsTr("Insert: code block, table, formula block, image, rule, page break")
+                tip: qsTr("Insert: code block, table, formula block, image, footnote, rule, page break")
                 onClicked: Popups.openAt(insertMenu)
                 AdaptiveMenu {
                     id: insertMenu
@@ -402,6 +403,13 @@ Rectangle {
                         text: qsTr("Image…")
                         icon.source: app.iconUrl("xopp-tool-image")
                         onTriggered: imagePicker.open()
+                    }
+                    AdaptiveMenuItem {
+                        objectName: bar.named("mdInsertFootnote")
+                        text: qsTr("Footnote")
+                        icon.source: app.iconUrl("xqt-footnote")
+                        enabled: !bar.format.codeBlock
+                        onTriggered: bar.act("footnote")
                     }
                     AdaptiveMenuItem {
                         objectName: bar.named("mdInsertRule")
