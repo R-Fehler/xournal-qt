@@ -730,7 +730,7 @@ header (`librarySidebarButton`) opens and closes it.
   something was chosen.
 
 **Beside a document** the page sidebar's first tab, **Library**, shows the same sidebar (`inDocument`). There a tap on a
-folder only unfolds it and the page stays; **Open in library ›** at the folder's end goes to the library tab at that
+folder only unfolds it and the page stays; **Open in library** at the folder's end (the library's icon with a ›) goes to the library tab at that
 folder, a section to its page there. The open document is marked, and its folder unfolded once it is opened.
 
 Recent, Tags, To-dos and the ▾ menu were in the header's switch until 0.13.1; they have this one place now.

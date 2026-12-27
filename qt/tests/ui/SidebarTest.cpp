@@ -593,6 +593,7 @@ TEST_F(SidebarTest, theLibraryBesideADocument) {
     touch(true);
     const QString open = QString::fromStdString((root / "Lectures" / "Mechanics" / "Week 01.xopp").string());
     ASSERT_TRUE(controller->openPath(open));
+    auto* finger = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
     for (const QSize size: {QSize(1500, 950), QSize(768, 1024), QSize(412, 915)}) {
         resize(size.width(), size.height());
         const std::string at = std::to_string(size.width());
@@ -635,10 +636,17 @@ TEST_F(SidebarTest, theLibraryBesideADocument) {
         ASSERT_TRUE(until([&] { return treeRow(side, "pages.xopp")->property("current").toBool(); })) << at;
         QQuickItem* leave = findUnder(treeRow(side, "Mechanics"), "libraryTreeOpen", true);
         ASSERT_NE(leave, nullptr) << at;
-        if (QQuickItem* brief = findUnder(leave, "libraryTreeOpenShort", true)) {
-            EXPECT_LT(sidebar->width(), 320) << at << ": in words where they fit";
-            EXPECT_TRUE(sceneRect(leave).contains(sceneRect(brief))) << at;
-        }
+        EXPECT_LE(leave->width(), 40) << at << ": an icon, the names have the room";
+        // A finger held on it: what it does, without doing it
+        const QPoint on = sceneRect(leave).center().toPoint();
+        QTest::touchEvent(window, finger).press(0, on);
+        QObject* tip = nullptr;
+        ASSERT_TRUE(until([&] { return (tip = leave->findChild<QObject*>("libraryTreeOpenHeld")) != nullptr; })) << at;
+        EXPECT_EQ(tip->property("text").toString(), "Open in library") << at;
+        QTest::touchEvent(window, finger).release(0, on);
+        ASSERT_TRUE(until([&] { return !leave->property("held").toBool(); })) << at;
+        wait(50);
+        EXPECT_FALSE(controller->homeVisible()) << at << ": only asked for its name";
         click(leave);
         EXPECT_TRUE(controller->homeVisible()) << at;
         EXPECT_EQ(library->folder(), "Lectures/Mechanics") << at;

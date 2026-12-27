@@ -423,32 +423,51 @@ Rectangle {
                 font.weight: row.current ? Font.DemiBold : Font.Normal
                 color: row.foreign ? "#80868b" : "#202124"
             }
-            // Beside a document a folder unfolds here; this goes to it in the library tab (in words where they fit)
+            // Beside a document a folder unfolds here; this goes to it in the library tab: the library's icon and a ›
+            // (the icon alone is the sidebar's Library tab, which does not leave the page). No words: the names need the
+            // room. A finger held on it shows what it does, and letting go then does nothing.
             AbstractButton {
                 id: openInLibrary
                 objectName: "libraryTreeOpen"
                 visible: side.inDocument && row.isFolder
-                readonly property bool worded: side.width >= 320
                 anchors.right: parent.right
                 anchors.rightMargin: 6
-                width: worded ? openWords.implicitWidth + 20 : side.touch ? 40 : 30
+                width: side.touch ? 40 : 30
                 height: parent.height
                 focusPolicy: Qt.TabFocus
                 Accessible.name: qsTr("Open %1 in the library").arg(row.name)
-                ToolTip.visible: hovered && !worded
+                property bool held: false
+                property bool heldPointer: false  // (a mouse or a pen held on it: a click, once it is let go)
+                PointHandler { id: openFinger; acceptedDevices: PointerDevice.TouchScreen }
+                onPressAndHold: if (openFinger.active) held = true; else heldPointer = true
+                onReleased: {
+                    const click = heldPointer
+                    held = false
+                    heldPointer = false
+                    if (click) openInLibrary.clicked()
+                }
+                onCanceled: { held = false; heldPointer = false }
+                ToolTip.visible: hovered && !held
                 ToolTip.text: qsTr("Open in library")
                 ToolTip.delay: 600
+                Loader {
+                    active: openInLibrary.held
+                    sourceComponent: ToolTip {
+                        objectName: "libraryTreeOpenHeld"
+                        visible: true
+                        delay: 0
+                        text: qsTr("Open in library")
+                        x: openInLibrary.width - width
+                        y: -height - 12
+                    }
+                }
                 onClicked: side.showFolder(row.folder)
                 background: Rectangle {
                     radius: 8
                     color: openInLibrary.pressed ? "#c9ccd1" : openInLibrary.hovered ? "#d5d8dc" : "transparent"
                 }
                 contentItem: Item {
-                    // (short for the words: the library and their ›. Without it, it would be the icon of the sidebar's
-                    // Library tab, which does not leave the page)
                     Row {
-                        objectName: "libraryTreeOpenShort"
-                        visible: !openInLibrary.worded
                         anchors.centerIn: parent
                         spacing: 2
                         Image {
@@ -465,14 +484,6 @@ Rectangle {
                             font.weight: Font.DemiBold
                             color: Material.accentColor
                         }
-                    }
-                    Label {
-                        id: openWords
-                        visible: openInLibrary.worded
-                        anchors.centerIn: parent
-                        text: qsTr("Open in library ›")
-                        font.pixelSize: 12
-                        color: Material.accentColor
                     }
                 }
             }
