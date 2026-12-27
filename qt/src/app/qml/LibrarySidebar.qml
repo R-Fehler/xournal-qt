@@ -417,7 +417,7 @@ Rectangle {
                 anchors.rightMargin: openInLibrary.visible ? 2 : 12
                 text: row.shownName
                 wrapMode: Text.Wrap
-                maximumLineCount: 3
+                maximumLineCount: row.current ? 6 : 3  // (the marked one, in bold: whole)
                 elide: Text.ElideRight
                 lineHeight: 0.95
                 font.weight: row.current ? Font.DemiBold : Font.Normal

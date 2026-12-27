@@ -95,7 +95,7 @@ size, and "Reset the layout choices".
 `win.layout.sidebarShown` (`ChromeLayout.qml`) is a binding:
 
 - **docked** (beside the page) when this class chose `shown`, or nothing was chosen and `roomForSidebar`: the window
-  is at least 1110 px wide (the page keeps ~840 px beside its 270 px, `win.layout.dockedWidth`), and the class is a desktop one. So a portrait
+  is at least 1110 px wide (the page keeps ~850 px beside its 256 px, `win.layout.dockedWidth`: at 1280 px each half of a split page still has the 480 px the reference's pill needs), and the class is a desktop one. So a portrait
   tablet and a phone never get it docked automatically: a single A4 page must stay well visible;
 - otherwise hidden. The **arrow** at the left edge of the canvas area (`sidebarArrow`) then opens it as a **drawer** over the page, with the rest dimmed. Picking a
   page (or a chapter, or an annotation) closes it, and so does a tap on the dimmed page. The drawer is for the
@@ -111,13 +111,13 @@ size, and "Reset the layout choices".
 Its **modes** (Library, Pages, Layers, Contents, Annotations, Version history) are icons at its top (`sidebarPagesButton`, …),
 with the name of the one shown below them (`sidebarModeName`), a tip on hover and the name above a finger held on
 one. (Until 0.13.1 the first three were words: in the 210 px beside the page their texts ran over each other's
-buttons, in English too. The sidebar is 270 px wide since, for the names in Library; the pages' thumbnails kept their
+buttons, in English too. The sidebar is 256 px wide since, for the names in Library; the pages' thumbnails kept their
 size, so as many are in sight.) The icons share the width; where a finger's targets do not all fit into one row, they take
 two.
 
 **Library** is the library's sidebar ([library.md](library.md), "The sidebar") beside the page: the same sections and the
 same tree, but the page stays. A folder unfolds there; the button at its end ("Open in library ›" in words from 320 px,
-the library's icon in the 270 px beside the page) goes to the library tab at that folder. A document opens as a tab.
+the library's icon in the 256 px beside the page) goes to the library tab at that folder. A document opens as a tab.
 
 `win.layout.showSidebar(shown)` and `win.layout.dockSidebar()` are the functions; `sidebarDocked`, `sidebarDrawerOpen`
 and `sidebarShown` the state.

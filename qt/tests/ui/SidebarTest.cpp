@@ -682,7 +682,7 @@ TEST_F(SidebarTest, longNamesInDeepFoldersAreReadable) {
         QQuickItem* sidebar = findItem("sidebar");
         QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
         ASSERT_TRUE(until([&] { return sidebar->isVisible() && sidebar->x() >= 0; })) << at;
-        EXPECT_GE(sidebar->width(), 270) << at;
+        EXPECT_GE(sidebar->width(), 256) << at;
         click(findUnder(sidebar, "sidebarLibraryButton", true));
         ASSERT_TRUE(until([&] { return treeRow(sidebar, open.c_str()) != nullptr; })) << at;
         wait(100);

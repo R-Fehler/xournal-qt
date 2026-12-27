@@ -41,8 +41,9 @@ Item {
         drawerSlideAnimation.stop()
         drawerSlide = 0
     }
-    /// The sidebar's width beside the page (a deep folder's names have room in its Library tab)
-    readonly property real dockedWidth: 270
+    /// The sidebar's width beside the page: a deep folder's names have room in its Library tab, and at 1280 px each half
+    /// of a split page keeps 480 px (a narrower one folds the reference's pill: ReferenceSplit.qml)
+    readonly property real dockedWidth: 256
     /// The drawer's width: 320 px (it lies over the page); on a phone up to 85 % of the window, 260 px when
     /// the phone is held sideways (a page's thumbnail stays shorter than the window)
     readonly property real drawerWidth: !win.adaptive.phone ? Math.min(320, Math.round(win.width * 0.85))

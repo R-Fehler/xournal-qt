@@ -5367,9 +5367,11 @@ TEST_F(MainWindowTest, readingTheLeftButtonSelectsTextAndTheRightOpensTheMenu) {
 
     // A drag beside the text: no text, no ink
     QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, beside);
-    QTest::mouseMove(window, beside + QPoint(40, 2));
-    QTest::mouseMove(window, beside + QPoint(80, 4));
-    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, beside + QPoint(80, 4));
+    // (within the page's margin at any zoom: 40 points)
+    const QPoint along(static_cast<int>(40 * zoom), 4);
+    QTest::mouseMove(window, beside + along / 2);
+    QTest::mouseMove(window, beside + along);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, beside + along);
     wait(50);
     EXPECT_EQ(elements(), before);
     EXPECT_FALSE(controller->edit().pdfTextIsSelected()) << "nor text selected";

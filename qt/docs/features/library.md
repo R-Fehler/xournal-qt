@@ -720,7 +720,7 @@ header (`librarySidebarButton`) opens and closes it.
   opens it in the grid and unfolds it; the arrow only folds and unfolds. A document opens as a tab, a file that is not
   a document with the system's app. The tree follows the grid: the folder shown there is marked and the folders above it
   are unfolded, also after a breadcrumb or a folder card.
-- **Long names, deep folders**: a name takes up to three lines before it is cut at its end; a document's has no `.xopp` (as
+- **Long names, deep folders**: a name takes up to three lines before it is cut at its end (the marked one six); a document's has no `.xopp` (as
   on the cards; with Files the whole file name). A folder is set in by 12 px a level (9 beside a document), from the sixth
   or seventh on no further. What is still cut shows whole, with the folders above it, while the mouse rests on it. A
   finger held on any row shows the same, and letting go then opens nothing. Recent, Tags, To-dos and the switch scroll
