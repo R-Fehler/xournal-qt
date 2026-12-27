@@ -138,6 +138,18 @@ Item {
     /// The dock beside the page (a rail): what sits at the window's right edge ends at it
     readonly property bool dockRail: dockShown && dockVertical
 
+    // --- small bars (qt/docs/features/adaptive-layout.md, "Smaller bars in a small window") ---------------------------
+    /// A phone held sideways and a small window (under 840 px wide, or tiny): the rail, the dock and the top bar take cells
+    /// of 40 px (never less: a finger still hits them) and half the room around them, so the page keeps more. A phone
+    /// upright keeps its cells: its bars lie across its narrow side, the page's height is not what is short there.
+    readonly property bool smallBars: {
+        const c = win.adaptive.layoutClass
+        return c === "phoneShort" || c === "tiny" || (c === "desktopNarrow" && win.adaptive.widthClass !== "expanded")
+    }
+
+    /// ⋮ and the buttons of the moment at the top bar's end, as large as its cells (48 in a text document's format bar)
+    readonly property real barEndButton: smallBars && !toolsInFormatBar ? 40 : 48
+
     // --- the command bar (qt/docs/features/toolbox.md, "The command bar") --------------------------------------------
     // One row at the top: the commands (the tools are in the toolbox).
     /// A text document's command bar is merged into its format bar: one row, ⋮ at its end; undo and redo lead it

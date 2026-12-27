@@ -74,10 +74,14 @@ Rectangle {
     property var appButtons: ({})
     /// It is shown: the buttons of its app items are its own (the command bar leaves them out)
     property bool lending: false
-    /// The size of a tool's cell: a finger's target in the touch profile
-    property real cell: win.adaptive.touchProfile ? win.adaptive.minTarget : 44
+    /// A small window's bar (win.layout.smallBars): smaller cells, less room around them and at its lines
+    property bool small: win.layout.smallBars
+    /// The size of a tool's cell: a finger's target in the touch profile; in a small window 40, the least there is
+    property real cell: small ? 40 : win.adaptive.touchProfile ? win.adaptive.minTarget : 44
     /// Its thickness across the edge
-    readonly property real thickness: cell + 8
+    readonly property real thickness: cell + (small ? 4 : 8)
+    /// The room a line between items takes along it
+    readonly property real lineRoom: small ? 5 : 9
     /// Room at its ends that is not its own (a navigation bar under a rail's end, a cut-out)
     property real startInset: 0
     property real endInset: 0
@@ -275,18 +279,18 @@ Rectangle {
     readonly property real length: vertical ? height : width
     /// Where the middle begins along the rail (after the grip, the head and its line; without a head, after the grip or
     /// the inset)
-    readonly property real middleStart: headShown ? (vertical ? headGrid.y + headGrid.height : headGrid.x + headGrid.width) + 9
+    readonly property real middleStart: headShown ? (vertical ? headGrid.y + headGrid.height : headGrid.x + headGrid.width) + lineRoom
                                                   : (grip.visible ? (vertical ? grip.y + grip.height : grip.x + grip.width)
                                                                   : startInset) + 4
     /// What the rail takes along its length besides the middle (none of it depends on the rail's length)
-    readonly property real overhead: middleStart + 9 + (vertical ? tailGrid.height : tailGrid.width) + 4 + endInset
+    readonly property real overhead: middleStart + lineRoom + (vertical ? tailGrid.height : tailGrid.width) + 4 + endInset
     /// The room of the middle as laid out now
     readonly property real middleRoom: length - overhead
     /// The length the middle's items take (and a little room after the last, for the mark of a place there)
     readonly property real contentLength: itemsLength(items) + (addInline ? cell : 0) + 4
     function itemsLength(list) {
         let n = 0
-        for (let i = 0; i < list.length; ++i) n += list[i].kind === "divider" ? 9 : cell
+        for (let i = 0; i < list.length; ++i) n += list[i].kind === "divider" ? lineRoom : cell
         return n
     }
     /// The middle's length in `room`: all of it when everything fits; else cut through the middle of a cell, so that
@@ -297,7 +301,7 @@ Rectangle {
         let at = 0, best = room
         for (let i = 0; i < items.length; ++i) {
             if (items[i].kind !== "divider" && at + cell / 2 <= room) best = at + cell / 2
-            at += items[i].kind === "divider" ? 9 : cell
+            at += items[i].kind === "divider" ? lineRoom : cell
         }
         if (addInline && at + cell / 2 <= room) best = at + cell / 2
         return best
@@ -848,8 +852,8 @@ Rectangle {
     Rectangle {  // (between the head and the tools)
         visible: box.headShown
         color: "#e3e5e8"
-        x: box.vertical ? 10 : headGrid.x + headGrid.width + 4
-        y: box.vertical ? headGrid.y + headGrid.height + 4 : 10
+        x: box.vertical ? 10 : headGrid.x + headGrid.width + Math.floor(box.lineRoom / 2)
+        y: box.vertical ? headGrid.y + headGrid.height + Math.floor(box.lineRoom / 2) : 10
         width: box.vertical ? box.width - 20 : box.hair
         height: box.vertical ? box.hair : box.height - 20
     }
@@ -1047,8 +1051,8 @@ Rectangle {
     Component {
         id: dividerComponent
         Item {
-            width: box.vertical ? box.cell : 9
-            height: box.vertical ? 9 : box.cell
+            width: box.vertical ? box.cell : box.lineRoom
+            height: box.vertical ? box.lineRoom : box.cell
             Rectangle {
                 anchors.centerIn: parent
                 width: box.vertical ? box.cell - 16 : box.hair

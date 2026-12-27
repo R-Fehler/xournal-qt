@@ -46,6 +46,8 @@ Item {
             const b = slots[n]
             b.parent = topBarPane.leadingTail
             b.visible = Qt.binding(function() { return b.offered !== false })
+            b.implicitWidth = Qt.binding(function() { return win.layout.barEndButton })
+            b.implicitHeight = Qt.binding(function() { return win.layout.barEndButton })
         })
     }
     // (the buttons on neither bar, and those not offered for this document)

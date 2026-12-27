@@ -27,9 +27,9 @@ Rectangle {
     readonly property Item toolboxSlot: toolboxHolder
     signal pagesRequested()
     /// The bar's thickness
-    readonly property int barSize: 56
+    readonly property int barSize: win.layout.smallBars ? 44 : 56
     /// A button: a finger's size (48) where there is room
-    readonly property int target: win.adaptive.touchProfile ? win.adaptive.minTarget : 48
+    readonly property int target: win.layout.smallBars ? 40 : win.adaptive.touchProfile ? win.adaptive.minTarget : 48
     implicitHeight: vertical ? 0 : barSize + safeBottom
     implicitWidth: vertical ? barSize + safeRight : 0
     color: "#ffffff"

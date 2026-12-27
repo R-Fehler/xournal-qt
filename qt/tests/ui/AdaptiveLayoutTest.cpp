@@ -2631,6 +2631,63 @@ TEST_F(PhoneChromeTest, theAppBarAndTheDockAtAPhonesSizes) {
     window->setProperty("safeBottom", 0);
 }
 
+// A smaller tool bar in a small window (qt/docs/features/adaptive-layout.md, "Smaller bars in a small window";
+// qt/mode-toolsets): a phone held sideways and a window under 840 px have cells of 40 px, never less, also with the
+// fingers in use; larger windows and a phone upright keep theirs
+TEST_F(AdaptiveLayoutTest, aSmallWindowHasSmallerBars) {
+    openDocument();
+    struct Case {
+        WindowSize size;
+        bool small;
+    };
+    for (const char* touch: {"off", "on"}) {
+        QMetaObject::invokeMethod(settings, "set", Q_ARG(QString, "touchProfile"), Q_ARG(QVariant, QString(touch)));
+        const double normal = QString(touch) == "on" ? 48 : 44;
+        for (const Case& c: {Case{{915, 412, ""}, true}, Case{{800, 600, ""}, true}, Case{{600, 800, ""}, true},
+                             Case{{1024, 700, ""}, false}, Case{{1280, 800, ""}, false}, Case{{900, 1000, ""}, false},
+                             Case{{412, 915, ""}, false}}) {
+            resize(c.size.w, c.size.h);
+            const std::string at = std::to_string(c.size.w) + "x" + std::to_string(c.size.h) + " touch " + touch;
+            auto* rail = named("toolbox");
+            until([&] { return (rail->property("cell").toDouble() == 40) == c.small; });
+            const double cell = c.small ? 40 : normal;
+            const double bar = cell + (c.small ? 4 : 8);
+            for (QQuickItem* box: {rail, topBar()}) {
+                EXPECT_EQ(box->property("cell").toDouble(), cell) << at << " " << box->objectName().toStdString();
+                EXPECT_EQ(box->property("thickness").toDouble(), bar) << at << " " << box->objectName().toStdString();
+            }
+            // The targets: as large as the cells, none under 40 px
+            for (const char* name: {"handButton", "selectButton", "zenButton", "moreButton", "phoneHomeButton", "phoneTabCount",
+                                    "phoneModeButton", "phonePageButton", "toolboxUndoButton"}) {
+                auto* button = named(name);
+                if (!button || !button->isVisible()) {
+                    continue;
+                }
+                EXPECT_GE(button->width(), 40) << at << " " << name;
+                EXPECT_GE(button->height(), 40) << at << " " << name;
+            }
+            // ⋮ in its bar, and the tool in hand in sight on the rail although its cells changed
+            const QRectF row = sceneRect(phoneChrome() ? named("phoneAppBar") : named("topTools"));
+            EXPECT_TRUE(row.adjusted(-0.5, -0.5, 0.5, 0.5).contains(sceneRect(named("moreButton")))) << at;
+            auto* inHand = findItem(("toolEntry_" + controller->toolboxModel()->active()).toUtf8().constData());
+            ASSERT_NE(inHand, nullptr) << at;
+            until([&] { return shownInWindow(inHand) && sceneRect(rail).adjusted(-1, -1, 1, 1).contains(sceneRect(inHand)); });
+            EXPECT_TRUE(sceneRect(rail).adjusted(-1, -1, 1, 1).contains(sceneRect(inHand))) << at;
+            if (sizeClass() == "phoneShort") {
+                // The page keeps what the bars gave
+                EXPECT_LE(sceneRect(named("phoneAppBar")).height(), 44.5) << at;
+                EXPECT_LE(sceneRect(named("phoneDock")).width(), 44.5) << at;
+                EXPECT_GE(sceneRect(named("canvas")).height(), c.size.h - 45) << at;
+            } else if (!phoneChrome()) {
+                EXPECT_LE(sceneRect(named("sideTools")).width(), bar + 0.5) << at;
+                EXPECT_LE(sceneRect(named("topTools")).height(), c.small ? 44.5 : 56.5) << at;
+            }
+            expectInside("doc");
+        }
+    }
+    QMetaObject::invokeMethod(settings, "set", Q_ARG(QString, "touchProfile"), Q_ARG(QVariant, "auto"));
+}
+
 // A swipe along the app bar goes to the next document (to the left) or the previous one (to the right); on the page it
 // does not
 TEST_F(PhoneChromeTest, aSwipeOnTheAppBarSwitchesTabs) {

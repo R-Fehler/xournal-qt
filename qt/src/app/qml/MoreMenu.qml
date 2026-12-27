@@ -32,6 +32,7 @@ Row {
     }
     IconButton {
         objectName: "moreButton"
+        implicitWidth: win.layout.barEndButton; implicitHeight: win.layout.barEndButton
         iconName: "xqt-more"
         label: qsTr("More")
         tip: qsTr("More")

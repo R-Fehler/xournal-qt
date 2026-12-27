@@ -259,7 +259,7 @@ ApplicationWindow {
         visible: !app.homeVisible && !win.layout.noToolbar && !win.layout.toolsInFormatBar && !win.layout.phoneChrome && !win.modes.replaying
         Material.background: "#ffffff"
         Material.foreground: "#303030"
-        height: 56
+        height: win.layout.smallBars ? topBarPane.thickness : 56
       }
       // Markdown being written: its formatting tools (qt/docs/features/md-editor.md), for a .md; Markdown on a page has
       // them on the toolbox (its set of the text mode), but for a phone while the soft keyboard is open. A
@@ -502,7 +502,7 @@ ApplicationWindow {
         visible: win.layout.topBarShown
         headShown: win.layout.undoPlace === "toolBar"
         // (in the format bar: its buttons' size)
-        cell: inline ? 40 : win.adaptive.touchProfile ? win.adaptive.minTarget : 44
+        cell: inline || small ? 40 : win.adaptive.touchProfile ? win.adaptive.minTarget : 44
         x: inline || win.layout.phoneChrome ? 0 : win.insets.left + 2
         width: inline ? naturalLength : parent ? parent.width - (win.layout.phoneChrome ? 0 : win.insets.left + win.insets.right + 4) : 0
         height: parent ? parent.height : 0

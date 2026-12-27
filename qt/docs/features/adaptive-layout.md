@@ -57,13 +57,23 @@ The pen changes nothing (a 2-in-1 user writes with the pen and scrolls with a fi
 let go, never under it. The setting **Settings → Touch → Buttons sized for fingers** (`touchProfile`: auto / on /
 off) overrides it.
 
-`minTarget` is 48 with the touch profile and 40 without. It sizes the page sidebar's switch (Pages, Layers,
+`minTarget` is 48 with the touch profile and 40 without (the tool bars of a small window: 40, below). It sizes the page sidebar's switch (Pages, Layers,
 Contents, Annotations), the full-screen tab bar (36 px high, arrows 48 wide), the title row and stacked buttons of
 the dialogs (below), the sidebar's arrow and the target of the tab that puts the top bar away, the tab strip's
 overview, ‹ ›, + and the tabs' × (the strip grows
 to 54 px with the touch profile), the tab overview's card buttons (×, the star, the reference; the star shows on every
 card with the touch profile: no hover), the layer list's eye, ⋮ and "show all", the annotations' filter and export,
 the fuzzy and names toggles of the library and the overview, and the document search's button.
+
+### Smaller bars in a small window
+
+A phone held sideways has 412 px of height, and the bars took 56 of them above the page and 56 of its width. In
+`phoneShort`, `tiny` and a desktop window under 840 px wide (`win.layout.smallBars`) the rail, the phone's dock, the top bar and
+the app bar beside it have cells of **40 px** (44 or, with the touch profile, 48 elsewhere), 2 px around them instead of 4, and
+5 px at a line between items instead of 9: each bar is 44 px thick. 40 px is the least, also for the fingers. At 915 × 412
+the page gets 12 px more both ways, and the rail shows about two tools more. Only the bars: menus, sheets and dialogs keep `minTarget`.
+A phone upright and a tablet keep their cells (their height is not short, and the thumb reaches the dock at the
+bottom). `Toolbox.small`, `PhoneDock.barSize`, `PhoneAppBar.target`; `AdaptiveLayoutTest.aSmallWindowHasSmallerBars`.
 
 ## Choices made by hand, per class
 
@@ -582,7 +592,7 @@ bar and the docked toolbox), and very small or slim desktop windows of the same 
 In the phone classes (`win.layout.phoneLayout`: phone portrait, phone short, tiny, by the layout class) the full chrome is the
 **phone chrome** (`win.layout.phoneChrome`): no tab strip, no bar of its own for the top bar and no view pill, but
 
-**The app bar** (`PhoneAppBar.qml`, `phoneAppBar`, 48 px below the status bar, `safeTop`; with the top bar under it
+**The app bar** (`PhoneAppBar.qml`, `phoneAppBar`, 48 px, held sideways 44, below the status bar, `safeTop`; with the top bar under it
 upright):
 
 | Where | What |
@@ -837,6 +847,7 @@ What only a real device, screen or another app can show; walked before a release
 - [ ] Android, folded (412 × 915) and unfolded (900 × 1000), upright and sideways: nothing to tap under the status
       bar, the cut-out or the gesture bar; the rail and the top bar use their room and scroll to their ends (TODO.md:
       the top bar's blank end).
+- [ ] A phone held sideways: the smaller tools are hit at the first try with a finger, the narrower bars look calm.
 - [ ] The soft keyboard: dialogs and the format bar move above it; the text cursor stays in view; Settings stays
       above it while a field in it has the keys.
 - [ ] On the Fold (folded and unfolded) and a desktop: the Zen dot and its pill, the view pill, the full-screen tab
