@@ -110,3 +110,63 @@ TEST_F(OpenedFilesTest, escapeOpensItWhereItIsAndTheSettingAnswersToo) {
     set("copyOpenedFiles", true);
     EXPECT_TRUE(isSet("copyOpenedFilesAsked"));
 }
+
+// The copy was moved in the library: the same name and size there is said, and the choice is that one or another copy.
+// Changed since (only the name is the same): an edited version. Cancel opens nothing.
+TEST_F(OpenedFilesTest, aFileThatIsInTheLibraryAlreadyIsAskedAbout) {
+    set("copyOpenedFiles", true);
+    write(library() / "Uni" / "todo.md", "# To do\n");
+    ASSERT_NO_FATAL_FAILURE(loadWindow());
+    auto* dialog = find<QObject>("openedExistsDialog");
+    ASSERT_NE(dialog, nullptr);
+    auto text = [&] { return findInScene("openedExistsText", true)->property("text").toString(); };
+
+    open(outside / "todo.md");
+    ASSERT_TRUE(waitOpened(dialog, true));
+    EXPECT_TRUE(text().contains("same name and size")) << text().toStdString();
+    EXPECT_TRUE(text().contains("/Uni")) << "where it is: " << text().toStdString();
+    key(Qt::Key_Escape);
+    ASSERT_TRUE(waitOpened(dialog, false));
+    EXPECT_EQ(shown(), fs::path());
+    EXPECT_FALSE(fs::exists(library() / "Imported"));
+
+    open(outside / "todo.md");
+    ASSERT_TRUE(waitOpened(dialog, true));
+    click(findInScene("openedExistsOpen", true));
+    ASSERT_TRUE(waitOpened(dialog, false));
+    until([&] { return shown() == library() / "Uni" / "todo.md"; });
+    EXPECT_FALSE(fs::exists(library() / "Imported"));
+
+    write(library() / "Uni" / "todo.md", "# To do\n\n- more\n");
+    open(outside / "todo.md");
+    ASSERT_TRUE(waitOpened(dialog, true));
+    EXPECT_TRUE(dialog->property("title").toString().contains("edited version"));
+    click(findInScene("openedExistsAnother", true));
+    ASSERT_TRUE(waitOpened(dialog, false));
+    until([&] { return shown() == library() / "Imported" / "todo.md"; });
+
+    // That copy is known and where it was put: opened without a question
+    controller->closeTab(controller->currentTab());
+    open(outside / "todo.md");
+    until([&] { return shown() == library() / "Imported" / "todo.md"; });
+    EXPECT_FALSE(dialog->property("visible").toBool());
+}
+
+// Several files at once: one question after the other, each for its file
+TEST_F(OpenedFilesTest, severalFilesInTheLibraryAreAskedAboutInTurn) {
+    set("copyOpenedFiles", true);
+    write(library() / "todo.md", "# To do\n");
+    write(library() / "ideas.md", "# Other ideas\n");
+    ASSERT_NO_FATAL_FAILURE(loadWindow());
+    auto* dialog = find<QObject>("openedExistsDialog");
+    controller->openPaths({QString::fromStdString((outside / "todo.md").string()),
+                           QString::fromStdString((outside / "ideas.md").string())});
+    ASSERT_TRUE(waitOpened(dialog, true));
+    EXPECT_EQ(dialog->property("name").toString(), "todo.md");
+    click(findInScene("openedExistsOpen", true));
+    until([&] { return dialog->property("name").toString() == "ideas.md" && dialog->property("opened").toBool(); });
+    EXPECT_FALSE(dialog->property("same").toBool());
+    click(findInScene("openedExistsAnother", true));
+    until([&] { return shown() == library() / "Imported" / "ideas.md"; });
+    ASSERT_TRUE(waitOpened(dialog, false));
+}

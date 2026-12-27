@@ -951,14 +951,20 @@ TEST_F(LibraryFilesTest, aFileOpenedFromOutsideIsCopiedWhenTheSettingIsOn) {
     EXPECT_EQ(openCopy(root / "Downloads" / "todo.md"), 1);
     EXPECT_EQ(shownFile(), imported / "todo.md");
 
-    // The same file again, its copy written in since: that copy; changed itself: another copy
+    // The same file again, its copy written in since: that copy; changed itself: asked, here another copy
     writeFile(imported / "todo.md", "# To do\n\n- [x] mine\n");
     c.closeTab(c.currentTab());
     EXPECT_EQ(openCopy(root / "Downloads" / "todo.md"), 1);
     EXPECT_EQ(shownFile(), imported / "todo.md");
     EXPECT_FALSE(fs::exists(imported / "todo (2).md"));
     writeFile(root / "Downloads" / "todo.md", "# To do, next week\n");
-    EXPECT_EQ(openCopy(root / "Downloads" / "todo.md"), 1);
+    c.openUrls({QUrl::fromLocalFile(qstr(root / "Downloads" / "todo.md"))});
+    waitFor([&] { return !c.openQuestion().isEmpty(); });
+    EXPECT_EQ(c.openQuestion().value("kind").toString(), "exists");
+    EXPECT_FALSE(c.openQuestion().value("same").toBool()) << "another size";
+    done.clear();
+    c.answerOpenQuestion("another");
+    waitFor([&] { return done.count() > 0; });
     EXPECT_EQ(shownFile(), imported / "todo (2).md");
     EXPECT_EQ(readFile(imported / "todo.md"), "# To do\n\n- [x] mine\n");
 

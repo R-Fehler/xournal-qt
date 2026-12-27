@@ -236,8 +236,12 @@ library"** (`copyOpenedFiles`, off by default) it is copied first and the copy i
   with the `.xopp` next to it, a Markdown file with its pictures folder. A name that is taken becomes "name (2)". A
   note says where the copy is; the file itself is not changed.
 - **The same file opened again** opens its copy, with what was written on it. Which file a copy came from (its path,
-  size and time of change) is kept in the default library's config folder (`imported.json`); a file changed since is
-  copied again, and so is one whose copy was moved or renamed.
+  size and time of change) is kept in the default library's config folder (`imported.json`).
+- **A file of the same name is in the library already** (the copy was moved to another folder, or the file was changed
+  since): the window says where it is, and whether it is the same file (name and size) or only the name is the same (an
+  edited version), and asks: **Open the existing one**, **Import another copy**, or Cancel (nothing is opened). Looked
+  through: the default library and the one shown, with all their folders; of several, one with the same size, else the
+  one changed last. A copy that was renamed is not found: the file is copied again.
 - Opened where they are: files in any library (the standard folder's, one kept in the list, the one shown), except
   those in Downloads; what is opened inside the app (the library, Recent, links, the last session's tabs); a file that
   cannot be copied (a message says so, as changes then go into it).

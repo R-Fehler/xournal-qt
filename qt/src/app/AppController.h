@@ -920,10 +920,12 @@ public:
     /// answer whether to copy (openQuestion). AppOpenedCopies.cpp.
     void openGiven(const QStringList& paths);
     /// What the window must ask before a file given to the app is opened (OpenedFileDialogs.qml); empty: nothing.
-    /// "kind" "copy": copy files from outside into the library? (once; "name": the file). It is kept until it is
-    /// answered, as a file on the command line comes before the window.
+    /// "kind" "copy": copy files from outside into the library? (once; "name": the file). "kind" "exists": a file to
+    /// copy is in the library already ("same": by name and size, else an edited version; "library", "folder": where).
+    /// It is kept until it is answered, as a file on the command line comes before the window.
     QVariantMap openQuestion() const;
-    /// The answer: "copy" (from now on) or "here" (opened where they are).
+    /// The answer: "copy" (from now on) or "here" (opened where they are); "existing" (the library's file is opened),
+    /// "another" (the file is copied once more) or "cancel" (nothing is opened).
     Q_INVOKABLE void answerOpenQuestion(const QString& answer);
     /// Open what the home screen lists: documents and text files as tabs, other files with the system app.
     Q_INVOKABLE void openListed(const QStringList& paths);
@@ -963,8 +965,17 @@ private:
     /// The Markdown texts of every open document that show this picture: laid out again and drawn.
     void relayoutPictures(const std::string& link);
     void openReceived(const fs::path& folder, const std::vector<fs::path>& files, const QStringList& errors);
-    /// Files from outside: copied into the library, the copies opened (AppOpenedCopies.cpp)
-    void openCopies(const QStringList& outside);
+    /// Files from outside: copied into the library, the copies opened (AppOpenedCopies.cpp). One that is in the library
+    /// already is asked about first, unless `another`.
+    void openCopies(const QStringList& outside, bool another = false);
+    /// A file to copy that is in the library already
+    struct InLibrary {
+        QString from;
+        fs::path existing;  ///< what is opened for it
+        bool same = false;  ///< the same size too
+        QString library, folder;
+    };
+    std::vector<InLibrary> waitingInLibrary;  ///< asked about one after the other
     QStringList waitingForCopyAnswer;  ///< files from outside, until the question whether to copy is answered
 
 public:
