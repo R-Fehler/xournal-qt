@@ -155,7 +155,7 @@ protected:
         return out;
     }
     void showTags() {
-        click(findItem("tagsPageButton"));
+        click(inLibrarySidebar("tagsPageButton"));
         until([&] { return findItem("tagsList") != nullptr; });
         ASSERT_NE(findItem("tagsList"), nullptr);
     }

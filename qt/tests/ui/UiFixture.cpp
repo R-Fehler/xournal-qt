@@ -114,6 +114,18 @@ QQuickItem* UiFixture::findInScene(const QString& name, bool shown) const {
     return findUnder(root, name, shown);
 }
 
+QQuickItem* UiFixture::inLibrarySidebar(const QString& name) {
+    QQuickItem* side = findItem("librarySidebar");
+    if (!side) {
+        return nullptr;
+    }
+    if (!side->isVisible()) {
+        click(findItem("librarySidebarButton"));
+        waitFor([&] { return side->isVisible() && side->x() == 0; }, untilMs);
+    }
+    return findUnder(side, name, true);
+}
+
 QObject* UiFixture::entryOf(QObject* menu, const QString& name) {
     const int n = menu ? menu->property("count").toInt() : 0;
     for (int i = 0; i < n; ++i) {

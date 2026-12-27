@@ -1,5 +1,5 @@
-// xournal-qt: the switch in the home screen's header: the library's name with ▾ (the libraries), Recent,
-// Favourites, Tags, Bookmarks, To-dos.
+// xournal-qt: the switch in the home screen's header: the library's name (its documents), Favourites, Bookmarks; and
+// the page the library's sidebar opened (Recent, Tags, To-dos: LibrarySidebar.qml), while it is shown.
 // Part of HomeView.qml (the home screen, qt/docs/features/library.md), instantiated once there: it reads the home
 // screen's state through `home`, and the other parts by their ids (HomeView.qml's context).
 import QtQuick
@@ -13,7 +13,6 @@ Rectangle {
     id: switchBox
     // (what the other parts use)
     readonly property alias libraryTab: libraryTab
-    readonly property alias libraryMenuButton: libraryMenuButton
     parent: homeHeader.switchSlot
     anchors.fill: parent
     radius: height / 2
@@ -39,156 +38,18 @@ Rectangle {
                                             .arg(app.displayPath(app.library.rootPath.substring(0, app.library.rootPath.lastIndexOf("/"))))
                                       : label
             enabled: app.library.available
+            // (a phone upright has no room for its name beside the name of the page the sidebar opened)
+            compact: home.portraitPhone && sidebarPageTab.visible
         }
-        // The libraries: another one, a new one, a folder as library, …
-        ToolButton {
-            id: libraryMenuButton
-            objectName: "libraryMenuButton"
-            readonly property string tip: qsTr("Libraries")
-            Layout.fillHeight: true
-            implicitWidth: 30
-            leftPadding: 0
-            rightPadding: 0
-            Accessible.name: tip
-            icon.source: app.iconUrl("xqt-chevron-down")
-            icon.width: 20
-            icon.height: 20
-            icon.color: "#3c4043"
-            display: AbstractButton.IconOnly
-            onClicked: Popups.openAt(libraryMenu)
-            // (a finger held on it says what it is, as the other buttons: qt/docs/features/adaptive-layout.md)
-            property bool heldTip: false
-            onPressAndHold: heldTip = true
-            onReleased: heldTip = false
-            onCanceled: heldTip = false
-            ToolTip.visible: heldTip || hovered
-            ToolTip.text: tip
-            ToolTip.delay: heldTip ? 0 : 600
-            background: Rectangle {
-                radius: height / 2
-                color: libraryMenuButton.pressed ? "#d5d8dc" : "transparent"
-            }
-                    // The libraries: this window shows one (highlighted); another one opens in a new window.
-                    AdaptiveMenu {
-                        id: libraryMenu
-                        objectName: "libraryMenu"
-                        minimumWidth: 300
-                        property var libraries: []
-                        onAboutToShow: libraries = app.libraries()
-                        /// This window's library in the list (its `external` and `kept`)
-                        readonly property var currentEntry: {
-                            for (const e of libraries) if (e.current) return e
-                            return null
-                        }
-                        Label {
-                            text: app.libraryWindows ? qsTr("Libraries (another one opens in a new window)")
-                                                     : qsTr("Libraries (the window switches to another one)")
-                            leftPadding: 16
-                            rightPadding: 16
-                            topPadding: 8
-                            bottomPadding: 4
-                            width: libraryMenu.width
-                            wrapMode: Text.Wrap
-                            font.pixelSize: 12
-                            color: "#6b6f75"
-                        }
-                        Instantiator {
-                            id: libraryList
-                            model: libraryMenu.libraries
-                            delegate: AdaptiveMenuItem {
-                                id: libraryItem
-                                objectName: "libraryMenuEntry"
-                                required property var modelData
-                                readonly property bool current: modelData.current
-                                readonly property string label: modelData.downloads ? qsTr("Downloads folder (quick library)") : modelData.name
-                                text: label
-                                font.weight: current ? Font.DemiBold : Font.Normal
-                                // A folder elsewhere (opened as library, or kept in the list): a folder, and where it is
-                                icon.source: app.iconUrl(modelData.downloads ? "xqt-download"
-                                                         : modelData.external ? "xqt-folder" : "xqt-library")
-                                detail: [current ? qsTr("This window") : "", modelData.external ? app.displayPath(modelData.path) : ""]
-                                            .filter(function(t) { return t !== "" }).join(" · ")
-                                icon.color: current ? Material.accentColor : "#566d86"
-                                background: Rectangle {
-                                    color: libraryItem.current ? "#e8eaf6" : (libraryItem.highlighted ? "#f1f3f4" : "transparent")
-                                }
-                                // This library: just the home screen; another: a new window (one library per window)
-                                // (a path, not "file://" + path: on Windows that makes the drive letter a host)
-                                onTriggered: current ? (app.homeVisible = true) : app.openLibraryAt(modelData.path)
-                            }
-                            // after the heading
-                            onObjectAdded: function(index, object) { libraryMenu.insertItem(index + 1, object) }
-                            onObjectRemoved: function(index, object) { libraryMenu.removeItem(object) }
-                        }
-                        // A folder elsewhere opened as this window's library: kept in the list (it stays there), or out
-                        AdaptiveMenuItem {
-                            objectName: "keepLibraryItem"
-                            text: qsTr("Keep this library in the list")
-                            icon.source: app.iconUrl("xqt-folder-plus")
-                            offered: libraryMenu.currentEntry !== null && libraryMenu.currentEntry.external
-                                     && !libraryMenu.currentEntry.kept
-                            onTriggered: app.keepLibrary(libraryMenu.currentEntry.path, true)
-                        }
-                        AdaptiveMenuItem {
-                            objectName: "unkeepLibraryItem"
-                            text: qsTr("Remove this library from the list")
-                            offered: libraryMenu.currentEntry !== null && libraryMenu.currentEntry.kept
-                            onTriggered: app.keepLibrary(libraryMenu.currentEntry.path, false)
-                        }
-                        MenuSeparator {}
-                        // The library's tags (on a phone the switch has no room for their tab)
-                        AdaptiveMenuItem {
-                            objectName: "libraryMenuTags"
-                            text: qsTr("Tags")
-                            icon.source: app.iconUrl("xqt-tag")
-                            offered: home.phoneLayout
-                            enabled: app.library.available
-                            onTriggered: home.page = 4
-                        }
-                        AdaptiveMenuItem {
-                            text: app.libraryWindows ? qsTr("New library… (new window)") : qsTr("New library…")
-                            onTriggered: libraryDialogs.newLibraryDialog.open()
-                        }
-                        AdaptiveMenuItem {
-                            objectName: "openFolderAsLibraryItem"
-                            text: app.libraryWindows ? qsTr("Open a folder as library… (new window)") : qsTr("Open a folder as library…")
-                            onTriggered: home.pickLibraryFolder()
-                        }
-                        // (not on Android: there is no file manager the app could show a folder in reliably)
-                        AdaptiveMenuItem {
-                            objectName: "libraryShowInFileManagerItem"
-                            text: qsTr("Show in file manager")
-                            enabled: app.library.available
-                            offered: app.canShowInFileManager
-                            onTriggered: app.showInFileManager(app.library.rootPath)
-                        }
-                        AdaptiveMenuItem {
-                            objectName: "shareLibraryItem"
-                            text: qsTr("Share library…")
-                            enabled: app.library.available && !app.libraryShare.running
-                            onTriggered: libraryDialogs.shareZip.openFor("")
-                        }
-                        AdaptiveMenuItem {
-                            objectName: "shareThisFolderItem"
-                            text: qsTr("Share this folder…")
-                            offered: app.library.folder !== "" && !app.library.flat
-                            enabled: app.library.available && !app.libraryShare.running
-                            onTriggered: libraryDialogs.shareZip.openFor(app.library.folder)
-                        }
-                        AdaptiveMenuItem {
-                            objectName: "exportLibraryArchiveItem"
-                            text: qsTr("Export library as archive…")
-                            enabled: app.library.available && !app.libraryArchive.running
-                            onTriggered: archiveDialogs.libraryArchiveDialog.open()
-                        }
-                    }
-        }
+        // The page chosen in the sidebar: which one is shown, beside the way back to the documents
         PageTab {
-            id: recentTab
-            objectName: "recentPageButton"
-            pageIndex: 1
-            label: qsTr("Recent")
-            iconName: "xqt-history"
+            id: sidebarPageTab
+            objectName: "sidebarPageTab"
+            visible: home.page === 1 || home.page === 3 || home.page === 4
+            pageIndex: home.page
+            worded: true
+            label: home.page === 1 ? qsTr("Recent") : home.page === 3 ? qsTr("To-dos") : qsTr("Tags")
+            iconName: home.page === 1 ? "xqt-history" : home.page === 3 ? "xqt-list-todo" : "xqt-tag"
         }
         // Only the favourites: a filter of the library and of its bookmarks (starred documents of the whole
         // library, combined with Show and the search), not a page of its own, as the chip was. Filled and marked
@@ -214,18 +75,6 @@ Rectangle {
                 }
             }
         }
-        // The tags of the library's documents (#tags typed in them, keywords of PDFs): a page listing them with
-        // counts; a tap on one filters the library (qt/docs/features/tags.md)
-        PageTab {
-            id: tagsTab
-            objectName: "tagsPageButton"
-            pageIndex: 4
-            label: qsTr("Tags")
-            iconName: "xqt-tag"
-            enabled: app.library.available
-            // (a phone has no room for it in the switch: the ▾ menu has it)
-            visible: !home.phoneLayout
-        }
         PageTab {
             id: bookmarksTab
             objectName: "bookmarksPageButton"
@@ -233,18 +82,11 @@ Rectangle {
             label: qsTr("Bookmarks")
             iconName: "xqt-bookmark"
             enabled: app.library.available
-        }
-        PageTab {
-            id: todosTab
-            objectName: "todosPageButton"
-            pageIndex: 3
-            label: qsTr("To-dos")
-            iconName: "xqt-list-todo"
-            enabled: app.library.available
+            visible: !libraryTab.compact
         }
     }
 
-    // A tab of the switch: the library's name (its icon beside it outside the phones), or the icon of Recent,
+    // A tab of the switch: the library's name (its icon beside it outside the phones), or the icon of
     // Favourites or Bookmarks, with its word only where the header has room for all words (roomy); an icon alone says
     // its word in a tip on hover and while a finger is held on it
     component PageTab: AbstractButton {
@@ -261,14 +103,18 @@ Rectangle {
         property color chosenText: "#202124"
         /// What a tap does (default: show its page)
         property var tapAction: null
-        /// The library's tab: its name, never the icon alone
+        /// The library's tab: its name
         readonly property bool named: pageIndex === 0
-        readonly property bool iconOnly: !named && !home.roomy
-        Layout.fillWidth: named && home.portraitPhone
+        /// Its word always beside its icon
+        property bool worded: false
+        /// The library's tab as its icon alone
+        property bool compact: false
+        readonly property bool iconOnly: compact || (!named && !worded && !home.roomy)
+        Layout.fillWidth: (named || worded) && !compact && home.portraitPhone
         Layout.maximumWidth: named && home.shortLayout ? 136 : Number.POSITIVE_INFINITY  // (held sideways: room for the breadcrumbs)
         Layout.fillHeight: true
         implicitHeight: home.touch ? 44 : 40
-        implicitWidth: iconOnly ? (home.touch ? 44 : 40) : tabRow.implicitWidth + (named ? 20 : 28)
+        implicitWidth: iconOnly ? (home.touch ? 44 : 40) : tabRow.implicitWidth + (named || (worded && home.phoneLayout) ? 20 : 28)
         onClicked: tapAction ? tapAction() : (home.page = pageIndex)
         property bool heldTip: false
         onPressAndHold: heldTip = true
@@ -292,7 +138,7 @@ Rectangle {
                 width: Math.min(implicitWidth, parent.width)
                 spacing: 6
                 Image {
-                    visible: !(tab.named && home.phoneLayout)
+                    visible: !(tab.named && home.phoneLayout) || tab.compact
                     source: app.iconUrl(tab.iconName)
                     sourceSize.width: tab.iconOnly ? 22 : 18
                     sourceSize.height: tab.iconOnly ? 22 : 18

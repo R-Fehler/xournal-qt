@@ -65,6 +65,7 @@ LibraryModel::LibraryModel(QObject* parent): QAbstractListModel(parent) {
         if (idx && ((filter.kindMatters() && idx->pdfKindChanges() != kindsSeen) ||
                     (!onlyTag.isEmpty() && idx->tagChanges() != tagsSeen))) {
             rebuild();  // (the index found out what PDFs are, or their tags: the filters show them now, or not)
+            Q_EMIT filesChanged();
         }
     });
 }
@@ -504,6 +505,7 @@ void LibraryModel::refresh() {
     folders.push_back(lib->root());
     watchFolders(folders);
     rebuild();
+    Q_EMIT filesChanged();
 }
 
 void LibraryModel::watchFolders(const std::vector<fs::path>& folders) {
@@ -892,6 +894,7 @@ void LibraryModel::setShowFilter(const ShowFilter& f) {
         refresh();  // text files come into the index, or go
     } else {
         rebuild();
+        Q_EMIT filesChanged();
     }
 }
 

@@ -45,7 +45,7 @@ there any more, the app says so and the list is made again.
 
 ## The To-dos view
 
-The library home's switch: Library, Recent, Favourites, Bookmarks, **To-dos** (`TodosView.qml`,
+**To-dos** in the library's sidebar, with the number of open ones (`TodosView.qml`,
 `LibraryTodosModel`). It follows the library's "Show" filter and Favourites star, as the Bookmarks view does.
 
 - **Grouped** by document (the default: its name, its folder, the count), by folder (the library's top is the

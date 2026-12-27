@@ -127,6 +127,10 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/Todos.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTodos.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTodos.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryCounts.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryCounts.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTree.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTree.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTags.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTags.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoCalendar.h
@@ -326,6 +330,9 @@ set(XQT_QML_FILES
     src/app/qml/HomeSelectionBar.qml
     src/app/qml/HomeHeader.qml
     src/app/qml/LibrarySwitch.qml
+    src/app/qml/LibrarySidebar.qml
+    src/app/qml/LibraryDrawer.qml
+    src/app/qml/LibraryMenu.qml
     src/app/qml/LibraryShowMenu.qml
     src/app/qml/LibrarySortMenu.qml
     src/app/qml/LibraryCrumbs.qml
@@ -590,6 +597,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/FavouritesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TodosTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TagsTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibraryTreeTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibraryTestSupport.h
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibraryTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibrarySearchTest.cpp

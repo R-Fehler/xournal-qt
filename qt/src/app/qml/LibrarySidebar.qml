@@ -1,0 +1,328 @@
+// xournal-qt: the library's sidebar (qt/docs/features/library.md, "The sidebar"): the library's name with the menu of
+// the libraries, its sections (Recent, Tags, To-dos, Memos, Stickers) with their numbers, and its folders and documents
+// as a tree.
+// LibraryDrawer shows it beside the library's grid (or over it): a section shows its page there, a folder opens in
+// the grid, a document opens as a tab.
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import XournalQt.Shell
+import "Popups.js" as Popups
+
+Rectangle {
+    id: side
+    color: "#eceef1"
+    /// The folders and documents listed (LibraryTreeModel): made by the place that shows it
+    required property var tree
+    /// The home screen (its pages, its dialogs)
+    required property var home
+    /// Room at the bottom for the system's navigation bar (the tree ends above it; the color goes on below)
+    property real bottomInset: 0
+    /// Something was chosen that is shown elsewhere now (a drawer closes then)
+    signal chosen()
+
+    readonly property bool touch: win.adaptive.touchProfile
+    /// A row: what a finger needs, else a compact line
+    readonly property int rowHeight: touch ? win.adaptive.minTarget : 34
+
+    /// A page of the home screen (HomeView's `page`)
+    function showPage(page) {
+        home.page = page
+        side.chosen()
+    }
+    /// A folder of the library (relative) in the grid
+    function showFolder(folder) {
+        home.showFolder(folder)
+        side.chosen()
+    }
+    function openDocument(path) {
+        side.chosen()
+        app.openListed([path])  // (a file that is not a document: with the system's app)
+    }
+
+    LibraryCounts {
+        id: counts
+        library: app.library
+        todos: app.libraryTodos
+        active: side.visible
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.topMargin: 6
+        spacing: 0
+
+        // The library shown: its name; a tap opens the menu of the libraries
+        AbstractButton {
+            id: libraryMenuButton
+            objectName: "libraryMenuButton"
+            Layout.fillWidth: true
+            Layout.leftMargin: 6
+            Layout.rightMargin: 6
+            implicitHeight: win.adaptive.minTarget
+            readonly property string label: app.library.available ? app.library.name : qsTr("Library")
+            Accessible.name: qsTr("Libraries: %1").arg(label)
+            // (a folder elsewhere opened as library: where it is)
+            ToolTip.visible: hovered && !libraryMenu.visible
+            ToolTip.text: app.library.external ? qsTr("%1 — a folder in %2").arg(label)
+                                                     .arg(app.displayPath(app.library.rootPath.substring(0, app.library.rootPath.lastIndexOf("/"))))
+                                               : qsTr("Libraries")
+            ToolTip.delay: 600
+            onClicked: Popups.openAt(libraryMenu)
+            background: Rectangle {
+                radius: 8
+                color: libraryMenuButton.pressed ? "#d5d8dc" : libraryMenuButton.hovered ? "#e1e4e8" : "transparent"
+            }
+            contentItem: RowLayout {
+                spacing: 8
+                Image {
+                    Layout.leftMargin: 8
+                    source: app.iconUrl(app.library.external ? "xqt-folder" : "xqt-library")
+                    sourceSize.width: 20
+                    sourceSize.height: 20
+                }
+                Label {
+                    objectName: "librarySidebarName"
+                    text: libraryMenuButton.label
+                    elide: Text.ElideRight
+                    font.pixelSize: 16
+                    font.weight: Font.DemiBold
+                    color: "#202124"
+                    Layout.maximumWidth: implicitWidth + 1
+                    Layout.fillWidth: true
+                }
+                Image {
+                    source: app.iconUrl("xqt-chevron-down")
+                    sourceSize.width: 18
+                    sourceSize.height: 18
+                }
+                Item { Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0 }
+            }
+            LibraryMenu { id: libraryMenu; home: side.home }
+        }
+
+        // --- the sections ---
+        SectionRow {
+            objectName: "recentPageButton"
+            page: 1
+            text: qsTr("Recent")
+            iconName: "xqt-history"
+            note: app.recent.count > 0 ? app.recent.count : ""
+        }
+        SectionRow {
+            objectName: "tagsPageButton"
+            page: 4
+            text: qsTr("Tags")
+            iconName: "xqt-tag"
+            note: counts.tags > 0 ? counts.tags : ""
+            visible: app.library.available
+        }
+        SectionRow {
+            objectName: "todosPageButton"
+            page: 3
+            text: qsTr("To-dos")
+            iconName: "xqt-list-todo"
+            note: counts.openTodos > 0 ? qsTr("%1 open").arg(counts.openTodos) : ""
+            visible: app.library.available
+        }
+        // The library's folder of audio memos and its sticker collections: there once the folder is
+        SectionRow {
+            objectName: "memosSectionRow"
+            folder: "Memos"
+            text: qsTr("Memos")
+            iconName: "xqt-mic"
+            visible: app.library.available && counts.hasMemos
+        }
+        SectionRow {
+            objectName: "stickersSectionRow"
+            folder: "Stickers"
+            text: qsTr("Stickers")
+            iconName: "xqt-sticker"
+            visible: app.library.available && counts.hasStickers
+        }
+
+        // --- the folders ---
+        Rectangle {
+            visible: app.library.available
+            Layout.fillWidth: true
+            Layout.topMargin: 6
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            implicitHeight: 1
+            color: "#d5d8dc"
+        }
+        Label {
+            objectName: "librarySidebarFolders"
+            visible: app.library.available
+            Layout.fillWidth: true
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            Layout.topMargin: 8
+            Layout.bottomMargin: 2
+            text: qsTr("Folders")
+            elide: Text.ElideRight
+            font.pixelSize: 12
+            color: "#5f6368"
+        }
+        ListView {
+            id: list
+            objectName: "libraryTree"
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: side.tree
+            ScrollBar.vertical: ScrollBar {}
+            TouchpadMomentum { flickable: list }
+            footer: Item { width: 1; height: 8 + side.bottomInset }
+            // The folder the grid shows (the open document) stays in view
+            readonly property int marked: side.tree ? side.tree.currentRow : -1
+            onMarkedChanged: showMarked()
+            Component.onCompleted: showMarked()
+            function showMarked() { if (marked >= 0) Qt.callLater(list.positionViewAtIndex, marked, ListView.Contain) }
+            delegate: TreeRow {}
+            Label {
+                objectName: "libraryTreeEmpty"
+                visible: app.library.available && list.count === 0
+                x: 14
+                y: 6
+                width: list.width - 28
+                wrapMode: Text.Wrap
+                font.pixelSize: 13
+                color: "#6b6f75"
+                text: qsTr("No folders or documents yet")
+            }
+        }
+    }
+
+    // A section: its icon, its name and its number; chosen while its page (or its folder) is shown
+    component SectionRow: AbstractButton {
+        id: section
+        property int page: -1
+        property string folder: ""
+        property string iconName
+        property string note
+        readonly property bool active: app.homeVisible && (folder !== "" ? side.home.page === 0 && app.library.folder === folder
+                                                                         : side.home.page === page)
+        Layout.fillWidth: true
+        Layout.leftMargin: 6
+        Layout.rightMargin: 6
+        implicitHeight: side.rowHeight
+        focusPolicy: Qt.TabFocus
+        Accessible.name: note !== "" ? text + ", " + note : text
+        onClicked: folder !== "" ? side.showFolder(folder) : side.showPage(page)
+        background: Rectangle {
+            radius: 8
+            color: section.active ? "#ffffff" : section.pressed ? "#d5d8dc" : section.hovered ? "#e1e4e8" : "transparent"
+        }
+        contentItem: RowLayout {
+            spacing: 10
+            Image {
+                Layout.leftMargin: 9
+                source: app.iconUrl(section.iconName)
+                sourceSize.width: 18
+                sourceSize.height: 18
+            }
+            Label {
+                Layout.fillWidth: true
+                text: section.text
+                elide: Text.ElideRight
+                font.weight: section.active ? Font.DemiBold : Font.Normal
+                color: "#202124"
+            }
+            Label {
+                objectName: section.objectName + "Count"
+                Layout.rightMargin: 10
+                visible: text !== ""
+                text: section.note
+                font.pixelSize: 12
+                color: "#5f6368"
+            }
+        }
+    }
+
+    // A folder (its arrow folds it) or a document of the tree
+    component TreeRow: AbstractButton {
+        id: row
+        required property int index
+        required property string name
+        required property string path
+        required property string folder
+        required property int depth
+        required property bool isFolder
+        required property bool expanded
+        required property bool hasChildren
+        required property bool current
+        required property string kind
+        required property string fileIcon
+        objectName: isFolder ? "libraryTreeFolder" : "libraryTreeDocument"
+        width: ListView.view ? ListView.view.width : 0
+        height: side.rowHeight
+        focusPolicy: Qt.TabFocus
+        leftPadding: 0
+        rightPadding: 0
+        Accessible.name: name
+        // (deep folders: no further in, the names keep their room)
+        readonly property real indent: 6 + Math.min(depth, 6) * 12
+        ToolTip.visible: hovered && nameLabel.truncated
+        ToolTip.text: name
+        ToolTip.delay: 600
+        onClicked: isFolder ? side.showFolder(folder) : side.openDocument(path)
+        background: Rectangle {
+            anchors.fill: parent
+            anchors.leftMargin: 6
+            anchors.rightMargin: 6
+            radius: 8
+            color: row.current ? "#ffffff" : row.pressed ? "#d5d8dc" : row.hovered ? "#e1e4e8" : "transparent"
+        }
+        contentItem: Item {
+            AbstractButton {
+                id: fold
+                objectName: "libraryTreeFold"
+                visible: row.isFolder && row.hasChildren
+                x: row.indent
+                width: side.touch ? 40 : 24
+                height: parent.height
+                Accessible.name: row.expanded ? qsTr("Fold %1").arg(row.name) : qsTr("Unfold %1").arg(row.name)
+                onClicked: side.tree.setExpanded(row.folder, !row.expanded)
+                contentItem: Item {
+                    Image {
+                        anchors.centerIn: parent
+                        source: app.iconUrl(row.expanded ? "xqt-chevron-down" : "xqt-chevron-right")
+                        sourceSize.width: 16
+                        sourceSize.height: 16
+                        opacity: 0.7
+                    }
+                }
+            }
+            Image {
+                id: rowIcon
+                x: row.indent + (side.touch ? 40 : 24)
+                anchors.verticalCenter: parent.verticalCenter
+                source: app.iconUrl(row.isFolder ? "xqt-folder" : side.iconOf(row.kind, row.fileIcon))
+                sourceSize.width: 17
+                sourceSize.height: 17
+                opacity: row.isFolder ? 1 : 0.75
+            }
+            Label {
+                id: nameLabel
+                objectName: "libraryTreeName"
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.left: rowIcon.right
+                anchors.leftMargin: 7
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                text: row.name
+                elide: Text.ElideMiddle
+                font.weight: row.current ? Font.DemiBold : Font.Normal
+                color: "#202124"
+            }
+        }
+    }
+    function iconOf(kind, fileIcon) {
+        if (fileIcon !== "") return fileIcon
+        return kind === "notes" ? "xqt-notebook-pen" : kind === "md" ? "xqt-markdown" : kind === "image" ? "xqt-file-image"
+                                                                                                          : "xqt-file-text"
+    }
+}

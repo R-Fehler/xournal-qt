@@ -21,14 +21,18 @@ LibraryTagsModel::LibraryTagsModel(LibraryModel* library, QObject* parent):
             changedMaybe();
         });
         connect(library, &LibraryModel::indexChanged, this, &LibraryTagsModel::changedMaybe);
-        for (auto signal: {&LibraryModel::showChanged, &LibraryModel::favouritesOnlyChanged,
-                           &LibraryModel::folderChanged}) {
+        for (auto signal: {&LibraryModel::showChanged, &LibraryModel::favouritesOnlyChanged}) {
             connect(library, signal, this, [this] {
                 if (isActive) {
                     refresh();
                 }
             });
         }
+        connect(library, &LibraryModel::folderChanged, this, [this] {
+            if (isActive && onlyFolder) {
+                refresh();
+            }
+        });
         connect(library, &LibraryModel::favouriteToggled, this, [this] {
             if (isActive) {
                 refresh();

@@ -7,9 +7,12 @@
 
 #include <QQmlContext>
 #include <QQmlEngine>
+#include <qqml.h>
 
 #include "shell/AnnotationsModel.h"
 #include "shell/HitPages.h"
+#include "shell/LibraryCounts.h"
+#include "shell/LibraryTree.h"
 #include "shell/MdSnippets.h"
 #include "shell/PageSketches.h"
 #include "shell/DocumentCovers.h"
@@ -18,6 +21,9 @@
 namespace xqt {
 
 void setUpEngine(QQmlEngine& engine, QObject* app) {
+    // The library's sidebar, once per place that shows it (the library tab, the sidebar of a document)
+    qmlRegisterType<LibraryTreeModel>("XournalQt.Shell", 1, 0, "LibraryTreeModel");
+    qmlRegisterType<LibraryCounts>("XournalQt.Shell", 1, 0, "LibraryCounts");
     engine.addImageProvider("thumbnail", new ThumbnailProvider);  // the engine takes ownership
     engine.addImageProvider("sketch", new SketchProvider);
     engine.addImageProvider("cover", new CoverProvider);

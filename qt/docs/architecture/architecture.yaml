@@ -177,6 +177,9 @@ blocks:
       - name: DocumentGrid.qml, DocumentCard.qml
         path: qt/src/app/qml/DocumentGrid.qml
         what: the library's and Recent's grid (LibraryGridPage, RecentGridPage) and a document's card (image://cover)
+      - name: LibrarySidebar.qml, LibraryDrawer.qml
+        path: qt/src/app/qml/LibrarySidebar.qml
+        what: the library's sidebar (the libraries, Recent, Tags, To-dos, the folders), beside the grid or a drawer
       - name: BookmarksView.qml, TodosView.qml, TagsView.qml
         path: qt/src/app/qml/TodosView.qml
         what: the library's bookmarks, to-dos and tags
@@ -364,6 +367,9 @@ blocks:
       - name: RecentFiles, LibraryBookmarks, LibraryTodos, LibraryTags
         path: qt/src/shell/RecentFiles.h
         what: the home screen's other lists
+      - name: LibraryTreeModel, LibraryCounts
+        path: qt/src/shell/LibraryTree.h
+        what: the library's sidebar, its folder tree and its numbers
       - name: LibraryInkJob
         path: qt/src/shell/LibraryInkJob.h
         what: reads the handwriting of the library's documents

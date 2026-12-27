@@ -99,7 +99,7 @@ two enabled shortcuts of the same key are "ambiguous" to Qt, and then neither ac
    themselves open, `win.takeBack`), and an item that claims it while it has the focus (the page jump, a search
    field, a text being typed).
 1. The presenter's pill folds (presenting with two screens, [presenter-view.md](presenter-view.md)).
-2. The page sidebar's drawer closes.
+2. The page sidebar's drawer closes; on the home screen the library sidebar's.
 3. The page grid: its selected pages are unselected, else it closes (presenting goes on, full screen stays).
 4. The curtain's handles hide.
 5. The selection: selected elements, a sticky note or PDF text are unselected.

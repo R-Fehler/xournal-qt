@@ -9,7 +9,7 @@ A **library** is a plain folder of documents that a window works in, like a work
   says how the libraries move there safely).
 - `xournal-qt <folder> [files…]` opens a folder as library. Any folder with PDFs, `.xopp`, Markdown files or images
   works.
-- The library menu (▾ next to the library name) lists the libraries in `<Documents>/Xournal_Libraries`. The one of
+- The library menu (the library's name at the top of the sidebar, below) lists the libraries in `<Documents>/Xournal_Libraries`. The one of
   this window is highlighted; choosing another one opens it in a new window, as do "New library…" and "Open a folder
   as library…". A window never shows two libraries. On Android there is one window: it switches to the other library
   (the open tabs stay), and a folder of the phone's storage needs "All files access" ([android.md](../development/android.md));
@@ -374,7 +374,7 @@ Code: `qt/src/shell/Library.*` (library), `LibraryIndex*` (search index), `FileS
 ## Sharing a folder or the library
 
 **Share folder…** (a folder card's menu, and "Share this folder…" in the library menu while a folder is open) and
-**Share library…** (the library menu, ▾ next to the library's name) put the folder with its subfolders, or the whole
+**Share library…** (the library menu, the library's name at the top of its sidebar) put the folder with its subfolders, or the whole
 library, into one zip (`qt/src/shell/LibraryShare.*`, the dialog `ShareZipDialog.qml`). The zip has one top folder
 named like the folder (or the library), so any unzip makes one folder; the user's files are never changed.
 
@@ -699,13 +699,38 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
   - The bar at the top: Open, Copy to…, Move to…, (Remove from list), Trash.
   - Dragging a selected card moves the whole selection.
 
+### The sidebar
+
+At the left of the library: what the library holds besides the cards of one folder. The button at the start of the
+header (`librarySidebarButton`) opens and closes it.
+
+- **The library's name** with ▾: the menu of the libraries (another one, a new one, a folder as library, share, export).
+- **Recent** with the number of documents, **Tags**, **To-dos** with the number of open ones: their pages (above, [tags.md](tags.md),
+  [todos.md](todos.md)). While one is shown the header's switch names it, beside the library's tab, which leads back to
+  the documents. The numbers are those of the whole library: the pages' own filters do not change them.
+- **Memos** and **Stickers**: the library's folders of these names ([stickers.md](stickers.md)), each there once the folder
+  is; a tap opens the folder in the grid.
+- **Folders**: the library's folders and documents as a tree, what its "Show" filter shows, by name. A tap on a folder
+  opens it in the grid and unfolds it; the arrow only folds and unfolds. A document opens as a tab, a file that is not
+  a document with the system's app. The tree follows the grid: the folder shown there is marked and the folders above it
+  are unfolded, also after a breadcrumb or a folder card.
+- **Where it is** ([adaptive-layout.md](adaptive-layout.md), "The library's sidebar"): beside the grid in a wide window
+  as long as it is left open there; else, and on a phone, a drawer over the grid, closed at first, which closes once
+  something was chosen.
+
+Recent, Tags, To-dos and the ▾ menu were in the header's switch until 0.13.1; they have this one place now.
+
+`LibraryTreeModel` (`qt/src/shell/LibraryTree.h`) is the tree: only unfolded folders are read, and only while it is
+shown. `LibraryCounts` has the numbers, from the library's index. `LibrarySidebar.qml` draws it, `LibraryDrawer.qml` puts
+it beside the grid or over it, `LibraryMenu.qml` is the menu.
+
 ### In the code
 
 `HomeView.qml` holds the home screen's state (the page shown, the columns of the grids, the selection's helpers, the
 card menu's target `menu*`) and lays out its parts, each a file of its own instantiated once there:
 `HomeSelectionBar.qml` and `HomeSelectionActions.qml` (what to do with a selection: the row at the top, or the bar at
 the bottom), `HomeHeader.qml` (the header's buttons and the slots the switch, the breadcrumbs and the search go into),
-`LibrarySwitch.qml`, `LibraryCrumbs.qml`, `LibrarySearchField.qml`, `LibraryShowMenu.qml`, `LibrarySortMenu.qml`,
+`LibrarySwitch.qml`, `LibraryDrawer.qml` (the sidebar), `LibraryCrumbs.qml`, `LibrarySearchField.qml`, `LibraryShowMenu.qml`, `LibrarySortMenu.qml`,
 `LibraryGridPage.qml` and `RecentGridPage.qml` (the two grids), `MoveDragOverlay.qml`, `LibraryItemMenu.qml` (a card's
 menu), and the dialogs in `LibraryDialogs.qml`, `LibraryArchive.qml` and `LibraryImport.qml`. The parts read the state
 through `home` and one another by their ids (HomeView.qml's context); an id another part uses is an alias on its file's
@@ -719,6 +744,9 @@ What only a real device, screen or another app can show; walked before a release
       documents once (the progress shows), the second start reads nothing; tags, to-dos and bookmarks are there after
       that first read.
 - [ ] The new tile on the Fold folded and unfolded: its links big enough for a finger, Note and Markdown at once.
+- [ ] The library's sidebar with a finger: pulled in from the left edge (Android's own back gesture starts there too: a
+      little further in, the drawer comes), let go half way, closed by a tap beside it and by Back; its rows big enough;
+      on a tablet held sideways it stays beside the cards.
 - [ ] On the Fold (folded, unfolded, sideways) and a desktop: the home screen's header, switch, breadcrumbs, search,
       grids, the floating "+", a card's menu and its dialogs (rename, move to, trash, import, archive); a card's menu,
       rename and trash act on that card, also on the Recent grid.

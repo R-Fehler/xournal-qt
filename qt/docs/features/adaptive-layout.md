@@ -73,6 +73,7 @@ is stored per class in the app's settings (the `xournalQt` part of `settings.xml
 | `<what>` | Values | Used by |
 | --- | --- | --- |
 | `sidebar` | `shown`, `hidden` (none: automatic) | the page sidebar (below) |
+| `librarySidebar` | `shown`, `hidden` (none: automatic) | the library's sidebar (below) |
 | `zen` | `off` in a tiny window: Zen left there by hand (none: automatic, Zen in a tiny window) | Zen ([zen.md](zen.md)) |
 | `sourceSplit` | the page's share of the height above the Markdown source below it, `0.2` to `0.8` (none: 0.5, a phone 0.4) | the source panel (below) |
 | `toolbox` | `left`, `right`, `top`, `bottom` (none: automatic, the right; a phone upright: the bottom) | the toolbox ([toolbox.md](toolbox.md)) |
@@ -369,6 +370,7 @@ sight:
 | Page layout | view pill (long press: the menu); phone portrait and the compact pill: ⋮ → View → Page layout… | | | ⋮ → View → Page layout… |
 | Zoom fits | view pill's percentage | Ctrl+0, Ctrl+1 | | the page grid's pill (its zoom %); pinch |
 | The page sidebar | the arrow at the canvas's edge / the sidebar's edge | | not in the compact chrome | the arrow (a drawer) |
+| The library's sidebar: the libraries, Recent, Tags, To-dos, folders (were in the switch) | the first button of the library's header | | – | the same (a drawer) |
 | Hide the top bar (was also ⋮ → View) | the tab on the bar's edge | | the strip at the top edge shows it again | – (the dock stays; Zen hides everything) |
 | Toolbox position | ⋮ → View → Toolbox position; its grip dragged to an edge | | | – (the dock) |
 | Snap to the grid | Settings | | | Settings |
@@ -513,9 +515,10 @@ The floating toolbox stays inside a short window (it scrolls as a short rail doe
 follow the layout class, so "Adapt the layout" off keeps the desktop home screen.
 
 **The switch** (`switchBox`, the same at every size): the library's **name** (`libraryPageButton`, its page; the
-library icon beside it outside the phones; elided when long), its **▾** (`libraryMenuButton`, the libraries menu), then
-three icons: **Recent** (clock), **Favourites** (★, `favouritesChip`) and **Bookmarks** (ribbon). One rule for their
-words: beside the icons only where the header has room for every button and the words (`roomy`, e.g. 1920 px);
+library icon beside it outside the phones; elided when long), then two icons: **Favourites** (★, `favouritesChip`) and
+**Bookmarks** (ribbon). While the library's sidebar shows Recent, Tags or To-dos, a tab with that name
+(`sidebarPageTab`) stands after the library's; on a phone upright the library's tab is its icon then, and Bookmarks
+waits until the documents are back. One rule for the icons' words: beside the icons only where the header has room for every button and the words (`roomy`, e.g. 1920 px);
 everywhere else the icons alone, with their word in a tip on hover and while a finger is held on them.
 
 The star is the Favourites filter as the chip was: a **toggle**, not a page of its own. On the Library and the
@@ -523,12 +526,24 @@ Bookmarks page it shows only the starred documents of the whole library (combine
 filled and marked yellow while on. On Recent (which it does not filter) a tap shows the library's favourites. It is
 not in View: one place per action.
 
+**The library's sidebar** (`LibraryDrawer.qml`; what is in it: [library.md](library.md), "The sidebar"). Its button
+(`librarySidebarButton`) is the first of the header at every size:
+
+- **beside the grid** (240 px) in a window from 1000 px that is not a phone's (`canDock`): there by itself where the header
+  keeps a button for every action beside it (`roomy`, about 1450 px), else once it was opened by hand. Shown or
+  hidden by hand it stays so for this size class (`librarySidebar`). The header and the grid go by the width that is
+  left (`home.gridWidth`);
+- **a drawer** over the grid otherwise, closed at first: 280 px, on a phone up to 85 % of the window (at most 360 px).
+  It slides in from the left as the page sidebar's; a finger from the left edge pulls it in (`librarySidebarEdge`, 32 px
+  wide; let go past a third it opens; in a window with room it stays beside the grid). What was chosen in it closes it (folding a folder does not), and so do a tap on
+  the dimmed grid, Esc and Back.
+
 **The header's ladder.** One row, as many actions as buttons of their own as fit:
 
 - **expanded** (`expanded`: the row has room for every button with a search of 300 px, e.g. 1920 px): the switch,
   the search, Last page, New ▾, Import ▾, New folder, Flat, Show, Sort, − and +, Settings. The need is measured from
   the buttons (`expandedNeed`), not a fixed width.
-- **grouped** (a narrower desktop window: 1280, 1366, the tablets): the switch, the search, **"+"**
+- **grouped** (a narrower desktop window: 1280, 1366, the tablets): the sidebar's button, the switch, the search, **"+"**
   (`newDocumentButton` with the plus icon: New document…, New Markdown file… or New text document…, New text file…,
   Import files…, Import a folder…, New folder…; on Recent: Open a file…) and **View** (`homeViewButton`, the sliders
   icon, marked while it shows less than everything: All documents at once, Kinds of files shown ▸ (the Show switches,
@@ -576,7 +591,7 @@ Select all and, on Recent, Remove from list), icons above their words, as Androi
 
 **Labels without hover**: the icon buttons of the home screen are `IconButton`s with a short `label` (New, Import,
 View, Settings, Sort, Up, …) that a held finger shows; the longer `tip` stays for the mouse.
-The home screen's own buttons (the switch's icons and ★, ▾, the floating "+") show their word while a finger is held
+The home screen's own buttons (the switch's icons and ★, the floating "+") show their word while a finger is held
 on them.
 
 ## The phone chrome
@@ -806,7 +821,7 @@ so they are not size classes either:
 - The home screen (`checkHomeScreens`, part of `classesSidebarAndControlsAtFiveSizes` and of the full walk): each of
   its three pages, a deep empty folder (the breadcrumbs: "…" on a phone, the last one whole), everything selected (the
   bar at the bottom on a phone) and the tab overview lie inside the window, and no row of the home screen is wider
-  than it; wherever the header is grouped it is one row with the name, ▾, the three icons, View and Settings (at
+  than it; wherever the header is grouped it is one row with the sidebar's button, the name, the two icons, View and Settings (at
   412 × 915 the search below); at 915 × 412 the breadcrumbs and
   the search are in the header. The menus test opens "+" and View (sheets on phones) and the crumbs' "…".
   `theHomeScreensPlusAndViewMenusWork` (about 20 s) triggers every entry of "+" and View and the star at 412 × 915

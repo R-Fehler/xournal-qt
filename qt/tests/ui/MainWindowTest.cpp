@@ -2469,7 +2469,7 @@ TEST_F(HomeScreenTest, shareLibraryAsZipAndOpenItInTheLibrary) {
 }
 
 TEST_F(HomeScreenTest, libraryMenuMarksThisLibraryWithoutToggles) {
-    click(find<QQuickItem>("libraryMenuButton"));
+    click(inLibrarySidebar("libraryMenuButton"));
     QObject* menu = find("libraryMenu");
     ASSERT_NE(menu, nullptr);
     ASSERT_TRUE(waitOpened(menu, true));
@@ -3254,7 +3254,8 @@ TEST_F(HomeScreenFilterTest, aFolderElsewhereIsMarkedWithItsPathAndCanBeKeptInTh
     ASSERT_NE(entry, nullptr);
     EXPECT_TRUE(entry->property("modelData").toMap().value("external").toBool());
     EXPECT_FALSE(entry->property("modelData").toMap().value("kept").toBool());
-    EXPECT_EQ(entry->property("detail").toString(), controller->displayPath(rootPath)) << "its path under its name";
+    EXPECT_EQ(entry->property("detail").toString(), "This window · " + controller->displayPath(rootPath))
+            << "its path under its name";
     QObject* keep = find("keepLibraryItem");
     ASSERT_NE(keep, nullptr);
     EXPECT_TRUE(keep->property("offered").toBool());

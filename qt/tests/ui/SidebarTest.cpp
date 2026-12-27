@@ -128,6 +128,31 @@ protected:
     }
     static QRectF sceneRect(QQuickItem* i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); }
 
+    /// A finger from the left edge to `to`, at rest before it is lifted (no fling)
+    void swipeIn(int to) {
+        static QPointingDevice* finger = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
+        QPoint p(6, window->height() - 200);
+        QTest::touchEvent(window, finger).press(0, p);
+        while (p.x() < to) {
+            p.rx() += 10;
+            QTest::touchEvent(window, finger).move(0, p);
+            wait(16);
+        }
+        wait(150);
+        QTest::touchEvent(window, finger).move(0, p);
+        QTest::touchEvent(window, finger).release(0, p);
+    }
+    /// The row of a folder or a document in the sidebar's tree
+    static QQuickItem* treeRow(QQuickItem* in, const QString& name) {
+        QQuickItem* found = nullptr;
+        walk(in, [&](QQuickItem* i) {
+            if (i->objectName().startsWith("libraryTree") && i->property("depth").isValid() &&
+                i->property("name").toString() == name) {
+                found = i;
+            }
+        });
+        return found;
+    }
     static void walk(QQuickItem* i, const std::function<void(QQuickItem*)>& f) {
         if (!i || !i->isVisible()) {
             return;
@@ -351,3 +376,154 @@ INSTANTIATE_TEST_SUITE_P(Widths, SidebarMenusTest,
                                            Window{1280, 900, true, true}, Window{768, 1024, true, true},
                                            Window{412, 915, true, true}, Window{360, 800, true, true}),
                          [](const auto& p) { return nameOf(p.param); });
+
+// --- the library's sidebar (qt/docs/features/library.md, "The sidebar") ---
+
+// A wide window: the sidebar beside the grid, there by itself where the header keeps all its buttons; hidden or shown by
+// hand it stays so. A section shows its page, a folder opens in the grid, and the tree follows the grid
+TEST_F(SidebarTest, besideTheGridInAWideWindow) {
+    start();
+    resize(1700, 950);
+    QQuickItem* side = findItem("librarySidebar");
+    ASSERT_NE(side, nullptr);
+    EXPECT_TRUE(side->isVisible()) << "there by itself";
+    QQuickItem* header = findItem("homeHeader");
+    EXPECT_GE(sceneRect(header).left(), sceneRect(side).right() - 1) << "the grid and its header beside it";
+    EXPECT_TRUE(findItem("importButton")->isVisible()) << "every action keeps its button";
+
+    click(findItem("librarySidebarButton"));
+    ASSERT_TRUE(until([&] { return !side->isVisible(); }));
+    EXPECT_LE(sceneRect(header).left(), 1) << "the grid takes its room";
+    resize(1500, 950);
+    resize(1700, 950);
+    EXPECT_FALSE(side->isVisible()) << "hidden by hand: it stays so";
+    click(findItem("librarySidebarButton"));
+    ASSERT_TRUE(until([&] { return side->isVisible(); }));
+
+    // The sections
+    QQuickItem* home = findItem("homeView");
+    click(findUnder(side, "recentPageButton", true));
+    EXPECT_EQ(home->property("page").toInt(), 1);
+    EXPECT_TRUE(findItem("sidebarPageTab")->isVisible()) << "the header says which page it is";
+    click(findUnder(side, "tagsPageButton", true));
+    EXPECT_EQ(home->property("page").toInt(), 4);
+    click(findUnder(side, "todosPageButton", true));
+    EXPECT_EQ(home->property("page").toInt(), 3);
+    EXPECT_EQ(findUnder(side, "stickersSectionRow", true), nullptr) << "no folder Stickers yet";
+    EXPECT_TRUE(side->isVisible()) << "beside the grid it stays";
+
+    // A folder opens in the grid; its content is unfolded below it
+    click(treeRow(side, "Lectures"));
+    EXPECT_EQ(home->property("page").toInt(), 0);
+    EXPECT_EQ(library->folder(), "Lectures");
+    ASSERT_TRUE(until([&] { return treeRow(side, "Mechanics") != nullptr; }));
+    click(treeRow(side, "Mechanics"));
+    EXPECT_EQ(library->folder(), "Lectures/Mechanics");
+    EXPECT_FALSE(findItem("sidebarPageTab", true)) << "the documents again";
+    // The arrow only folds it
+    click(findUnder(treeRow(side, "Lectures"), "libraryTreeFold", true));
+    ASSERT_TRUE(until([&] { return treeRow(side, "Mechanics") == nullptr; }));
+    EXPECT_EQ(library->folder(), "Lectures/Mechanics");
+    // The grid moves on: the tree follows
+    library->goUp();
+    ASSERT_TRUE(until([&] { return treeRow(side, "Lectures")->property("current").toBool(); }));
+    EXPECT_TRUE(until([&] { return treeRow(side, "Mechanics") != nullptr; }));
+
+    // The special folders: a row each once there is one
+    fs::create_directories(root / "Stickers");
+    library->refresh();
+    ASSERT_TRUE(until([&] { return findUnder(side, "stickersSectionRow", true) != nullptr; }));
+    click(findUnder(side, "stickersSectionRow", true));
+    EXPECT_EQ(library->folder(), "Stickers");
+
+    // A document opens as a tab
+    click(treeRow(side, "pages.xopp"));
+    ASSERT_TRUE(until([&] { return !controller->homeVisible(); }));
+    EXPECT_EQ(controller->tabCount(), 1);
+}
+
+// A tablet held sideways has room beside the grid: a finger from the left edge brings it there, and it stays
+TEST_F(SidebarTest, theSwipeLeavesItBesideTheGridOnAWideTablet) {
+    start();
+    touch(true);
+    resize(1280, 800);
+    QQuickItem* side = findItem("librarySidebar");
+    ASSERT_NE(side, nullptr);
+    EXPECT_FALSE(side->isVisible()) << "the header has no room for all its buttons beside it: not by itself";
+    swipeIn(240);
+    ASSERT_TRUE(until([&] { return side->isVisible() && side->x() == 0; }));
+    EXPECT_NEAR(findItem("homeHeader")->width(), 1280 - side->width(), 1);
+    click(treeRow(side, "Lectures"));
+    wait(250);
+    EXPECT_TRUE(side->isVisible()) << "it stays";
+    click(findItem("librarySidebarButton"));
+    EXPECT_TRUE(until([&] { return !side->isVisible(); }));
+}
+
+// A phone and a portrait tablet: a drawer over the grid, closed by default; what is chosen closes it, so do the dimmed
+// grid, Esc and Back; a finger from the left edge pulls it in
+TEST_F(SidebarTest, aDrawerWithoutRoom) {
+    start();
+    touch(true);
+    for (const QSize size: {QSize(360, 800), QSize(412, 915), QSize(768, 1024)}) {
+        resize(size.width(), size.height());
+        const std::string at = std::to_string(size.width());
+        QQuickItem* home = findItem("homeView");
+        QQuickItem* side = findItem("librarySidebar");
+        ASSERT_NE(side, nullptr);
+        EXPECT_FALSE(side->isVisible()) << at << ": closed by default";
+        const double grid = findItem("homeHeader")->width();
+        auto opened = [&] { return side->isVisible() && side->x() == 0; };
+        auto closed = [&] { return !side->isVisible(); };
+        auto open = [&] {
+            click(findItem("librarySidebarButton"));
+            return until(opened);
+        };
+        ASSERT_TRUE(open()) << at;
+        EXPECT_EQ(findItem("homeHeader")->width(), grid) << at << ": over the grid, which keeps its width";
+        EXPECT_LE(side->width(), size.width() * 0.86) << at;
+        EXPECT_GE(findUnder(side, "recentPageButton", true)->height(), 48) << at << ": rows for a finger";
+
+        click(findUnder(side, "recentPageButton", true));
+        EXPECT_TRUE(until(closed)) << at << ": closed by what was chosen";
+        EXPECT_EQ(home->property("page").toInt(), 1);
+        EXPECT_LE(sceneRect(findItem("homeSettingsButton")).right(), size.width()) << at << ": the header holds its buttons";
+
+        ASSERT_TRUE(open());
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(size.width() - 20, size.height() / 2));
+        EXPECT_TRUE(until(closed)) << at << ": closed by a tap beside it";
+        EXPECT_EQ(home->property("page").toInt(), 1) << "which does nothing else";
+
+        ASSERT_TRUE(open());
+        QTest::keyClick(window, Qt::Key_Escape);
+        EXPECT_TRUE(until(closed)) << at << ": Esc";
+        ASSERT_TRUE(open());
+        QTest::keyClick(window, Qt::Key_Back);
+        EXPECT_TRUE(until(closed)) << at << ": Back";
+
+        // Unfolding a folder leaves it open; opening one closes it
+        ASSERT_TRUE(open());
+        if (treeRow(side, "Mechanics")) {  // (unfolded at the width before)
+            click(findUnder(treeRow(side, "Lectures"), "libraryTreeFold", true));
+            ASSERT_TRUE(until([&] { return treeRow(side, "Mechanics") == nullptr; })) << at;
+        }
+        click(findUnder(treeRow(side, "Lectures"), "libraryTreeFold", true));
+        ASSERT_TRUE(until([&] { return treeRow(side, "Mechanics") != nullptr; })) << at;
+        EXPECT_TRUE(opened()) << at;
+        click(treeRow(side, "Mechanics"));
+        EXPECT_TRUE(until(closed)) << at;
+        EXPECT_EQ(home->property("page").toInt(), 0);
+        EXPECT_EQ(library->folder(), "Lectures/Mechanics");
+        library->setFolder("");
+        QMetaObject::invokeMethod(window, "requestActivate");
+
+        // The swipe: let go past a third it opens, before it closes again
+        swipeIn(60);
+        wait(250);
+        EXPECT_FALSE(side->isVisible()) << at << ": pulled in a little and let go";
+        swipeIn(240);
+        EXPECT_TRUE(until(opened)) << at << ": pulled in";
+        QTest::keyClick(window, Qt::Key_Escape);
+        EXPECT_TRUE(until(closed)) << at;
+    }
+}

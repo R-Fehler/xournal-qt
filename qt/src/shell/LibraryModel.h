@@ -247,6 +247,8 @@ public:
     static bool canTrash();
 
     const ShowFilter& showFilter() const { return filter; }
+    /// The filter shows it (a PDF's kind from the index, when the filter asks for it)
+    bool shown(const DocumentItem& item) const;
     /// Show these kinds of files (kept as the library's setting).
     void setShowFilter(const ShowFilter& f);
     QVariantMap show() const;
@@ -310,6 +312,9 @@ Q_SIGNALS:
     void selectionChanged();
     void cacheChanged();
     void showChanged();
+    /// The library was read again (files came, went or were moved, the "Show" filter is another one): other lists of
+    /// its folders follow (LibraryTreeModel)
+    void filesChanged();
     void error(const QString& text);
     /// An import finished: `count` documents were added.
     void imported(int count);
@@ -335,8 +340,6 @@ private:
     std::vector<fs::path> allFolders() const;
     fs::path dirOf(const QString& relative) const;
     void rebuild();
-    /// The filter shows it (a PDF's kind from the index, when the filter asks for it)
-    bool shown(const DocumentItem& item) const;
     static Row itemRow(const DocumentItem& item);
     /// A folder, with the number of items in it that are shown
     Row folderRow(const fs::path& folder) const;

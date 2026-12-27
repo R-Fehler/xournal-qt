@@ -44,27 +44,25 @@ Rectangle {
     // at its smallest ("expanded", a wide desktop window); else New and Import behind "+" and the ways to show the
     // cards behind "View" ("grouped"). Only one of the two is there at a time: no action in two places.
     /// The row's width (16 px margin at the left, 8 at the right)
-    readonly property real headerRoom: width - 24
+    readonly property real headerRoom: gridWidth - 24
+    /// The window beside the library's sidebar (LibraryDrawer.qml)
+    readonly property real gridWidth: width - libraryDrawer.dockedWidth
+    /// The library's sidebar: its state, and show(on)
+    readonly property alias librarySidebar: libraryDrawer
     readonly property real searchMinimum: 150 + 6 + 48
-    /// The switch as icons: the library's name, its ▾, Recent, Favourites, Tags (not on a phone: in the ▾ menu there),
-    /// Bookmarks, To-dos
-    readonly property real switchNeed: switchBox.libraryTab.implicitWidth + switchBox.libraryMenuButton.implicitWidth
-                                       + (phoneLayout ? 4 : 5) * 40 + (phoneLayout ? 5 : 6) * 2 + 8
-    /// What the words beside the icons of Recent, Favourites and Bookmarks add
-    readonly property real switchWords: recentWord.advanceWidth + favouritesWord.advanceWidth + bookmarksWord.advanceWidth
-                                        + todosWord.advanceWidth + (phoneLayout ? 0 : tagsWord.advanceWidth + 12) + 4 * 12
-    TextMetrics { id: recentWord; text: qsTr("Recent") }
+    /// The switch as icons: the library's name, Favourites, Bookmarks; and the button of the sidebar before it
+    readonly property real switchNeed: switchBox.libraryTab.implicitWidth + 2 * 40 + 2 * 2 + 8 + 48 + 6
+    /// What the words beside the icons of Favourites and Bookmarks add
+    readonly property real switchWords: favouritesWord.advanceWidth + bookmarksWord.advanceWidth + 2 * 12
     TextMetrics { id: favouritesWord; text: qsTr("Favourites") }
     TextMetrics { id: bookmarksWord; text: qsTr("Bookmarks") }
-    TextMetrics { id: todosWord; text: qsTr("To-dos") }
-    TextMetrics { id: tagsWord; text: qsTr("Tags") }
     /// What the expanded row needs: the switch, a search wide enough for its placeholder (300; below that the grouped
     /// row with a wider search is better), New, Last page, Import, New folder, Flat, Show, Sort, − and + with their
     /// separators, Settings, and the spacing between them
     readonly property real expandedNeed: switchNeed + 300 + 6 + 48 + 48 + homeHeader.resume.implicitWidth + 5 * 48
                                          + 2 * 40 + 2 * 13 + 48 + 15 * 6
     readonly property bool expanded: !phoneLayout && headerRoom >= expandedNeed
-    /// Room for the words beside the icons of the switch (Recent, Favourites, Bookmarks), and a search at its full
+    /// Room for the words beside the icons of the switch (Favourites, Bookmarks), and a search at its full
     /// width. One rule: words only where the header has room for every button and them; everywhere else icons (a tip
     /// on hover, and while a finger is held on them)
     readonly property bool roomy: expanded && headerRoom >= expandedNeed + 230 + switchWords + importWord.advanceWidth + 8
@@ -76,7 +74,7 @@ Rectangle {
     readonly property bool searchOwnRow: portraitPhone || (!phoneLayout && !expanded && headerRoom < groupedNeed)
     /// The actions on a selection in a bar at the bottom (Open, Copy, Move, Trash, ⋮): on a phone, and where the
     /// selection bar's row does not fit
-    readonly property bool selectionAtBottom: phoneLayout || selectionBar.selectionFull.implicitWidth + selectionBar.selectionLabel.implicitWidth + 96 > width
+    readonly property bool selectionAtBottom: phoneLayout || selectionBar.selectionFull.implicitWidth + selectionBar.selectionLabel.implicitWidth + 96 > gridWidth
     /// 0: library, 1: recent documents, 2: the library's bookmarks (qt/docs/features/bookmarks.md), 3: its to-dos
     /// (qt/docs/features/todos.md), 4: its tags (qt/docs/features/tags.md)
     property int page: app.library.available ? 0 : 1
@@ -177,6 +175,21 @@ Rectangle {
     }
     onVisibleChanged: if (visible) focusGrid()
     onPageChanged: focusGrid()
+    /// A folder of the library (relative to it; "": its top) in the grid, from the sidebar
+    function showFolder(folder) {
+        page = 0
+        searchGroup.searchTyping.stop()
+        searchGroup.searchField.text = ""
+        lib.searchQuery = ""
+        lib.favouritesOnly = false
+        lib.flat = false
+        lib.folder = folder
+        focusGrid()
+    }
+    // What the menu of the libraries (LibraryMenu.qml) opens
+    function newLibrary() { libraryDialogs.newLibraryDialog.open() }
+    function shareFolder(folder) { libraryDialogs.shareZip.openFor(folder) }
+    function exportLibrary() { archiveDialogs.libraryArchiveDialog.open() }
     function openLibraryRow(index) {
         const item = libraryPage.libraryGrid.itemAtIndex(index)
         if (!item) return
@@ -306,7 +319,7 @@ Rectangle {
         target: app.library
         function onError(text) { errorDialog.text = text; errorDialog.open() }
         // (Android: the window switched to another library, e.g. from the Recent grid: show it)
-        function onLibraryChanged() { home.page = 0 }
+        function onLibraryChanged() { home.page = 0; if (libraryDrawer.open) libraryDrawer.show(false) }
         function onImported(count) {
             if (count > 0) importedNote.show(count === 1 ? qsTr("1 document imported") : qsTr("%1 documents imported").arg(count), false)
         }
@@ -327,6 +340,7 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
+        anchors.leftMargin: libraryDrawer.dockedWidth
         spacing: 0
 
         // --- while items are selected: what to do with them ---
@@ -464,8 +478,10 @@ Rectangle {
         HomeSelectionActions { id: selectionActions }
     }
 
-    // The switch in the header: the library's name (its page) with ▾ (the libraries), Recent, Favourites (★),
-    // Bookmarks
+    // The library's sidebar: the libraries, Recent, Tags, To-dos, the folders; beside the grid or a drawer over it
+    LibraryDrawer { id: libraryDrawer; anchors.fill: parent; z: 40 }
+
+    // The switch in the header: the library's name (its page), Favourites (★), Bookmarks
     LibrarySwitch { id: switchBox }
 
     // --- where we are in the library: the breadcrumbs, or what the list shows (search, flat, favourites) ---
