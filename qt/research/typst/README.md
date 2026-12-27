@@ -7,6 +7,9 @@ into the app**; the recommendations are the agent's, not the author's.
 - **Measured** means run in the cloud container (Linux x86_64, 4 cores) with Typst 0.15.1, 2026-12-25 and 27.
 - **To check** marks what was not tried or only known from memory.
 
+What else Rust could bring (`.bib` with a references table, Loro, iroh, Harper, ocrs), and how all of it stays removable:
+[rust-features.md](rust-features.md).
+
 ## In short
 
 | Question | Answer |
@@ -61,7 +64,8 @@ pictures. Real documents with pictures or packages were not measured. Not measur
 1. **A wrapper crate** with a few C functions: source in; PDF, errors and warnings with their places out. It keeps its
    fonts and Typst's cache between calls, catches panics, and frees its own memory. **Loaded at run time** like ONNX
    Runtime (`qt/packaging/onnxruntime.env`): the app works without it, and only who changes the wrapper needs Rust.
-   Into CMake: [Corrosion](https://github.com/corrosion-rs/corrosion), or a prebuilt library per platform.
+   The architecture: [rust-features.md](rust-features.md#keeping-it-removable). Into
+   CMake: [Corrosion](https://github.com/corrosion-rs/corrosion), or a prebuilt library per platform.
 2. **What a document may read** is decided by the wrapper (Typst's `World` trait): files of the document's folder, no
    others. Typst's packages (`@preview/…`) come from the internet: only with the app's web opt-in, or bundled ones.
 3. **`.typ` as a document** of the library: search, saving, "changed by another program", as for `.md`.
@@ -114,7 +118,7 @@ paper.
 ## Decisions for the author
 
 1. Is Rust in the build acceptable? (Also asked in [collaboration.md](../collaboration.md), for shared Markdown
-   editing: one toolchain for both.)
+   editing: one toolchain for both; what else it would bring: [rust-features.md](rust-features.md).)
 2. A second text format beside Markdown, or none?
 3. When: before or after study mode and merging changed files?
 

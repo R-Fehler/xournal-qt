@@ -372,7 +372,9 @@ the core part done")
   permission-checked operations layer is being built with the plugins (`qt/js-plugins`, ADR 0008), so plugins and
   collaboration share one checked path for changes to a document.
 - [ ] **Typst** (source left, its PDF right; the compiler shipped with the app): research and a probe library in
-  [qt/research/typst/](qt/research/typst/README.md) (2026-12-27).
+  [qt/research/typst/](qt/research/typst/README.md) (2026-12-27). With Rust in the build, the author's shortlist:
+  `.bib` with a references table, Loro, iroh, Harper, ocrs, and how it all stays removable:
+  [rust-features.md](qt/research/typst/rust-features.md).
 
 - [ ] Forms (only on PDFs that have fields) and a "My signature" stamp; cryptographic signing (backlog).
 - [ ] OCR (Tesseract): photo import with cropping, a text layer in PDFs; never automatic.
