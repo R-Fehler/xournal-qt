@@ -122,7 +122,7 @@ AdaptiveDialog {
         required property bool modified
         objectName: "quickSwitcherRow"
         width: ListView.view ? ListView.view.width : 0
-        height: switcher.rowHeight
+        height: Math.max(switcher.rowHeight, contentItem.implicitHeight + 12)
         focusPolicy: Qt.NoFocus  // (the field keeps the keys)
         readonly property bool chosen: ListView.isCurrentItem
         Accessible.name: place !== "" ? name + ", " + place : name
@@ -142,23 +142,30 @@ AdaptiveDialog {
                 sourceSize.width: 18
                 sourceSize.height: 18
             }
-            Label {
-                objectName: "quickSwitcherName"
+            // The name has the whole width, its folder is below it
+            ColumnLayout {
                 Layout.fillWidth: true
-                Layout.minimumWidth: 60
-                text: (row.modified ? "● " : "") + row.name
-                elide: Text.ElideMiddle
-                color: "#202124"
-            }
-            Label {
-                objectName: "quickSwitcherPlace"
-                Layout.maximumWidth: row.width * 0.45
                 Layout.rightMargin: 8
-                visible: text !== ""
-                text: row.place
-                elide: Text.ElideLeft
-                font.pixelSize: 12
-                color: "#5f6368"
+                spacing: 1
+                Label {
+                    objectName: "quickSwitcherName"
+                    Layout.fillWidth: true
+                    // (without the .xopp every note has, as on the cards)
+                    text: (row.modified ? "● " : "") + row.name.replace(/\.(xopp|xoj)$/i, "")
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                    color: "#202124"
+                }
+                Label {
+                    objectName: "quickSwitcherPlace"
+                    Layout.fillWidth: true
+                    visible: text !== ""
+                    text: row.place
+                    elide: Text.ElideLeft
+                    font.pixelSize: 12
+                    color: "#5f6368"
+                }
             }
         }
     }

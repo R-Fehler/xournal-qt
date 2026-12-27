@@ -758,7 +758,8 @@ this window's shows its home screen, another one a window of its own (Android: t
 
 Each document is listed once. What the "Show" filter hides is found nevertheless; text files only where the library shows
 them; files that are not documents never. The Downloads folder is a library to go to, but its files are listed only while
-it is the library shown. At most 100 rows per group.
+it is the library shown. At most 100 rows per group. A row has the name (two lines if need be) and below it the folder, cut
+at its start: the last folders tell more than the first.
 
 Print, which had Ctrl+P until 0.13.1, has **Ctrl+Shift+P**.
 
