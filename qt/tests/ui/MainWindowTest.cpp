@@ -9691,8 +9691,8 @@ TEST_F(MainWindowTest, aPicturePastedBesideThePageIsKeptWithTheNotes) {
     QMetaObject::invokeMethod(panel, "close", Q_ARG(QVariant, false));
 }
 
-// The size and the colour of a text (qt/docs/features/md-editor.md): one button; its popup stays open for both, the text
-// keeps the keys; what is at the cursor is marked; "Normal" gives the text's own again. Each is one undo step.
+// The size and the colour of a text (qt/docs/features/md-editor.md): one button of the rail, where the pens were; its
+// popup opens beside the rail and stays open for both, the text keeps the keys; what is at the cursor is marked; "Normal" gives the text's own again. Each is one undo step.
 TEST_F(MainWindowTest, theSizeAndColourOfAText) {
     controller->setMarkdownInPanel(false);
     ASSERT_TRUE(controller->writeMarkdownOnPage());
@@ -9703,12 +9703,21 @@ TEST_F(MainWindowTest, theSizeAndColourOfAText) {
     ASSERT_NE(editor, nullptr);
     type("a word");
     key(Qt::Key_Left, Qt::ControlModifier | Qt::ShiftModifier);
-    auto* button = find<QQuickItem>("mdTextStyle");
+    until([&] { return findItem("railApp_mdTextStyle") != nullptr; });
+    auto* cell = findItem("railApp_mdTextStyle");
+    ASSERT_NE(cell, nullptr) << "on the toolbox while Markdown is written on the page";
+    QMetaObject::invokeMethod(findItem("toolbox"), "reveal", Q_ARG(QVariant, QVariant::fromValue(cell)));
+    wait(20);
+    auto* button = find<QQuickItem>("toolMdTextStyle");
     ASSERT_TRUE(button->isVisible());
     EXPECT_FALSE(button->property("checked").toBool());
-    click(button);
+    click(cell);
     auto* popup = find<QObject>("mdTextStylePopup");
     ASSERT_TRUE(waitOpened(popup, true));
+    auto* content = popup->property("contentItem").value<QQuickItem*>();
+    const QRectF choice = content->mapRectToScene(QRectF(0, 0, content->width(), content->height()));
+    const QRectF tool = cell->mapRectToScene(QRectF(0, 0, cell->width(), cell->height()));
+    EXPECT_LT(choice.right(), tool.left()) << "beside the rail, towards the page";
     EXPECT_TRUE(canvasItem->hasActiveFocus()) << "the text keeps the keys";
     click(findItem("mdSize_18"));
     EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt\">word</span>");
@@ -9730,8 +9739,31 @@ TEST_F(MainWindowTest, theSizeAndColourOfAText) {
     EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt\">word</span>") << "one undo step each";
     editor->undo();
     EXPECT_EQ(editor->text(), "a word");
-    click(button);
+    click(cell);
     EXPECT_TRUE(waitOpened(popup, false));
+}
+
+// Every tool of the format bar is one of the rail's while text is written on the page: there is no format bar there, so
+// a tool missing in the lists could not be reached
+TEST_F(MainWindowTest, theRailHasEveryToolOfTheFormatBar) {
+    auto* bold = find<QQuickItem>("mdBold");
+    ASSERT_NE(bold, nullptr);
+    QStringList tools;
+    for (QQuickItem* tool: bold->parentItem()->childItems()) {
+        const QString name = tool->objectName();
+        if (name.startsWith("md") && name != "mdBlockButton" && name != "mdInsertButton") {  // (menus of the others)
+            tools << name;
+        }
+    }
+    EXPECT_GT(tools.size(), 20);
+    const QStringList items = xqt::ToolboxModel::formatItemNames();
+    const QStringList first = xqt::ToolboxModel::defaultRailApps("text");
+    for (const QString& name: tools) {
+        EXPECT_TRUE(items.contains(name)) << name.toStdString();
+        EXPECT_TRUE(first.contains(name)) << name.toStdString() << ": at a first start";
+        EXPECT_NE(find<QQuickItem>("tool" + name.left(1).toUpper() + name.mid(1)), nullptr) << name.toStdString();
+    }
+    EXPECT_EQ(items.size(), tools.size());
 }
 
 // A .md: the bar is there all the time (its text is written with the keyboard); a tool starts writing if needed.
@@ -9750,6 +9782,15 @@ TEST_F(HomeScreenMarkdownTest, aMarkdownFileHasTheFormattingBar) {
     const size_t line = text.rfind('\n', hello);
     EXPECT_EQ(text.substr(line + 1, 6), "- [ ] ") << text.substr(line + 1, 40);
     EXPECT_TRUE(find<QQuickItem>("mdTaskList")->property("checked").toBool());
+    // The size and the colour open below their button, a second tap closes them
+    auto* style = find<QQuickItem>("mdTextStyle");
+    auto* popup = find<QObject>("mdTextStylePopup");
+    click(style);
+    ASSERT_TRUE(waitOpened(popup, true));
+    auto* content = popup->property("contentItem").value<QQuickItem*>();
+    EXPECT_GE(content->mapToScene(QPointF()).y(), style->mapToScene(QPointF(0, style->height())).y());
+    click(style);
+    EXPECT_TRUE(waitOpened(popup, false));
 }
 
 // A .md has two modes, written and read only (qt/docs/features/zen.md, "Read only"; qt/mode-toolsets): the switcher goes

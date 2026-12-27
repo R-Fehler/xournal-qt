@@ -46,7 +46,7 @@ Obsidian and Zettlr:
   go in with the cursor between them. On text that has the mark (the cursor in it, or it selected, with its marks or
   not), the mark goes. A link around a selected text selects the address to type (`[text](https://)`); a selected
   address becomes the target (`[](../address)`); on a link, Link makes it its text again.
-- **Size and color** (the "A" with a color bar): below.
+- **Size and color** (the "A" with a color bar; on the rail an A over a line): below.
 - **Marks of the lines**: bullet list, numbered list, check boxes, quote, for every line of the selection (empty
   lines are left out; a quote goes on over them with `>`). If all of them have it, it goes; else they all get it (a
   list mark or heading they had is replaced; a numbered list goes on from the item before it). The quote stays when

@@ -11,8 +11,9 @@ Popup {
     id: popup
     onOpenedChanged: win.takeBack(opened)
     signal formatRequested(string action, string arg)
-    /// The button it opens at
+    /// The button it opens at, and the edge of the window its bar is at (it opens towards the page)
     property Item owner: null
+    property string edge: "top"
     /// What is at the cursor: {color, size, …} (md::format::State)
     property var format: ({})
     /// The names of its items start with this (the bar beside the page: "panel")
@@ -34,8 +35,8 @@ Popup {
     parent: asSheet ? Overlay.overlay : owner
     modal: false  // (the text goes on being written)
     focus: false
-    x: asSheet ? win.insets.sheetX : 0
-    y: asSheet ? win.insets.sheetBottom - height : (owner ? owner.height : 0)
+    x: asSheet ? win.insets.sheetX : !owner ? 0 : edge === "right" ? -width - 8 : edge === "left" ? owner.width + 8 : 0
+    y: asSheet ? win.insets.sheetBottom - height : !owner ? 0 : edge === "bottom" ? -height - 8 : edge === "top" ? owner.height : 0
     width: asSheet ? win.insets.sheetWidth : 332
     margins: asSheet ? 0 : 8
     padding: 12

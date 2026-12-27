@@ -257,8 +257,8 @@ bool ToolboxModel::isAppTool(const QString& name) {
 
 QStringList ToolboxModel::formatItemNames() {
     return {"mdParagraph", "mdHeading1", "mdHeading2", "mdHeading3", "mdBold", "mdItalic", "mdStrike",
-            "mdCode", "mdLink", "mdMath", "mdBulletList", "mdNumberedList", "mdTaskList", "mdQuote",
-            "mdCodeBlock", "mdTable", "mdMathBlock", "mdImage", "mdRule", "mdPageBreak"};
+            "mdCode", "mdLink", "mdMath", "mdTextStyle", "mdBulletList", "mdNumberedList", "mdTaskList", "mdQuote",
+            "mdCodeBlock", "mdTable", "mdMathBlock", "mdImage", "mdFootnote", "mdRule", "mdPageBreak"};
 }
 
 QStringList ToolboxModel::modes() { return {"ink", "text", "read"}; }
@@ -296,10 +296,10 @@ QStringList ToolboxModel::typesOf(const QString& mode) {
 
 QStringList ToolboxModel::defaultRailApps(const QString& mode) {
     if (mode == "text") {
-        return {"mdBold",   "mdItalic",       "|",          "mdParagraph", "mdHeading1", "mdHeading2",  "mdHeading3", "|",
-                "mdBulletList", "mdNumberedList", "mdTaskList", "|",       "mdLink",     "mdImage",     "mdTable",    "|",
-                "mdStrike", "mdCode",         "mdMath",     "mdQuote",     "mdCodeBlock", "mdMathBlock", "mdRule",
-                "mdPageBreak"};
+        return {"mdBold",       "mdItalic",       "mdTextStyle", "|",      "mdParagraph", "mdHeading1", "mdHeading2", "mdHeading3",
+                "|",            "mdBulletList",   "mdNumberedList", "mdTaskList", "|", "mdLink",     "mdImage",    "mdTable",
+                "|",            "mdStrike",       "mdCode",      "mdMath", "mdQuote",     "mdCodeBlock", "mdMathBlock", "mdFootnote",
+                "mdRule",       "mdPageBreak"};
     }
     if (mode == "read") {
         return {"hand", "pdfText", "|", "search", "bookmark", "|", "zoom", "present"};
