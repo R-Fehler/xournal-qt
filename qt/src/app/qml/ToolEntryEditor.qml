@@ -23,7 +23,7 @@ Popup {
     /// Editing an entry of the toolbox ("": a new one, added with "Add")
     property string entryId: ""
     /// Where a new one goes (an index among the items of its bar; -1: at the end: on the rail after the user's last
-    /// tool) and the bar ("rail", "top")
+    /// tool) and the bar ("rail", "top", another mode's: ToolboxModel::barOfMode)
     property int addAt: -1
     property string addBar: "rail"
     /// The button it opened from (it opens beside it, towards the page)
@@ -50,7 +50,7 @@ Popup {
     function openNew(type, at, button, edgeName, bar) {
         entryId = ""
         addAt = at === undefined ? -1 : at
-        addBar = bar === "top" ? "top" : "rail"
+        addBar = bar || "rail"
         entry = store.normalize(store.prefill(type))
         owner = button
         edge = edgeName || "right"
@@ -75,8 +75,7 @@ Popup {
         if (store.active === entryId) app.applyToolEntry(entryId)
     }
     function add() {
-        const id = store.add(entry, addBar === "rail" ? addAt : -1)
-        if (id !== "" && addBar === "top") store.moveTo(id, "top", addAt >= 0 ? addAt : store.top.length)
+        const id = store.add(entry, addAt, addBar)
         close()
         if (id !== "") {
             app.applyToolEntry(id)

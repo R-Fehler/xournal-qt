@@ -56,7 +56,7 @@ as Qt resources (`:/xqt-help/…`, `qt/cmake/XqtApp.cmake`). Help → **Tutorial
   once opened.
 - **What the copy is.** A **PDF text document** (qt/docs/features/md-pdf.md) made from the Markdown, as "Open as PDF document"
   makes one: the text is typeset on pages, the pen writes ink on top, the keyboard keeps editing the text, and the
-  formatting bar is there. So every exercise (pen, highlighter, select, pages, Markdown) works on the tutorial itself,
+  toolbox has the formatting meanwhile. So every exercise (pen, highlighter, select, pages, Markdown) works on the tutorial itself,
   in both ways of keeping documents. The pictures the text links to are copied out of the resources into the
   document's work folder first and packed into the PDF by its first save.
 - **The next time** Help → Tutorial opens the same copy, with what was written on it (or switches to its tab).

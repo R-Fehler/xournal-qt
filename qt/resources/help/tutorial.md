@@ -205,13 +205,14 @@ Text you type can be **Markdown**, shown formatted while you type: headings with
 
 - On any page of notes: **Write on the page** in the toolbox (or **Ctrl+Alt+M**), then type.
 - **Text box** (**T**): tap somewhere on the page and type a Markdown text box there.
-- The **formatting bar** under the tool bar does it for you if you do not know the syntax.
+- The **toolbox** does it for you if you do not know the syntax: while you write text, it has bold, headings, lists
+  and the rest where the pens are otherwise.
 
 This tutorial is Markdown too: take the text box tool (**T**), tap into this paragraph and change a word; Esc ends
 writing. (Typing without a tap goes on at the end of the text on the page in view.) Handwriting stays where you drew
 it, also when the text above it gets longer: move it yourself with Select if it should go along.
 
-> **PLACEHOLDER · SCREENSHOT:** a page with a formatted Markdown text, the formatting bar above it.
+> **PLACEHOLDER · SCREENSHOT:** a page with a formatted Markdown text, the formatting on the toolbox beside it.
 
 <div style="page-break-after: always"></div>
 

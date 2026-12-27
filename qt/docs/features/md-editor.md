@@ -32,9 +32,11 @@ into a `.md`. Plain text files (`.txt`) are edited the same way, as plain text (
   changes, not copies of the text, so a long file stays cheap.
 
 ## Formatting bar
-A row under the top bar, shown while Markdown is written: in a `.md` (all the time), for Markdown written on a page
-of a `.xopp` (the page's text and Markdown text boxes), and above the source beside the page. It is for writing
-without knowing Markdown's marks, grouped as in Typora, Obsidian and Zettlr:
+The tools for writing without knowing Markdown's marks. In a `.md` they are a row under the top bar, there all the
+time; the source beside the page has the same row above it. For Markdown written on a page of notes (the page's text
+and Markdown text boxes) they are on the toolbox, where the pens are otherwise ([toolbox.md](toolbox.md), "A set for
+each mode"); on a phone with the soft keyboard open, in the row right above the keyboard. Grouped as in Typora,
+Obsidian and Zettlr:
 - **¶, H1, H2, H3** (four buttons): paragraph, heading 1, 2, 3 (Ctrl+0 / 1 / 2 / 3). The button of the level of the line with
   the cursor is highlighted.
 - **Marks in the text**: bold (Ctrl+B), italic (Ctrl+I), strikethrough, code (Ctrl+E), link (Ctrl+K), formula

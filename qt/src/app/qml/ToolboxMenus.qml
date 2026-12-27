@@ -150,7 +150,7 @@ Item {
     function topBarCommands() {
         const own = ["present", "zen", "search", "settings", "fullScreen"]
         const out = []
-        const list = (app.toolbox.revision, app.toolbox.top)
+        const list = (app.toolbox.revision, app.toolbox.items(app.toolbox.barOfMode(win.modes.docMode, "top")))
         for (let i = 0; i < list.length; ++i) {
             const e = list[i]
             const items = e.group === true ? e.members : [e]
@@ -168,7 +168,9 @@ Item {
         ownerOf: function(id) { return toolboxPane.buttonFor(id) || topBarPane.buttonFor(id) }
     }
     /// The bar that shows an item of the arrangement (the rail or the top bar)
-    function paneOf(id) { return app.toolbox.barOf(id) === "top" ? topBarPane : toolboxPane }
+    function paneOf(id) { return onTop(app.toolbox.barOf(id)) ? topBarPane : toolboxPane }
+    /// A bar of the arrangement ("top", "read.top", …) is a top bar
+    function onTop(bar) { return bar === "top" || bar.endsWith(".top") }
     // A tool's menu (a long press, a right click): edit, move, replace, duplicate, add one here, a divider, to the other
     // bar, remove; for an app item (hand, select, open, …): its own list, move, add one here, a divider, to the other
     // bar, off the bars (into the catalog); for a group: its list, ungroup, …
@@ -186,7 +188,7 @@ Item {
         readonly property bool isTool: !isApp && !isGroup
         readonly property Item appButton: isApp ? toolArea.slots[entry.app] || null : null
         /// The bar it is on ("rail", "top") and that bar
-        readonly property string bar: (store.revision, entryId !== "" ? store.barOf(entryId) : "rail")
+        readonly property string bar: (store.revision, entryId !== "" && toolboxMenus.onTop(store.barOf(entryId)) ? "top" : "rail")
         readonly property Item pane: bar === "top" ? topBarPane : toolboxPane
         function openFor(e, b, pos) {
             entry = e
@@ -247,7 +249,7 @@ Item {
             text: toolEntryMenu.bar === "top" ? qsTr("Move to the rail") : qsTr("Move to the top bar")
             icon.source: app.iconUrl(toolEntryMenu.bar === "top" ? "xqt-columns" : "xqt-panel-top")
             onTriggered: {
-                const other = toolEntryMenu.bar === "top" ? "rail" : "top"
+                const other = toolEntryMenu.store.barOfMode(win.modes.docMode, toolEntryMenu.bar === "top" ? "rail" : "top")
                 toolEntryMenu.store.moveTo(toolEntryMenu.entryId, other, toolEntryMenu.store.items(other).length)
             }
         }
@@ -280,8 +282,11 @@ Item {
         property string purpose: "add"
         property string entryId: ""
         property Item button: null
-        /// The bar it adds to: "rail", "top"
+        /// The bar it adds to: "rail", "top" of the document's mode (barKey: its name in the arrangement)
         property string bar: "rail"
+        readonly property string barKey: app.toolbox.barOfMode(win.modes.docMode, bar)
+        /// The kinds of tools this mode can hold (reading: none that writes)
+        readonly property var types: app.toolbox.typesOf(win.modes.docMode)
         function ask(why, id, b, toBar) {
             purpose = why
             entryId = id
@@ -305,19 +310,19 @@ Item {
                 }
                 return
             }
-            const at = place(), toBar = bar, edge = toolTypeMenu.edge
+            const at = place(), toBar = barKey, edge = toolTypeMenu.edge
             toolboxMenus.afterMenus(function() { toolEditor.openNew(type, at, b, edge, toBar) })
         }
         /// An app item on neither bar, put on this one
         function placeItem(name) {
             const store = app.toolbox
-            const id = store.place(name, bar, place())
+            const id = store.place(name, barKey, place())
             if (id !== "") Qt.callLater(function() { const p = toolboxMenus.paneOf(id); p.reveal(p.buttonFor(id)) })
         }
         // (a new tool)
         AdaptiveMenuItem {
             objectName: "catalogSection_new"
-            offered: toolTypeMenu.purpose !== "replace"
+            offered: toolTypeMenu.purpose !== "replace" && toolTypeMenu.types.length > 0
             enabled: false
             text: qsTr("A new tool")
         }
@@ -333,7 +338,7 @@ Item {
             delegate: AdaptiveMenuItem {
                 required property var modelData
                 objectName: "toolType_" + modelData.type
-                offered: !win.textDoc || toolTypeMenu.purpose === "replace"
+                offered: (!win.textDoc || toolTypeMenu.purpose === "replace") && toolTypeMenu.types.indexOf(modelData.type) >= 0
                 text: modelData.name
                 icon.source: app.iconUrl(modelData.icon)
                 onTriggered: toolTypeMenu.chosen(modelData.type)
@@ -358,19 +363,21 @@ Item {
     function catalogRows() {
         let sections = [
             { section: "tools", title: qsTr("Tools"), names: ["hand", "select", "snip", "pdfText", "write", "geometry", "touchDrawing"] },
+            { section: "format", title: qsTr("Text"), names: formatBar.toolNames },
             { section: "insert", title: qsTr("Insert"), names: ["image", "sticker", "addPage", "record"] },
             { section: "view", title: qsTr("View"), names: ["search", "read", "replay", "present", "fullScreen", "zen",
-                                                            "curtain", "spotlight"] },
+                                                            "zoom", "curtain", "spotlight"] },
             { section: "document", title: qsTr("Document"), names: ["new", "open", "save", "milestone", "share", "print",
                                                                     "tags", "favourite", "bookmark", "settings"] }
         ]
         // (the plugins' commands: "insert" ones with the app's, the rest in a section of their own)
         const plugins = app.plugins.commands.filter(function(c) { return c.toolbox })
-        sections[1].names = sections[1].names.concat(plugins.filter(function(c) { return c.place === "insert" })
-                                                            .map(function(c) { return c.key }))
+        const insert = sections.filter(function(s) { return s.section === "insert" })[0]
+        insert.names = insert.names.concat(plugins.filter(function(c) { return c.place === "insert" })
+                                                 .map(function(c) { return c.key }))
         sections.push({ section: "plugins", title: qsTr("Plugins"),
                         names: plugins.filter(function(c) { return c.place !== "insert" }).map(function(c) { return c.key }) })
-        const free = (app.toolbox.revision, app.toolbox.unplaced())
+        const free = (app.toolbox.revision, app.toolbox.unplaced(win.modes.docMode))
         const out = []
         sections.forEach(function(sec) {
             const names = sec.names.filter(function(n) {

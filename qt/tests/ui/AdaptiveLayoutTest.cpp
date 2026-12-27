@@ -2326,9 +2326,9 @@ TEST_F(AdaptiveLayoutTest, sidebarDrawerKeysAndPhoneWidth) {
 }
 
 // The format bar of a text document holds its commands (the top bar, at the end of its row; qt/top-bar): nothing folds,
-// the formatting first, then the commands, the row scrolls as the bars do; undo and redo at its start. Markdown written
-// on a page (no commands) keeps the ladder: the inserts in "Insert" where the room is short. On a phone the row scrolls,
-// with a fading edge
+// the formatting first, then the commands, the row scrolls as the bars do; undo and redo at its start. Without its
+// commands (the top bar put away) it keeps the ladder: the inserts in "Insert" where the room is short. On a phone the
+// row scrolls, with a fading edge
 TEST_F(AdaptiveLayoutTest, formatBarFoldsIntoInsertInsteadOfScrolling) {
     std::ofstream(root / "kalman.md") << "# Lecture 3\n\n## Kalman filter\n\nThe **prediction** step.\n";
     ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
@@ -2354,10 +2354,9 @@ TEST_F(AdaptiveLayoutTest, formatBarFoldsIntoInsertInsteadOfScrolling) {
             EXPECT_TRUE(scrolls()) << at << ": the row scrolls";
         }
     }
-    // Markdown on a page of notes (no commands): the ladder, the inserts in "Insert" at 800
-    openDocument();
+    // The top bar put away (no commands): the ladder, the inserts in "Insert" at 800
+    controller->setProperty("toolbarHidden", true);
     resize(800, 600);
-    controller->writeMarkdownOnPage();
     until([&] { return bar->isVisible() && !bar->property("holdsCommands").toBool(); });
     wait(200);
     ASSERT_TRUE(bar->property("insertsInMenu").toBool()) << "800 px: the inserts in a menu";
@@ -2377,6 +2376,7 @@ TEST_F(AdaptiveLayoutTest, formatBarFoldsIntoInsertInsteadOfScrolling) {
     EXPECT_GE(named("mdHeading1")->width(), 40);
     QMetaObject::invokeMethod(settings, "set", Q_ARG(QString, "touchProfile"), Q_ARG(QVariant, "auto"));
     // A phone: the row scrolls, its right edge fades
+    controller->setProperty("toolbarHidden", false);
     resize(412, 915);
     EXPECT_FALSE(bar->property("insertsInMenu").toBool()) << "a phone: nothing in menus";
     EXPECT_TRUE(scrolls());
@@ -3269,9 +3269,9 @@ TEST_F(SafeAreasKeyboardTest, theFormatBarDocksAboveTheKeyboardAndTheCursorStays
     auto* canvas = writeOnPage();
     auto* bar = named("markdownFormatBar");
     ASSERT_NE(bar, nullptr);
-    ASSERT_TRUE(bar->isVisible());
-    EXPECT_LT(sceneRect(bar).top(), 200) << "without the keyboard: at the top";
+    EXPECT_FALSE(bar->isVisible()) << "without the keyboard: the formatting is in the dock";
     EXPECT_TRUE(named("phoneDock")->isVisible());
+    EXPECT_TRUE(shownInWindow(findItem("railApp_mdBold")));
 
     setKeyboard(360);
     const double kb = keyboardTop();

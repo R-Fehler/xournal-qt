@@ -34,6 +34,7 @@
 #include "audio/AudioFiles.h"
 #include "audio/FakeAudio.h"
 #include "canvas/CanvasView.h"
+#include "canvas/MarkdownEditor.h"
 #include "model/Document.h"
 #include "model/Layer.h"
 #include "model/XojPage.h"
@@ -2540,6 +2541,140 @@ TEST_F(ReadingTest, theModeSwitcherInThePillAndOnTheDot) {
     EXPECT_FALSE(readOnly()) << "read only → ink";
     EXPECT_FALSE(controller->markdownOnPage());
     EXPECT_TRUE(zen()) << "still Zen";
+}
+
+// A set of tools for each mode (qt/docs/features/toolbox.md, "A set for each mode"): the pens while writing, the
+// formatting while text is written on the page (no format bar besides), what reads while the document is only read; the
+// bars fade over; each mode's arrangement is its own
+TEST_F(ReadingTest, eachModeHasItsOwnTools) {
+    resize(1280, 800);
+    auto* box = find("toolbox");
+    auto* middle = find("toolboxMiddle");
+    const QString pen = nth("pen"), marker = nth("highlighter"), eraser = nth("eraser");
+    auto mode = [&](const char* m) {
+        for (int i = 0; i < 3 && find("viewPill")->property("docMode").toString() != m; ++i) {
+            click(find("docModeButton"));
+            wait(50);
+        }
+        until([&] { return box->property("mode").toString() == m && middle->opacity() == 1; });
+        EXPECT_EQ(box->property("mode").toString(), m);
+    };
+    ASSERT_TRUE(shown(entry(pen)));
+    EXPECT_FALSE(shown(find("railApp_mdBold"))) << "no formatting among the pens";
+    EXPECT_TRUE(shown(find("toolboxUndoButton")));
+
+    // Text on the page: the formatting where the pens were, one place
+    click(find("docModeButton"));
+    until([&] { return box->property("mode").toString() == "text"; });
+    EXPECT_LT(middle->opacity(), 1) << "the other set fades in";
+    until([&] { return middle->opacity() == 1; });
+    EXPECT_EQ(middle->opacity(), 1);
+    EXPECT_FALSE(entry(pen)) << "no pens";
+    EXPECT_FALSE(shown(find("markdownFormatBar"))) << "one place: the rail";
+    EXPECT_FALSE(shown(find("geometryButton"))) << "the top bar's ink tools go too";
+    for (const char* name: {"railApp_mdBold", "railApp_mdItalic", "railApp_mdHeading1", "railApp_mdBulletList"}) {
+        EXPECT_TRUE(shown(find(name))) << name;
+    }
+    auto* view = qobject_cast<xqt::CanvasView*>(find("canvas")->property("view").value<QObject*>());
+    ASSERT_NE(view, nullptr);
+    until([&] { return view->getMarkdownEditor() != nullptr; });
+    ASSERT_NE(view->getMarkdownEditor(), nullptr);
+    for (const char c: std::string("Title")) {
+        QTest::keyClick(window, c);
+    }
+    click(find("railApp_mdHeading1"));
+    EXPECT_EQ(view->getMarkdownEditor()->text(), "# Title");
+    EXPECT_TRUE(find("toolMdHeading1")->property("checked").toBool()) << "what is at the cursor";
+    EXPECT_TRUE(find("canvas")->hasActiveFocus()) << "the text keeps the keys";
+    // (the languages of a code block open beside the rail)
+    auto* code = find("railApp_mdCodeBlock");
+    ASSERT_NE(code, nullptr);
+    QMetaObject::invokeMethod(box, "reveal", Q_ARG(QVariant, QVariant::fromValue(code)));
+    wait(50);
+    click(code);
+    auto* codeMenu = find<QObject>("mdCodeBlockMenu");
+    ASSERT_NE(codeMenu, nullptr);
+    until([&] { return codeMenu->property("opened").toBool(); });
+    EXPECT_TRUE(codeMenu->property("opened").toBool());
+    QMetaObject::invokeMethod(codeMenu, "close");
+    until([&] { return !codeMenu->property("visible").toBool(); });
+
+    // Read only: what reads; nothing that writes or marks, nothing to undo
+    mode("read");
+    for (const char* name: {"railApp_hand", "railApp_pdfText", "railApp_search", "railApp_bookmark", "railApp_present"}) {
+        EXPECT_TRUE(shown(find(name))) << name;
+    }
+    EXPECT_FALSE(find("railApp_zoom")) << "the view pill has the zoom";
+    for (const QString& id: {pen, marker, eraser}) {
+        EXPECT_FALSE(entry(id)) << id.toStdString();
+    }
+    for (const char* name: {"imageButton", "stickerButton", "addPageButton", "textModeButton", "geometryButton",
+                            "touchDrawingButton", "recordButton", "milestoneButton", "tagsButton", "toolboxUndoButton",
+                            "toolboxRedoButton", "undoButton", "railApp_mdBold"}) {
+        EXPECT_FALSE(shown(find(name))) << name;
+    }
+    // Its catalog offers nothing that writes either
+    click(find("toolboxAddButton"));
+    auto* catalog = find<QObject>("toolTypeMenu");
+    until([&] { return catalog->property("opened").toBool(); });
+    EXPECT_FALSE(entryOf(catalog, "toolType_pen")->property("offered").toBool());
+    EXPECT_FALSE(entryOf(catalog, "toolType_highlighter")->property("offered").toBool());
+    EXPECT_TRUE(entryOf(catalog, "toolType_laser")->property("offered").toBool());
+    EXPECT_NE(entryOf(catalog, "catalog_select"), nullptr);
+    EXPECT_EQ(entryOf(catalog, "catalog_image"), nullptr);
+    trigger(catalog, "catalog_select");
+    until([&] { return shown(find("railApp_select")); });
+    EXPECT_EQ(tools()->barOf(tools()->idOfApp("select", "read")), "read.rail");
+    // The PDF text tool selects, whatever it marks with otherwise
+    controller->setPdfTextMode("highlight");
+    EXPECT_EQ(find("pdfTextButton")->property("label").toString(), "Select PDF text");
+
+    // The hand, taken for it, scrolls with the mouse too
+    click(find("railApp_hand"));
+    until([&] { return controller->tool() == "hand"; });
+    ASSERT_EQ(controller->tool(), "hand");
+    auto* canvas = find("canvas");
+    const double y0 = canvas->property("contentY").toDouble();
+    const QPoint at = rectOf(canvas).center().toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, at);
+    for (int k = 1; k <= 6; ++k) {
+        QTest::mouseMove(window, at - QPoint(0, 25 * k));
+        wait(10);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at - QPoint(0, 150));
+    until([&] { return canvas->property("contentY").toDouble() > y0 + 50; });
+    EXPECT_GT(canvas->property("contentY").toDouble(), y0 + 50);
+
+    // Ink again: the pens in their places, the select tool put on the reading rail is not ink's change
+    mode("ink");
+    EXPECT_TRUE(shown(entry(pen)));
+    EXPECT_TRUE(shown(find("toolboxUndoButton")));
+    EXPECT_EQ(tools()->items("rail").size(), xqt::ToolboxModel(nullptr, nullptr).items("rail").size());
+}
+
+// The same on a phone upright: the dock takes the mode's set, the zoom is among the reading tools (no view pill), undo
+// and redo go while the document is only read
+TEST_F(ReadingTest, eachModeHasItsOwnToolsInAPhonesDock) {
+    resize(412, 915);
+    auto* box = find("toolbox");
+    until([&] { return box->property("compact").toBool(); });
+    ASSERT_TRUE(shown(find("dockUndoPill")));
+    click(find("dockPillMode"));
+    until([&] { return box->property("mode").toString() == "text"; });
+    EXPECT_TRUE(shown(find("railApp_mdBold")));
+    EXPECT_FALSE(shown(find("markdownFormatBar"))) << "the dock has the formatting (no keyboard open)";
+    click(find("dockPillMode"));
+    until([&] { return box->property("mode").toString() == "read"; });
+    EXPECT_FALSE(shown(find("dockUndoPill")));
+    auto* zoom = find("railApp_zoom");
+    ASSERT_TRUE(shown(zoom));
+    click(zoom);
+    auto* menu = find<QObject>("fitMenu");
+    auto* sheet = find<QObject>("menuSheet");
+    until([&] { return sheet->property("opened").toBool(); });
+    EXPECT_EQ(sheet->property("menu").value<QObject*>(), menu) << "the fits";
+    QTest::keyClick(window, Qt::Key_Escape);
+    until([&] { return !sheet->property("visible").toBool(); });
 }
 
 // The keys of a PDF reader, up and down (qt/docs/features/toolbox.md, "Keys"): ← → the page before / after, ↑ ↓ a step,

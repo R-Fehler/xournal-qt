@@ -1679,17 +1679,22 @@ TEST_F(HomeScreenTest, aNewTextDocumentIsAPdfInPdfFilesMode) {
     EXPECT_TRUE(xqt::HybridPdf::isHybrid(root / "Report.pdf"));
     EXPECT_FALSE(fs::exists(root / "Report.md"));
     EXPECT_TRUE(controller->textNotes());
-    auto* bar = findItem("markdownFormatBar");
-    ASSERT_NE(bar, nullptr);
-    until([&] { return bar->isVisible(); });
-    EXPECT_TRUE(bar->isVisible());
+    // (the pens on the toolbox, to write on it; its formatting there while the text is written, no bar of its own)
+    auto formatting = [&] {
+        QQuickItem* bold = findItem("railApp_mdBold");
+        return bold && bold->isVisible();
+    };
     const QString tool = controller->tool();
     type("Hello");
+    until(formatting);
+    EXPECT_TRUE(formatting()) << "while the text is written";
+    EXPECT_FALSE(findItem("markdownFormatBar")->isVisible());
     key(Qt::Key_Escape);  // (done writing)
     EXPECT_EQ(controller->tool(), tool) << "the tools stay the notes' tools";
     type(" world");  // (again, without a click)
     key(Qt::Key_Escape);
-    EXPECT_TRUE(bar->isVisible()) << "shown while nothing is written, as for a .md";
+    until([&] { return !formatting(); });
+    EXPECT_FALSE(formatting()) << "done writing: the pens again";
     EXPECT_TRUE(controller->modified());
     ASSERT_TRUE(controller->save());
     auto loaded = xqt::DocumentSession::loadFile(root / "Report.pdf");
@@ -9399,16 +9404,27 @@ TEST_F(FolderChooserWindowTest, theDownloadFolderCanBeOpenedAsLibrary) {
               QString::fromStdString(xqt::Library(phone.sharedDownloads).root().string()));
 }
 
-// The formatting bar (qt/docs/features/md-editor.md): shown while Markdown is written on the page; its buttons change
-// the text at the cursor; the table editor edits cells in a grid and writes a pipe table.
+// The formatting (qt/docs/features/md-editor.md, "Formatting bar"): on the toolbox while Markdown is written on the
+// page; its buttons change the text at the cursor; the table editor edits cells in a grid and writes a pipe table.
 TEST_F(MainWindowTest, theFormattingBarAndTheTableEditor) {
     controller->setMarkdownInPanel(false);
+    // (a tool of the rail: scrolled into sight, tapped)
+    auto tap = [&](const char* name) {
+        QQuickItem* cell = findItem(QString("railApp_") + name);
+        ASSERT_NE(cell, nullptr) << name;
+        QMetaObject::invokeMethod(findItem("toolbox"), "reveal", Q_ARG(QVariant, QVariant::fromValue(cell)));
+        wait(20);
+        click(cell);
+    };
+    auto checked = [&](const char* button) { return find<QQuickItem>(button)->property("checked").toBool(); };
     auto* bar = find<QQuickItem>("markdownFormatBar");
     ASSERT_NE(bar, nullptr);
     EXPECT_FALSE(bar->isVisible()) << "not while nothing is written";
     ASSERT_TRUE(controller->writeMarkdownOnPage());
     wait(50);
-    EXPECT_TRUE(bar->isVisible()) << "while Markdown is written on the page";
+    EXPECT_FALSE(bar->isVisible()) << "one place: the toolbox";
+    until([&] { return findItem("railApp_mdBold") != nullptr; });
+    ASSERT_NE(findItem("railApp_mdBold"), nullptr) << "while Markdown is written on the page";
     auto* canvasItem = find<QQuickItem>("canvas");
     auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
     ASSERT_NE(view, nullptr);
@@ -9416,27 +9432,25 @@ TEST_F(MainWindowTest, theFormattingBarAndTheTableEditor) {
     ASSERT_NE(editor, nullptr);
     type("Title");
 
-    // The heading buttons (a wide window: no menu): Heading 1; its button is the one highlighted at the cursor
-    EXPECT_FALSE(find<QQuickItem>("mdBlockButton")->isVisible()) << "room for the kinds as buttons";
-    EXPECT_TRUE(findItem("mdParagraph")->property("highlighted").toBool());
-    click(findItem("mdHeading1"));
+    // The heading buttons: Heading 1; its button is the one checked at the cursor
+    EXPECT_TRUE(checked("toolMdParagraph"));
+    tap("mdHeading1");
     EXPECT_EQ(editor->text(), "# Title");
-    EXPECT_TRUE(findItem("mdHeading1")->property("highlighted").toBool()) << "the level at the cursor";
-    EXPECT_FALSE(findItem("mdParagraph")->property("highlighted").toBool());
+    EXPECT_TRUE(checked("toolMdHeading1")) << "the level at the cursor";
+    EXPECT_FALSE(checked("toolMdParagraph"));
     EXPECT_TRUE(canvasItem->hasActiveFocus()) << "the text keeps the keys";
 
     // Bold around the selected word, the button checked
     key(Qt::Key_Return);
     type("word");
     key(Qt::Key_Left, Qt::ControlModifier | Qt::ShiftModifier);
-    auto* bold = find<QQuickItem>("mdBold");
-    EXPECT_FALSE(bold->property("checked").toBool());
-    click(bold);
+    EXPECT_FALSE(checked("toolMdBold"));
+    tap("mdBold");
     EXPECT_EQ(editor->text(), "# Title\n\n**word**");
-    EXPECT_TRUE(bold->property("checked").toBool()) << "bold at the cursor";
+    EXPECT_TRUE(checked("toolMdBold")) << "bold at the cursor";
 
     // A new table: typed in its cells, a column removed, the pipe in a cell escaped
-    click(find<QQuickItem>("mdTable"));
+    tap("mdTable");
     auto* table = find<QObject>("tableEditor");
     ASSERT_NE(table, nullptr);
     ASSERT_TRUE(waitOpened(table, true));
@@ -9471,8 +9485,8 @@ TEST_F(MainWindowTest, theFormattingBarAndTheTableEditor) {
     // Edited again: the table at the cursor is read into the grid; its first column centered
     editor->setCursorPosition(editor->text().find("a\\|b") + 1);
     wait(20);
-    EXPECT_TRUE(find<QQuickItem>("mdTable")->property("checked").toBool()) << "in a table";
-    click(find<QQuickItem>("mdTable"));
+    EXPECT_TRUE(checked("toolMdTable")) << "in a table";
+    tap("mdTable");
     ASSERT_TRUE(waitOpened(table, true));
     auto* cell = findItem("tableCell1_0");
     ASSERT_NE(cell, nullptr);
@@ -9488,7 +9502,7 @@ TEST_F(MainWindowTest, theFormattingBarAndTheTableEditor) {
                               "|      |       |\n\n");
 
     // Cancel changes nothing
-    click(find<QQuickItem>("mdTable"));
+    tap("mdTable");
     ASSERT_TRUE(waitOpened(table, true));
     click(findItem("tableCancel"));
     ASSERT_TRUE(waitOpened(table, false));

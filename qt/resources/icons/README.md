@@ -66,3 +66,7 @@ bar (qt/docs/features/timeline.md).
 
 `xqt-plugin` is Lucide's `puzzle`: a plugin's command without an icon of its own, Settings → Plugins
 (qt/docs/features/plugins.md); `xqt-function-plot` is Lucide's `chart-spline`: "Plot a function…".
+
+`xqt-pilcrow`, `xqt-heading-1`, `xqt-heading-2`, `xqt-heading-3` and `xqt-zoom` are Lucide's `pilcrow`, `heading-1` to
+`heading-3` and `zoom-in`: the block's kinds on the rail while text is written on the page, and the zoom of a phone's
+reading tools (qt/docs/features/toolbox.md, "A set for each mode").

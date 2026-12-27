@@ -152,9 +152,17 @@ Item {
     /// "toolbox" (its head, while it is shown), "formatBar" (a text document's format bar holding the commands),
     /// "toolBar" (leading the command bar while it is shown: a text document), "viewPill" (no bar shown: the compact
     /// chrome, Zen, the bar put away; in the phone chrome the dock has its own)
-    readonly property string undoPlace: toolboxShown ? "toolbox"
+    /// ("": nowhere, the document is only read)
+    readonly property string undoPlace: win.modes.docMode === "read" ? ""
+                                      : toolboxShown ? "toolbox"
+                                      : textToolsOnKeyboard ? "keyboard"
                                       : toolsInFormatBar ? "formatBar"
                                       : !noToolbar && !phoneChrome ? "toolBar" : "viewPill"
+
+    // --- the formatting of Markdown written on a page (qt/docs/features/md-editor.md, "Formatting bar") ---------------
+    /// It is the toolbox's text set (its rail, the phone's dock); on a phone, while the soft keyboard is open, the format
+    /// bar right above the keyboard instead, within reach of the thumbs
+    readonly property bool textToolsOnKeyboard: phoneLayout && win.insets.keyboardOpen && app.markdownOnPage
 
     // --- the toolbox (qt/docs/features/toolbox.md) -------------------------------------------------------------------
     /// Its edge chosen by hand in this size class (⋮ → View → Toolbox position): "left", "right", "top", "bottom"
@@ -175,7 +183,7 @@ Item {
     /// Floating over the page, a little off its edge: the compact chrome (full screen, presenting with the tools), on
     /// a phone too
     readonly property bool toolboxFloating: win.modes.chromeMode === "compact" && !app.homeVisible && !win.textDoc
-                                            && !win.modes.hudHidden
+                                            && !win.modes.hudHidden && !textToolsOnKeyboard
     /// In the phone's dock (at the bottom, or the rail at the right held sideways): its first tools, "My tools"
     readonly property bool toolboxInDock: dockShown && !win.textDoc && !win.modes.replaying
     /// A phone held upright with its tools in the dock: undo, redo and the page number float over the page's lower

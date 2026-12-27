@@ -9,6 +9,8 @@
 //   tail   "+" (the catalog: a new tool, or an item not placed), ⋯ (full screen: what the top bar holds there); a
 //          phone's dock: the page number ("+" at the end of its items there); the top bar: what Main puts there (the
 //          buttons of the moment, ⋮) (pinned)
+// Each mode of the document (ink, text on the page, read only) has its own two bars (`mode`; ToolboxModel::barOfMode):
+// switching modes shows the other set, which fades in ("hide, don't grey out": the author, 2027-01).
 // An item is carried between the two bars (`peer`): held until it lifts, over the other bar it shows a drop line there;
 // let go away from both, it leaves the bars (a tool is removed, an app item goes back into the catalog).
 // The middle scrolls when its items do not fit (qt/rail-scroll; before, sections folded into stacks): the same order on
@@ -30,6 +32,20 @@ Rectangle {
     /// The list of the arrangement it shows: "rail" (beside the page) or "top" (the top bar)
     property string bar: "rail"
     readonly property bool isTop: bar === "top"
+    /// The document's mode whose set it shows: "ink", "text", "read" (win.modes.docMode)
+    property string mode: "ink"
+    /// The bar's name in the arrangement ("rail", "read.top", …)
+    readonly property string barKey: store.barOfMode(mode, bar)
+    // The other set: nothing carried or listed of the one before, scrolled to its own place, and it fades in
+    onModeChanged: {
+        endDrag()
+        groupFlyout.close()
+        commandTap.fire()
+        lastTapKey = ""
+        Qt.callLater(restoreScroll)
+        if (visible) modeFade.restart()
+    }
+    NumberAnimation { id: modeFade; objectName: box.named("toolboxModeFade"); target: middle; property: "opacity"; from: 0; to: 1; duration: 180 }
     /// The other bar (an item carried over it goes there)
     property Item peer: null
     /// Undo and redo at its head (the rail: always; the top bar: only where no rail is shown)
@@ -139,7 +155,7 @@ Rectangle {
     }
     /// The rail's items as the arrangement has them: {kind: "entry" | "app" | "group" | "divider", key, id, entry, name}
     /// The bar's list in the arrangement
-    readonly property var barList: (store.revision, isTop ? store.top : store.rail)
+    readonly property var barList: (store.revision, store.items(barKey))
     readonly property var itemsNow: {
         const out = []
         const list = barList
@@ -374,7 +390,8 @@ Rectangle {
     // (within the contents still, and the tool in hand in sight: a window made smaller, the keyboard, the insets)
     onViewLengthChanged: { scrollBy(0); Qt.callLater(revealInHand) }
     /// (the tool in hand in sight still: it matters more than the place of before)
-    readonly property string scrollKey: isTop ? "topBarScroll" : "toolboxScroll"
+    readonly property string scrollKey: (isTop ? "topBarScroll" : "toolboxScroll")
+                                        + (mode === "text" ? "Text" : mode === "read" ? "Read" : "")
     function restoreScroll() {
         const v = parseFloat(win.layoutChoice(scrollKey))
         scrollTo(isNaN(v) ? 0 : v)
@@ -644,7 +661,7 @@ Rectangle {
             const g = store.group(e.id, ringId)
             if (g !== "") grouped(g, before)
         } else if (dropIndex >= 0) {
-            store.moveTo(e.id, bar, dropIndex)
+            store.moveTo(e.id, barKey, dropIndex)
         }
         clearDrop()
     }
@@ -813,9 +830,10 @@ Rectangle {
                 // (a laser pointer of its own on the rail, kept also when not presenting: this one goes then)
                 AdaptiveMenuItem {
                     objectName: "presentLaserKeep"
+                    offered: box.store.typesOf(box.mode).indexOf("laser") >= 0
                     text: qsTr("Keep it on the rail")
                     onTriggered: {
-                        const id = box.store.add(box.store.prefill("laser"))
+                        const id = box.store.add(box.store.prefill("laser"), -1, box.barKey)
                         if (id !== "") app.applyToolEntry(id)
                     }
                 }

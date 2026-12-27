@@ -261,7 +261,8 @@ ApplicationWindow {
         Material.foreground: "#303030"
         height: 56
       }
-      // Markdown being written (a .md, Markdown on a page): its formatting tools (qt/docs/features/md-editor.md). A
+      // Markdown being written: its formatting tools (qt/docs/features/md-editor.md), for a .md; Markdown on a page has
+      // them on the toolbox (its set of the text mode), but for a phone while the soft keyboard is open. A
       // text document's top bar is merged into it (F7.2): its items at the end of the row, ⋮ pinned at its end
       MarkdownFormatBar {
         id: formatBar
@@ -273,7 +274,7 @@ ApplicationWindow {
         leftInset: win.insets.left
         rightInset: win.insets.right
         readonly property bool shown: !app.homeVisible && !app.presenting && !win.modes.hudHidden && !markdownPanel.visible
-                                      && (app.markdownOnPage || (app.textDocument === "markdown" && app.textEditable) || app.textNotes)
+                                      && ((app.textDocument === "markdown" && app.textEditable) || win.layout.textToolsOnKeyboard)
         visible: shown
         // (a text document: its commands at the end of the row, the top bar; nothing folds, the row scrolls)
         holdsCommands: win.layout.toolsInFormatBar
@@ -316,7 +317,7 @@ ApplicationWindow {
         id: keyboardUndo
         objectName: "keyboardUndo"
         parent: formatBar.trailing
-        readonly property bool shown: win.layout.phoneChrome && formatBar.docked
+        readonly property bool shown: formatBar.docked && (win.layout.phoneChrome || win.layout.undoPlace === "keyboard")
         visible: shown
         width: shown ? implicitWidth : 0
         anchors.verticalCenter: parent ? parent.verticalCenter : undefined
@@ -374,7 +375,7 @@ ApplicationWindow {
     // The table editor of the formatting bar (the notes' canvas; the editor beside the page has its own)
     MarkdownTableEditor {
         id: tableEditor
-        onClosed: if (formatBar.visible) canvas.forceActiveFocus()
+        onClosed: if (formatBar.visible || app.markdownOnPage) canvas.forceActiveFocus()
     }
 
     // The toolbox docked at the left or the right side (its strip; at the top or the bottom it is in toolboxRow)
@@ -411,7 +412,9 @@ ApplicationWindow {
         edge: win.layout.toolboxInDock ? (win.layout.dockVertical ? "right" : "bottom") : win.layout.toolboxEdge
         compact: win.layout.toolboxInDock
         // (a phone upright: undo and redo are the pill over the page, DockPills)
-        headShown: !win.layout.dockPills
+        // (read only: nothing to undo)
+        headShown: !win.layout.dockPills && win.modes.docMode !== "read"
+        mode: win.modes.docMode
         // (the phone's dock: "+" at the end of its items, the room goes to the tools)
         addInline: win.layout.toolboxInDock
         peer: topBarPane
@@ -490,6 +493,7 @@ ApplicationWindow {
         id: topBarPane
         bar: "top"
         edge: "top"
+        mode: win.modes.docMode
         peer: toolboxPane
         /// In a text document: inside the format bar's row (that row scrolls), as long as its items
         readonly property bool inline: win.layout.toolsInFormatBar && !win.layout.phoneChrome
@@ -589,7 +593,7 @@ ApplicationWindow {
         DropArea {
             objectName: "markdownDropArea"
             anchors.fill: parent
-            enabled: formatBar.visible
+            enabled: formatBar.visible || app.markdownOnPage
             keys: ["text/uri-list"]
             onDropped: function(drop) {
                 if (drop.hasUrls && app.insertMarkdownImages(drop.urls))

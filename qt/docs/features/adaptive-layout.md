@@ -412,8 +412,10 @@ reference's pill is its page number and a ⋮ with the rest (`referenceMoreButto
 the formatting as buttons, then the top bar itself at the end of the same row (`formatCommands`), ⋮ pinned at its end;
 nothing folds, and the row scrolls as the bars do (its view ends through the middle of a button, a fade at the end
 that has more, the wheel scrolls it; `holdsCommands`, `scrollsAsBar`). At 1366 px the formatting and the first
-commands are in sight, at about 1800 px everything. Markdown on a page and the panel's bar (no commands) keep the ladder:
-on a desktop and a tablet they take the richest form that fits, in this order:
+commands are in sight, at about 1800 px everything. Markdown on a page has its formatting on the toolbox
+([toolbox.md](toolbox.md), "A set for each mode"), but for a phone with the soft keyboard open. A bar without commands
+(the panel's; a text document's with the top bar put away or in full screen) keeps the ladder: on a desktop and a
+tablet it takes the richest form that fits, in this order:
 
 1. everything as buttons: ¶ H1 H2 H3 | the six marks | the four lists | code block, table, formula block, image, rule,
    page break;

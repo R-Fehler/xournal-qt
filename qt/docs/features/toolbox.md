@@ -66,6 +66,29 @@ layout (below), in full screen the floating rail's ⋯ (it lists the top bar), a
 setsquare's curtain and spotlight are ⋮ → View, B and Shift+B). Keys: Ctrl+Alt+M writes on the page, Ctrl+Shift+R
 records. The recording and playback pills sit at the top of the page, below the toolbox when it floats at the top.
 
+## A set for each mode
+
+The document's mode ([zen.md](zen.md), "The mode switcher") decides what is on the bars. Each mode has a rail and a top
+bar of its own, arranged as above (carried, grouped, taken off into "+") and stored apart; switching modes shows the
+other set, which fades in (180 ms). What a mode has no use for is not there, rather than grey.
+
+| Mode | The rail at a first start | The top bar at a first start |
+| --- | --- | --- |
+| **ink** | the user's tools, hand, select, snip, mark PDF text (above) | "The top bar", below |
+| **text on the page** | bold, italic, paragraph, headings 1–3, lists (bullets, numbers, check boxes), link, image, table; then strikethrough, code, formula, quote, code block, formula block, rule, page break | ink's, without the ink's tools and the picture put on the page |
+| **read only** | hand, select PDF text, search, bookmark, present; on a phone also the zoom (elsewhere the view pill has it) | open, save, share, print, Read, replay, full screen, Zen, favourite, settings |
+
+- **Text on the page**: the formatting tools are the format bar's own ([md-editor.md](md-editor.md), "Formatting bar"),
+  where the pens were. There is no format bar above the page besides. On a phone, while the soft keyboard is open, the
+  dock is gone and the format bar sits above the keyboard instead.
+- **Read only** has no pens, markers or highlighters, and nothing else that changes the document: "+" does not offer it
+  there. The PDF text tool selects, whatever it marks with in ink (its list has no marking); of the user's kinds of
+  tools only the laser pointer and the snip can be put there. Undo and redo are gone too (the rail's head, the view
+  pill, a phone's pill). The hand, taken from the rail, scrolls with the mouse as well; with any other tool the mouse
+  selects text ([zen.md](zen.md)).
+- An item has one home in each mode; it does not go from one mode's bars to another's.
+- **Settings → Pen → Back to the first layout** puts every mode's bars back.
+
 ## A rail that scrolls
 
 The rail shows its items in the order of the arrangement, the same on every screen (the author: "the same ui on wide
@@ -231,8 +254,9 @@ too.
 folds: no "Insert" menu, no heading button), then the commands: the top bar itself, at the end of the same row
 (`formatCommands`; its cells 40 px like the format buttons), and ⋮ pinned at the end. The row scrolls as the bars do:
 it ends through the middle of a button, fades at the end that has more, the wheel scrolls it. At 1366 px the formatting
-and the first commands are in sight; at about 1800 px and wider everything. (Markdown on a page and the editor beside
-the page keep the format bar's own ladder: they have no commands.) Find and replace adds no button: it is the search
+and the first commands are in sight; at about 1800 px and wider everything. (The editor beside
+the page keeps the format bar's own ladder: it has no commands. Markdown on a page has its formatting on the rail:
+"A set for each mode".) Find and replace adds no button: it is the search
 bar's second row (Ctrl+H, the bar's replace button, ⋮ → Find and replace; [md-editor.md](md-editor.md)).
 
 Weighed and left where they are (one place each):
@@ -338,8 +362,13 @@ last).
   {"id":"e10","type":"snip","variant":"lasso"},
   {"id":"d2","divider":true},
   {"id":"a1","app":"hand"},{"id":"a2","app":"select"},{"id":"a3","app":"snip"},{"id":"a4","app":"pdfText"}],
- "top":[{"id":"a5","app":"open"},{"id":"a6","app":"save"},{"id":"d3","divider":true},…]}
+ "top":[{"id":"a5","app":"open"},{"id":"a6","app":"save"},{"id":"d3","divider":true},…],
+ "modes":{"text":{"rail":[…],"top":[…]},"read":{"rail":[…],"top":[…]}}}
 ```
+
+`rail` and `top` are ink's, `modes` the other modes' (`ToolboxModel::barOfMode`: `text.rail`, `read.top`, …). A file
+without `modes` (written before) gets their first layout and keeps its own arrangement as ink's. What a mode cannot hold
+(a pen on the reading rail) is dropped. The windows share the arrangement; each shows the bars of its own document's mode.
 
 `role` is a palette role: the entry draws with that role's color in the chosen palette (ink; the highlight color for
 a highlighter or a shape or laser drawn with it), else with `color`. The entry in hand follows a palette switch while
@@ -391,7 +420,8 @@ tools and both bars of a first start).
 Every UI, shell and canvas test runs with the toolbox.
 `ToolboxApply.aSettingsFileWithoutAToolboxGetsTheFirstTools` (`-L shell`): the first tools, the pen in hand, E and T
 taking its entries.
-`ToolboxModel.*` (`-L shell`): besides the entries, the top bar's first layout, JSON of another version giving the first
+`ToolboxModel.*` (`-L shell`): the bars of each mode (`eachModeHasItsOwnBars`, `anArrangementWithoutModesIsInks`), and
+besides the entries, the top bar's first layout, JSON of another version giving the first
 layout, one home
 per app item (removed: not placed, put back), groups (made, the member shown, carried out, a group of one dissolved,
 merged, ungrouped, undone by a snapshot), a group removed, `resetLayout`.
@@ -422,6 +452,9 @@ controls), `inFullScreenTheMoreMenuListsTheTopBarAndNew`, `nothingIsUnreachable`
 1366 × 768, 900 × 1000 and 412 × 915 is in ⋮, and on its bar when placed; ⋮ in sight), `aTextDocumentsFormatBarScrollsWithItsCommands`
 (undo / redo first, nothing folded, the formatting before the commands, the cut, the fade, the wheel, ⋮ pinned, all in
 sight at 2400 px).
+`ReadingTest.eachModeHasItsOwnTools` (the switcher: pens, formatting, reading tools; nothing in reading that writes,
+in its catalog neither; the formatting acts and keeps the keys; the hand scrolls with the mouse),
+`ReadingTest.eachModeHasItsOwnToolsInAPhonesDock`.
 `ToolboxAudioTest.*` (fake microphone): the record button on the top bar and not on the rail, the recording pill
 clear of the rail, docked and floating at the top in full screen (stopped by the pill), on a phone in the app bar and ⋮;
 `ToolboxNoAudioTest.*`: without an audio backend nothing offers recording (not the top bar, ⋮ or the catalog).
@@ -439,5 +472,7 @@ clear of the rail, docked and floating at the top in full screen (stopped by the
 What only a real device, screen or another app can show; walked before a release from the [device checklist](../testing/device-checklist.md).
 
 - [ ] The ◢ on the Fold with a finger: the corner hit without aiming, a tap beside it still takes or cycles the tool.
+- [ ] The mode switched with a finger: the bar fades over without a flash, on the tablet and in the phone's dock; the
+      formatting tools tapped with a finger keep the soft keyboard and the text cursor.
 - [ ] The setsquare and the compass at 15 cm on the Surface at 200 % move and turn smoothly.
 - [ ] A fresh profile: snapping off, the pen's side buttons erase; switch snapping on, restart: it stays on.

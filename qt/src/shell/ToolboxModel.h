@@ -29,7 +29,12 @@
  *     {"id":"e10","type":"snip","variant":"lasso"},
  *     {"id":"d2","divider":true},
  *     {"id":"a1","app":"hand"},{"id":"a2","app":"select"},{"id":"a3","app":"snip"},{"id":"a4","app":"pdfText"}],
- *    "top":[{"id":"a5","app":"open"},{"id":"a6","app":"save"},{"id":"d3","divider":true},…]}
+ *    "top":[{"id":"a5","app":"open"},{"id":"a6","app":"save"},{"id":"d3","divider":true},…],
+ *    "modes":{"text":{"rail":[…],"top":[…]},"read":{"rail":[…],"top":[…]}}}
+ * Each mode of the document (ink, text on the page, read only; qt/docs/features/zen.md) has its two bars of its own
+ * (the author, 2027-01: "hide, don't grey out"): "rail" and "top" are ink's, "text.rail", "text.top", "read.rail" and
+ * "read.top" the others' (barOfMode). An item stays in its mode. The windows share the model, and each shows the bars of
+ * its own mode: the model has no mode of its own. No "modes" in the JSON (written before): their first layouts.
  * `role` is a role of the color palettes (ColorPalettes.h): the entry takes that role's color in the palette chosen
  * now (ink; the highlight color for a highlighter), so it follows a palette switch; `color` is used when the role is
  * empty or the palette leaves it out. Widths are points (0.1 to 150). A group holds tool entries and app items (no
@@ -42,6 +47,7 @@
 #include <functional>
 
 #include <QColor>
+#include <QHash>
 #include <QObject>
 #include <QStringList>
 #include <QTimer>
@@ -80,12 +86,25 @@ public:
     static QStringList appItemNames();
     /// The app's tools among them (in hand on the page: hand, select, …); the rest are commands (open, save, …)
     static bool isAppTool(const QString& name);
-    /// The app items the rail has after the user's tools at a first start: hand, select, snip, mark PDF text
-    static QStringList defaultRailApps();
+    /// The formatting of the text written on the page, items of the text mode ("mdBold", "mdHeading1", …: the format
+    /// bar's buttons)
+    static QStringList formatItemNames();
+    /// The document's modes with bars of their own: ink, text, read
+    static QStringList modes();
+    /// A mode's bar ("rail" or "top") by its name in the model: ink's as it is, "text.rail", "read.top", …
+    Q_INVOKABLE static QString barOfMode(const QString& mode, const QString& bar);
+    static QString modeOfBar(const QString& bar);
+    /// The app items a mode can hold: ink every one, text the formatting and the commands, read what changes nothing
+    static QStringList appItemNamesOf(const QString& mode);
+    /// The kinds of the user's tools a mode can hold: ink all, text none, read those that change nothing (laser, snip)
+    Q_INVOKABLE static QStringList typesOf(const QString& mode);
+    /// The app items a mode's rail has at a first start. Ink (after the user's tools): hand, select, snip, mark PDF
+    /// text; text: the formatting; read: hand, PDF text | search, bookmark | zoom, present
+    static QStringList defaultRailApps(const QString& mode = QStringLiteral("ink"));
     /// The top bar's first layout ("|": a divider): open, save, milestone, share, print | image, stickers, add page,
     /// write on the page | setsquare, finger draws, record | search, read, replay, present, full screen, Zen | tags,
-    /// favourite, bookmark | settings
-    static QStringList defaultTopLayout();
+    /// favourite, bookmark | settings (ink's; the other modes' without what they do not hold)
+    static QStringList defaultTopLayout(const QString& mode = QStringLiteral("ink"));
     /// An entry with every field of its type (missing ones from the type's defaults; widths within 0.1–150 pt;
     /// unknown fields dropped). An unknown type: an empty map.
     static QVariantMap normalized(const QVariantMap& entry);
@@ -97,8 +116,8 @@ public:
     /// It draws with the highlighter (a highlighter, or a shape or the laser on the highlighter)
     static bool highlights(const QVariantMap& entry);
 
-    QVariantList entries() const { return railList; }
-    QVariantList topItems() const { return topList; }
+    QVariantList entries() const { return listOf("rail"); }
+    QVariantList topItems() const { return listOf("top"); }
     int revision() const { return rev; }
     QString active() const { return activeId; }
     void setActive(const QString& id);
@@ -107,11 +126,11 @@ public:
     Q_INVOKABLE QVariantMap entry(const QString& id) const;
     /// normalized() for QML (a draft of a new tool)
     Q_INVOKABLE QVariantMap normalize(const QVariantMap& e) const { return normalized(e); }
-    /// A bar's items: "rail" or "top"
+    /// A bar's items: "rail" or "top", or another mode's (barOfMode)
     Q_INVOKABLE QVariantList items(const QString& bar) const;
     /// What an item is: "tool", "app", "divider", "group" ("": no such item)
     Q_INVOKABLE QString kindOf(const QString& id) const;
-    /// The bar it is on ("rail", "top"; a member of a group: its group's), "" none
+    /// The bar it is on ("rail", "top", "read.rail", …; a member of a group: its group's), "" none
     Q_INVOKABLE QString barOf(const QString& id) const;
     /// Its index among its bar's items (a member of a group: the group's index; -1: none)
     Q_INVOKABLE int indexOf(const QString& id) const;
@@ -120,9 +139,10 @@ public:
     Q_INVOKABLE QVariantList tools() const;
     /// The rail's items in sections (split at the dividers): [[item, …], …]
     Q_INVOKABLE QVariantList sections() const;
-    /// Adds an entry (normalized; a new id) at `at` among the rail's items (-1: after the user's last tool, before the
-    /// app's items that end the rail); its id ("" if the type is unknown)
-    Q_INVOKABLE QString add(const QVariantMap& entry, int at = -1);
+    /// Adds an entry (normalized; a new id) at `at` among the items of `bar` (-1: on a rail after the user's last tool,
+    /// before the app's items that end it; on a top bar at its end); its id ("" if the type is unknown, or not one of
+    /// the bar's mode)
+    Q_INVOKABLE QString add(const QVariantMap& entry, int at = -1, const QString& bar = QStringLiteral("rail"));
     /// Adds an entry after the item `id` on its bar (after the group that holds it)
     Q_INVOKABLE QString addAfter(const QString& id, const QVariantMap& entry);
     /// Changes fields of an entry (a nested `fill` or `font` merged); false: no such entry
@@ -139,8 +159,8 @@ public:
     /// Moves an item (or divider) to `to` on its bar (an index among the bar's items, before the move); a member of a
     /// group comes out of it
     Q_INVOKABLE bool move(const QString& id, int to);
-    /// Moves an item to `to` among the items of `bar` ("rail", "top"; an index before the move): from the other bar, or
-    /// out of its group
+    /// Moves an item to `to` among the items of `bar` (an index before the move): from the other bar of its mode, or out
+    /// of its group
     Q_INVOKABLE bool moveTo(const QString& id, const QString& bar, int to);
     /// One place earlier (-1) or later (+1) on its bar, or in its group: past a divider it goes into the next section
     Q_INVOKABLE bool moveBy(const QString& id, int delta);
@@ -166,11 +186,11 @@ public:
     Q_INVOKABLE void use(const QString& id);
 
     // --- the app's items ----------------------------------------------------------------------------------------------
-    /// The id of the app item `name` on either bar ("": not placed)
-    Q_INVOKABLE QString idOfApp(const QString& name) const;
-    /// The app items placed nowhere, in the order of appItemNames (what the catalog offers)
-    Q_INVOKABLE QStringList unplaced() const;
-    /// Places an app item that is not placed at `to` among the items of `bar` (-1: at the end); its id ("": unknown,
+    /// The id of the app item `name` on either bar of a mode ("": not placed)
+    Q_INVOKABLE QString idOfApp(const QString& name, const QString& mode = QStringLiteral("ink")) const;
+    /// A mode's app items placed on neither of its bars, in the order of appItemNamesOf (what the catalog offers)
+    Q_INVOKABLE QStringList unplaced(const QString& mode = QStringLiteral("ink")) const;
+    /// Places an app item that is not placed in the bar's mode at `to` among the items of `bar` (-1: at the end); its id ("": unknown,
     /// or placed already)
     Q_INVOKABLE QString place(const QString& name, const QString& bar, int to = -1);
     /// The plugins' commands that can be items too ("plugin:<id>/<command>", qt/docs/features/plugins.md): the
@@ -181,9 +201,9 @@ public:
     Q_INVOKABLE QVariantMap prefill(const QString& type) const;
     /// The entry of this type used most recently ("": none of that type); "pen" also finds a shape on the pen
     Q_INVOKABLE QString recentOfType(const QString& type) const;
-    /// Back to the first tools and the first layout of both bars
+    /// Back to the first tools and the first layout of the bars of every mode
     Q_INVOKABLE void reset();
-    /// Back to the first layout of both bars; the user's tools stay (on the rail, in their order, out of their groups)
+    /// Back to the first layout of the bars of every mode; the user's tools stay (on the rail, in their order, out of their groups)
     Q_INVOKABLE void resetLayout();
     /// The settings were written elsewhere (another window): read them again
     Q_INVOKABLE void reload();
@@ -210,22 +230,26 @@ private:
         bool valid() const { return index >= 0; }
     };
     Place locate(const QString& id) const;
-    QVariantList& listOf(const QString& bar) { return bar == "top" ? topList : railList; }
-    const QVariantList& listOf(const QString& bar) const { return bar == "top" ? topList : railList; }
+    QVariantList& listOf(const QString& bar) { return bars[bar]; }
+    QVariantList listOf(const QString& bar) const { return bars.value(bar); }
     /// Takes an item out of where it is (a group of one left: that item again)
     QVariant takeOut(const Place& at);
-    /// Every item, members of groups too
+    /// Every item of every mode, members of groups too (ink's first)
     QVariantList allItems() const;
+    /// Every item of a bar, members of groups too
+    QVariantList itemsOn(const QString& bar) const;
+    /// Every bar's first layout, with these tools on ink's rail
+    void layOut(const QVariantList& tools);
     QString newId(const QString& prefix) const;
     void changedNow();
-    /// Groups of at least two (members: tools and app items), one home per app item, no two dividers in a row and none
+    /// Groups of at least two (members: tools and app items), one home per app item in a mode, only what a mode can
+    /// hold, no two dividers in a row and none
     /// at a bar's ends, at least one eraser, ids unique, a valid active entry
     void tidy();
 
     Load load;
     Store store;
-    QVariantList railList;
-    QVariantList topList;
+    QHash<QString, QVariantList> bars;  ///< the bars of every mode, by their names
     QString activeId;
     QStringList recent;
     QStringList pluginItems;

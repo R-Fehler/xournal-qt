@@ -431,8 +431,10 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
                     break;  // (still a click)
                 }
                 lastReadClick.reset();  // (a drag is no click: the next one starts counting again)
-                // On PDF text: select from there; beside it: the hand, from where it was pressed
-                if (view.selectPdfTextAt(readPress->viewPos, false)) {
+                // On PDF text: select from there; beside it, or with the hand taken for it: scroll, from where it was
+                // pressed
+                if (view.getSession().getToolHandler()->getToolType() != TOOL_HAND &&
+                    view.selectPdfTextAt(readPress->viewPos, false)) {
                     readTextDragging = true;
                     view.selectPdfTextBetween(readPress->viewPos, viewPos);
                     break;

@@ -94,7 +94,7 @@ image there goes onto the page, below it).
 ### The note's Markdown text
 - It is an ordinary Markdown text (a Xournal++ text element whose text is the Markdown source) in the **note's
   layer**, at the note's top left plus a padding of 10 points on each side: its wrap width is the note's width minus
-  twice the padding. It is written on the page (formatted while typing, with the formatting bar) like the other
+  twice the padding. It is written on the page (formatted while typing, with the formatting on the toolbox) like the other
   Markdown texts.
 - **One per note**: a tap with the text tool anywhere on the note edits the same text; the cursor goes where the tap
   was on the text (at its end when the tap is below it). The pill's **Text** starts it, or edits it with the cursor
