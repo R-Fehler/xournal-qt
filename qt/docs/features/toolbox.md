@@ -17,7 +17,7 @@ Zen hides it with everything else around the page; read only and presenting are 
 
 ## Using it
 
-**My tools.** Each entry is a tool with its settings: a pen (color or palette role, width, line style, filling), a
+**My tools.** Each entry is a tool with its settings: a pen (color or palette role, width, whether pressure changes it, line style, filling), a
 highlighter, a shape (line, rectangle, ellipse, arrow, double arrow, coordinate system, recognized shapes; drawn with
 the pen or the highlighter), an eraser (standard, whiteout, whole strokes; its size), a text box (its font and color),
 a sticky note (its pastel), the laser pointer (pen or highlighter), a **snip** (a rectangle or a lasso whose picture
@@ -31,7 +31,7 @@ toolbox (or with one of another version) gets these first tools; the first pen i
 | Gesture | What it does |
 | --- | --- |
 | tap | picks the tool up: the tool in hand gets everything it holds (`AppController::applyToolEntry`); it is lifted towards the page (the rail moved to another edge: towards the page at once, never along the rail, where it would leave the view at its start) |
-| tap on the tool in hand | its **editor**, beside it towards the page (a sheet on a phone): a preview stroke, the color (the palette's roles, the colors used lately, a hex code, the picker), the width (0.1–150 pt on a log slider, shown in mm, and the five sizes as dots), the line style, the filling (the line's color or another, its opacity), the eraser's kind, the shape and what draws it, the font, the note's pastel. A change is written at once and the tool in hand follows; there is no OK |
+| tap on the tool in hand | its **editor**, beside it towards the page (a sheet on a phone): a preview stroke, the color (the palette's roles, the colors used lately, a hex code, the picker), the width (0.1–150 pt on a log slider, shown in mm, and the five sizes as dots), a pen's pressure (below, "Pressure"), the line style, the filling (the line's color or another, its opacity), the eraser's kind, the shape and what draws it, the font, the note's pastel. A change is written at once and the tool in hand follows; there is no OK |
 | the wheel or a touch pad's swipe over a tool | scrolls the bar, as everywhere on it. Nothing changes a width but the editor (the author, 2026-12-16: "resizing should not be done via scrolling at all", after scrolling changed pens' widths by accident) |
 | a tap on the ◢ in its corner | its **options** (below, "Options"): the editor of the tool in hand or of a snip |
 | long press (400 ms, not moved), right click | its **menu**, which arranges it: Move up/down (left/right), Replace with…, Duplicate, Add a tool here…, Add/Remove the divider after it, Remove (not the last eraser) |
@@ -43,6 +43,15 @@ toolbox (or with one of another version) gets these first tools; the first pen i
 The rail itself moves only by its **grip** (the dotted cap at its start): dragged towards another edge, that edge is
 highlighted, let go: the rail goes there (remembered per window size, `layout/<class>/toolbox`; also ⋮ → View →
 Toolbox position).
+
+**Pressure.** A pen's editor has "Pressure changes the width" (`toolEditorPressureSwitch`). Off: every point is drawn
+at the set width, and nothing is guessed from the speed either. It is stored with the pen (`pressure` of the entry) and
+taken along with it (`PenPressure.h`); a duplicate keeps it. A pen that was never asked follows Settings → Pen →
+"Pressure changes the line width", as do the shapes, the highlighters and every other tool; a **new** pen starts with
+that setting's value and keeps it. Lines already drawn stay as they are.
+Tests: `PenStylesTest.aPenOfConstantWidthIgnoresThePressure` (`-L canvas`),
+`ToolboxModel.aPenKeepsItsChoiceAboutPressure`, `ToolboxApply.aPenTakesItsChoiceAboutPressureAlong` (`-L shell`),
+`ToolboxTest.aPenHasItsOwnChoiceAboutPressureAndANewOneTheSettings` (`-L ui`).
 
 **Head and tail.** Undo and redo lead the rail (one place: the view pill does not have them while the toolbox is
 shown);

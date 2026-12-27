@@ -178,6 +178,10 @@ QVariantMap ToolboxModel::normalized(const QVariantMap& in) {
                                  {"size", std::clamp(widthOf(f.value("size"), 12), 4.0, 200.0)}};
         }
     }
+    // (only where it was chosen: a pen without it follows the setting for all tools)
+    if (type == "pen" && in.value("pressure").typeId() == QMetaType::Bool) {
+        e["pressure"] = in.value("pressure").toBool();
+    }
     return e;
 }
 

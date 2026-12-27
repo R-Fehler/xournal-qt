@@ -36,6 +36,7 @@
 #include "PenGestures.h"
 #include "Snip.h"
 #include "session/DocumentSession.h"
+#include "session/PenPressure.h"
 
 namespace xqt {
 
@@ -656,7 +657,8 @@ PositionInputData CanvasInput::getInputDataRelativeToCurrentPage(CanvasPage* pag
     pos.x = event.viewPos.x() - topLeft.x();
     pos.y = event.viewPos.y() - topLeft.y();
     pos.pressure = Point::NO_PRESSURE;
-    if (view.getSession().getSettings()->isPressureSensitivity()) {
+    if (penpressure::changesWidth(*view.getSession().getSettings(),
+                                  view.getSession().getToolHandler()->getToolType())) {
         pos.pressure = event.pressure;
     }
     pos.state = event.state;
@@ -888,7 +890,9 @@ bool CanvasInput::actionStart(const Event& event) {
 
     if (currentPage) {
         PositionInputData pos = this->getInputDataRelativeToCurrentPage(currentPage, event);
-        if (pos.pressure != Point::NO_PRESSURE) {
+        if (penpressure::own(*view.getSession().getSettings(), toolHandler->getToolType()) == false) {
+            pressureMode = PressureMode::NO_PRESSURE;  // a pen of constant width: nothing is guessed either
+        } else if (pos.pressure != Point::NO_PRESSURE) {
             pressureMode = PressureMode::DEVICE_PRESSURE;
         } else if (view.getSession().getSettings()->isPressureGuessingEnabled()) {
             pressureMode = PressureMode::INFERRED_PRESSURE;

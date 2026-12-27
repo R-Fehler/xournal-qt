@@ -59,6 +59,7 @@
 #include "session/AppContext.h"
 #include "session/DocumentSearch.h"
 #include "session/DocumentSession.h"
+#include "session/PenPressure.h"
 
 namespace {
 constexpr int TILE = 256;
@@ -1389,11 +1390,14 @@ bool DocumentCanvasItem::eventFilter(QObject* watched, QEvent* e) {
             }
             if (xqt::inputlog::enabled()) {
                 const bool eraser = t->pointerType() == QPointingDevice::PointerType::Eraser;
-                const bool pressure = canvasView && canvasView->getSession().getSettings()->isPressureSensitivity();
+                const bool pressure =
+                        canvasView &&
+                        xqt::penpressure::changesWidth(*canvasView->getSession().getSettings(),
+                                                       canvasView->getSession().getToolHandler()->getToolType());
                 xqt::inputlog::decision(e, true,
                                         eraser     ? "eraser"
                                         : pressure ? "pen, its pressure sets the width"
-                                                   : "pen, pressure ignored (\"Pressure changes the line width\" is off)");
+                                                   : "pen, pressure ignored (off for this pen or in the settings)");
             }
             if (e->type() == QEvent::TabletPress && t->button() == Qt::LeftButton) {
                 penGrab = true;

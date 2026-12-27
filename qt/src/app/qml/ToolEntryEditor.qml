@@ -4,7 +4,7 @@
 // kind, added with "Add").
 //   a preview stroke · the color: the roles of the palette (they follow a palette switch), the colors used lately,
 //   another color (the picker, a hex code) · the width: a slider from 0.1 to 150 pt on a log scale, shown in mm, and
-//   the five sizes as dots · the line style · the filling (none, the line's color or another, its opacity) · the
+//   the five sizes as dots · whether a pen's pressure changes it · the line style · the filling (none, the line's color or another, its opacity) · the
 //   eraser's kind · the shape and what draws it · the font of a text box · a sticky note's pastel · the laser's kind
 import QtQuick
 import QtQuick.Controls
@@ -46,12 +46,18 @@ Popup {
         edge = edgeName || "right"
         open()
     }
+    /// What a new tool of this type starts with: the last one of its type; a pen's pressure is the setting's
+    function fresh(type) {
+        const e = store.prefill(type)
+        if (type === "pen") e.pressure = pressureSetting
+        return store.normalize(e)
+    }
     /// Make a new tool of this type, prefilled from the last one of its type
     function openNew(type, at, button, edgeName, bar) {
         entryId = ""
         addAt = at === undefined ? -1 : at
         addBar = bar === "top" ? "top" : "rail"
-        entry = store.normalize(store.prefill(type))
+        entry = fresh(type)
         owner = button
         edge = edgeName || "right"
         open()
@@ -83,6 +89,9 @@ Popup {
             added(id)
         }
     }
+
+    /// "Pressure changes the line width" of the settings: for new pens, and pens without a choice of their own
+    readonly property bool pressureSetting: (app.settings.revision, !!app.settings.get("pressureSensitivity"))
 
     // --- the width ---
     /// The five sizes of upstream's tool of this kind (points)
@@ -548,6 +557,20 @@ Popup {
                             }
                         }
                     }
+                }
+            }
+
+            // --- the pressure: off draws at the width above throughout ---
+            RowLayout {
+                objectName: "toolEditorPressure"
+                visible: editor.type === "pen"
+                Layout.fillWidth: true
+                Label { text: qsTr("Pressure changes the width"); Layout.fillWidth: true; color: "#5f6368" }
+                Switch {
+                    objectName: "toolEditorPressureSwitch"
+                    checked: editor.entry.pressure !== undefined ? editor.entry.pressure : editor.pressureSetting
+                    focusPolicy: Qt.NoFocus
+                    onToggled: editor.set({ pressure: checked })
                 }
             }
 
