@@ -35,6 +35,9 @@ ScrollView {
         }
         SettingsSectionTitle { text: qsTr("Pressure") }
         SettingsSwitchRow { key: "pressureSensitivity"; text: qsTr("Pressure changes the line width") }
+        SettingsHint {
+            text: qsTr("For new pens and those without a choice of their own: each pen has this in its options (tap the pen in hand).")
+        }
         SettingsSliderRow {
             key: "minimumPressure"; text: qsTr("Minimum pressure")
             from: 0.01; to: 1; stepSize: 0.01

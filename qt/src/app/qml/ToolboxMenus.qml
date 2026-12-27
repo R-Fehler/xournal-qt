@@ -297,7 +297,7 @@ Item {
             const store = app.toolbox
             const b = button
             if (purpose === "replace") {
-                const fresh = store.prefill(type)
+                const fresh = toolEditor.fresh(type)
                 if (store.replace(entryId, fresh)) {
                     if (type !== "sticky" && type !== "snip") app.applyToolEntry(entryId)
                     const id = entryId, edge = toolboxMenus.paneOf(id).edge

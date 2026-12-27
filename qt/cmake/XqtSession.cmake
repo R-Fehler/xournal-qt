@@ -127,6 +127,8 @@ add_library(xqt-session STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/PageMargins.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/PenFill.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/PenFill.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/PenPressure.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/PenPressure.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TextFile.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TextFile.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TextDocument.h
@@ -173,6 +175,9 @@ set_target_properties(xqt-session PROPERTIES AUTOMOC ON)
 add_library(xqt-canvas STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/Clock.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/Clock.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/WheelGlide.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/WheelGlide.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/ScrollAxis.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/DocumentLayout.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/DocumentLayout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/ViewController.h

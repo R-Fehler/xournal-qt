@@ -6,12 +6,13 @@
  * (minimum pressure, multiplier, pressure inference), page crossing for multi-page tools and forwarding to the
  * page (CanvasPage, which runs upstream's StrokeHandler / EraseHandler).
  *
- * Touchpad: two-finger scrolling with momentum after the fingers are lifted (Wayland reports no kinetic scrolling,
- * GTK/upstream Xournal++ add it themselves), pinch zoom; Ctrl + wheel zooms.
+ * Touchpad: two-finger scrolling with momentum after the fingers are lifted (WheelGlide.h: neither Wayland nor X11
+ * reports kinetic scrolling, GTK/upstream Xournal++ add it themselves), pinch zoom; Ctrl + wheel zooms.
  *
  * Mouse: a middle click fits the page (as two taps do), a middle drag is the button's tool (the hand).
  *
- * Touch: navigation (pan with momentum, anchored pinch zoom), 2-finger tap = undo, 3-finger tap = redo, and
+ * Touch: navigation (pan with momentum, along one axis unless it starts diagonal, anchored pinch zoom), 2-finger
+ * tap = undo, 3-finger tap = redo, and
  * Krita-style palm rejection: touch is ignored while the pen is in proximity, pressed or was used recently, and a
  * pen press cancels a running touch gesture. Drawing with the finger (upstream's "touchDrawing" setting, the tool
  * bar's toggle): one finger draws with the current tool like the pen (the hand tool still scrolls); a second
@@ -33,6 +34,8 @@
 
 #include "Clock.h"
 #include "CurtainLayer.h"
+#include "ScrollAxis.h"
+#include "WheelGlide.h"
 
 class QMouseEvent;
 class QNativeGestureEvent;
@@ -62,6 +65,10 @@ public:
     bool nativeGestureEvent(QNativeGestureEvent* e, QPointF viewPos);
     void proximityEvent(bool entered);
 
+    /// The platform tells no phases of a touchpad's scroll (X11): it ends when nothing more comes (WheelGlide.h; the
+    /// platform's own answer until a test sets it)
+    void setWheelWithoutPhases(bool without) { wheelWithoutPhases = without; }
+
     std::optional<QPointF> hoverPosition() const { return hover; }
     bool hoverIsEraser() const { return hoverEraser; }
     /// A click of the mouse on a link follows it (qt/docs/features/links.md, "Links with the mouse"): with the hand,
@@ -72,6 +79,8 @@ public:
 
 Q_SIGNALS:
     void hoverChanged();
+    /// The fingers left the touchpad after a scroll; the view goes on with this speed (px/ms, null: it stays)
+    void touchpadLifted(QPointF velocity);
 
 private:
     enum class DeviceClass { Pen, Eraser, Mouse, Touch };
@@ -247,6 +256,12 @@ private:
     bool pinchTwists = false;  ///< the pinch may turn the canvas (CanvasView::rotationGestureAllowed, at its start)
     double pinchStartDistance = 1;
     bool panning = false;
+    /// One finger scrolls along one axis from its first movement on, until it is lifted (ScrollAxis.h). After a pinch
+    /// the finger left scrolls freely.
+    ScrollAxis touchAxis = ScrollAxis::Undecided;
+    QPointF touchStartScroll;  ///< where the view was when the finger came down
+    /// How far one finger that moved on by `delta` to `pos` scrolls the view
+    QPointF alongTouchAxis(QPointF pos, QPointF delta);
     QPointF lastCentroid;
     struct VelocitySample {
         double t;
@@ -254,12 +269,13 @@ private:
     };
     std::vector<VelocitySample> velocitySamples;
 
-    // touchpad scrolling: recent deltas, for momentum when the fingers are lifted
-    struct WheelSample {
-        double t;
-        QPointF delta;
-    };
-    std::vector<WheelSample> wheelSamples;
+    /// Touchpad scrolling: the momentum when the fingers are lifted
+    WheelGlide wheelGlide;
+    bool wheelWithoutPhases = WheelGlide::platformWithoutPhases();
+    bool wheelScrolling = false;  ///< between the begin and the end of a scroll with phases
+    ClockTimer wheelEndTimer;     ///< (without phases) nothing came for a while: the fingers are up
+    /// On with this speed, or on to the page it comes to rest on
+    void endWheelScroll(QPointF velocity);
     /// Snapping to pages: wheel notches not yet turned into a page (120 each), and the pause after wheel scrolling
     /// within a zoomed-in page before it comes to rest
     double wheelPages = 0;

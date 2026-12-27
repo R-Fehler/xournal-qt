@@ -1,6 +1,8 @@
 #include "DocumentCanvasItem.h"
 #include "EmojiNames.h"
 #include "AdaptiveLayout.h"
+#include "FlickableGlide.h"
+#include "TouchAxisLock.h"
 #include "TouchGestures.h"
 #include "DarkTileMaterial.h"
 
@@ -57,6 +59,7 @@
 #include "session/AppContext.h"
 #include "session/DocumentSearch.h"
 #include "session/DocumentSession.h"
+#include "session/PenPressure.h"
 
 namespace {
 constexpr int TILE = 256;
@@ -677,6 +680,8 @@ void xqt::registerQuickTypes() {
     qmlRegisterType<DocumentCanvasItem>("XournalQt.Canvas", 1, 0, "DocumentCanvas");
     qmlRegisterType<TouchGestures>("XournalQt.Canvas", 1, 0, "TouchGestures");
     qmlRegisterType<AdaptiveLayout>("XournalQt.Canvas", 1, 0, "AdaptiveLayout");
+    qmlRegisterType<FlickableGlide>("XournalQt.Canvas", 1, 0, "FlickableGlide");
+    qmlRegisterType<TouchAxisLock>("XournalQt.Canvas", 1, 0, "TouchAxisLock");
     qmlRegisterSingletonType<EmojiNames>("XournalQt.Canvas", 1, 0, "Emoji",
                                          [](QQmlEngine*, QJSEngine*) -> QObject* { return new EmojiNames; });
 }
@@ -1006,6 +1011,8 @@ void DocumentCanvasItem::setView(QObject* object) {
             return toView(mapFromScene(hoverScenePos));
         });
         input = std::make_unique<xqt::CanvasInput>(*canvasView);
+        connect(input.get(), &xqt::CanvasInput::touchpadLifted, this,
+                [](QPointF velocity) { xqt::inputlog::lifted("the canvas", velocity); });
         connect(canvasView, &xqt::CanvasView::updateRequested, this, &QQuickItem::update);
         connect(canvasView, &xqt::CanvasView::edgeTapped, this, &DocumentCanvasItem::edgeTapped);
         connect(canvasView, &xqt::CanvasView::middleTapped, this, [this](QPointF viewPos, int count) {
@@ -1383,11 +1390,14 @@ bool DocumentCanvasItem::eventFilter(QObject* watched, QEvent* e) {
             }
             if (xqt::inputlog::enabled()) {
                 const bool eraser = t->pointerType() == QPointingDevice::PointerType::Eraser;
-                const bool pressure = canvasView && canvasView->getSession().getSettings()->isPressureSensitivity();
+                const bool pressure =
+                        canvasView &&
+                        xqt::penpressure::changesWidth(*canvasView->getSession().getSettings(),
+                                                       canvasView->getSession().getToolHandler()->getToolType());
                 xqt::inputlog::decision(e, true,
                                         eraser     ? "eraser"
                                         : pressure ? "pen, its pressure sets the width"
-                                                   : "pen, pressure ignored (\"Pressure changes the line width\" is off)");
+                                                   : "pen, pressure ignored (off for this pen or in the settings)");
             }
             if (e->type() == QEvent::TabletPress && t->button() == Qt::LeftButton) {
                 penGrab = true;

@@ -14,6 +14,7 @@
 #include "shell/CanvasActions.h"
 #include "control/settings/Settings.h"
 #include "session/AppContext.h"
+#include "session/PenPressure.h"
 #include "shell/SettingsModel.h"
 #include "shell/ToolboxModel.h"
 
@@ -523,6 +524,54 @@ TEST(ToolboxApply, anEntryGivesTheToolAllItsSettings) {
     EXPECT_TRUE(c.edit().noteSelected());
     EXPECT_EQ(c.edit().noteColor(), QColor("#ffcc80"));
     EXPECT_NE(m->active(), note);
+    c.shutdown();
+}
+
+TEST(ToolboxModel, aPenKeepsItsChoiceAboutPressure) {
+    EXPECT_FALSE(ToolboxModel::normalized({{"type", "pen"}}).contains("pressure")) << "none: the setting's";
+    EXPECT_FALSE(ToolboxModel::normalized({{"type", "pen"}, {"pressure", "off"}}).contains("pressure")) << "broken";
+    EXPECT_FALSE(ToolboxModel::normalized({{"type", "highlighter"}, {"pressure", false}}).contains("pressure"));
+
+    ToolboxModel m(nullptr, nullptr);
+    const QString constant = nth(&m, "pen", 1);
+    const QString pressed = nth(&m, "pen", 2);
+    m.update(constant, {{"pressure", false}});
+    m.update(pressed, {{"pressure", true}});
+    m.update(constant, {{"width", 3}});
+
+    ToolboxModel read(nullptr, nullptr);
+    ASSERT_TRUE(read.fromJson(m.toJson()));
+    EXPECT_FALSE(read.entry(nth(&read, "pen", 0)).contains("pressure"));
+    ASSERT_TRUE(read.entry(constant).contains("pressure"));
+    EXPECT_FALSE(read.entry(constant).value("pressure").toBool());
+    EXPECT_TRUE(read.entry(pressed).value("pressure").toBool());
+}
+
+TEST(ToolboxApply, aPenTakesItsChoiceAboutPressureAlong) {
+    AppController c;
+    c.newDocument();
+    ToolboxModel* m = c.toolboxModel();
+    m->reset();
+    Settings& settings = *c.context().getSettings();
+    settings.setPressureSensitivity(true);
+    m->update(nth(m, "pen", 1), {{"pressure", false}});
+
+    ASSERT_TRUE(c.applyToolEntry(nth(m, "pen", 1)));
+    EXPECT_FALSE(penpressure::changesWidth(settings, TOOL_PEN));
+    EXPECT_TRUE(penpressure::changesWidth(settings, TOOL_HIGHLIGHTER)) << "only the pen has a choice";
+    EXPECT_TRUE(settings.isPressureSensitivity()) << "the setting is as it was";
+
+    ASSERT_TRUE(c.applyToolEntry(nth(m, "pen", 0)));
+    EXPECT_TRUE(penpressure::changesWidth(settings, TOOL_PEN)) << "no choice of its own: the setting";
+    settings.setPressureSensitivity(false);
+    EXPECT_FALSE(penpressure::changesWidth(settings, TOOL_PEN));
+
+    m->update(nth(m, "pen", 1), {{"pressure", true}});
+    ASSERT_TRUE(c.applyToolEntry(nth(m, "pen", 1)));
+    EXPECT_TRUE(penpressure::changesWidth(settings, TOOL_PEN));
+    ASSERT_TRUE(c.applyToolEntry(nth(m, "shape")));
+    EXPECT_FALSE(penpressure::changesWidth(settings, TOOL_PEN)) << "a shape does not take the pen's";
+    settings.setPressureSensitivity(true);
     c.shutdown();
 }
 

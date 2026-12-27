@@ -32,7 +32,8 @@
  *    "top":[{"id":"a5","app":"open"},{"id":"a6","app":"save"},{"id":"d3","divider":true},…]}
  * `role` is a role of the color palettes (ColorPalettes.h): the entry takes that role's color in the palette chosen
  * now (ink; the highlight color for a highlighter), so it follows a palette switch; `color` is used when the role is
- * empty or the palette leaves it out. Widths are points (0.1 to 150). A group holds tool entries and app items (no
+ * empty or the palette leaves it out. Widths are points (0.1 to 150). A pen can have `"pressure":true|false` (pressure
+ * changes the width); without it, it follows the setting for all tools. A group holds tool entries and app items (no
  * dividers, no groups); a group of one is that item again.
  *
  * @license GNU GPLv2 or later

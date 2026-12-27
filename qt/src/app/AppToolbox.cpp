@@ -15,6 +15,7 @@
 #include "model/StrokeStyle.h"
 #include "session/AppContext.h"
 #include "session/PenFill.h"
+#include "session/PenPressure.h"
 #include "shell/ColorPalettes.h"
 #include "shell/ToolboxModel.h"
 
@@ -101,6 +102,10 @@ bool AppController::applyToolEntry(const QString& id) {
                                            : DRAWING_TYPE_DEFAULT);
         takeColor(t);
         th->setCustomThickness(t, width, true);
+        if (t == TOOL_PEN) {  // (a shape and a pen without a choice of its own follow the setting)
+            penpressure::setOwn(settings, e.contains("pressure") ? std::optional<bool>(e.value("pressure").toBool())
+                                                                 : std::nullopt);
+        }
         if (th->hasCapability(TOOL_CAP_LINE_STYLE, SelectedTool::toolbar)) {
             th->setLineStyle(StrokeStyle::parseStyle(e.value("lineStyle", "plain").toString().toStdString()));
         }

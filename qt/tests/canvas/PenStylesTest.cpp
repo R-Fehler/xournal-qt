@@ -34,6 +34,7 @@
 #include "session/AppContext.h"
 #include "session/DocumentSession.h"
 #include "session/PenFill.h"
+#include "session/PenPressure.h"
 #include "undo/UndoRedoHandler.h"
 #include "util/GzUtil.h"
 #include "view/DocumentView.h"
@@ -375,6 +376,55 @@ TEST_F(PenStylesTest, shapesAndStrokesAreFilledWithTheLinesColorOrAnother) {
     tools()->selectTool(TOOL_PEN);
     tools()->setDrawingType(DRAWING_TYPE_DEFAULT);
     penfill::setColor(*app->getSettings(), TOOL_PEN, std::nullopt);
+}
+
+/// "Pressure changes the width" of the pen in hand: off draws every point at the set width, whatever the settings say
+TEST_F(PenStylesTest, aPenOfConstantWidthIgnoresThePressure) {
+    Settings& settings = *app->getSettings();
+    double y = 100;
+    auto draw = [&]() -> const Stroke* {
+        const size_t before = strokes().size();
+        tablet(QEvent::TabletPress, viewPos({100, y}), 0.1, Qt::LeftButton, Qt::LeftButton);
+        for (int i = 1; i <= 20; ++i) {
+            tablet(QEvent::TabletMove, viewPos({100 + 8.0 * i, y}), 0.1 + 0.04 * i, Qt::NoButton, Qt::LeftButton);
+        }
+        tablet(QEvent::TabletRelease, viewPos({260, y}), 0.0, Qt::LeftButton, Qt::NoButton);
+        processEvents();
+        y += 40;
+        return strokes().size() == before + 1 ? strokes().back() : nullptr;
+    };
+    settings.setPressureSensitivity(true);
+    const Stroke* s = draw();
+    ASSERT_NE(s, nullptr);
+    EXPECT_TRUE(s->hasPressure()) << "no choice of its own: the setting";
+
+    penpressure::setOwn(settings, false);
+    for (const bool guessing: {false, true}) {
+        settings.setPressureGuessingEnabled(guessing);
+        s = draw();
+        ASSERT_NE(s, nullptr);
+        EXPECT_FALSE(s->hasPressure()) << "guessing " << guessing;
+        EXPECT_DOUBLE_EQ(s->getWidth(), tools()->getThickness());
+        for (const Point& p: s->getPointVector()) {
+            EXPECT_EQ(p.z, Point::NO_PRESSURE);
+        }
+    }
+    settings.setPressureGuessingEnabled(false);
+    settings.setPressureSensitivity(false);
+    penpressure::setOwn(settings, true);
+    s = draw();
+    ASSERT_NE(s, nullptr);
+    EXPECT_TRUE(s->hasPressure()) << "on for this pen, though the setting is off";
+
+    penpressure::setOwn(settings, std::nullopt);
+    s = draw();
+    ASSERT_NE(s, nullptr);
+    EXPECT_FALSE(s->hasPressure()) << "the setting again";
+
+    // The highlighter has no choice of its own
+    penpressure::setOwn(settings, false);
+    settings.setPressureSensitivity(true);
+    EXPECT_TRUE(penpressure::changesWidth(settings, TOOL_HIGHLIGHTER));
 }
 
 TEST_F(PenStylesTest, theFillingIsSavedCopiedAndExported) {

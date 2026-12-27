@@ -5,6 +5,7 @@
 // the home screen's state through `home`, and the other parts by their ids (HomeView.qml's context).
 import QtQuick
 import QtQuick.Controls
+import XournalQt.Canvas
 
 GridView {
     id: grid
@@ -28,6 +29,7 @@ GridView {
     cellHeight: extendedCells ? Math.round(cellWidth * 0.5 + 44 + stripHeight + 24) : home.cardHeight(cellWidth)
     ScrollBar.vertical: ScrollBar {}
     TouchpadMomentum { flickable: grid }
+    TouchAxisLock { flickable: grid }
     /// The "new" tile (NewTile.qml) after the last card: the library's grid, not while searching, filtering or selecting
     readonly property bool newTileShown: !recent && app.library.available && !home.searching
                                          && !app.library.favouritesOnly && app.library.tagFilter === ""

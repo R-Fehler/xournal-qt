@@ -29,6 +29,8 @@
 #include <QWheelEvent>
 #include <gtest/gtest.h>
 
+#include "session/AppContext.h"
+#include "session/PenPressure.h"
 #include "shell/CanvasActions.h"
 #include "audio/AudioDevice.h"
 #include "audio/AudioFiles.h"
@@ -1042,6 +1044,48 @@ TEST_F(ToolboxTest, theEditorStaysBesideTheToolWhileSomethingIsChosenInIt) {
     wait(150);
     EXPECT_NEAR(rectOf(panel).top(), second.top(), 1) << "the second highlighter's editor stays too";
     EXPECT_TRUE(editorOpen());
+}
+
+TEST_F(ToolboxTest, aPenHasItsOwnChoiceAboutPressureAndANewOneTheSettings) {
+    auto* settings = qobject_cast<xqt::SettingsModel*>(controller->settingsModel());
+    ASSERT_NE(settings, nullptr);
+    settings->set("pressureSensitivity", true);
+    const QString pen = nth("pen");
+    controller->applyToolEntry(pen);
+    click(entry(pen));
+    until([&] { return editorOpen(); });
+    ASSERT_TRUE(editorOpen());
+    ASSERT_TRUE(shown(find("toolEditorPressureSwitch")));
+    EXPECT_TRUE(find("toolEditorPressureSwitch")->property("checked").toBool()) << "the setting, as before";
+    EXPECT_FALSE(tools()->entry(pen).contains("pressure"));
+    click(find("toolEditorPressureSwitch"));
+    until([&] { return tools()->entry(pen).contains("pressure"); });
+    ASSERT_TRUE(tools()->entry(pen).contains("pressure"));
+    EXPECT_FALSE(tools()->entry(pen).value("pressure").toBool());
+    EXPECT_FALSE(xqt::penpressure::changesWidth(*controller->context().getSettings(), TOOL_PEN)) << "the pen in hand follows";
+    EXPECT_TRUE(settings->get("pressureSensitivity").toBool()) << "the setting stays";
+    QTest::keyClick(window, Qt::Key_Escape);
+    until([&] { return !editorOpen(); });
+
+    // A new pen starts with the setting, not with the choice of the pen it is prefilled from
+    const int count = tools()->tools().size();
+    click(find("toolboxAddButton"));
+    trigger(find<QObject>("toolTypeMenu"), "toolType_pen");
+    until([&] { return editorOpen(); });
+    ASSERT_TRUE(editorOpen());
+    EXPECT_TRUE(find("toolEditorPressureSwitch")->property("checked").toBool());
+    click(find("toolEditorAdd"));
+    until([&] { return tools()->tools().size() == count + 1; });
+    ASSERT_EQ(tools()->tools().size(), count + 1);
+    EXPECT_TRUE(tools()->tools().last().toMap().value("pressure").toBool());
+    until([&] { return !editorOpen(); });
+
+    // Only a pen has it
+    const QString marker = nth("highlighter");
+    controller->applyToolEntry(marker);
+    click(entry(marker));
+    until([&] { return editorOpen(); });
+    EXPECT_FALSE(shown(find("toolEditorPressureSwitch")));
 }
 
 TEST_F(ToolboxTest, plusAddsAToolPrefilledFromTheLastOfItsKind) {
