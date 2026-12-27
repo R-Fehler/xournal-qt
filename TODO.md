@@ -371,6 +371,8 @@ the core part done")
   [qt/research/collaboration.md](qt/research/collaboration.md) (2026-10-05, restored; possibly outdated). Its
   permission-checked operations layer is being built with the plugins (`qt/js-plugins`, ADR 0008), so plugins and
   collaboration share one checked path for changes to a document.
+- [ ] **Typst** (source left, its PDF right; the compiler shipped with the app): research and a probe library in
+  [qt/research/typst/](qt/research/typst/README.md) (2026-12-27).
 
 - [ ] Forms (only on PDFs that have fields) and a "My signature" stamp; cryptographic signing (backlog).
 - [ ] OCR (Tesseract): photo import with cropping, a text layer in PDFs; never automatic.
