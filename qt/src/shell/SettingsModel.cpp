@@ -212,6 +212,18 @@ SettingsModel::SettingsModel(AppContext& app, QObject* parent):
             s.getCustomElement("xournalQt").setBool("resumeAtLastPage", v.toBool());
             s.customSettingsChanged();
         });
+    // Files opened from outside the libraries are copied into the default one first (qt/docs/features/library.md, "Files
+    // opened from elsewhere"; off: opened where they are)
+    add("copyOpenedFiles",
+        [&s] {
+            bool copy = false;
+            s.getCustomElement("xournalQt").getBool("copyOpenedFiles", copy);
+            return QVariant(copy);
+        },
+        [&s](const QVariant& v) {
+            s.getCustomElement("xournalQt").setBool("copyOpenedFiles", v.toBool());
+            s.customSettingsChanged();
+        });
     // A tapped link to another document (qt/docs/features/links.md): "ask" (the default: a popup offers the three), or
     // opened at once in a new "tab", as the "reference" or "here" (in place of the current document)
     add("linkOpening",

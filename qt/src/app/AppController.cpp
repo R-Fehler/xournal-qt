@@ -2513,9 +2513,7 @@ void AppController::startSession(const QStringList& files) {
         // Ask first (QML shows recoveryItems); the previous tabs are reopened by recover().
         recoveryPending = true;
         Q_EMIT recoveryChanged();
-        for (const QString& f: files) {
-            openPath(f);
-        }
+        openGiven(files);
         return;
     }
     if (previous && (previous->clean || recovery->previousCrashed()) && settingsView->get("restoreSession").toBool()) {
@@ -2525,9 +2523,7 @@ void AppController::startSession(const QStringList& files) {
         }
         reopenTabs(last, previous->current, {});
     }
-    for (const QString& f: files) {
-        openPath(f);
-    }
+    openGiven(files);
     recovery->start();
 }
 
@@ -2689,21 +2685,20 @@ void AppController::reopenTabs(const std::vector<std::pair<fs::path, int>>& last
 }
 
 void AppController::openPaths(const QStringList& paths) {
-    for (const QString& p: paths) {
-        openPath(p);
-    }
+    openGiven(paths);
     Q_EMIT raiseRequested();
 }
 
 void AppController::openUrls(const QList<QUrl>& urls) {
-    QStringList received;
+    QStringList received, given;
     for (const QUrl& u: urls) {
         if (ContentFiles::isForeign(u)) {
             received << u.toString();
         } else {
-            openPath(xqt::localPathOf(u));
+            given << xqt::localPathOf(u);
         }
     }
+    openGiven(given);
     if (!received.isEmpty()) {
         receiveFiles(received);
     }

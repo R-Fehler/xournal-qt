@@ -17,6 +17,7 @@
 #include <QColor>
 #include <QImage>
 #include <QBuffer>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QUrl>
@@ -46,6 +47,7 @@
 #include "shell/LibraryCache.h"
 #include "shell/LibraryModel.h"
 #include "shell/MdSnippets.h"
+#include "shell/SettingsModel.h"
 #include "shell/DocumentCovers.h"
 
 #include "MarkdownFile.h"
@@ -896,6 +898,81 @@ TEST_F(LibraryFilesTest, aReceivedFileIsCopiedIntoTheOpenedFolderOnceAndOpened) 
     // Text shared without a file
     errors.clear();
     EXPECT_EQ(receive({"xournal-qt:shared-text"}), 0);
+    EXPECT_EQ(errors.count(), 1);
+}
+
+// --- "Copy files I open into the library" (a setting; library.md, "Files opened from elsewhere") ------------------
+
+TEST_F(LibraryFilesTest, aFileOpenedFromOutsideIsCopiedWhenTheSettingIsOn) {
+    PlatformFolders folders;
+    folders.appDocuments = root / "Documents";
+    folders.appDownloads = root / "Downloads";
+    Library::setPlatformFolders(&folders);
+    const auto reset = qScopeGuard([] { Library::setPlatformFolders(nullptr); });
+    const fs::path library = Library::defaultRoot(), other = Library::librariesFolder() / "Other";
+    const fs::path outside = root / "Elsewhere", imported = library / "Imported";
+    fs::create_directories(library);
+    makeNotes(outside / "Lecture.xopp");
+    makeNotes(other / "Mine.xopp");
+    writeFile(root / "Downloads" / "todo.md", "# To do\n");
+    AppController c;
+    c.setLibraryRoot(library);
+    auto* settings = qobject_cast<SettingsModel*>(c.settingsModel());
+    EXPECT_FALSE(settings->get("copyOpenedFiles").toBool()) << "off by default";
+    QSignalSpy note(&c, &AppController::pageActionDone);
+    QSignalSpy errors(&c, &AppController::message);
+    QSignalSpy done(&c, &AppController::filesReceived);
+    auto shownFile = [&] { return c.tabManager().currentSession()->documentFile(); };
+    auto openCopy = [&](const fs::path& file) {
+        done.clear();
+        c.openUrls({QUrl::fromLocalFile(qstr(file))});
+        waitFor([&] { return done.count() > 0; });
+        return done.isEmpty() ? -1 : done.first().first().toInt();
+    };
+
+    // Off: where it is
+    c.openUrls({QUrl::fromLocalFile(qstr(outside / "Lecture.xopp"))});
+    EXPECT_EQ(shownFile(), outside / "Lecture.xopp");
+    EXPECT_FALSE(fs::exists(imported));
+    c.closeTab(c.currentTab());
+
+    settings->set("copyOpenedFiles", true);
+    const auto off = qScopeGuard([&] { settings->set("copyOpenedFiles", false); });
+    EXPECT_EQ(openCopy(outside / "Lecture.xopp"), 1);
+    EXPECT_EQ(shownFile(), imported / "Lecture.xopp");
+    EXPECT_TRUE(fs::exists(outside / "Lecture.xopp"));
+    ASSERT_EQ(note.count(), 1);
+    EXPECT_TRUE(note.first().first().toString().contains("Imported")) << note.first().first().toString().toStdString();
+    // (Downloads: no library to leave a file in)
+    EXPECT_EQ(openCopy(root / "Downloads" / "todo.md"), 1);
+    EXPECT_EQ(shownFile(), imported / "todo.md");
+
+    // The same file again, its copy written in since: that copy; changed itself: another copy
+    writeFile(imported / "todo.md", "# To do\n\n- [x] mine\n");
+    c.closeTab(c.currentTab());
+    EXPECT_EQ(openCopy(root / "Downloads" / "todo.md"), 1);
+    EXPECT_EQ(shownFile(), imported / "todo.md");
+    EXPECT_FALSE(fs::exists(imported / "todo (2).md"));
+    writeFile(root / "Downloads" / "todo.md", "# To do, next week\n");
+    EXPECT_EQ(openCopy(root / "Downloads" / "todo.md"), 1);
+    EXPECT_EQ(shownFile(), imported / "todo (2).md");
+    EXPECT_EQ(readFile(imported / "todo.md"), "# To do\n\n- [x] mine\n");
+
+    // A file of a library, and what is opened from inside the app, is opened where it is
+    done.clear();
+    c.openUrls({QUrl::fromLocalFile(qstr(other / "Mine.xopp"))});
+    EXPECT_EQ(shownFile(), other / "Mine.xopp");
+    ASSERT_TRUE(c.openPath(qstr(outside / "Lecture.xopp")));
+    EXPECT_EQ(shownFile(), outside / "Lecture.xopp");
+    EXPECT_EQ(done.count(), 0);
+    EXPECT_EQ(errors.count(), 0);
+
+    // It cannot be copied: said so, and opened where it is
+    makeNotes(outside / "Late.xopp");
+    fs::remove_all(imported);
+    writeFile(imported, "a file in the folder's place");
+    EXPECT_EQ(openCopy(outside / "Late.xopp"), 1);
+    EXPECT_EQ(shownFile(), outside / "Late.xopp");
     EXPECT_EQ(errors.count(), 1);
 }
 

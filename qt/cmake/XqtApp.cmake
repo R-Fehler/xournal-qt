@@ -211,6 +211,7 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppMarkdownFormat.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppReplace.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppMarkdownImages.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppOpenedCopies.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppHelp.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/EngineSetup.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/EngineSetup.cpp)

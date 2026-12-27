@@ -222,6 +222,29 @@ version is a **conflict copy** next to it, named its own way (`qt/src/shell/Sync
   the trash and gives the copy its name (a `.xopp` copy keeps the PDF next to it). Where there is no trash (Android)
   the file is deleted, after a question. An open tab of the document then reads the file again (below).
 
+### Files opened from elsewhere
+
+A file given to the app from outside its libraries (the Open dialog, a file manager's "Open with", the command line, a
+second start) opens where it is, and is saved there. With **Settings → Documents → "Copy files I open into the
+library"** (`copyOpenedFiles`, off by default) it is copied first and the copy is opened:
+
+- The copy goes into the visible folder `Imported/` (a fixed English name, as `Stickers/`) of the **default** library
+  (`…/Xournal_Libraries/Default`), whatever library the window shows, as an import does: a `.xopp` with its PDF, a PDF
+  with the `.xopp` next to it, a Markdown file with its pictures folder. A name that is taken becomes "name (2)". A
+  note says where the copy is; the file itself is not changed.
+- **The same file opened again** opens its copy, with what was written on it. Which file a copy came from (its path,
+  size and time of change) is kept in the default library's config folder (`imported.json`); a file changed since is
+  copied again, and so is one whose copy was moved or renamed.
+- Opened where they are: files in any library (the standard folder's, one kept in the list, the one shown), except
+  those in Downloads; what is opened inside the app (the library, Recent, links, the last session's tabs); a file that
+  cannot be copied (a message says so, as changes then go into it).
+- Copying runs in the background; the tab comes when it is done.
+- **Android** has no such setting: files of other apps always come as copies, into `Opened/` of the library shown
+  ([android.md](../development/android.md)).
+
+Code: `qt/src/app/AppOpenedCopies.cpp` (`AppController::openGiven`). Test:
+`LibraryFilesTest.aFileOpenedFromOutsideIsCopiedWhenTheSettingIsOn`.
+
 ### Changed by another program
 An open document whose files another program changes (a sync app bringing a newer version, Xournal++, a PDF viewer
 that saves annotations) is handled as a Markdown file is ([md-editor.md](md-editor.md), "Changed by another
@@ -722,3 +745,5 @@ What only a real device, screen or another app can show; walked before a release
 - [ ] On the Fold (folded, unfolded, sideways) and a desktop: the home screen's header, switch, breadcrumbs, search,
       grids, the floating "+", a card's menu and its dialogs (rename, move to, trash, import, archive); a card's menu,
       rename and trash act on that card, also on the Recent grid.
+- [ ] "Copy files I open into the library" on (Linux, Windows, macOS): a PDF opened from the file manager, with the app
+      closed and with it running, opens as the copy in `Imported/`; the same PDF again shows that copy with its notes.

@@ -913,6 +913,10 @@ public:
     Q_INVOKABLE bool openPath(const QString& path);
     /// Open several files (e.g. from the command line or another instance).
     void openPaths(const QStringList& paths);
+    /// Files the user gave the app (the Open dialog, a file manager, the command line): opened, or, with "Copy files I
+    /// open into the library" on, those outside the libraries copied into the default library's folder "Imported"
+    /// first and the copies opened, once they are there (filesReceived). AppOpenedCopies.cpp.
+    void openGiven(const QStringList& paths);
     /// Open what the home screen lists: documents and text files as tabs, other files with the system app.
     Q_INVOKABLE void openListed(const QStringList& paths);
     /// Open a file with the app the system has for it (SystemApps.h).
@@ -931,6 +935,8 @@ public:
     void receiveFiles(const QStringList& sources);
     /// The folder receiveFiles copies into.
     fs::path receivedFolder() const;
+    /// openGiven opens a copy of this file
+    bool copiedWhenOpened(const QString& path) const;
     /// Drawing with the finger (the tool bar's toggle, setting "touchDrawing") on or off, once: the first start on a
     /// device decides (Android: on when it has no stylus); afterwards the user's choice stays.
     void setFingerDrawingDefault(bool on);
