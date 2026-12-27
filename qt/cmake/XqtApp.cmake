@@ -429,6 +429,9 @@ set(XQT_QML_FILES
     src/app/qml/SelectionPill.qml
     src/app/qml/InkTextToast.qml
     src/app/qml/Popups.js
+    src/app/qml/AudioText.js
+    src/app/qml/AudioMark.qml
+    src/app/qml/RecordingList.qml
     src/app/qml/AddPageMenu.qml
     src/app/qml/AdaptiveMenu.qml
     src/app/qml/AdaptiveMenuItem.qml

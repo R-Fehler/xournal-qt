@@ -16,11 +16,25 @@ import "DevicePixels.js" as DevicePixels
 Rectangle {
     id: sidebar
     color: "#eceef1"
-    /// "library", "pages", "layers", "contents", "annotations", "todos" or "history"
+    /// "library", "pages", "layers", "contents", "annotations", "todos", "recordings" or "history"
     property string mode: "pages"
     readonly property bool showContents: mode === "contents"
     /// A table of contents, or bookmarks (listed at the top of it)
     readonly property bool hasContents: app.outline.available || app.bookmarks.length > 0
+    /// Read again a moment after a change (it looks at every page)
+    property bool hasRecordings: false
+    function lookForRecordings() {
+        hasRecordings = app.audio.hasRecordings()
+        if (mode === "recordings" && !hasRecordings) mode = "pages"
+    }
+    onVisibleChanged: if (visible) recordingsTimer.restart()
+    Component.onCompleted: recordingsTimer.restart()
+    Timer { id: recordingsTimer; interval: 400; onTriggered: if (sidebar.visible) sidebar.lookForRecordings() }
+    Connections {
+        target: app
+        function onUndoRedoChanged() { recordingsTimer.restart() }
+        function onTitleChanged() { recordingsTimer.restart() }
+    }
     /// A page, an entry of the contents or an annotation was tapped and is shown now (a drawer closes then)
     signal pagePicked()
     /// The History panel asks for a version's message (-1: "Save with a message…")
@@ -52,6 +66,8 @@ Rectangle {
         { key: "annotations", text: qsTr("Annotations"), icon: "xopp-tool-highlighter", shown: true },
         // (the to-dos linked to it, of the library's lists)
         { key: "todos", text: qsTr("To-dos"), icon: "xqt-list-todo", shown: app.library.available },
+        // (when the document has recordings)
+        { key: "recordings", text: qsTr("Recordings"), icon: "xqt-volume", shown: hasRecordings },
         // (the versions a PDF with notes keeps)
         { key: "history", text: qsTr("Version history"), icon: "xqt-history", shown: true }
     ]
@@ -161,6 +177,19 @@ Rectangle {
         anchors.bottomMargin: sidebar.bottomInset
         anchors.left: parent.left
         anchors.right: parent.right
+    }
+    RecordingList {
+        objectName: "recordingList"
+        onPagePicked: sidebar.pagePicked()
+        visible: sidebar.mode === "recordings"
+        anchors.top: switchRow.bottom
+        anchors.topMargin: 4
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: sidebar.bottomInset
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 4
+        anchors.rightMargin: 4
     }
     AnnotationList {
         onPicked: sidebar.pagePicked()
@@ -292,6 +321,8 @@ Rectangle {
             required property int searchHitCount
             /// Its bookmark as shown ("": none)
             required property string bookmark
+            /// It has a recording
+            required property bool audio
             /// It differs from the version it is compared with (app.compare)
             required property bool differs
             width: list.width
@@ -362,6 +393,7 @@ Rectangle {
                     source: app.iconUrl("xqt-bookmark-filled")
                     sourceSize: Qt.size(16, 20)
                 }
+                AudioMark { objectName: "sidebarAudio"; visible: entry.audio }
                 PageArea {
                     dragOverlay: pageDrag
                     pageIndex: entry.pageIndex

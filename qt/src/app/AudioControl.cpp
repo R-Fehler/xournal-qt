@@ -434,6 +434,20 @@ void AudioControl::seek(qint64 ms) { player->seek(ms); }
 
 void AudioControl::skip(qint64 deltaMs) { player->seek(player->positionMs() + deltaMs); }
 
+bool AudioControl::hasRecordings() const {
+    DocumentSession* s = current();
+    if (!s) {
+        return false;
+    }
+    std::shared_lock lock(*s->getDocument());
+    for (size_t i = 0; i < s->getDocument()->getPageCount(); ++i) {
+        if (audio::hasAudio(*s->getDocument()->getPage(i))) {
+            return true;
+        }
+    }
+    return false;
+}
+
 QVariantList AudioControl::recordings() const {
     QVariantList out;
     DocumentSession* s = current();
@@ -450,6 +464,7 @@ QVariantList AudioControl::recordings() const {
         QVariantMap m;
         m["name"] = qstr(r.name);
         m["title"] = QString::fromStdU16String(fs::path(r.name).stem().u16string());
+        m["when"] = audio::startOf(r.name);
         m["pages"] = pagesText(r.pages);
         m["firstPage"] = r.pages.empty() ? 0 : static_cast<int>(r.pages.front());
         m["elements"] = static_cast<int>(r.elements);

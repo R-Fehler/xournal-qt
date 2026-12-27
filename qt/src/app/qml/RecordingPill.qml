@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "AudioText.js" as AudioText
 
 Pane {
     id: pill
@@ -18,13 +19,6 @@ Pane {
         color: "#fff5f5"
         border.width: 1
         border.color: "#d32f2f"
-    }
-
-    function timeText(ms) {
-        const s = Math.floor(ms / 1000)
-        const two = function(n) { return (n < 10 ? "0" : "") + n }
-        return s >= 3600 ? Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60)
-                         : Math.floor(s / 60) + ":" + two(s % 60)
     }
 
     RowLayout {
@@ -47,7 +41,7 @@ Pane {
         }
         Label {
             objectName: "recordingTime"
-            text: pill.timeText(app.audio.recordedMs)
+            text: AudioText.length(app.audio.recordedMs)
             font.features: { "tnum": 1 }
         }
         // The level: the loudest of the last moment

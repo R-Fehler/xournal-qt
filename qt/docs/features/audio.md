@@ -199,11 +199,16 @@ the user puts it.
   ink starts **2 s earlier** (Settings → Documents → Audio recordings, 0–10 s), so the words before the ink are heard.
   The playback pill: 5 s back and forward, play/pause, a slider with a tick at every moment ink was written, the time,
   ×. Playing stops when another tab comes in front.
+- **Recordings in the sidebar**: a document with recordings has a Recordings tab beside its pages (`RecordingList.qml`,
+  the same list as the dialog above): when each was started, its length, its pages and how much ink it has. A tap plays
+  it from its start and pauses it, "Page 3" goes there, × takes it from the document. The tab is there only while the
+  document has a recording. A page with one (a memo, or ink tied to one) has a small **speaker mark** on its thumbnail
+  in the page list and the page grid (`AudioMark.qml`, `PagesModel::AudioRole`).
 - **In the replay** ([timeline.md](timeline.md), "Replay"): the recordings play with the ink as it is written again,
   each at the moment the ink was written in it; the play bar's speaker (key A) switches them on and off, and the
   choice is kept. So a lecture is heard with its notes from ⋮ → View → Replay the writing, without the record button.
 - Not built yet: upstream's fading of ink without a recording while the play tool is chosen (upstream's
-  `DocumentView::setMarkAudioStroke`), a speaker chip on pages and thumbnails, "Play from here" in the selection pill,
+  `DocumentView::setMarkAudioStroke`), a speaker chip on the page itself, "Play from here" in the selection pill,
   a field for Xournal++'s audio folder in the settings (`audio::setExtraFolders` is there).
 
 Tests: `AudioUiTest` (label `ui`, fake devices with their timers): record from the record button, the pill, a

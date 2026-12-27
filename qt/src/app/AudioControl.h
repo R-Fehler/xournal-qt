@@ -164,7 +164,10 @@ public:
     /// Forwards or back (ms)
     Q_INVOKABLE void skip(qint64 deltaMs);
 
-    /// The recordings of the current document: [{ name, title, pages, elements, durationMs, found }]
+    /// The current document has a recording
+    Q_INVOKABLE bool hasRecordings() const;
+    /// The recordings of the current document, the first one first: [{ name, title, when (it started; invalid: not
+    /// known), pages, firstPage, elements, durationMs, found }]
     Q_INVOKABLE QVariantList recordings() const;
     /// Removes a recording from the current document (its ink's and memos' ties; undoable; the file stays)
     Q_INVOKABLE bool removeRecording(const QString& name);

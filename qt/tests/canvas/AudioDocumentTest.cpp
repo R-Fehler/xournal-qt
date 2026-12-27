@@ -260,6 +260,8 @@ TEST(AudioNames, newRecordingsAreNamedAsUpstreamNamesThem) {
     std::set<std::string> taken{"2026-10-04_14-03-22.ogg", "2026-10-04_14-03-22-2.ogg"};
     EXPECT_EQ(audio::newRecordingName(t, [&](const std::string& n) { return taken.count(n) > 0; }),
               "2026-10-04_14-03-22-3.ogg");
+    EXPECT_EQ(audio::startOf("2026-10-04_14-03-22-3.ogg"), t.addMSecs(-t.time().msec()));
+    EXPECT_FALSE(audio::startOf("lecture.ogg").isValid());
     EXPECT_EQ(audio::parseMemos("a.ogg||b.ogg|"), (std::vector<std::string>{"a.ogg", "b.ogg"}));
     EXPECT_EQ(audio::formatMemos({"a.ogg", "", "b.ogg"}), "a.ogg|b.ogg");
     EXPECT_TRUE(audio::parseMemos("").empty());

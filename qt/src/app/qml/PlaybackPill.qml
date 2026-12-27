@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "AudioText.js" as AudioText
 
 Pane {
     id: pill
@@ -21,11 +22,6 @@ Pane {
 
     /// A memo of the library plays: also on the home screen, and there is no writing to replay
     readonly property bool memo: app.audio.playFile !== ""
-    function timeText(ms) {
-        const s = Math.max(0, Math.floor(ms / 1000))
-        return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)
-    }
-
     RowLayout {
         spacing: 2
         IconButton {
@@ -81,7 +77,7 @@ Pane {
         }
         Label {
             objectName: "playbackTime"
-            text: pill.timeText(app.audio.playPositionMs) + " / " + pill.timeText(app.audio.playDurationMs)
+            text: AudioText.length(app.audio.playPositionMs) + " / " + AudioText.length(app.audio.playDurationMs)
             font.features: { "tnum": 1 }
             font.pixelSize: 12
         }

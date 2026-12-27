@@ -5,6 +5,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "AudioText.js" as AudioText
 
 FocusScope {
     id: view
@@ -22,18 +23,6 @@ FocusScope {
     /// Record a new one, into the folder shown
     function record() { if (app.audio.available && !app.audio.recording) app.audio.startMemo(view.memos.newFile()) }
 
-    function lengthText(ms) {
-        if (ms < 0) return qsTr("cannot be read")
-        const s = Math.round(ms / 1000)
-        const two = function(n) { return (n < 10 ? "0" : "") + n }
-        return s >= 3600 ? Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60)
-                         : Math.floor(s / 60) + ":" + two(s % 60)
-    }
-    function whenText(d) {
-        const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000)
-        const day = days === 0 ? qsTr("Today") : days === 1 ? qsTr("Yesterday") : d.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
-        return qsTr("%1, %2").arg(day).arg(d.toLocaleTimeString(Qt.locale(), Locale.ShortFormat))
-    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -186,7 +175,8 @@ FocusScope {
                                 }
                                 Label {
                                     objectName: "memoDetails"
-                                    text: view.whenText(entry.when) + "  ·  " + view.lengthText(entry.duration)
+                                    text: AudioText.when(entry.when) + "  ·  "
+                                          + (entry.duration < 0 ? qsTr("cannot be read") : AudioText.length(entry.duration))
                                     font.pixelSize: 12
                                     color: "#5f6368"
                                 }

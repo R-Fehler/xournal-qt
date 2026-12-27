@@ -140,6 +140,7 @@ Rectangle {
             required property int searchHitCount
             required property bool selected
             required property string bookmark
+            required property bool audio
             required property bool differs
             width: grid.cellWidth
             height: grid.cellHeight
@@ -214,6 +215,7 @@ Rectangle {
                     source: app.iconUrl("xqt-bookmark-filled")
                     sourceSize: Qt.size(18, 22)
                 }
+                AudioMark { objectName: "gridAudio"; visible: cell.audio }
                 // Keyboard position
                 Rectangle {
                     anchors.fill: parent

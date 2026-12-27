@@ -57,6 +57,9 @@ Block C (`qt/capture`; [todos.md](qt/docs/features/todos.md)):
 - [x] Audio memos of the library ([audio.md](qt/docs/features/audio.md), "Memos"); "New memo" and "New to-do" in the launcher.
   Left: the microphone and the shortcuts on the phone.
 
+Block G (`qt/recordings-sidebar`; [audio.md](qt/docs/features/audio.md), "In the app"):
+- [x] A document's recordings in its sidebar, and a speaker mark on pages with one. Left: nothing.
+
 Block B (`qt/sidebar`), built:
 - [x] The library's sidebar in the library tab. Left: the swipe
   from the left edge against Android's back gesture is for the device pass.
@@ -361,7 +364,7 @@ Rerun a failure alone before calling it a flake; harden a test by waiting for th
 - [ ] Zen: the page number opens the page grid rather than "Go to page".
 - [ ] Templates of several pages; previews in the Insert pages / New document dialogs; the sticker picker's search
   by the stickers' text.
-- [ ] Audio: the play tool's fading of ink without a recording, a speaker chip on pages, "Play from here" in the
+- [ ] Audio: the play tool's fading of ink without a recording, a speaker chip on the page itself, "Play from here" in the
   selection pill, a setting for Xournal++'s audio folder.
 - [ ] Audio in the replay, what is left: the device check (real audio on desktop and Android).
 - [ ] Recordings next to the `.xopp` in `name.audio/`, what is left: ink pasted from another document keeps a

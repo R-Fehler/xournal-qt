@@ -127,7 +127,8 @@ the width it has by itself, nothing is remembered. A phone's drawer is not dragg
 pages' thumbnails grow with a sidebar dragged wider; they are drawn again once it is let go. In a window of 1280 px a
 split page's reference shows its buttons as a menu once the sidebar is wider than it is by itself.
 
-Its **modes** (Library, Pages, Layers, Contents, Annotations, Version history) are icons at its top (`sidebarPagesButton`, …),
+Its **modes** (Library, Pages, Layers, Contents, Annotations, To-dos, Recordings, Version history; Contents and Recordings where the
+document has them) are icons at its top (`sidebarPagesButton`, …),
 with the name of the one shown below them (`sidebarModeName`), a tip on hover and the name above a finger held on
 one. (Until 0.13.1 the first three were words: in the 210 px beside the page their texts ran over each other's
 buttons, in English too. The sidebar is 256 px wide since, for the names in Library; the pages' thumbnails kept their

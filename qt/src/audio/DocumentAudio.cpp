@@ -45,8 +45,17 @@ std::string formatMemos(const std::vector<std::string>& names) {
 
 std::vector<std::string> memosOf(const XojPage& page) { return parseMemos(page.getAudioMemos()); }
 
+namespace {
+const QString NAME_FORMAT = QStringLiteral("yyyy-MM-dd_HH-mm-ss");
+}
+
+QDateTime startOf(const std::string& name) {
+    const std::string stem = fs::path(name).stem().string();
+    return QDateTime::fromString(QString::fromStdString(stem).left(NAME_FORMAT.size()), NAME_FORMAT);
+}
+
 std::string newRecordingName(const QDateTime& now, const std::function<bool(const std::string&)>& taken) {
-    const std::string stem = now.toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss")).toStdString();
+    const std::string stem = now.toString(NAME_FORMAT).toStdString();
     std::string name = stem + ".ogg";
     for (int i = 2; taken && taken(name); ++i) {
         name = stem + "-" + std::to_string(i) + ".ogg";
@@ -99,6 +108,20 @@ void addPage(std::vector<size_t>& pages, size_t page) {
     }
 }
 }  // namespace
+
+bool hasAudio(const XojPage& page) {
+    if (!memosOf(page).empty()) {
+        return true;
+    }
+    for (const Layer* l: page.getLayersView()) {
+        for (const Element* e: l->getElementsView()) {
+            if (audioOf(e)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
 
 std::vector<Recording> recordingsOf(const Document& doc) {
     std::map<std::string, Recording> byName;

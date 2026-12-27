@@ -291,15 +291,44 @@ TEST_F(AudioUiTest, theListOfRecordings) {
     auto* dialog = find<QObject>("recordingsDialog");
     ASSERT_NE(dialog, nullptr);
     ASSERT_TRUE(until([&] { return dialog->property("visible").toBool(); }));
-    EXPECT_EQ(dialog->property("items").toList().size(), 1);
+    EXPECT_EQ(find<QObject>("recordingsDialogList")->property("items").toList().size(), 1);
     auto* remove = itemIn(dialog->property("contentItem").value<QQuickItem*>(), "recordingRemove0");
     ASSERT_NE(remove, nullptr);
     click(remove);
-    EXPECT_TRUE(until([&] { return dialog->property("items").toList().isEmpty(); }));
+    EXPECT_TRUE(until([&] { return find<QObject>("recordingsDialogList")->property("items").toList().isEmpty(); }));
     controller->undo();
     QVariantList list;
     QMetaObject::invokeMethod(audio(), "recordings", Q_RETURN_ARG(QVariantList, list));
     EXPECT_EQ(list.size(), 1) << "undo brings it back";
+}
+
+// The sidebar has a Recordings tab once the document has one: a tap plays it from its start and pauses it, its page goes
+// there; the pages with a recording are marked in the page list and the page grid
+TEST_F(AudioUiTest, theSidebarListsTheRecordings) {
+    controller->newDocument();
+    wait(500);
+    const auto shown = [&](const char* name) { return findItem(name, true); };
+    ASSERT_NE(shown("sidebarPagesButton"), nullptr);
+    EXPECT_EQ(shown("sidebarRecordingsButton"), nullptr) << "nothing to list yet";
+    EXPECT_EQ(shown("sidebarAudio"), nullptr);
+    QMetaObject::invokeMethod(audio(), "startRecording");
+    ASSERT_TRUE(until([&] { return audio()->property("recordedMs").toLongLong() >= 300; }));
+    QMetaObject::invokeMethod(audio(), "stopRecording");
+    ASSERT_TRUE(until([&] { return shown("sidebarAudio") != nullptr; })) << "the page's mark";
+    ASSERT_TRUE(until([&] { return shown("sidebarRecordingsButton") != nullptr; }));
+    nextFrame();
+    click(shown("sidebarRecordingsButton"));
+    ASSERT_TRUE(until([&] { return shown("recordingRow0") != nullptr; }));
+    click(shown("recordingRow0"));
+    ASSERT_TRUE(until([&] { return audio()->property("playing").toBool(); }));
+    click(shown("recordingRow0"));
+    EXPECT_TRUE(until([&] { return audio()->property("playPaused").toBool(); }));
+    click(shown("recordingRemove0"));
+    EXPECT_FALSE(audio()->property("playing").toBool());
+    ASSERT_TRUE(until([&] { return shown("sidebarRecordingsButton") == nullptr; })) << "the last one: no tab";
+    EXPECT_TRUE(until([&] { return shown("sidebarAudio") == nullptr; }));
+    controller->undo();
+    EXPECT_TRUE(until([&] { return shown("sidebarRecordingsButton") != nullptr; }));
 }
 
 // A recording belongs to its tab: in another tab the button does not stop it, the pill says whose it is; closing its

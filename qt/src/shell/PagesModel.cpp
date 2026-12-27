@@ -1,6 +1,7 @@
 #include "PagesModel.h"
 
 #include <algorithm>
+#include <utility>
 #include <cmath>
 
 #include <shared_mutex>
@@ -16,6 +17,7 @@
 
 #include "PageSketches.h"
 #include "SessionRegistry.h"
+#include "audio/DocumentAudio.h"
 #include "session/PageBookmarks.h"
 
 namespace xqt {
@@ -51,6 +53,10 @@ void PagesModel::setSession(DocumentSession* s) {
                                       [this](qulonglong page) { markChanged(page); }));
         connections.push_back(connect(s, &DocumentSession::currentPageChanged, this, [this](qulonglong page) {
             pageSelected(page);
+        }));
+        connections.push_back(connect(s, &DocumentSession::undoRedoStateChanged, this, [this] {
+            audioChanged = true;
+            refreshTimer.start();
         }));
         connections.push_back(connect(s, &DocumentSession::bookmarksChanged, this, [this] {
             if (rowCount() > 0) {
@@ -130,6 +136,14 @@ QVariant PagesModel::data(const QModelIndex& index, int role) const {
             const auto& mark = doc->getPage(row)->getBookmark();
             return mark ? PageBookmarks::displayLabel(*mark, row) : QString();
         }
+        case AudioRole: {
+            if (!session) {
+                return false;
+            }
+            Document* doc = session->getDocument();
+            std::shared_lock lock(*doc);
+            return row < doc->getPageCount() && audio::hasAudio(*doc->getPage(row));
+        }
         case SketchRole:
             return session ? PageSketches::instance().url(sessionId, session->pageId(row)) : QString();
         case SelectedRole:
@@ -181,7 +195,8 @@ QHash<int, QByteArray> PagesModel::roleNames() const {
             {SearchHitsRole, "searchHits"},     {CurrentSearchHitRole, "currentSearchHit"},
             {SearchHitCountRole, "searchHitCount"}, {PageIndexRole, "pageIndex"},
             {SelectedRole, "selected"},         {SketchRole, "sketch"},
-            {BookmarkRole, "bookmark"},         {DiffersRole, "differs"}};
+            {BookmarkRole, "bookmark"},         {DiffersRole, "differs"},
+            {AudioRole, "audio"}};
 }
 
 QString PagesModel::thumbnailUrl(int page) const {
@@ -309,6 +324,9 @@ void PagesModel::flushChanges() {
         }
     }
     changed.clear();
+    if (std::exchange(audioChanged, false) && rowCount() > 0) {
+        Q_EMIT dataChanged(index(0), index(rowCount() - 1), {AudioRole});
+    }
 }
 
 void PagesModel::documentChanged(DocumentChangeType type) {
