@@ -16,6 +16,8 @@ and editors that work on the page. Qt Gui, but no Qt Quick: the scene graph side
 | `TextEditor`, `MarkdownEditor`, `CanvasTextInput`, `MarkdownSession`, `MarkdownBoxResize`, `FindReplace`, `EmojiCompletion` | typing on the page: text boxes, Markdown on the page and beside it, find and replace |
 | `MarkdownFile`, `MarkdownImages`, `MarkdownBookmarks`, `MdImageDecoder`, `ImageFile` | `.md`/text files and image files as documents, their pictures and bookmarks |
 | `DrawnTextSelection` | the selected text of a `.md`/text file while it is read only (what `PdfElemSelection` is for a PDF page) |
+
+| `MarkdownFile`, `MarkdownImages`, `MarkdownPictures`, `MarkdownBookmarks`, `MdImageDecoder`, `ImageFile` | `.md`/text files and image files as documents, their pictures and bookmarks |
 | `StickyNotes`, `MixedSelection`, `CanvasGroups`, `CanvasStickers`, `Snip`, `TodoStamp`, `CurtainLayer`, `GeometryToolLayer`, `GeometryToolPicture`, `LaserPointerHandler` | tools and selections on the page: sticky notes, several things selected together, groups, stickers, snip, the to-do stamp, curtain, setsquare and compass, the laser pointer |
 | `PenGestures`, `ScratchOut`, `PenHover`, `HoverPointer` | pen gestures, the hover height, the pointer over the page |
 | `DarkPages`, `PagePictures`, `PageResize`, `PageRotate` | dark pages; page size and rotation changes |

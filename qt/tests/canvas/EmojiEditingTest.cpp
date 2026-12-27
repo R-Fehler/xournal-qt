@@ -309,3 +309,26 @@ TEST_F(EmojiEditingTest, completionFollowsPastesAndFormattingEdits) {
     processEvents();
     EXPECT_FALSE(view->emojiCompletion().active()) << "text selected: no suggestions";
 }
+
+/// "@" in a Markdown text offers its labels (fig. 1, A gear) as ":" offers emoji; a whole label closes the list, so
+/// Enter is a new line; an address is none.
+TEST_F(EmojiEditingTest, labelsAfterAnAt) {
+    MarkdownEditor& e = startMarkdown();
+    paste("![A gear](g.png){#fig:gear}\n\n$$E$$ {#eq:energy}\n\n# No label\n\n");
+    type("See @");
+    ASSERT_EQ(suggested(), (std::vector<std::string>{"A gear", "E"}));
+    EXPECT_EQ(view->emojiCompletion().suggestions()[0].sign, "fig.\xc2\xa0" "1");
+    type("eq");
+    EXPECT_EQ(suggested(), std::vector<std::string>{"E"});
+    key(Qt::Key_Return);
+    EXPECT_NE(e.text().find("See @eq:energy"), std::string::npos) << e.text();
+    EXPECT_TRUE(suggested().empty());
+    type(" and @GEA");  // (the words of the caption, too)
+    EXPECT_EQ(suggested(), std::vector<std::string>{"A gear"});
+    key(Qt::Key_Escape);
+    EXPECT_TRUE(suggested().empty());
+    type("R x@");
+    EXPECT_TRUE(suggested().empty());
+    type(" @fig:gear");
+    EXPECT_TRUE(suggested().empty()) << "typed whole";
+}

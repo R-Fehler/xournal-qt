@@ -13,6 +13,7 @@
 
 #include "CanvasActions.h"
 #include "CanvasView.h"
+#include "DocumentLinks.h"
 #include "session/AppContext.h"
 #include "PageSketches.h"
 #include "PagesModel.h"
@@ -350,7 +351,15 @@ void ReferenceMode::showBeside(int page) {
 
 void ReferenceMode::followLink(const QString& uri, int page) {
     const bool wiki = uri.startsWith(QLatin1String("[[")) && uri.endsWith(QLatin1String("]]"));
-    if (!uri.isEmpty() && (wiki || links::isDocumentLink(uri))) {
+    const auto link = wiki || uri.isEmpty() ? std::nullopt : links::parse(uri);
+    if (link && link->path.isEmpty() && shownSession && shownView) {  // (a place in the reference itself)
+        const links::Place place = DocumentLinks::placeIn(*shownSession, *link);
+        if (place.rect.isNull()) {
+            edits->goToPage(place.page);
+        } else {
+            shownView->jumpToRect(static_cast<size_t>(std::max(0, place.page)), place.rect);
+        }
+    } else if (wiki || link) {
         Q_EMIT openDocumentLink(uri, shownSession ? QString::fromStdString(shownSession->documentFile().string())
                                                   : QString());
     } else if (!uri.isEmpty()) {

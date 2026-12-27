@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <iterator>
 #include <regex>
 
+#include "MdHtml.h"
 #include "MdText.h"
 
 namespace xqt::md::format {
@@ -50,7 +52,10 @@ Edit combine(std::string_view t, std::vector<Op> ops, size_t anchor, size_t care
     if (ops.empty()) {
         return {caret, caret, "", anchor, caret};
     }
-    std::sort(ops.begin(), ops.end(), [](const Op& a, const Op& b) { return a.at < b.at; });
+    // (an insertion goes before a change of what is right behind it)
+    std::stable_sort(ops.begin(), ops.end(), [](const Op& a, const Op& b) {
+        return a.at != b.at ? a.at < b.at : a.len == 0 && b.len > 0;
+    });
     Edit e;
     e.from = ops.front().at;
     e.to = ops.back().at + ops.back().len;
@@ -299,6 +304,30 @@ bool emptyMarksAt(std::string_view t, size_t c, Mark m) {
 /// The start of a line's text after its marks (indentation, quote, list or heading mark).
 size_t contentStart(std::string_view t, size_t ls);
 
+/// The parts of the selection [a, b) on each of its lines, without the lines' marks and the spaces around them.
+std::vector<std::pair<size_t, size_t>> selectedParts(std::string_view t, size_t a, size_t b) {
+    std::vector<std::pair<size_t, size_t>> parts;
+    for (size_t ls = lineStart(t, a); ls <= b && ls <= t.size();) {
+        const size_t le = lineEnd(t, ls);
+        size_t from = std::max(a, contentStart(t, ls));
+        size_t to = std::min(b, le);
+        while (from < to && isSpace(t[from])) {
+            ++from;
+        }
+        while (to > from && isSpace(t[to - 1])) {
+            --to;
+        }
+        if (from < to) {
+            parts.emplace_back(from, to);
+        }
+        if (le >= t.size()) {
+            break;
+        }
+        ls = le + 1;
+    }
+    return parts;
+}
+
 Edit toggleInline(std::string_view t, size_t anchor, size_t caret, Mark m) {
     const std::string mark = markText(m);
     const size_t a = std::min(anchor, caret);
@@ -314,41 +343,23 @@ Edit toggleInline(std::string_view t, size_t anchor, size_t caret, Mark m) {
         }
         return {a, a, mark + mark, a + mark.size(), a + mark.size()};
     }
-    // The parts of the selection on each of its lines (without the lines' marks and the spaces around them)
     struct Segment {
         size_t from;
         size_t to;
         const Span* span;  // the span that has the mark already
     };
-    std::vector<LineSpans> lines;
-    std::vector<std::pair<size_t, size_t>> ranges;
-    for (size_t ls = lineStart(t, a); ls <= b && ls <= t.size();) {
-        const size_t le = lineEnd(t, ls);
-        size_t from = std::max(a, contentStart(t, ls));
-        size_t to = std::min(b, le);
-        while (from < to && isSpace(t[from])) {
-            ++from;
-        }
-        while (to > from && isSpace(t[to - 1])) {
-            --to;
-        }
-        if (from < to) {
-            ranges.emplace_back(from, to);
-            lines.push_back(scanLine(t, ls, le));
-        }
-        if (le >= t.size()) {
-            break;
-        }
-        ls = le + 1;
-    }
+    const auto ranges = selectedParts(t, a, b);
     if (ranges.empty()) {
         return {a, a, mark + mark, a + mark.size(), a + mark.size()};
     }
     std::vector<Segment> segments;
+    std::vector<LineSpans> lines;
+    lines.reserve(ranges.size());  // (the segments point into them)
     bool all = true;
     for (size_t i = 0; i < ranges.size(); ++i) {
         // (a selection with its marks: the marks are outside the trimmed range only if selected with them)
-        const Span* s = spanOver(lines[i].of(m), ranges[i].first, ranges[i].second);
+        lines.push_back(spansAround(t, ranges[i].first));
+        const Span* s = spanOver(lines.back().of(m), ranges[i].first, ranges[i].second);
         segments.push_back({ranges[i].first, ranges[i].second, s});
         all = all && s;
     }
@@ -446,6 +457,290 @@ Edit image(std::string_view t, size_t anchor, size_t caret, std::string_view pat
         return {a, b, with, a + with.size(), a + with.size()};
     }
     return {a, b, with, a + alt.size() + 4, a + with.size() - 1};  // (the placeholder selected, to be typed over)
+}
+
+// --- colour and size: <span style="…"> --------------------------------------------------------------------------------
+
+/// An HTML element of a line: its tags, and for a <span style> with a colour or a size what they are.
+struct Element {
+    Span span;
+    html::SpanStyle style;
+};
+
+/// The HTML elements of the line [ls, le) (not in code and formulas), the inner ones before the ones around them.
+std::vector<Element> elementsOf(std::string_view t, size_t ls, size_t le, const LineSpans& marks) {
+    const auto literal = [&](size_t i) {
+        const auto in = [&](const Span& s) { return s.openBegin <= i && i < s.closeEnd; };
+        return std::any_of(marks.code.begin(), marks.code.end(), in) || std::any_of(marks.math.begin(), marks.math.end(), in);
+    };
+    struct Open {
+        std::string name;
+        size_t begin;
+        size_t end;
+        html::SpanStyle style;
+    };
+    std::vector<Open> open;
+    std::vector<Element> out;
+    for (size_t i = ls; i < le; ++i) {
+        if (t[i] == '\\') {
+            ++i;
+            continue;
+        }
+        if (t[i] != '<' || literal(i)) {
+            continue;
+        }
+        char quote = 0;
+        size_t end = i + 1;
+        while (end < le && (quote || t[end] != '>')) {
+            if (quote ? t[end] == quote : (t[end] == '"' || t[end] == '\'')) {
+                quote = quote ? '\0' : t[end];
+            }
+            ++end;
+        }
+        const auto tag = end < le ? html::parseTag(t.substr(i, end + 1 - i)) : std::nullopt;
+        if (!tag) {
+            continue;
+        }
+        if (!tag->closing) {
+            const std::string* css = tag->name == "span" ? tag->attribute("style") : nullptr;
+            open.push_back({tag->name, i, end + 1, css ? html::parseStyle(*css) : html::SpanStyle{}});
+        } else if (const auto it = std::find_if(open.rbegin(), open.rend(), [&](const Open& o) { return o.name == tag->name; });
+                   it != open.rend()) {
+            out.push_back({{it->begin, it->end, i, end + 1}, it->style});
+            open.erase(std::prev(it.base()), open.end());
+        }
+        i = end;
+    }
+    return out;
+}
+
+bool has(const html::SpanStyle& s, std::string_view property) {
+    return property == "color" ? s.color.has_value() : s.size.has_value();
+}
+
+/// The opening tag of a <span> with a property of its style set, or (an empty value) gone. Empty: nothing is left of
+/// it, the span can go.
+std::string withProperty(std::string_view tag, std::string_view property, std::string_view value) {
+    static const std::regex styleAttribute(R"re((\s+)style\s*=\s*("([^"]*)"|'([^']*)'|([^\s"'>]+)))re",
+                                           std::regex::icase);
+    const std::string text(tag);
+    std::smatch m;
+    if (!std::regex_search(text, m, styleAttribute)) {
+        return text;
+    }
+    const std::string css = m[3].matched ? m[3].str() : m[4].matched ? m[4].str() : m[5].str();
+    std::string out;
+    const auto add = [&](std::string_view part) {
+        if (!blank(part)) {
+            out += (out.empty() ? "" : ";") + std::string(part.substr(part.find_first_not_of(' ')));
+        }
+    };
+    bool set = false;
+    for (size_t at = 0; at <= css.size();) {
+        const size_t end = std::min(css.find(';', at), css.size());
+        const std::string_view part = std::string_view(css).substr(at, end - at);
+        at = end + 1;
+        std::string name(part.substr(0, part.find(':')));
+        name.erase(std::remove_if(name.begin(), name.end(), isSpace), name.end());
+        std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (name != property) {
+            add(part);
+        } else if (!set && !value.empty()) {
+            add(std::string(property) + ":" + std::string(value));
+            set = true;
+        }
+    }
+    if (!set && !value.empty()) {
+        add(std::string(property) + ":" + std::string(value));
+    }
+    const std::string before = text.substr(0, static_cast<size_t>(m.position(0)));
+    const std::string after = text.substr(static_cast<size_t>(m.position(0) + m.length(0)));
+    if (out.empty()) {
+        return before == "<span" && blank(std::string_view(after).substr(0, after.size() - 1)) ? std::string()
+                                                                                              : before + after;
+    }
+    const char quote = m[4].matched ? '\'' : '"';
+    return before + m[1].str() + "style=" + quote + out + quote + after;
+}
+
+/// The marks, links and elements of a line that a <span> in it must not cross.
+std::vector<Span> allSpans(std::string_view t, size_t ls, size_t le, const LineSpans& marks,
+                           const std::vector<Element>& elements) {
+    std::vector<Span> out;
+    for (const auto* list: {&marks.bold, &marks.italic, &marks.strike, &marks.code, &marks.math}) {
+        out.insert(out.end(), list->begin(), list->end());
+    }
+    for (const Element& e: elements) {
+        out.push_back(e.span);
+    }
+    const std::string line(t.substr(ls, le - ls));
+    for (auto it = std::sregex_iterator(line.begin(), line.end(), linkPattern()); it != std::sregex_iterator(); ++it) {
+        const size_t from = ls + static_cast<size_t>(it->position(0));
+        const size_t text = ls + static_cast<size_t>(it->position(2));
+        out.push_back({from, text, text + static_cast<size_t>(it->length(2)), from + static_cast<size_t>(it->length(0))});
+    }
+    return out;
+}
+
+/// [from, to) of a line cut where something begins outside it and ends in it, or the other way round, so a <span>
+/// around each piece crosses nothing. Pieces in a formula, in code or in a link's address: none (they are not text).
+std::vector<std::pair<size_t, size_t>> pieces(std::string_view t, size_t from, size_t to, const std::vector<Span>& spans,
+                                              const LineSpans& marks, bool tableRow) {
+    for (const Span& s: spans) {  // (an end of the selection in the middle of a mark: the mark is not text)
+        if (from > s.openBegin && from < s.openEnd) {
+            from = s.openEnd;
+        }
+        if (from > s.closeBegin && from < s.closeEnd) {
+            from = s.closeEnd;
+        }
+        if (to > s.openBegin && to < s.openEnd) {
+            to = s.openBegin;
+        }
+        if (to > s.closeBegin && to < s.closeEnd) {
+            to = s.closeBegin;
+        }
+    }
+    std::vector<std::pair<size_t, size_t>> cuts;  // (what is no part of any piece)
+    for (const Span& s: spans) {
+        if (s.openBegin < from && s.closeBegin >= from && s.closeEnd <= to) {
+            cuts.emplace_back(s.closeBegin, s.closeEnd);
+        } else if (s.openBegin >= from && s.openEnd <= to && s.closeEnd > to) {
+            cuts.emplace_back(s.openBegin, s.openEnd);
+        }
+    }
+    if (tableRow) {
+        for (size_t i = from; i < to; ++i) {
+            if (t[i] == '\\') {
+                ++i;
+            } else if (t[i] == '|') {
+                cuts.emplace_back(i, i + 1);
+            }
+        }
+    }
+    std::sort(cuts.begin(), cuts.end());
+    cuts.emplace_back(to, to);
+    std::vector<std::pair<size_t, size_t>> out;
+    size_t at = from;
+    for (const auto& [begin, end]: cuts) {
+        size_t a = at;
+        size_t b = std::max(at, begin);
+        while (a < b && isSpace(t[a])) {
+            ++a;
+        }
+        while (b > a && isSpace(t[b - 1])) {
+            --b;
+        }
+        const auto literal = [&](const Span& s) { return s.openEnd <= a && b <= s.closeBegin; };
+        if (a < b && std::none_of(marks.code.begin(), marks.code.end(), literal) &&
+            std::none_of(marks.math.begin(), marks.math.end(), literal)) {
+            out.emplace_back(a, b);
+        }
+        at = std::max(at, end);
+    }
+    return out;
+}
+
+/// A property of the selection's style. `value` empty: the text's own again.
+Edit setStyle(std::string_view t, size_t anchor, size_t caret, std::string_view property, const std::string& value) {
+    const size_t a = std::min(anchor, caret);
+    const size_t b = std::max(anchor, caret);
+    const Edit nothing{caret, caret, "", anchor, caret};
+    if (stateAt(t, anchor, caret).codeBlock) {
+        return nothing;
+    }
+    const std::string opening = "<span style=\"" + std::string(property) + ":" + value + "\">";
+    const std::string_view closing = "</span>";
+    std::vector<Op> ops;
+    // An element with another value of the property, or (nothing left in it) without its tags
+    const auto change = [&](const Span& s) {
+        if (std::any_of(ops.begin(), ops.end(), [&](const Op& o) { return o.len > 0 && o.at == s.openBegin; })) {
+            return;
+        }
+        const std::string tag = withProperty(t.substr(s.openBegin, s.openEnd - s.openBegin), property, value);
+        ops.push_back({s.openBegin, s.openEnd - s.openBegin, tag});
+        if (tag.empty()) {
+            ops.push_back({s.closeBegin, s.closeEnd - s.closeBegin, ""});
+        }
+    };
+    if (a == b) {
+        const size_t ls = lineStart(t, a);
+        const size_t le = lineEnd(t, a);
+        const LineSpans marks = scanLine(t, ls, le);
+        const Element* around = nullptr;
+        const Element* styled = nullptr;
+        const auto elements = elementsOf(t, ls, le, marks);
+        for (const Element& e: elements) {
+            if (e.span.openEnd <= a && a <= e.span.closeBegin) {
+                styled = !styled && (e.style.color || e.style.size) ? &e : styled;
+                around = !around && has(e.style, property) ? &e : around;
+            }
+        }
+        // (the element that has it; else, set, the innermost one with a style: the two are one element)
+        if (const Element* e = around ? around : value.empty() ? nullptr : styled) {
+            change(e->span);
+            return combine(t, std::move(ops), anchor, caret);
+        }
+        if (value.empty()) {
+            return nothing;
+        }
+        return {a, a, opening + std::string(closing), a + opening.size(), a + opening.size()};
+    }
+    for (const auto& [partFrom, partTo]: selectedParts(t, a, b)) {
+        const size_t ls = lineStart(t, partFrom);
+        const size_t le = lineEnd(t, partFrom);
+        const LineSpans marks = scanLine(t, ls, le);
+        const auto elements = elementsOf(t, ls, le, marks);
+        const bool row = table::at(t, partFrom).has_value();
+        for (const auto& [from, to]: pieces(t, partFrom, partTo, allSpans(t, ls, le, marks, elements), marks, row)) {
+            // Elements in the piece that set it too: the new value is for all of the piece
+            const Element* exact = nullptr;
+            for (const Element& e: elements) {
+                const bool whole = e.span.openBegin <= from && from <= e.span.openEnd && to >= e.span.closeBegin &&
+                                   to <= e.span.closeEnd;
+                if (whole && (e.style.color || e.style.size) && (!exact || !has(exact->style, property))) {
+                    exact = &e;
+                }
+            }
+            for (const Element& e: elements) {
+                if (&e != exact && e.span.openBegin >= from && e.span.closeEnd <= to && has(e.style, property)) {
+                    const std::string tag = withProperty(t.substr(e.span.openBegin, e.span.openEnd - e.span.openBegin), property, "");
+                    ops.push_back({e.span.openBegin, e.span.openEnd - e.span.openBegin, tag});
+                    if (tag.empty()) {
+                        ops.push_back({e.span.closeBegin, e.span.closeEnd - e.span.closeBegin, ""});
+                    }
+                }
+            }
+            if (exact) {
+                change(exact->span);
+                continue;
+            }
+            if (!value.empty()) {
+                ops.push_back({from, 0, opening});
+                ops.push_back({to, 0, std::string(closing)});
+                continue;
+            }
+            // Its own again, in the middle of an element that sets it: the element ends before and begins again after
+            for (const Element& e: elements) {
+                if (e.span.openEnd <= from && to <= e.span.closeBegin && has(e.style, property)) {
+                    const auto all = allSpans(t, ls, le, marks, elements);
+                    const bool between = std::any_of(all.begin(), all.end(), [&](const Span& s) {
+                        return s.openBegin >= e.span.openEnd && s.closeEnd <= e.span.closeBegin && s.openBegin < from &&
+                               s.closeEnd > to;
+                    });
+                    if (between) {
+                        break;  // (in bold in it, for one: it stays)
+                    }
+                    const std::string tag(t.substr(e.span.openBegin, e.span.openEnd - e.span.openBegin));
+                    const std::string rest = withProperty(tag, property, "");
+                    ops.push_back({from, 0, std::string(closing) + rest});
+                    ops.push_back({to, 0, (rest.empty() ? "" : std::string(closing)) + tag});
+                    break;
+                }
+            }
+        }
+    }
+    // (an insertion and a change at one place: the insertion first, or behind it at an end)
+    return combine(t, std::move(ops), anchor, caret);
 }
 
 // --- line marks ------------------------------------------------------------------------------------------------------
@@ -663,6 +958,30 @@ Edit fenced(std::string_view t, size_t anchor, size_t caret, const std::string& 
     return e;
 }
 
+/// "[^3]" at a place and "[^3]: " at the end of the text, the number one more than the highest there is.
+Edit footnote(std::string_view t, size_t at) {
+    unsigned long n = 0;
+    for (size_t i = t.find("[^"); i != std::string_view::npos; i = t.find("[^", i + 2)) {
+        size_t end = i + 2;
+        while (end < t.size() && t[end] >= '0' && t[end] <= '9' && end - i < 8) {
+            ++end;
+        }
+        if (end > i + 2 && end < t.size() && t[end] == ']') {
+            n = std::max(n, std::strtoul(std::string(t.substr(i + 2, end - i - 2)).c_str(), nullptr, 10));
+        }
+    }
+    const std::string mark = "[^" + std::to_string(n + 1) + "]";
+    size_t last = t.find_last_not_of(" \t\r\n");
+    last = last == std::string_view::npos ? at : std::max(at, last + 1);
+    std::string rest = mark + std::string(t.substr(at, last - at));
+    // (below the notes that are there already: a line of theirs)
+    const std::string_view line = lineAt(t, lineStart(t, last));
+    const bool notes = line.substr(0, 2) == "[^" && line.find("]:") != std::string_view::npos && lineStart(t, last) > at;
+    rest += (notes ? "\n" : "\n\n") + mark + ": ";
+    const size_t caret = at + rest.size();
+    return {at, t.size(), rest + "\n", caret, caret};
+}
+
 Edit block(std::string_view t, size_t anchor, size_t caret, const std::string& text) {
     const auto [from, to] = blockPlace(t, std::min(anchor, caret), std::max(anchor, caret));
     return placeBlock(t, from, to, text, std::string::npos);
@@ -682,7 +1001,8 @@ std::optional<Action> actionNamed(std::string_view name) {
             {"inlineMath", Action::InlineMath}, {"bulletList", Action::BulletList}, {"numberedList", Action::NumberedList},
             {"taskList", Action::TaskList},     {"quote", Action::Quote},           {"codeBlock", Action::CodeBlock},
             {"mathBlock", Action::MathBlock},   {"rule", Action::Rule},             {"image", Action::Image},
-            {"pageBreak", Action::PageBreak}};
+            {"pageBreak", Action::PageBreak},   {"textColor", Action::TextColor},   {"textSize", Action::TextSize},
+            {"footnote", Action::Footnote}};
     for (const auto& [n, a]: names) {
         if (n == name) {
             return a;
@@ -733,6 +1053,19 @@ Edit apply(std::string_view t, size_t anchor, size_t caret, Action action, std::
             return block(t, anchor, caret, std::string(PAGE_BREAK));
         case Action::Image:
             return image(t, anchor, caret, arg);
+        case Action::Footnote:
+            return footnote(t, std::max(anchor, caret));
+        case Action::TextColor:
+        case Action::TextSize: {
+            // (only a value that is one: it goes into a tag)
+            const bool color = action == Action::TextColor;
+            const std::string value = arg.empty() ? std::string() : color ? std::string(arg) : std::string(arg) + "pt";
+            const html::SpanStyle style = html::parseStyle((color ? "color:" : "font-size:") + value);
+            if (!value.empty() && (value.find_first_of("\"'<>;") != std::string::npos || !(color ? style.color.has_value() : style.size.has_value()))) {
+                break;
+            }
+            return setStyle(t, anchor, caret, color ? "color" : "font-size", value);
+        }
     }
     return {caret, caret, "", anchor, caret};
 }
@@ -787,6 +1120,22 @@ State stateAt(std::string_view t, size_t anchor, size_t caret) {
     s.code = spanOver(spans.code, a, b) != nullptr;
     s.math = spanOver(spans.math, a, b) != nullptr;
     s.link = linkAround(t, a, b).has_value();
+    for (const Element& e: elementsOf(t, ls, l.end, spans)) {  // (the innermost first)
+        if (!(a == b ? e.span.openEnd <= a && a <= e.span.closeBegin : e.span.openBegin <= a && b <= e.span.closeEnd)) {
+            continue;
+        }
+        if (e.style.color && s.color.empty()) {
+            char text[8];
+            std::snprintf(text, sizeof text, "#%06x", static_cast<unsigned>(*e.style.color));
+            s.color = text;
+        }
+        if (e.style.size && s.size.empty()) {
+            const TextSize& size = *e.style.size;
+            char text[32];
+            std::snprintf(text, sizeof text, size.points > 0 ? "%g" : "%gem", size.points > 0 ? size.points : size.scale);
+            s.size = text;
+        }
+    }
     // In a formula block: an odd number of "$$" before the cursor in its paragraph
     size_t para = ls;
     while (para > 0 && !blank(lineAt(t, lineStart(t, para - 1)))) {

@@ -103,7 +103,13 @@ QVariantMap AppController::documentLink(const QString& uri) const {
     info.insert("name", here ? QString()
                              : !target.empty() ? QString::fromStdString(target.filename().string())
                                                : link->path.section(QLatin1Char('/'), -1));
-    info.insert("place", placeText(*link));
+    QString place = placeText(*link);
+    if (here && !link->heading.isEmpty() && session()) {
+        if (const QString name = DocumentLinks::placeIn(*session(), *link).name; !name.isEmpty()) {
+            place = name;
+        }
+    }
+    info.insert("place", place);
     return info;
 }
 
@@ -142,7 +148,8 @@ QString AppController::linkPreview(QObject* view, const QString& uri, int page, 
     const fs::path root = library && library->library() ? library->library()->root() : fs::path();
     const fs::path target = DocumentLinks::targetOf(*link, from, root, library ? library->searchIndex() : nullptr);
     if (s && (link->path.isEmpty() || (!target.empty() && target == from))) {
-        return pageText(DocumentLinks::placeIn(*s, *link).page);  // a place in this document
+        const links::Place place = DocumentLinks::placeIn(*s, *link);  // a place in this document
+        return place.name.isEmpty() ? pageText(place.page) : place.name;
     }
     if (target.empty()) {
         return tr("%1 (not found)").arg(link->path.section(QLatin1Char('/'), -1));
@@ -171,6 +178,8 @@ bool AppController::followDocumentLinkFrom(const QString& uri, const QString& ho
             // In the reference: this document beside itself (qt/self-reference), there
             referenceMode->showBeside(place.page);
             setHomeVisible(false);
+        } else if (!place.rect.isNull()) {
+            jumpToPlace(place.page, place.rect);
         } else {
             jumpToPage(place.page);
         }

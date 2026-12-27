@@ -52,6 +52,7 @@ Popup {
         {key: "touch", title: qsTr("Touch")},
         {key: "stabilizer", title: qsTr("Stabilizer")},
         {key: "documents", title: qsTr("Documents")},
+        {key: "markdown", title: qsTr("Markdown")},
         {key: "display", title: qsTr("Display")},
         {key: "search", title: qsTr("Search")},
         {key: "newPages", title: qsTr("New pages")},
@@ -182,6 +183,8 @@ Popup {
                     objectName: modelData.key + "Tab"
                     text: modelData.title
                     width: implicitWidth
+                    leftPadding: 8  // (all of them are to be seen on a laptop)
+                    rightPadding: 8
                 }
             }
         }
@@ -206,6 +209,9 @@ Popup {
 
             // --- Documents ---
             SettingsDocuments {}
+
+            // --- Markdown: what references and captions are called (qt/docs/features/md-references.md) ---
+            SettingsMarkdown {}
 
             // --- Display: the screen's calibration, so that 100 % is the size of the paper (ScreenCalibration.h) ---
             SettingsDisplay {}

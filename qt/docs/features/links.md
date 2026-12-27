@@ -25,6 +25,8 @@ A link is written as one URI that other programs also understand as far as they 
     not found, the saved page is used, with a note: "Chapter 'Prediction step' not found, opened page 12".
 - **`#heading=…&line=N`** for `.md` files: the heading's slug, like Obsidian and GitHub anchors, with its line as
   the fallback. A plain `note.md#heading` also works.
+- **Inside a Markdown text** `[…](#label)` and the references (`@fig:gear`, footnotes) lead to a label or a heading
+  of the same text ([md-references.md](md-references.md)); followed as the others, Back included.
 - Obsidian's `[[note#heading]]` is read as the same thing inside vaults.
 
 ## A page is more than its number

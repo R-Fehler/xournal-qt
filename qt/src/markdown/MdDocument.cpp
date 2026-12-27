@@ -8,7 +8,9 @@
 
 #include "md4c.h"
 
+#include "MdHtml.h"
 #include "MdRaw.h"
+#include "MdReferences.h"
 #include "MdTexDelimiters.h"
 #include "MdText.h"
 
@@ -202,7 +204,7 @@ public:
     }
 
     int enterSpan(MD_SPANTYPE type, void* detail) {
-        uint16_t flag = 0;
+        uint32_t flag = 0;
         switch (type) {
             case MD_SPAN_EM:
                 flag = Emphasis;
@@ -278,7 +280,7 @@ public:
 
     int text(MD_TEXTTYPE type, const MD_CHAR* text, MD_SIZE size) {
         Run r;
-        for (uint16_t f: spans) {
+        for (uint32_t f: spans) {
             r.flags |= f;
         }
         r.link = links.empty() ? -1 : links.back();
@@ -307,14 +309,16 @@ public:
                 r.text = decodeEntity(s);
                 break;
             case MD_TEXT_HTML:
-                r.text = std::string(s);
+                r.text = std::string(r.source != NO_SOURCE && r.sourceLength == size
+                                             ? original.substr(r.source, r.sourceLength)
+                                             : s);
                 if (stack.back()->kind != BlockKind::Html) {
                     r.flags |= Html;
                 }
                 break;
             default:
-                // (a "$" of a rewritten "\(" that md4c did not take as a formula's mark: the text as written)
-                r.text = std::string(r.source != NO_SOURCE && r.sourceLength != size
+                // (what md4c read in another form: the text as written)
+                r.text = std::string(r.source != NO_SOURCE
                                              ? original.substr(r.source, r.sourceLength)
                                              : s);
         }
@@ -392,6 +396,11 @@ private:
         r.sourceLength = toOriginal(end) - r.source;
         parsedEnd = std::max(parsedEnd, end);
         target.push_back(std::move(r));
+        for (Run& alt: img.runs) {  // (as a caption it is text: MdReferences)
+            alt.flags &= ~static_cast<uint32_t>(Image);
+            alt.link = alt.link == img.link ? -1 : alt.link;
+        }
+        doc.alts[img.link] = std::move(img.runs);
     }
 
     /// Where an image's Markdown that starts at `at` ("![") ends: after its ")" (inline), its "[label]" or its "]"
@@ -528,7 +537,7 @@ private:
     const tex::Rewritten& rewritten;
     Document doc;
     std::vector<Block*> stack;
-    std::vector<uint16_t> spans;
+    std::vector<uint32_t> spans;
     std::vector<int> links;
     /// The formula being read: its runs wait for its end (endFormula)
     struct Formula {
@@ -595,21 +604,25 @@ Document parsePlain(std::string_view source) {
     }
     return doc;
 }
-}  // namespace
 
-Document parse(std::string_view source) {
-    if (isPlain(source)) {
-        return parsePlain(source);
-    }
+/// A Markdown text as md4c reads it. `extra`: more of its flags.
+Document parseMarkdown(std::string_view source, unsigned extra) {
     // \(…\) and \[…\] (as chat apps write formulas) as $…$ and $$…$$; the places md4c reports are mapped back
     const tex::Rewritten rewritten = tex::rewrite(source);
-    const std::string_view parsed = rewritten.changed ? std::string_view(rewritten.text) : source;
+    std::string_view parsed = rewritten.changed ? std::string_view(rewritten.text) : source;
+    std::string noted;
+    if (parsed.find("[^") != std::string_view::npos) {
+        // "[^1]: …" is the target of a link "[^1]" to md4c: footnotes (MdReferences) are plain text to it, the text of
+        // the runs is taken from the source
+        noted = refs::hideFootnotes(parsed);
+        parsed = noted;
+    }
     Builder builder(parsed, source, rewritten);
     MD_PARSER parser{};
     parser.abi_version = 0;
     // GitHub: tables, ~~strike~~, task lists, bare web addresses; [[wiki links]] as in Obsidian / Zettlr; formulas
     // $…$ and $$…$$ as in Obsidian, Zettlr and GitHub (MdMath)
-    parser.flags = MD_DIALECT_GITHUB | MD_FLAG_WIKILINKS | MD_FLAG_LATEXMATHSPANS;
+    parser.flags = MD_DIALECT_GITHUB | MD_FLAG_WIKILINKS | MD_FLAG_LATEXMATHSPANS | extra;
     parser.enter_block = [](MD_BLOCKTYPE t, void* d, void* u) { return static_cast<Builder*>(u)->enterBlock(t, d); };
     parser.leave_block = [](MD_BLOCKTYPE t, void*, void* u) { return static_cast<Builder*>(u)->leaveBlock(t); };
     parser.enter_span = [](MD_SPANTYPE t, void* d, void* u) { return static_cast<Builder*>(u)->enterSpan(t, d); };
@@ -619,6 +632,35 @@ Document parse(std::string_view source) {
     };
     md_parse(parsed.data(), static_cast<MD_SIZE>(parsed.size()), &parser, &builder);
     return builder.take();
+}
+}  // namespace
+
+Document parse(std::string_view source, const refs::Numbers* numbers) {
+    if (isPlain(source)) {
+        return parsePlain(source);
+    }
+    // A front matter: blank lines to md4c, a block of its own (after the first line of a page's slice, a comment)
+    const size_t lead = source.substr(0, refs::FIRST.size()) == refs::FIRST ? text::nextLine(source, 0) : 0;
+    const size_t matter = refs::frontMatterEnd(source.substr(lead));
+    std::string body;
+    if (matter > 0) {
+        body = std::string(source);
+        std::replace_if(body.begin() + static_cast<std::ptrdiff_t>(lead),
+                        body.begin() + static_cast<std::ptrdiff_t>(lead + matter), [](char c) { return c != '\n'; }, ' ');
+    }
+    Document doc = parseMarkdown(matter > 0 ? std::string_view(body) : source, 0);
+    html::resolve(doc, [](const std::string& part) { return parseMarkdown(part, MD_FLAG_NOHTMLBLOCKS); });
+    if (matter > 0) {
+        Block b;
+        b.kind = BlockKind::FrontMatter;
+        const size_t length = matter - (source[lead + matter - 1] == '\n' ? 1 : 0);
+        b.runs.push_back(Run{std::string(source.substr(lead, length)), Html, -1, lead, length});
+        b.textBegin = lead;
+        b.textEnd = lead + length;
+        doc.root.children.insert(doc.root.children.begin() + (lead > 0 ? 1 : 0), std::move(b));
+    }
+    refs::resolve(doc, source, numbers);
+    return doc;
 }
 
 std::vector<BlockSpan> topLevelSpans(std::string_view src, const Document& doc) {

@@ -39,6 +39,10 @@ target_sources(xqt-microtex PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/microtex/math_f
 add_library(xqt-markdown STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdDocument.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdDocument.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdHtml.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdHtml.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdReferences.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdReferences.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdLayout.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdLayout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdMath.h
@@ -91,6 +95,8 @@ if(XQT_BUILD_TESTS)
     add_executable(xqt-markdown-tests
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/main.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdDocumentTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdHtmlTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdReferencesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdLayoutTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdMathTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdBoxTest.cpp

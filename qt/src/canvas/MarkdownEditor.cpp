@@ -164,6 +164,15 @@ size_t MarkdownEditor::sourceOf(size_t part, size_t local) const {
     return p.begin + std::min(p.end - p.begin, local > p.prefix ? local - p.prefix : 0);
 }
 
+std::optional<size_t> MarkdownEditor::offsetInText(const Text* box, size_t local) const {
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (box && parts[i].box == box) {
+            return sourceOf(i, local);
+        }
+    }
+    return std::nullopt;
+}
+
 std::string MarkdownEditor::shownText(size_t part) const {
     std::string s = parts[part].box ? parts[part].box->getText() : std::string();
     if (part == current && !preedit.empty()) {
@@ -1269,6 +1278,8 @@ std::string MarkdownEditor::textBeforeCursor() const {
     const size_t ls = md::text::lineStart(t, caret);
     return t.substr(ls, caret - ls) + preedit;
 }
+
+std::string MarkdownEditor::referableText() const { return md::isPlain(md.text()) ? std::string() : md.text(); }
 
 void MarkdownEditor::replaceBeforeCursor(size_t bytes, const std::string& text) {
     // (the part of the input method's text before those bytes is typed; the rest goes with them)

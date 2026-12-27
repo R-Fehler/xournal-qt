@@ -115,6 +115,7 @@
 #include "PageRotate.h"
 #include "MdBox.h"
 #include "MdPassages.h"
+#include "MdReferences.h"
 #include "session/FuzzyQuery.h"
 #include "session/TextMatch.h"
 #include "session/ArchivePdf.h"
@@ -166,6 +167,10 @@ void AppController::setUp(AppServices& services) {
     services.openDocuments().add(this);
     colors = services.colors();
     settingsView = &services.settingsView();
+    if (primary) {  // (one window for the documents of all)
+        connect(settingsView, &SettingsModel::referenceNamesChanged, this,
+                [this] { relayoutTexts([](const std::string& text) { return md::refs::mayUse(text); }); });
+    }
     toolbox = &services.toolbox();
     shortcuts = &services.shortcuts();
     library = &services.library();

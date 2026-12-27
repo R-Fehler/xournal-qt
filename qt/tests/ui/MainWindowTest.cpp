@@ -9691,6 +9691,49 @@ TEST_F(MainWindowTest, aPicturePastedBesideThePageIsKeptWithTheNotes) {
     QMetaObject::invokeMethod(panel, "close", Q_ARG(QVariant, false));
 }
 
+// The size and the colour of a text (qt/docs/features/md-editor.md): one button; its popup stays open for both, the text
+// keeps the keys; what is at the cursor is marked; "Normal" gives the text's own again. Each is one undo step.
+TEST_F(MainWindowTest, theSizeAndColourOfAText) {
+    controller->setMarkdownInPanel(false);
+    ASSERT_TRUE(controller->writeMarkdownOnPage());
+    wait(50);
+    auto* canvasItem = find<QQuickItem>("canvas");
+    auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
+    xqt::MarkdownEditor* editor = view->getMarkdownEditor();
+    ASSERT_NE(editor, nullptr);
+    type("a word");
+    key(Qt::Key_Left, Qt::ControlModifier | Qt::ShiftModifier);
+    auto* button = find<QQuickItem>("mdTextStyle");
+    ASSERT_TRUE(button->isVisible());
+    EXPECT_FALSE(button->property("checked").toBool());
+    click(button);
+    auto* popup = find<QObject>("mdTextStylePopup");
+    ASSERT_TRUE(waitOpened(popup, true));
+    EXPECT_TRUE(canvasItem->hasActiveFocus()) << "the text keeps the keys";
+    click(findItem("mdSize_18"));
+    EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt\">word</span>");
+    EXPECT_TRUE(popup->property("opened").toBool()) << "open for the colour too";
+    const QString red = controller->paletteColor(controller->colorPalette(), "warnings", false).name();
+    click(findItem("mdColor_warnings"));
+    EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt;color:" + red.toStdString() + "\">word</span>");
+    EXPECT_TRUE(button->property("checked").toBool());
+    EXPECT_TRUE(findItem("mdSize_18")->property("current").toBool());
+    EXPECT_TRUE(findItem("mdColor_warnings")->property("current").toBool());
+    if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
+        wait(1000);
+        window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT"));
+    }
+    click(findItem("mdSizeNormal"));
+    EXPECT_EQ(editor->text(), "a <span style=\"color:" + red.toStdString() + "\">word</span>");
+    editor->undo();
+    editor->undo();
+    EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt\">word</span>") << "one undo step each";
+    editor->undo();
+    EXPECT_EQ(editor->text(), "a word");
+    click(button);
+    EXPECT_TRUE(waitOpened(popup, false));
+}
+
 // A .md: the bar is there all the time (its text is written with the keyboard); a tool starts writing if needed.
 TEST_F(HomeScreenMarkdownTest, aMarkdownFileHasTheFormattingBar) {
     ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
@@ -10202,6 +10245,118 @@ TEST_F(HomeScreenMarkdownTest, removeUnusedImagesListsThemFirst) {
     xqt::SystemApps::setInstance(nullptr);
 }
 
+// The menu of a picture (qt/docs/features/md-images.md): a right click on it offers its file and a changed copy; the
+// dialog turns, crops and resizes it into a new file, which the text then shows (one undo step). A reference beside the
+// notes is for reading: only its path and its place.
+TEST_F(HomeScreenMarkdownTest, thePictureMenuGivesItsFileAndAChangedCopy) {
+    FakeSystemApps apps;
+    UseSystemApps use(apps);
+    const std::string before = "# Pictures\n\n![A gear](pics.assets/gear.png)\n\nText below.\n";
+    std::ofstream(root / "pics.md") << before;
+    QImage img(200, 100, QImage::Format_RGB32);
+    img.fill(Qt::blue);
+    fs::create_directories(root / "pics.assets");
+    const QString gear = QString::fromStdString((root / "pics.assets" / "gear.png").string());
+    ASSERT_TRUE(img.save(gear));
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "pics.md").string())));
+    wait(200);
+    const auto middleOfPicture = [&](QQuickItem* canvasItem) {
+        auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
+        const Text* box = xqt::md::boxesOf(*view->getSession().getDocument()->getPage(0)).at(0);
+        const auto column = xqt::md::boxRect(*box);
+        const double across = column.x + column.width / 2;  // (a picture with a caption is centered)
+        for (double y = 0; y < 400; y += 4) {
+            if (const auto hit = xqt::md::imageAt(*box, across, y)) {
+                const QPointF at = view->pageViewRect(0).topLeft() +
+                                   QPointF(hit->rect.x + hit->rect.width / 2, hit->rect.y + hit->rect.height / 2) *
+                                           view->getViewController().zoom();
+                return canvasItem->mapToScene(at).toPoint();
+            }
+        }
+        ADD_FAILURE() << "no picture";
+        return QPoint();
+    };
+    auto* canvasItem = find<QQuickItem>("canvas");
+    auto* menu = find<QObject>("pictureMenu");
+    const auto choose = [&](const char* entry) {
+        QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, middleOfPicture(canvasItem));
+        ASSERT_TRUE(waitOpened(menu, true));
+        EXPECT_FALSE(find<QObject>("contextPill")->property("opened").toBool()) << "one menu";
+        auto* item = findItem(entry);
+        ASSERT_NE(item, nullptr) << entry;
+        ASSERT_TRUE(item->isVisible()) << entry;
+        click(item);
+        ASSERT_TRUE(waitOpened(menu, false));
+    };
+    choose("pictureCopyPath");
+    EXPECT_EQ(QGuiApplication::clipboard()->text(), gear);
+    choose("pictureShowInFileManager");
+    EXPECT_EQ(apps.shown, QStringList{gear});
+    choose("pictureOpenWith");
+    EXPECT_EQ(apps.opened, QStringList{gear});
+    EXPECT_FALSE(find<QObject>("pictureShowInLibrary")->property("offered").toBool()) << "the library shows no name.assets folder";
+
+    // That app saves it anew: the page shows it, the .md is not changed by it
+    QImage taller(100, 200, QImage::Format_RGB32);
+    taller.fill(Qt::red);
+    ASSERT_TRUE(taller.save(gear));
+    until([&] {
+        const std::string text = controller->tabManager().currentSession()->currentText();
+        const auto rects = xqt::md::imageRects(xqt::md::layout(xqt::md::parse(text), {}));
+        return !rects.empty() && rects[0].rect.height > rects[0].rect.width;
+    });
+    EXPECT_FALSE(controller->tabManager().currentSession()->isModified());
+
+    // Turned right, the lower half dragged away, half as wide
+    choose("pictureEdit");
+    auto* dialog = find<QObject>("pictureEditDialog");
+    ASSERT_TRUE(waitOpened(dialog, true));
+    wait(400);  // (it has come up: its buttons stay where they are)
+    EXPECT_FALSE(findItem("pictureEditSave")->isEnabled()) << "nothing changed yet";
+    click(findItem("pictureEditTurnRight"));  // (100 x 200 -> 200 x 100)
+    ASSERT_EQ(dialog->property("turns").toInt(), 1);
+    wait(50);
+    auto* stage = findItem("pictureEditStage");
+    auto* bottom = findItem("pictureEditBottom");
+    ASSERT_NE(stage, nullptr);
+    ASSERT_NE(bottom, nullptr);
+    const QPoint grip = bottom->mapToScene(QPointF(bottom->width() / 2, bottom->height() / 2)).toPoint();
+    const QPoint half = grip - QPoint(0, static_cast<int>(stage->height() / 2));
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, grip);
+    QTest::mouseMove(window, (grip + half) / 2);
+    QTest::mouseMove(window, half);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, half);
+    wait(50);
+    if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
+        window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT"));
+    }
+    EXPECT_NEAR(dialog->property("newHeight").toInt(), 50, 2);
+    dialog->setProperty("wantedWidth", 100);
+    click(findItem("pictureEditSave"));
+    ASSERT_TRUE(waitOpened(dialog, false));
+    const QImage made(QString::fromStdString((root / "pics.assets" / "gear (2).png").string()));
+    ASSERT_FALSE(made.isNull());
+    EXPECT_EQ(made.width(), 100);
+    EXPECT_NEAR(made.height(), 25, 1);
+    EXPECT_EQ(QImage(gear).size(), QSize(100, 200)) << "the old one stays";
+    const std::string after = "# Pictures\n\n![A gear](pics.assets/gear%20%282%29.png)\n\nText below.\n";
+    EXPECT_EQ(controller->tabManager().currentSession()->currentText(), after);
+    controller->undo();
+    EXPECT_EQ(controller->tabManager().currentSession()->currentText(), before);
+
+    // Beside another document, for reading: its path and where it is, nothing that changes it
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "kalman.md").string())));
+    ASSERT_TRUE(controller->openAsReference(QString::fromStdString((root / "pics.md").string())));
+    wait(300);
+    auto* referenceCanvas = findItem("referenceCanvas");
+    ASSERT_NE(referenceCanvas, nullptr);
+    QTest::mouseClick(window, Qt::RightButton, Qt::NoModifier, middleOfPicture(referenceCanvas));
+    ASSERT_TRUE(waitOpened(find<QObject>("referencePictureMenu"), true));
+    EXPECT_TRUE(findItem("referencePictureCopyPath")->isVisible());
+    EXPECT_FALSE(find<QObject>("referencePictureEdit")->property("offered").toBool());
+    EXPECT_FALSE(find<QObject>("referencePictureOpenWith")->property("offered").toBool());
+}
+
 // Emoji on the page: ":smi" typed in a text box (an ordinary one, of Xournal++) shows the suggestions below the cursor,
 // a tap takes one; the emoji button (shown while writing) opens the picker, whose search finds by name and puts the
 // emoji at the cursor.
@@ -10269,6 +10424,39 @@ TEST_F(MainWindowTest, emojiSuggestionsAndPickerWhileWritingOnThePage) {
     key(Qt::Key_Escape);
     EXPECT_EQ(view->getTextEditor(), nullptr);
     EXPECT_FALSE(button->isVisible());
+}
+
+// The Markdown editor beside the page offers the labels of its text after "@" (qt/docs/features/md-references.md).
+TEST_F(MainWindowTest, labelsInTheMarkdownEditorBesideThePage) {
+    controller->setMarkdownInPanel(true);
+    controller->selectTool("text");
+    auto* panel = find<QQuickItem>("markdownPanel");
+    auto* area = find<QQuickItem>("markdownArea");
+    auto* canvasItem = find<QQuickItem>("canvas");
+    auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
+    ASSERT_NE(view, nullptr);
+    const QPointF at = view->pageViewRect(0).topLeft() + QPointF(150, 300) * view->getViewController().zoom();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, canvasItem->mapToScene(at).toPoint());
+    until([&] { return panel->isVisible(); });
+    ASSERT_TRUE(area->hasActiveFocus());
+    const QString labels = "# Method {#sec:method}\n\n![A gear](gear.png){#fig:gear}\n\n![Its shaft](shaft.png){#fig:shaft}\n\n";
+    area->setProperty("text", labels);
+    area->setProperty("cursorPosition", labels.size());
+    auto* list = findItem("markdownEmojiSuggestions");
+    ASSERT_NE(list, nullptr);
+    type("See @fig");
+    until([&] { return list->isVisible(); });
+    ASSERT_TRUE(list->isVisible());
+    wait(50);
+    if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
+        window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT"));
+    }
+    key(Qt::Key_Down);
+    key(Qt::Key_Return);
+    EXPECT_EQ(area->property("text").toString(), labels + "See @fig:shaft");
+    EXPECT_FALSE(list->isVisible());
+    key(Qt::Key_Return);
+    EXPECT_EQ(area->property("text").toString(), labels + "See @fig:shaft\n") << "typed whole: Enter is a new line";
 }
 
 // The Markdown editor beside the page: the same suggestions (Down, Enter), the picker, and the arrows and Backspace

@@ -44,8 +44,10 @@
 #include "audio/DocumentAudio.h"
 #include "DocumentLink.h"
 #include "MdBox.h"
+#include "MdReferences.h"
 #include "PageBookmarks.h"
 #include "StickyNote.h"
+#include "TextDocument.h"
 #include "config.h"
 
 namespace xqt::HybridPdf {
@@ -114,7 +116,15 @@ protected:
     void visitLayer(XmlNode* page, const Layer* l) override {
         SaveHandler::visitLayer(page, l);
         if (current < layers.size()) {
-            layers[current].push_back(hashOfNode((page->*&XmlAccess::children).back().get()));
+            uint64_t hash = hashOfNode((page->*&XmlAccess::children).back().get());
+            if (md::holdsBoxes(*l)) {  // (names the user chose are drawn, and are not in the text: Settings → Markdown)
+                for (const Element* e: l->getElementsView()) {
+                    if (e->getType() == ELEMENT_TEXT) {
+                        hash = fileio::fnv1a(md::refs::namesIn(static_cast<const Text*>(e)->getText()), hash);
+                    }
+                }
+            }
+            layers[current].push_back(hash);
         }
     }
 
@@ -306,6 +316,7 @@ Prepared prepare(Document& doc, const std::string& pdfName, const fs::path& work
         cairo_set_font_options(cr, fontOptions);
         cairo_font_options_destroy(fontOptions);
         size_t drawn = 0;
+        std::optional<TextDocument::Anchors> anchors;  // (made when a text has a link to a place in the document)
         for (size_t i = 0; i < doc.getPageCount(); ++i) {
             PageRef p = doc.getPage(i);
             PageSpec spec;
@@ -388,7 +399,26 @@ Prepared prepare(Document& doc, const std::string& pdfName, const fs::path& work
                             // Its links, for other viewers (/Link annotations)
                             for (const md::LinkHit& hit: md::linkBoxes(*text)) {
                                 LinkSpec link;
-                                if (linkFor(hit, linkFolder, link, linkMap)) {
+                                bool leads = false;
+                                if (!hit.wiki && hit.target.size() > 1 && hit.target[0] == '#') {
+                                    // "#fig:gear", "#page=3": in this document
+                                    if (!anchors) {
+                                        anchors.emplace(doc);
+                                    }
+                                    const auto here = links::parse(QString::fromStdString(hit.target));
+                                    if (const auto place = anchors->find(hit.target)) {
+                                        link.destPage = static_cast<int>(place->page);
+                                        link.destY = std::max(0.0, place->rect.y - 6);
+                                        leads = true;
+                                    } else if (here && here->page > 0 && static_cast<size_t>(here->page) <= doc.getPageCount()) {
+                                        link.destPage = here->page - 1;
+                                        link.destY = 0;
+                                        leads = true;
+                                    }
+                                } else {
+                                    leads = linkFor(hit, linkFolder, link, linkMap);
+                                }
+                                if (leads) {
                                     link.page = i;
                                     link.x0 = hit.x;
                                     link.y0 = hit.y;

@@ -532,13 +532,15 @@ Parses (md4c), lays out (Pango), paginates and draws (cairo) Markdown text, with
 
 **Where**: [`qt/src/markdown/`](../../src/markdown/). **Target**: `xqt-markdown`. **Kind**: xournal-qt module.
 
-**Docs**: [markdown/README.md](../../src/markdown/README.md), [markdown-boxes.md](../features/markdown-boxes.md).
+**Docs**: [markdown/README.md](../../src/markdown/README.md), [markdown-boxes.md](../features/markdown-boxes.md), [md-references.md](../features/md-references.md).
 
 | Key class or file | What |
 | --- | --- |
 | [`MdDocument`](../../src/markdown/MdDocument.h) | a parsed text as blocks of formatted runs |
 | [`MdLayout`](../../src/markdown/MdLayout.h) | laid out for a width, drawn with cairo |
 | [`MdBox`](../../src/markdown/MdBox.h) | Markdown boxes on pages; sets the hooks of model/MarkdownText.h |
+| [`MdHtml`](../../src/markdown/MdHtml.h) | the small set of HTML that is drawn |
+| [`MdReferences`](../../src/markdown/MdReferences.h) | numbers, references to them, footnotes |
 | [`MdMath`](../../src/markdown/MdMath.h) | formulas by MicroTeX |
 
 Depends on:

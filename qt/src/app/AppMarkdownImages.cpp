@@ -1,16 +1,19 @@
 /*
- * xournal-qt: web pictures of Markdown texts (qt/docs/features/md-images.md, "Web images"). A picture at an https://
+ * xournal-qt: pictures of Markdown texts opened in another program (qt/docs/features/md-images.md, "The menu of a
+ * picture"), and those from the web ("Web images"). A picture at an https://
  * address is never fetched unasked: its "Load image" asks the window (webImageRequested), which shows the whole
  * address, and loadWebImage() fetches it through NetFetch (opt-in: `networkAccess`) into the app cache only. The texts
  * that show it are laid out again.
  *
  * @license GNU GPLv2 or later
  */
+#include <algorithm>
 #include <mutex>
 
 #include <QFileInfo>
 #include <QImage>
 #include <QPointer>
+#include <QTimer>
 #include <QUrl>
 
 #include "control/settings/Settings.h"
@@ -92,8 +95,53 @@ bool AppController::loadWebImage(const QString& address) {
     return true;
 }
 
+bool AppController::openPicture(const QString& file, const QString& link) {
+    if (!openWithSystemApp(file)) {
+        return false;
+    }
+    if (!pictureWatcher) {
+        pictureWatcher = std::make_unique<QFileSystemWatcher>();
+        connect(pictureWatcher.get(), &QFileSystemWatcher::fileChanged, this, [this](const QString& changed) {
+            // (a program may write it in several steps, or as a new file under the old name: looked at once it is done,
+            // and watched again)
+            QTimer::singleShot(300, this, [this, changed] {
+                const auto it = std::find_if(openedPictures.begin(), openedPictures.end(),
+                                             [&](const auto& p) { return p.first == changed; });
+                if (it == openedPictures.end() || !QFileInfo::exists(changed)) {
+                    return;
+                }
+                if (!pictureWatcher->files().contains(changed)) {
+                    pictureWatcher->addPath(changed);
+                }
+                md::images::changed();
+                relayoutPictures(it->second.toStdString());
+                for (DocumentSession* s: appServices->openDocuments().all()) {
+                    if (const md::images::Root* root = s->imageRootOf();
+                        root && !root->assetsDir.empty() &&
+                        changed.startsWith(QString::fromStdString(root->assetsDir) + QLatin1Char('/'))) {
+                        s->setUnsaved();  // (nothing for a .md: its pictures are files next to it)
+                    }
+                }
+            });
+        });
+    }
+    std::erase_if(openedPictures, [&](const auto& p) { return p.first == file; });
+    openedPictures.emplace_back(file, link);
+    if (openedPictures.size() > WATCHED_PICTURES) {
+        pictureWatcher->removePath(openedPictures.front().first);
+        openedPictures.erase(openedPictures.begin());
+    }
+    if (!pictureWatcher->files().contains(file)) {
+        pictureWatcher->addPath(file);
+    }
+    return true;
+}
+
 void AppController::relayoutPictures(const std::string& link) {
-    // Every open document (all windows): its Markdown texts that show this picture are laid out again and drawn
+    relayoutTexts([&](const std::string& text) { return text.find(link) != std::string::npos; });
+}
+
+void AppController::relayoutTexts(const std::function<bool(const std::string&)>& shows) {
     for (DocumentSession* s: appServices->openDocuments().all()) {
         Document* doc = s->getDocument();
         if (!doc) {
@@ -101,17 +149,17 @@ void AppController::relayoutPictures(const std::string& link) {
         }
         for (size_t p = 0; p < doc->getPageCount(); ++p) {
             const PageRef page = doc->getPage(p);
-            bool shows = false;
+            bool changed = false;
             {
                 std::unique_lock lock(*doc);
                 for (Text* text: md::boxesOf(*page)) {  // (the Markdown layer's and the sticky notes' texts)
-                    if (text->getText().find(link) != std::string::npos) {
-                        text->setText(text->getText());  // (its size again: the picture's)
-                        shows = true;
+                    if (shows(text->getText())) {
+                        text->setText(text->getText());  // (its size again)
+                        changed = true;
                     }
                 }
             }
-            if (shows) {
+            if (changed) {
                 page->firePageChanged();
                 s->firePageChanged(p);
             }

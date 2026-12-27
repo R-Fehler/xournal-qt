@@ -129,9 +129,10 @@ std::optional<Link> parse(const QString& written) {
     const QString fragment = hash < 0 ? QString() : target.mid(hash + 1);
     link.path = decode(path);
     if (link.path.isEmpty()) {
-        // This document: only with a place in it ("#page=5"); "#anchor" is a heading of the same text
+        // This document: only with a place in it: "#page=5"; "#anchor", a heading or a label of its text ("#fig:gear")
         if (!fragment.contains(QLatin1Char('='))) {
-            return std::nullopt;
+            link.heading = decode(fragment);
+            return link.heading.isEmpty() ? std::nullopt : std::optional<Link>(link);
         }
         readFragment(fragment, link);
         return link.wholeDocument() ? std::nullopt : std::optional<Link>(link);

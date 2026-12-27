@@ -68,6 +68,11 @@ Block B (`qt/sidebar`), built:
   [toolbox.md](qt/docs/features/toolbox.md), [zen.md](qt/docs/features/zen.md) and
   [adaptive-layout.md](qt/docs/features/adaptive-layout.md)).
 
+- [x] Block D, Markdown that can carry a paper ([md-references.md](qt/docs/features/md-references.md),
+  [md-images.md](qt/docs/features/md-images.md)): size and color, a small set of HTML, numbers, references and footnotes
+  as in Pandoc, the menu of a picture. Left: the points under "Markdown and text" below, the device checks in the
+  feature docs.
+
 ### Noted, not picked for 2027-01 (the author's notes of 2026-12-27; kept so nothing is lost)
 
 Picked or not on the author's picker page; move a point into a block when it is picked.
@@ -332,6 +337,9 @@ Rerun a failure alone before calling it a flake; harden a test by waiting for th
 - [ ] Find and replace in plain (non-Markdown) text boxes; a phrase across formatting marks ("a **b**").
 - [ ] Citations: look-up in the Markdown source panel; `.bib` files.
 - [ ] Table column widths can differ per page of a table split over pages.
+- [ ] Numbers and references in Markdown, what is left: the numbers in the outline and the chapters, links in a PDF
+  exported without notes, `{width=50%}` of a picture, footnotes of several paragraphs, subfigures, the names of
+  references from the front matter (pandoc-crossref's `figPrefix`), a table of contents.
 
 ### Tools and canvas
 - [ ] Pen styles: change the line style or filling of a selection; a fill color for the highlighter.

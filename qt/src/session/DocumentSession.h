@@ -358,6 +358,9 @@ public:
     /// A new document made from another file ("Edit as notes" of a .md): saving suggests `file` (e.g. "name.xopp" next
     /// to the .md), the tab is titled so, and it counts as modified until it is saved (its content is nowhere else).
     void setMadeFrom(const fs::path& suggestion);
+    /// Something the file carries changed without an undo step (a picture edited in another program): it counts as
+    /// modified until it is saved. Nothing for a `.md` (its pictures are files next to it).
+    void setUnsaved();
     /// Where the text of a tab is written for crash recovery (autosave, crash): plain text files in the cache.
     static fs::path textAutosavePath(qint64 pid, quint64 serial);
     static fs::path textEmergencyPath(qint64 pid, quint64 serial);
@@ -699,7 +702,7 @@ private:
     bool textSource = false;
     fs::path madeSuggestion;  ///< setMadeFrom
     std::string untitled;     ///< setUntitledName
-    bool madeUnsaved = false;
+    bool madeUnsaved = false;  ///< something in it changed that is no undo step (setMadeFrom, setUnsaved)
     std::string lastAutosavedText;
     /// filesOnDisk() as read or written last (size, time, a sample of the content)
     struct DiskStamp {

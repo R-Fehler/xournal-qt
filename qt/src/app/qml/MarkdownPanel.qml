@@ -78,19 +78,21 @@ Pane {
     property string emojiDismissed: ""
     function updateEmoji() {
         const pos = area.cursorPosition
-        const name = area.selectedText === "" ? Emoji.typedShortcode(area.text.substring(lineStart(pos), pos) + area.preeditText) : ""
+        const before = area.selectedText === "" ? area.text.substring(lineStart(pos), pos) + area.preeditText : ""
+        const shortcode = Emoji.typedShortcode(before)
+        const name = shortcode !== "" ? ":" + shortcode : Emoji.typedReference(before)  // (":smi", "@fig:ge")
         if (name === emojiQuery) return
         emojiQuery = name
         if (emojiDismissed !== "" && !name.startsWith(emojiDismissed)) emojiDismissed = ""
-        emojiSuggestions = name !== "" && emojiDismissed === "" ? Emoji.completions(name) : []
+        emojiSuggestions = name !== "" && emojiDismissed === "" ? (shortcode !== "" ? Emoji.completions(shortcode) : Emoji.labels(area.text, name)) : []
         emojiCurrent = 0
     }
     /// Suggestion `index` in place of the shortcode typed
     function chooseEmoji(index) {
-        const e = emojiSuggestions[index].emoji
+        const e = emojiSuggestions[index].text || emojiSuggestions[index].emoji
         Qt.inputMethod.commit()
         const pos = area.cursorPosition
-        const from = pos - emojiQuery.length - 1
+        const from = pos - emojiQuery.length
         area.remove(from, pos)
         area.insert(from, e)
         area.cursorPosition = from + e.length

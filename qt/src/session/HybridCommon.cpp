@@ -182,6 +182,9 @@ std::string hashOf(QPDFObjectHandle annot) {
     canonical(out, annot.getKey("/InkList"), 10);
     out << '|';
     canonical(out, annot.getKey("/C"), 1000);
+    if (annot.getKey("/Subtype").isNameAndEquals("/Link") && annot.getKey("/A").isDictionary()) {
+        out << '|' << annot.getKey("/A").unparseResolved();  // (where it leads: it may change where the link stays)
+    }
     return fileio::hex16(fileio::fnv1a(out.str()));
 }
 

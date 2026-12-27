@@ -2154,7 +2154,11 @@ void CanvasView::jumpToRect(size_t page, QRectF rect) {
     if (page >= pages.size()) {
         return;
     }
-    rememberPlaceBefore(page);
+    const QRectF p = layout.pageRect(page, viewController.zoom());
+    const QPointF there = p.topLeft() + rect.topLeft() * viewController.zoom();
+    if (const NavPoint here = currentPlace(); here.page && !viewController.visibleContentRect().contains(there)) {
+        pushPlace(here);  // (also from another place of the same page: a text on one continuous page)
+    }
     setCurrentPageNo(page);
     viewController.scrollToPageRect(page, rect.adjusted(-20, -40, 20, 40));
 }

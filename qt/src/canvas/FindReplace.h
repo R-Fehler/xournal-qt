@@ -32,6 +32,7 @@ namespace xqt {
 
 class CanvasView;
 class DocumentSession;
+class MarkdownSession;
 
 namespace replace {
 
@@ -44,6 +45,9 @@ struct Target {
 /// The texts of a document find and replace changes, in page order (none for a text file that is read-only). Takes
 /// the document's lock (shared).
 std::vector<Target> targets(DocumentSession& session);
+
+/// Start a Markdown session on a target; false if it is not there any more.
+bool begin(DocumentSession& session, MarkdownSession& md, const Target& target);
 
 /// The document has text find and replace can change.
 bool canReplace(DocumentSession& session);

@@ -146,7 +146,7 @@ void annotateLinks(QPDF& out, const Prepared& prep, const std::vector<QPDFObject
     for (const LinkSpec& l: prep.links) {
         QPDFObjectHandle pageObj = order.at(l.page);
         std::string nm;
-        QPDFObjectHandle annot = linkDict(l, ++perPage[l.page], pageObj, prep, nm);
+        QPDFObjectHandle annot = linkDict(l, ++perPage[l.page], order, prep, nm);
         hashes.replaceKey("/" + nm, QPDFObjectHandle::newString(hashOf(annot)));
         appendAnnot(pageObj, out.makeIndirectObject(annot));
     }
@@ -278,7 +278,9 @@ std::string drawnSigOf(QPDFObjectHandle page) {
     return sig.isString() ? sig.getStringValue() : std::string();
 }
 
-QPDFObjectHandle linkDict(const LinkSpec& l, int number, QPDFObjectHandle pageObj, const Prepared& prep, std::string& nm) {
+QPDFObjectHandle linkDict(const LinkSpec& l, int number, const std::vector<QPDFObjectHandle>& pages, const Prepared& prep,
+                          std::string& nm) {
+    QPDFObjectHandle pageObj = pages.at(l.page);
     QPDFPageObjectHelper page(pageObj);
     const double h = prep.pages[l.page].height;
     // Page coordinates (y down) onto the base page, as the drawing is placed (its crop box)
@@ -301,6 +303,17 @@ QPDFObjectHandle linkDict(const LinkSpec& l, int number, QPDFObjectHandle pageOb
     if (!l.uri.empty()) {
         action.replaceKey("/S", QPDFObjectHandle::newName("/URI"));
         action.replaceKey("/URI", QPDFObjectHandle::newString(l.uri));
+    } else if (l.destY) {  // a place in this PDF
+        QPDFObjectHandle there = pages.at(static_cast<size_t>(l.destPage));
+        const QPDFObjectHandle::Rectangle box = QPDFPageObjectHelper(there).getCropBox().getArrayAsRectangle();
+        QPDFObjectHandle dest = QPDFObjectHandle::newArray();
+        dest.appendItem(there);
+        dest.appendItem(QPDFObjectHandle::newName("/XYZ"));
+        dest.appendItem(QPDFObjectHandle::newNull());  // (its left end and the zoom stay)
+        dest.appendItem(real1(box.lly + prep.pages.at(static_cast<size_t>(l.destPage)).height - *l.destY));
+        dest.appendItem(QPDFObjectHandle::newNull());
+        action.replaceKey("/S", QPDFObjectHandle::newName("/GoTo"));
+        action.replaceKey("/D", dest);
     } else {
         action.replaceKey("/S", QPDFObjectHandle::newName("/GoToR"));
         action.replaceKey("/F", QPDFObjectHandle::newUnicodeString(l.file));

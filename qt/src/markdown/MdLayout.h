@@ -54,7 +54,7 @@ struct SourceMap {
     int length = 0;
     size_t source = NO_SOURCE;
     size_t sourceLength = 0;
-    uint16_t flags = 0;
+    uint32_t flags = 0;
 };
 
 /// A formula ($…$, $$…$$) in the text of an item: bytes [start, start + length) of its Pango layout's text. A formula
@@ -68,6 +68,7 @@ struct MathSpan {
     std::string error;    ///< empty when it is drawn
     double inkX = 0;      ///< where it is drawn in its line's room (a display formula is centered in a whole line)
     double inkWidth = 0;
+    std::string number;   ///< of one with a label: "(2)", drawn at the right end of its line
 };
 
 /// A picture (![alt](path)) in the text of an item: bytes [start, start + length) of its Pango layout's text. One
@@ -85,6 +86,8 @@ struct ImageSpan {
     double width = 0;       ///< drawn: its size (points)
     double height = 0;
     double descent = 0;     ///< how far it goes below the baseline
+    size_t source = NO_SOURCE;  ///< where it is written: "![…](…)"
+    size_t sourceLength = 0;
 };
 
 /// One thing to draw, in box coordinates (top left of the box at 0, 0).
@@ -189,6 +192,8 @@ struct ImageHit {
     std::string link;
     Rect rect;
     bool drawn = false;
+    size_t source = NO_SOURCE;  ///< where it is written in the text: "![…](…)" (NO_SOURCE: not known)
+    size_t sourceLength = 0;
 };
 std::vector<ImageHit> imageRects(const Layout& layout);
 /// Where a range of the source, [begin, end), is drawn (box coordinates): a rectangle per line of each text it is in.

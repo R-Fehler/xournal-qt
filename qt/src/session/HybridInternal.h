@@ -163,6 +163,7 @@ struct LinkSpec {
     std::string uri;                         ///< a web or mail address, or
     std::string file;                        ///< a PDF, relative to the PDF written
     int destPage = 0;                        ///< its page (0-based)
+    std::optional<double> destY;             ///< no `file`: this PDF, so far down the page (page coordinates)
 };
 
 /// The drawings an existing file has already (by their sig): prepare() does not draw them again.
@@ -217,7 +218,9 @@ void markDrawn(QPDFObjectHandle page, const std::string& sig);
 std::string drawnSigOf(QPDFObjectHandle page);
 
 /// A link of a Markdown box as our /Link annotation on its base page (a direct dictionary), and its name.
-QPDFObjectHandle linkDict(const LinkSpec& l, int number, QPDFObjectHandle pageObj, const Prepared& prep, std::string& nm);
+/// `pages`: the pages of the PDF in the document's order (for a link to one of them).
+QPDFObjectHandle linkDict(const LinkSpec& l, int number, const std::vector<QPDFObjectHandle>& pages, const Prepared& prep,
+                          std::string& nm);
 
 /// The marker's record of a layer: what its drawing shows, the drawing, and its annotation (null in an archive PDF). An
 /// incremental save keeps what did not change without reading the pages (see Appending).

@@ -322,6 +322,7 @@ set(XQT_QML_FILES
     src/app/qml/SettingsShortcuts.qml
     src/app/qml/SettingsPlugins.qml
     src/app/qml/SettingsHelp.qml
+    src/app/qml/SettingsMarkdown.qml
     src/app/qml/ModelLicenceDialog.qml
     src/app/qml/TabOverview.qml
     src/app/qml/SearchBar.qml
@@ -392,6 +393,8 @@ set(XQT_QML_FILES
     src/app/qml/ChapterDialog.qml
     src/app/qml/ContextPill.qml
     src/app/qml/PdfTextHandles.qml
+    src/app/qml/PictureEditDialog.qml
+    src/app/qml/PictureMenu.qml
     src/app/qml/GeometryPill.qml
     src/app/qml/CurtainPill.qml
     src/app/qml/PrintDialog.qml
@@ -423,6 +426,7 @@ set(XQT_QML_FILES
     src/app/qml/ToolCycleButton.qml
     src/app/qml/MarkdownFormatBar.qml
     src/app/qml/MarkdownTableEditor.qml
+    src/app/qml/MarkdownTextStyle.qml
     src/app/qml/LookUpMenu.qml
     src/app/qml/WebConfirm.qml
     src/app/qml/WebImageConfirm.qml

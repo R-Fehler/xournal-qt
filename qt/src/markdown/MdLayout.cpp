@@ -18,6 +18,7 @@
 #include "MdImages.h"
 #include "MdMath.h"
 #include "MdRaw.h"
+#include "MdReferences.h"
 #include "MdText.h"
 
 namespace xqt::md {
@@ -35,10 +36,19 @@ constexpr Color MATH_ERROR(0xc6, 0x28, 0x28);  // (a formula that cannot be laid
 constexpr Color IMAGE_ERROR(0xc6, 0x28, 0x28);  // (the path of a picture that is not there)
 constexpr Color IMAGE_ERROR_BACKGROUND(0xfd, 0xec, 0xea);
 constexpr Color BUTTON_BACKGROUND(0xe3, 0xec, 0xfb);  // ("Load image" of a web picture)
+constexpr Color HIGHLIGHT_BACKGROUND(0xff, 0xf1, 0x9c);  // (<mark>)
 
 constexpr double LINE_SPACING = 1.25;
 constexpr double CODE_LINE_SPACING = 1.15;
 constexpr double PLAIN_LINE_SPACING = 1.2;
+/// <sub> and <sup>: their size and how far below and above the line they are (of the text's size), as TeX's.
+constexpr double SCRIPT_SCALE = 0.7;
+constexpr double SUBSCRIPT_DROP = 0.16;
+constexpr double SUPERSCRIPT_RISE = 0.36;
+/// The text of a caption (of the body's size).
+constexpr double CAPTION_SCALE = 0.92;
+/// The text of a footnote.
+constexpr double FOOTNOTE_SCALE = 0.85;
 
 guint16 u16(uint8_t c) { return static_cast<guint16>(c * 257); }
 
@@ -167,6 +177,12 @@ PictureSize pictureSize(const images::Info& info, double fontSize, double column
     return p;
 }
 
+/// The size of a run's text in a text of a size: its <span style="font-size: …">, smaller as a sub- or superscript.
+double sizeOf(const Run& r, double textSize) {
+    const double size = (r.size.points > 0 ? r.size.points : textSize) * r.size.scale;
+    return r.flags & (Subscript | Superscript) ? size * SCRIPT_SCALE : size;
+}
+
 struct Ctx {
     Color color;
     bool tight = false;  ///< in a tight list: no space between paragraphs
@@ -177,6 +193,12 @@ double pangoWidth(PangoLayout* l) {
     PangoRectangle logical;
     pango_layout_get_extents(l, nullptr, &logical);
     return logical.width / static_cast<double>(PANGO_SCALE);
+}
+/// Where its text ends on the right (a centered text starts to the right of the layout's left end).
+double pangoRight(PangoLayout* l) {
+    PangoRectangle logical;
+    pango_layout_get_extents(l, nullptr, &logical);
+    return (logical.x + logical.width) / static_cast<double>(PANGO_SCALE);
 }
 double pangoHeight(PangoLayout* l) {
     PangoRectangle logical;
@@ -299,9 +321,16 @@ public:
             if (blocks.empty()) {
                 rawBlock(nullptr, 0, source.size(), c);  // (an empty text: a line for the cursor)
             } else {
-                rawSpan = spans[rawBlockIndex];
-                if (rawBlockIndex == 0) {
-                    rawSpan.begin = 0;  // (blank lines before the first block are its)
+                // (blank lines before the first block are its; the line with a page's numbers is not to be seen)
+                const size_t lead = source.substr(0, refs::FIRST.size()) == refs::FIRST ? text::nextLine(source, 0) : 0;
+                if (lead > 0 && rawBlockIndex == 0 && blocks.size() > 1) {
+                    rawBlockIndex = 1;
+                    rawEnd = spans.size() > 2 ? spans[2].begin : source.size();
+                }
+                if (rawBlockIndex == (lead > 0 ? 1U : 0U)) {
+                    rawSpan = {lead, spans[rawBlockIndex].end};
+                } else {
+                    rawSpan = spans[rawBlockIndex];
                 }
             }
         }
@@ -458,7 +487,17 @@ private:
             const uint32_t n = static_cast<uint32_t>(r.text.size());
             add(&n, sizeof n);
             add(&r.flags, sizeof r.flags);
+            if (r.flags & Styled) {
+                add(&r.color, sizeof r.color);
+                add(&r.size.points, sizeof r.size.points);
+                add(&r.size.scale, sizeof r.size.scale);
+            }
             key += r.text;
+            if (!r.number.empty()) {
+                key += '\0';
+                key += r.number;
+                key += '\0';
+            }
             if (drawsPicture(r)) {
                 pictures[k] = images::info(out.links[static_cast<size_t>(r.link)]);
                 key += '\0';
@@ -554,11 +593,12 @@ private:
         std::vector<Run> out;
         out.reserve(runs.size());
         for (const Run& r: runs) {
-            const uint16_t kind = Math | DisplayMath;
+            const uint32_t kind = Math | DisplayMath;
             if (!out.empty() && (r.flags & Math) && (out.back().flags & kind) == (r.flags & kind) &&
                 out.back().link == r.link) {
                 Run& m = out.back();
                 m.text += r.text;
+                m.number = r.number;
                 // (from its first to its last text in the source: the line breaks md4c gives are made up)
                 if (r.source != NO_SOURCE && m.source == NO_SOURCE) {
                     m.source = r.source;
@@ -612,9 +652,11 @@ private:
                 const std::string& target = out.links[static_cast<size_t>(r.link)];
                 ImageSpan span;
                 span.link = r.link;
+                span.source = r.source;
+                span.sourceLength = r.sourceLength;
                 span.start = static_cast<int>(from);
                 const PictureSize size = info.state == images::Info::State::Ok
-                                                 ? pictureSize(info, o.size, o.width, o.blockImage)
+                                                 ? pictureSize(info, sizeOf(r, o.size), o.width, o.blockImage)
                                                  : PictureSize{};
                 if (size.width > 0 && size.height > 0) {
                     s += FORMULA_CHAR;
@@ -689,9 +731,11 @@ private:
             Shape sh;
             sh.from = from;
             sh.shape.formula = formula;
-            sh.shape.size = o.size * MATH_SCALE;
-            if (o.width > 0 && formula->width * sh.shape.size > o.width) {
-                sh.shape.size = o.width / formula->width;
+            sh.shape.size = sizeOf(r, o.size) * MATH_SCALE;
+            const double room = o.width - (r.number.empty() ? 0 : 2 * numberWidth(r.number, o.size));
+            m.number = r.number;
+            if (o.width > 0 && formula->width * sh.shape.size > room) {
+                sh.shape.size = std::max(room, 1.0) / formula->width;
             }
             const double inkWidth = formula->width * sh.shape.size;
             const double pad = m.display ? DISPLAY_PAD * o.size : 0;
@@ -727,6 +771,20 @@ private:
             const Run& r = runs[k];
             const auto from = static_cast<size_t>(sources[k].start);
             const auto to = from + static_cast<size_t>(sources[k].length);
+            const double size = sizeOf(r, o.size);
+            if (size != o.size) {
+                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(size * PANGO_SCALE)), from, to);
+            }
+            if (r.flags & (Subscript | Superscript)) {
+                const double rise = (r.flags & Superscript ? SUPERSCRIPT_RISE : -SUBSCRIPT_DROP) * size / SCRIPT_SCALE;
+                insert(attrs, pango_attr_rise_new(static_cast<int>(rise * PANGO_SCALE)), from, to);
+            }
+            if (r.flags & Highlight) {
+                insert(attrs,
+                       pango_attr_background_new(u16(HIGHLIGHT_BACKGROUND.red), u16(HIGHLIGHT_BACKGROUND.green),
+                                                 u16(HIGHLIGHT_BACKGROUND.blue)),
+                       from, to);
+            }
             if (r.flags & Strong) {
                 insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD), from, to);
             }
@@ -736,7 +794,7 @@ private:
             if (r.flags & Strike) {
                 insert(attrs, pango_attr_strikethrough_new(true), from, to);
             }
-            if ((r.flags & (Underline | Link)) && !shaped[k]) {
+            if ((r.flags & (Underline | Link)) && !(r.flags & Reference) && !shaped[k]) {
                 insert(attrs, pango_attr_underline_new(PANGO_UNDERLINE_SINGLE), from, to);
             }
             if (r.flags & Link) {
@@ -744,9 +802,13 @@ private:
                        pango_attr_foreground_new(u16(LINK_COLOR.red), u16(LINK_COLOR.green), u16(LINK_COLOR.blue)),
                        from, to);
             }
+            if (r.flags & BadReference) {
+                insert(attrs, pango_attr_foreground_new(u16(MATH_ERROR.red), u16(MATH_ERROR.green), u16(MATH_ERROR.blue)),
+                       from, to);
+            }
             if (r.flags & Code) {
                 insert(attrs, pango_attr_family_new(st.monoFamily.c_str()), from, to);
-                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(o.size * 0.9 * PANGO_SCALE)), from, to);
+                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(size * 0.9 * PANGO_SCALE)), from, to);
                 insert(attrs,
                        pango_attr_background_new(u16(INLINE_CODE_BACKGROUND.red), u16(INLINE_CODE_BACKGROUND.green),
                                                  u16(INLINE_CODE_BACKGROUND.blue)),
@@ -762,12 +824,16 @@ private:
                 // A formula's source: while it is written (the block with the cursor), or one that cannot be laid
                 // out (in red)
                 insert(attrs, pango_attr_family_new(st.monoFamily.c_str()), from, to);
-                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(o.size * 0.9 * PANGO_SCALE)), from, to);
+                insert(attrs, pango_attr_size_new_absolute(static_cast<int>(size * 0.9 * PANGO_SCALE)), from, to);
                 if (!mathAsSource) {
                     insert(attrs,
                            pango_attr_foreground_new(u16(MATH_ERROR.red), u16(MATH_ERROR.green), u16(MATH_ERROR.blue)),
                            from, to);
                 }
+            }
+            if (r.color >= 0) {
+                const Color c(static_cast<uint32_t>(r.color));
+                insert(attrs, pango_attr_foreground_new(u16(c.red), u16(c.green), u16(c.blue)), from, to);
             }
             if (r.flags & Marker) {
                 insert(attrs, pango_attr_foreground_new(u16(MARKER.red), u16(MARKER.green), u16(MARKER.blue)), from,
@@ -811,13 +877,43 @@ private:
         return {std::move(l), std::move(links), std::move(sources), std::move(maths), std::move(pictureSpans)};
     }
 
+    /// The room the number of a formula takes at the end of its line (its size, and as much space before it).
+    double numberWidth(const std::string& number, double size) {
+        return pangoWidth(text({Run{number}}, {size}).get()) + size;
+    }
+
+    /// The numbers of the formulas in a text item, at the right end of their lines.
+    void formulaNumbers(size_t index, double x, double w, const Ctx& c) {
+        for (size_t k = 0; k < out.items[index].maths.size(); ++k) {
+            const Item& it = out.items[index];
+            const MathSpan m = it.maths[k];
+            if (m.number.empty()) {
+                continue;
+            }
+            double base = 0;
+            PangoLayoutIter* iter = pango_layout_get_iter(it.layout.get());
+            do {
+                const PangoLayoutLine* line = pango_layout_iter_get_line_readonly(iter);
+                base = it.y + pango_layout_iter_get_baseline(iter) / static_cast<double>(PANGO_SCALE);
+                if (m.start < line->start_index + line->length) {
+                    break;
+                }
+            } while (pango_layout_iter_next_line(iter));
+            pango_layout_iter_free(iter);
+            auto l = text({Run{m.number}}, {st.size});
+            const double nx = x + w - pangoWidth(l.get());
+            const double ny = base - baseline(l.get());
+            addText(std::move(l), nx, ny, c.color);
+        }
+    }
+
     /// Returns its index.
     size_t addText(Laid l, double x, double atY, Color color) {
         Item it;
         it.kind = Item::Kind::Text;
         it.x = x;
         it.y = atY;
-        it.width = pangoWidth(l.get());
+        it.width = pangoRight(l.get());
         it.height = pangoHeight(l.get());
         it.layout = std::move(l.layout);
         it.links = std::move(l.links);
@@ -880,10 +976,21 @@ private:
                 margin(st.size);
                 break;
             case BlockKind::Html:
-                html(b, x, w);
+                html(b, x, w, c);
                 break;
             case BlockKind::Table:
                 table(b, x, w, c);
+                break;
+            case BlockKind::Caption:
+                caption(b, x, w, c);
+                break;
+            case BlockKind::Summary:
+                summary(b, x, w, c);
+                break;
+            case BlockKind::FrontMatter:
+                break;  // (not shown; as its source while the cursor is in it)
+            case BlockKind::Footnotes:
+                footnotes(b, x, w, c);
                 break;
             default:
                 for (const Block& child: b.children) {
@@ -892,22 +999,95 @@ private:
         }
     }
 
+    /// What is numbered, with its number before it (made up: no place of the source).
+    static std::vector<Run> numbered(const Block& b, const std::string& separator) {
+        if (b.number.empty()) {
+            return b.runs;
+        }
+        std::vector<Run> runs{Run{b.number + (b.runs.empty() ? "" : separator)}};
+        runs.insert(runs.end(), b.runs.begin(), b.runs.end());
+        return runs;
+    }
+
+    /// The texts of footnotes: small, below a short line.
+    void footnotes(const Block& b, double x, double w, const Ctx& c) {
+        margin(st.size);
+        open();
+        addLine(x, y + 0.5, std::min(w, 10 * st.size), 0, RULE_COLOR, 0.75);
+        y += 1;
+        margin(0.4 * st.size);
+        for (const Block& note: b.children) {
+            open();
+            const double from = y;
+            auto l = text(note.runs, {st.size * FOOTNOTE_SCALE, false, false, w});
+            y += pangoHeight(l.get());
+            addText(std::move(l), x, from, c.color);
+            if (nesting == 0) {
+                current.parts.push_back({from, y});
+            }
+            margin(0.2 * st.size);
+        }
+        margin(0.75 * st.size);
+    }
+
     void paragraph(const Block& b, double x, double w, const Ctx& c) {
         margin(c.tight ? 0 : 0.75 * st.size);
         open();
         const bool block = isImageOnly(b.runs);  // (a picture alone: as wide as the column, no line spacing)
-        auto l = text(b.runs, {st.size, false, false, w, block ? 0.0 : LINE_SPACING, PANGO_ALIGN_LEFT, block});
+        const bool centered = block && (inFigure || b.inFigure);
+        auto l = text(b.runs, {st.size, false, false, w, block ? 0.0 : LINE_SPACING,
+                               centered ? PANGO_ALIGN_CENTER : PANGO_ALIGN_LEFT, block});
         const double h = pangoHeight(l.get());
-        mainItem(addText(std::move(l), x, y, c.color));
+        const size_t index = addText(std::move(l), x, y, c.color);
+        mainItem(index);
+        formulaNumbers(index, x, w, c);
         y += h;
         margin(c.tight ? 0.15 * st.size : 0.75 * st.size);
+        // (a figure's caption; of a picture that is not there its alt text is shown already)
+        const std::vector<ImageSpan>& pictures = out.items[index].images;
+        const bool drawn = std::any_of(pictures.begin(), pictures.end(), [](const ImageSpan& i) { return i.drawn; });
+        for (const Block& child: b.children) {
+            if (drawn || !child.number.empty()) {
+                caption(child, x, w, c);
+            }
+        }
+    }
+
+    /// The caption of a figure: centered below (or above) its picture; a table's: at its left.
+    void caption(const Block& b, double x, double w, const Ctx& c) {
+        if (b.runs.empty() && b.number.empty()) {
+            return;
+        }
+        margin(0.4 * st.size);
+        open();
+        auto l = text(numbered(b, ": "), {st.size * CAPTION_SCALE, false, false, w, LINE_SPACING,
+                               inFigure || b.inFigure ? PANGO_ALIGN_CENTER : PANGO_ALIGN_LEFT});
+        const double h = pangoHeight(l.get());
+        addText(std::move(l), x, y, c.color);
+        y += h;
+        margin(0.75 * st.size);
+    }
+
+    /// The <summary> of <details>: bold, with the mark of something open. A page cannot fold, so what is in the
+    /// <details> is always shown below it.
+    void summary(const Block& b, double x, double w, const Ctx& c) {
+        margin(0.75 * st.size);
+        open();
+        auto mark = text({Run{"\xe2\x96\xbe"}}, {st.size});  // ▾
+        const double gutter = pangoWidth(mark.get()) + 0.35 * st.size;
+        auto l = text(b.runs, {st.size, true, false, w - gutter});
+        const double h = pangoHeight(l.get());
+        addText(std::move(mark), x, y + baseline(l.get()) - baseline(mark.get()), MUTED);
+        addText(std::move(l), x + gutter, y, c.color);
+        y += h;
+        margin(0.45 * st.size);
     }
 
     void heading(const Block& b, double x, double w, const Ctx& c) {
         const double s = st.size * headingScale(b.level);
         margin(s * (b.level <= 2 ? 1.0 : 0.8));
         open();
-        auto l = text(b.runs, {s, true, false, w, 1.15});
+        auto l = text(numbered(b, "\xe2\x80\x82"), {s, true, false, w, 1.15});  // (an en space)
         const double h = pangoHeight(l.get());
         mainItem(addText(std::move(l), x, y, c.color));
         y += h;
@@ -1053,7 +1233,14 @@ private:
         margin(c.tight ? 0.15 * st.size : 0.75 * st.size);
     }
 
-    void html(const Block& b, double x, double w) {
+    void html(const Block& b, double x, double w, const Ctx& c) {
+        if (b.known) {  // (<figure>, <details>: the blocks in it)
+            for (const Block& child: b.children) {
+                block(child, x, w, c);
+            }
+            inFigure = b.figure > 0 || (b.figure == 0 && inFigure);
+            return;
+        }
         std::string s = plainText(b);
         const auto first = s.find_first_not_of(" \t\r\n");
         const auto last = s.find_last_not_of(" \t\r\n");
@@ -1306,7 +1493,8 @@ private:
         double pad = 0;
         if (kind == BlockKind::Heading) {
             o = {st.size * headingScale(b->level), true, false, st.width, 1.15};
-        } else if (kind == BlockKind::CodeBlock || kind == BlockKind::Table || kind == BlockKind::Html) {
+        } else if (kind == BlockKind::CodeBlock || kind == BlockKind::Table || kind == BlockKind::Html ||
+                   kind == BlockKind::FrontMatter) {
             pad = kind == BlockKind::CodeBlock ? 0.6 * st.size : 0;
             o = {st.size * 0.88, false, true, st.width - 2 * pad, CODE_LINE_SPACING};
             if (kind == BlockKind::CodeBlock && b->fenced) {
@@ -1430,6 +1618,7 @@ private:
     Layout out;
     Layout::Extent current;  ///< item and parts of the top-level block being laid out
     int nesting = 0;         ///< in a list or quote
+    bool inFigure = false;   ///< between a <figure> and its </figure> (blank lines are between them)
     unsigned continuedListStart = 0;
     size_t top = 0;
     double y = 0;
@@ -1749,23 +1938,24 @@ std::vector<ImageHit> imageRects(const Layout& layout) {
                                              : std::string();
             if (!p.drawn) {
                 for (const Rect& r: textRects(it, p.start, p.start + p.length)) {
-                    out.push_back({link, r, false});
+                    out.push_back({link, r, false, p.source, p.sourceLength});
                 }
                 continue;
             }
             // Where its character is, on its line's baseline (see pictureSize)
             int line = 0;
-            int xpos = 0;
-            pango_layout_index_to_line_x(it.layout.get(), p.start, false, &line, &xpos);
+            pango_layout_index_to_line_x(it.layout.get(), p.start, false, &line, nullptr);
+            PangoRectangle at;
+            pango_layout_index_to_pos(it.layout.get(), p.start, &at);  // (also in a centered line)
             PangoLayoutIter* iter = pango_layout_get_iter(it.layout.get());
             for (int i = 0; i < line && pango_layout_iter_next_line(iter); ++i) {
             }
             const double base = pango_layout_iter_get_baseline(iter) / static_cast<double>(PANGO_SCALE);
             pango_layout_iter_free(iter);
             out.push_back({link,
-                           Rect{it.x + xpos / static_cast<double>(PANGO_SCALE),
+                           Rect{it.x + std::min(at.x, at.x + at.width) / static_cast<double>(PANGO_SCALE),
                                 it.y + base - (p.height - p.descent), p.width, p.height},
-                           true});
+                           true, p.source, p.sourceLength});
         }
     }
     return out;

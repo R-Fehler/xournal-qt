@@ -1,13 +1,13 @@
 // The emoji suggested for a shortcode being typed (":smi" -> 😄 smile, 😃 smiley, ...): a list below the cursor
 // (above it when there is no room). Up / Down / Enter are handled by the editor; a tap chooses. It never takes the
-// focus, so typing goes on.
+// focus, so typing goes on. The labels of a Markdown text offered after "@" too (fig. 3, A gear).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 
 Rectangle {
     id: list
-    /// {emoji, name} each
+    /// {emoji, name} each; a label: {emoji: "fig. 3", name: its caption, label: true}
     property var model: []
     property int current: 0
     /// The cursor, in the parent's coordinates: the list goes below it
@@ -17,7 +17,7 @@ Rectangle {
     readonly property int rowHeight: 34
     visible: model.length > 0
     z: 100
-    width: 240
+    width: model.length > 0 && model[0].label ? Math.min(320, parent.width) : 240
     height: model.length * rowHeight + 8
     x: Math.max(0, Math.min(cursor.x, parent.width - width))
     y: cursor.y + cursor.height + 4 + height <= parent.height ? cursor.y + cursor.height + 4
@@ -47,16 +47,19 @@ Rectangle {
                     anchors.leftMargin: 8
                     spacing: 10
                     Text {
+                        id: sign
                         text: row.modelData.emoji
-                        font.family: "Xournal Qt Emoji"  // (the app's, EmojiFont.h; elsewhere the system's)
-                        font.pixelSize: 20
+                        color: row.modelData.label ? "#1a5fd8" : "#303030"
+                        // (the app's, EmojiFont.h; elsewhere the system's)
+                        font.family: row.modelData.label ? Qt.application.font.family : "Xournal Qt Emoji"
+                        font.pixelSize: row.modelData.label ? 14 : 20
                         anchors.verticalCenter: parent.verticalCenter
                     }
                     Label {
-                        text: ":" + row.modelData.name + ":"
+                        text: row.modelData.label ? row.modelData.name : ":" + row.modelData.name + ":"
                         color: "#303030"
                         elide: Text.ElideRight
-                        width: list.width - 70
+                        width: row.width - 16 - parent.spacing - sign.width
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }

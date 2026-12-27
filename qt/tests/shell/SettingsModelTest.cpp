@@ -27,6 +27,7 @@
 #include "shell/SettingsModel.h"
 
 #include "CurtainLayer.h"
+#include "MdReferences.h"
 
 using namespace xqt;
 
@@ -380,4 +381,24 @@ TEST_F(SettingsModelTest, adaptiveLayoutAndTouchProfile) {
     EXPECT_EQ(model->get("touchProfile").toString(), "auto") << "only auto, on, off";
     model->set("touchProfile", "on");
     EXPECT_EQ(model->get("touchProfile").toString(), "on");
+}
+
+// Settings → Markdown: what references and captions are called; "" is the default.
+TEST_F(SettingsModelTest, theNamesOfReferencesAreHandedToMarkdown) {
+    QSignalSpy names(model.get(), &SettingsModel::referenceNamesChanged);
+    EXPECT_EQ(model->get("refFigure").toString(), "");
+    ASSERT_TRUE(model->set("refFigure", " Abb. "));
+    ASSERT_TRUE(model->set("captionTable", "Tabelle"));
+    EXPECT_EQ(names.count(), 2);
+    EXPECT_EQ(model->get("refFigure").toString(), "Abb.");
+    EXPECT_EQ(md::refs::names()->figure.one, "Abb.");
+    EXPECT_EQ(md::refs::names()->figure.several, "figs.");
+    EXPECT_EQ(md::refs::names()->tableTitle, "Tabelle");
+    // Stored: there at the next start
+    md::refs::setNames({});
+    SettingsModel::applyReferenceNames(*app->getSettings());
+    EXPECT_EQ(md::refs::names()->figure.one, "Abb.");
+    model->set("refFigure", "");
+    model->set("captionTable", "");
+    EXPECT_EQ(*md::refs::names(), md::refs::Names{});
 }

@@ -42,6 +42,8 @@ public:
     /// The text of the cursor's line before the cursor (UTF-8), with the input method's text not yet typed at its
     /// end; empty while text is selected.
     virtual std::string textBeforeCursor() const = 0;
+    /// The whole text, if it is Markdown with labels that can be referred to ("@fig:gear", MdReferences.h).
+    virtual std::string referableText() const { return {}; }
     /// Replaces the last `bytes` bytes of textBeforeCursor() by `text` (a shortcode by its emoji; 0: `text` is
     /// inserted at the cursor, in place of a selection). The input method's text not yet typed is dropped (its part
     /// before those bytes is kept, as typed).

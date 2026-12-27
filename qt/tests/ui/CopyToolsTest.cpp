@@ -282,7 +282,9 @@ TEST_F(CopyToolsTest, withoutTheHandwritingSearchTheWindowPointsToSettings) {
     auto* settings = find<QObject>("settingsPage");
     until([&] { return settings->property("opened").toBool(); });
     EXPECT_TRUE(settings->property("opened").toBool());
-    EXPECT_EQ(find<QObject>("settingsSections")->property("currentIndex").toInt(), 5) << "Search";
+    QVariant search;
+    QMetaObject::invokeMethod(settings, "sectionIndex", Q_RETURN_ARG(QVariant, search), Q_ARG(QVariant, "search"));
+    EXPECT_EQ(find<QObject>("settingsSections")->property("currentIndex").toInt(), search.toInt()) << "Search";
     QMetaObject::invokeMethod(settings, "close");
     ASSERT_TRUE(waitOpened(settings, false));
 

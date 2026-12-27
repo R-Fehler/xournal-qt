@@ -21,6 +21,7 @@
 
 #include "filesystem.h"
 
+#include "MdLayout.h"
 #include "MdPaginate.h"
 
 class Document;
@@ -53,6 +54,31 @@ std::vector<std::pair<PageRef, std::optional<std::string>>> bookmarkChanges(Docu
 /// The Markdown of all flows of the document in page order: one flow as it is; several joined with a page break
 /// between them (Export as Markdown).
 std::string markdown(Document& doc);
+
+/// A place in the document's Markdown (pages' texts and boxes) a link "#…" leads to: a label, a heading, a footnote
+/// (qt/docs/features/md-references.md).
+struct Anchor {
+    size_t page = 0;
+    md::Label label;
+    bool numberedSections = false;
+    md::Rect rect;  ///< its beginning, on the page (points)
+};
+/// All of them (the texts are read once; the texts must stay as they are while it is used).
+class Anchors {
+public:
+    explicit Anchors(Document& doc);
+    /// `anchor`: with or without its "#".
+    std::optional<Anchor> find(const std::string& anchor) const;
+
+private:
+    struct Box {
+        size_t page = 0;
+        const Text* text = nullptr;
+        std::vector<md::Label> labels;
+        bool numberedSections = false;
+    };
+    std::vector<Box> boxes;
+};
 
 /// The page break of the formatting bar (qt/docs/features/md-editor.md, "Page breaks").
 constexpr const char* PAGE_BREAK = "<div style=\"page-break-after: always\"></div>";

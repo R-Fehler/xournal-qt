@@ -6,7 +6,9 @@
 
 #include <pango/pango.h>
 
+#include "MdHtml.h"
 #include "MdRaw.h"
+#include "MdReferences.h"
 #include "MdText.h"
 
 namespace xqt::md {
@@ -15,7 +17,8 @@ namespace {
 using namespace text;
 
 constexpr size_t MAX_PAGES = 1000;
-constexpr uint16_t INLINE_SPANS = Strong | Emphasis | Strike | Code | Link | Underline | Image | Math;
+constexpr uint32_t INLINE_SPANS = Strong | Emphasis | Strike | Code | Link | Underline | Image | Math | Subscript |
+                                  Superscript | Highlight | Styled | BadReference;
 
 std::string marker(const std::string& kind) { return std::string(CONTINUATION) + " " + kind + " -->\n"; }
 
@@ -53,12 +56,21 @@ public:
             --c;
         }
         size_t j = c;
-        while (j > 0 && (blocks[j - 1].kind == BlockKind::Heading || isComment(j - 1)) &&
+        // (a table and its caption stay together)
+        if (captionOf(j) && spans[j - 1].begin > contentStart) {
+            --j;
+        }
+        while (j > 0 && (blocks[j - 1].kind == BlockKind::Heading || isComment(j - 1) ||
+                         (blocks[j - 1].kind == BlockKind::Caption && blocks[j].kind == BlockKind::Table)) &&
                spans[j - 1].begin > contentStart) {
             --j;
         }
+        // (nor between a picture and its caption: a <figure> goes as a whole)
+        if (const size_t f = figureAround(j); spans[f].begin > contentStart) {
+            j = f;
+        }
         if (spans[j].begin > contentStart) {
-            return {spans[j].begin, "", marker("block"), 0};
+            return {spans[j].begin, "", marker(captionOf(j) ? "caption" : "block"), 0};
         }
         // (a heading first on the page stays; nothing but comments before it is no page of its own: it would be empty)
         bool shownBefore = false;
@@ -66,7 +78,7 @@ public:
             shownBefore = shownBefore || (spans[i].begin >= contentStart && !isComment(i));
         }
         if (spans[c].begin > contentStart && shownBefore) {
-            return {spans[c].begin, "", marker("block"), 0};
+            return {spans[c].begin, "", marker(captionOf(c) ? "caption" : "block"), 0};
         }
         // Not even the first block fits: it stays on the page (below its bottom margin)
         size_t after = k + 1;
@@ -83,6 +95,9 @@ public:
 private:
     std::optional<Split> inside(size_t k) const {
         const Block& b = doc.root.children[k];
+        if (figureAround(k) != k) {
+            return std::nullopt;
+        }
         switch (b.kind) {
             case BlockKind::Paragraph:
                 return inParagraph(k);
@@ -93,6 +108,8 @@ private:
                 return inList(k);
             case BlockKind::Table:
                 return inTable(k);
+            case BlockKind::Footnotes:
+                return inNotes(k);
             default:
                 return std::nullopt;
         }
@@ -133,11 +150,22 @@ private:
         for (int l = fits; l >= (n >= 4 ? 1 : 0); --l) {
             const int byte = lines[static_cast<size_t>(l + 1)].start;
             const auto at = sourceOf(it, byte);
-            if (at && *at > contentStart && *at < rest.size() && !startsBlock(lineAt(rest, *at))) {
+            if (at && *at > contentStart && *at < rest.size() && (!startsBlock(lineAt(rest, *at)) || startsFormatting(lineAt(rest, *at)))) {
                 return Split{*at, "", marker("p"), 0};
             }
         }
         return std::nullopt;
+    }
+
+    /// Whether a line begins with "**word" or "<mark>word": no block starts there, though its first character could
+    /// start one (startsBlock).
+    static bool startsFormatting(std::string_view line) {
+        if (line.substr(0, 2) == "**") {
+            return line.size() > 2 && line[2] != '*' && line[2] != ' ';
+        }
+        const size_t close = line.find('>');
+        return line.size() > 1 && line[0] == '<' && line[1] >= 'a' && line[1] <= 'z' && close != std::string_view::npos &&
+               !blank(line.substr(close + 1)) && html::parseTag(line.substr(0, close + 1));
     }
 
     /// The source offset of a byte of an item's text; nothing inside inline formatting (**, links, ...) or where
@@ -161,8 +189,12 @@ private:
             }
             return at->source + static_cast<size_t>(byte - at->start);
         }
-        if (before && (before->flags & at->flags & INLINE_SPANS)) {
-            return std::nullopt;  // between two runs of the same formatting
+        if (at->flags & INLINE_SPANS) {
+            // The start of something formatted: before its marks (all that is between it and a plain text before it)
+            if (!before || (before->flags & INLINE_SPANS) || at->source == NO_SOURCE) {
+                return std::nullopt;
+            }
+            return before->source == NO_SOURCE ? lineStart(rest, at->source) : before->source + before->sourceLength;
         }
         if (at->source != NO_SOURCE) {
             return at->source;
@@ -228,6 +260,19 @@ private:
         return best;
     }
 
+    /// Between two footnotes.
+    std::optional<Split> inNotes(size_t k) const {
+        const auto& notes = doc.root.children[k].children;
+        const auto& parts = lay.blocks[k].parts;
+        std::optional<Split> best;
+        for (size_t i = 0; i + 1 < parts.size() && i + 1 < notes.size() && parts[i].bottom <= height + 0.01; ++i) {
+            if (const size_t at = lineStart(rest, notes[i + 1].textBegin); at > contentStart) {
+                best = Split{at, "", marker("block"), 0};
+            }
+        }
+        return best;
+    }
+
     std::optional<Split> inTable(size_t k) const {
         const auto& rows = lay.blocks[k].parts;  // header, then the body rows
         const size_t header = spans[k].begin;
@@ -249,9 +294,19 @@ private:
         return best;
     }
 
-    /// Whether top-level block k is a comment (not drawn).
+    /// Whether block k is the caption of the table right before it.
+    bool captionOf(size_t k) const {
+        const auto& blocks = doc.root.children;
+        return k > 0 && k < blocks.size() && blocks[k].kind == BlockKind::Caption && blocks[k - 1].kind == BlockKind::Table &&
+               !(k + 1 < blocks.size() && blocks[k + 1].kind == BlockKind::Table && rest[spans[k].begin] != ':' );
+    }
+
+    /// Whether top-level block k is a comment or the front matter (not drawn).
     bool isComment(size_t k) const {
         const Block& b = doc.root.children[k];
+        if (b.kind == BlockKind::FrontMatter) {
+            return true;
+        }
         if (b.kind != BlockKind::Html) {
             return false;
         }
@@ -259,6 +314,16 @@ private:
         const size_t a = s.find_first_not_of(" \t\r\n");
         const size_t z = s.find_last_not_of(" \t\r\n");
         return a != std::string_view::npos && z >= a + 6 && s.substr(a, 4) == "<!--" && s.substr(z - 2, 3) == "-->";
+    }
+
+    /// The <figure> that is open where block k begins (the block that opens it); k if none is.
+    size_t figureAround(size_t k) const {
+        for (size_t i = k; i-- > 0;) {
+            if (const int f = doc.root.children[i].figure; f != 0) {
+                return f > 0 ? i : k;
+            }
+        }
+        return k;
     }
 
     /// Whether block k is the first block after the continuation lines.
@@ -310,6 +375,21 @@ Pagination paginate(const std::string& source, Style style, const std::function<
     // After a change: the pages before the one with the change are as they were (its first block could go back onto
     // the page before: from that one on); the text after the change is the text from before, moved by `delta`
     const bool incremental = before && beforeSource && !before->parts.empty();
+    // The numbers of headings, figures, footnotes, … (MdReferences.h): counted in the whole text; a page's slice has
+    // those it needs in its first line
+    refs::Text numbers(source);
+    const auto barePrefix = [&](size_t i) {
+        return refs::withoutNumbers(std::string_view(before->slices[i]).substr(0, before->parts[i].prefix));
+    };
+    const auto sameNumbers = [&](size_t i, size_t begin, size_t end) {
+        const std::string had = before->slices[i].substr(0, before->parts[i].prefix);
+        return numbers.withNumbers(refs::withoutNumbers(had), begin, end) == had;
+    };
+    const auto add = [&](const std::string& bare, const std::string& text, size_t begin, size_t end, double overflow) {
+        const std::string first = numbers.withNumbers(bare, begin, end);
+        out.slices.push_back(first + text);
+        out.parts.push_back({begin, end, first.size(), overflow});
+    };
     size_t changeEnd = 0;  // (in the new text)
     std::ptrdiff_t delta = 0;
     if (incremental) {
@@ -330,6 +410,12 @@ Pagination paginate(const std::string& source, Style style, const std::function<
             ++start;
         }
         start = start > 0 ? start - 1 : 0;
+        // (nor where a number on a page is another one now: its lines may break elsewhere)
+        for (size_t i = 0; i < start; ++i) {
+            if (!sameNumbers(i, before->parts[i].begin, before->parts[i].end)) {
+                start = i > 0 ? i - 1 : 0;
+            }
+        }
         for (size_t i = 0; i < start; ++i) {
             out.slices.push_back(before->slices[i]);
             out.parts.push_back(before->parts[i]);
@@ -337,29 +423,41 @@ Pagination paginate(const std::string& source, Style style, const std::function<
         }
         page = start;
         pos = before->parts[start].begin;
-        prefix = before->slices[start].substr(0, before->parts[start].prefix);
+        prefix = refs::withoutNumbers(before->slices[start].substr(0, before->parts[start].prefix));
     }
     for (;; ++page) {
         // After the change, a page that starts where one did before (with the same lines): the rest is as it was
         if (incremental && page < before->parts.size() && page > 0 && pos >= changeEnd && pos > 0 &&
             before->parts[page].begin == static_cast<size_t>(static_cast<std::ptrdiff_t>(pos) - delta) &&
-            before->parts[page].prefix == prefix.size() &&
-            before->slices[page].compare(0, prefix.size(), prefix) == 0) {
-            for (size_t i = page; i < before->parts.size(); ++i) {
+            barePrefix(page) == prefix) {
+            const auto moved = [&](size_t i) {
                 Part p = before->parts[i];
                 p.begin = static_cast<size_t>(static_cast<std::ptrdiff_t>(p.begin) + delta);
                 p.end = static_cast<size_t>(static_cast<std::ptrdiff_t>(p.end) + delta);
-                out.slices.push_back(before->slices[i]);
+                return p;
+            };
+            // (page by page: one that shows another number now, or the page before it, is laid out again)
+            const bool last = page + 1 >= before->parts.size();
+            const Part p = moved(page);
+            if (sameNumbers(page, p.begin, p.end) &&
+                (last || sameNumbers(page + 1, moved(page + 1).begin, moved(page + 1).end))) {
+                out.slices.push_back(before->slices[page]);
                 out.parts.push_back(p);
                 out.overflow = std::max(out.overflow, p.overflow);
+                if (last) {
+                    break;
+                }
+                pos = p.end;
+                prefix = barePrefix(page + 1);
+                continue;
             }
-            break;
         }
         const Frame f = frame(page);
         style.width = f.width;
         const std::string rest = prefix + source.substr(pos);
         // Only the blocks that can be on the page (and a few more): as many as the first ones say, more if needed
-        const Document all = parse(rest);
+        const refs::Numbers* const known = numbers.at(pos);
+        const Document all = parse(rest, known);
         const auto spans = topLevelSpans(rest, all);
         // A page break (`<div style="page-break-after: always"></div>`): the page ends after it, when what is before
         // it fits (one at the top of a page, before anything else, is already where a page starts)
@@ -391,7 +489,7 @@ Pagination paginate(const std::string& source, Style style, const std::function<
                 lay = layout(all, style);
             } else {
                 laidOut = rest.substr(0, spans[blocks].begin);
-                some = parse(laidOut);
+                some = parse(laidOut, known);
                 lay = layout(some, style);
             }
             if (whole || lay.height > f.height + 0.01 || blocks >= limit) {
@@ -403,8 +501,7 @@ Pagination paginate(const std::string& source, Style style, const std::function<
         const Document& doc = whole ? all : some;
         if ((whole && lay.height <= f.height + 0.01) || page + 1 >= MAX_PAGES) {
             const double overflow = std::max(0.0, lay.height - f.height);
-            out.slices.push_back(rest);
-            out.parts.push_back({pos, source.size(), prefix.size(), overflow});
+            add(prefix, rest.substr(prefix.size()), pos, source.size(), overflow);
             out.overflow = std::max(out.overflow, overflow);
             break;
         }
@@ -420,12 +517,11 @@ Pagination paginate(const std::string& source, Style style, const std::function<
         out.overflow = std::max(out.overflow, split.overflow);
         const size_t next = pos + (split.at - prefix.size());
         if (next >= source.size() || blankText(std::string_view(source).substr(next))) {
-            out.slices.push_back(rest);  // (only blank lines would be left for the next page)
-            out.parts.push_back({pos, source.size(), prefix.size(), split.overflow});
+            // (only blank lines would be left for the next page)
+            add(prefix, rest.substr(prefix.size()), pos, source.size(), split.overflow);
             break;
         }
-        out.slices.push_back(rest.substr(0, split.at) + split.close);
-        out.parts.push_back({pos, next, prefix.size(), split.overflow});
+        add(prefix, rest.substr(prefix.size(), split.at - prefix.size()) + split.close, pos, next, split.overflow);
         pos = next;
         prefix = split.next;
     }
@@ -454,6 +550,8 @@ std::string join(const std::vector<std::string>& slices, std::vector<Part>* part
         size_t removedAtEnd = 0;  // (a closing fence of the slice before)
         if (i == 0 && isPlain(s)) {
             s.remove_prefix(nextLine(s, 0));  // (a plain text's marker)
+        } else if (i == 0 && s.substr(0, refs::FIRST.size()) == refs::FIRST) {
+            s.remove_prefix(nextLine(s, 0));  // (its numbers)
         } else if (i > 0 && continues(s)) {
             const std::string_view first = lineAt(s, 0);
             s.remove_prefix(nextLine(s, 0));

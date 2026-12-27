@@ -291,3 +291,106 @@ TEST(MdTable, aNewTableIsABlockOfItsOwn) {
     EXPECT_EQ(out, "Text\n\n| A   | B   |\n| --- | --- |\n|     |     |\n\n");
     EXPECT_EQ(e.caret, out.size()) << "the cursor after it";
 }
+
+// --- colour and size of the text: <span style> -----------------------------------------------------------------------
+
+namespace {
+std::string colored(const std::string& marked, const std::string& c = "#c62828") { return run(marked, Action::TextColor, c); }
+std::string sized(const std::string& marked, const std::string& s = "14") { return run(marked, Action::TextSize, s); }
+}  // namespace
+
+TEST(MdFormat, aFootnote) {
+    const auto on = [](std::string t, size_t at) {
+        const format::Edit e = format::apply(t, at, at, Action::Footnote);
+        t.replace(e.from, e.to - e.from, e.with);
+        EXPECT_EQ(e.anchor, e.caret);
+        return t.insert(e.caret, "|");
+    };
+    EXPECT_EQ(on("A claim. More.\n", 7), "A claim[^1]. More.\n\n[^1]: |\n");
+    EXPECT_EQ(on("A[^1] b\n\n[^1]: One\n", 7), "A[^1] b[^2]\n\n[^1]: One\n[^2]: |\n") << "below the one there is";
+    EXPECT_EQ(on("", 0), "[^1]\n\n[^1]: |\n");
+    EXPECT_EQ(format::actionNamed("footnote"), Action::Footnote);
+}
+
+TEST(MdFormat, colourOnTheSelection) {
+    EXPECT_EQ(colored("a ⟨word⟩ b"), "a <span style=\"color:#c62828\">⟨word⟩</span> b");
+    EXPECT_EQ(sized("a ⟨word⟩ b"), "a <span style=\"font-size:14pt\">⟨word⟩</span> b");
+    // Nothing selected: the marks, the cursor between them
+    EXPECT_EQ(colored("a ‸b"), "a <span style=\"color:#c62828\">‸</span>b");
+    // Each line of the selection, without its marks and the spaces around
+    EXPECT_EQ(colored("- ⟨one\n- two \n\n# three⟩"),
+              "- <span style=\"color:#c62828\">⟨one</span>\n- <span style=\"color:#c62828\">two</span> \n\n"
+              "# <span style=\"color:#c62828\">three⟩</span>");
+}
+
+TEST(MdFormat, aSecondStyleGoesIntoTheSameSpan) {
+    EXPECT_EQ(sized("<span style=\"color:#c62828\">⟨word⟩</span>"),
+              "<span style=\"color:#c62828;font-size:14pt\">⟨word⟩</span>");
+    EXPECT_EQ(sized("⟨<span style=\"color:#c62828\">word</span>⟩"),
+              "⟨<span style=\"color:#c62828;font-size:14pt\">word</span>⟩");
+    EXPECT_EQ(colored("<span style=\"color: red; font-size:9pt\">⟨word⟩</span>", "#1a5fd8"),
+              "<span style=\"color:#1a5fd8;font-size:9pt\">⟨word⟩</span>");
+    EXPECT_EQ(colored("<span style=\"color:red\">wo‸rd</span>", "#1a5fd8"), "<span style=\"color:#1a5fd8\">wo‸rd</span>");
+    EXPECT_EQ(sized("<span style=\"color:red\">wo‸rd</span>"), "<span style=\"color:red;font-size:14pt\">wo‸rd</span>");
+    // What else the tag has stays
+    EXPECT_EQ(colored("<span class=\"x\" style='font-family:serif;color:red'>⟨word⟩</span>", "#1a5fd8"),
+              "<span class=\"x\" style='font-family:serif;color:#1a5fd8'>⟨word⟩</span>");
+}
+
+TEST(MdFormat, theTextsOwnColourAgain) {
+    EXPECT_EQ(colored("a <span style=\"color:red\">⟨word⟩</span>", ""), "a ⟨word⟩");
+    EXPECT_EQ(colored("a <span style=\"color:red\">wo‸rd</span>", ""), "a wo‸rd");
+    EXPECT_EQ(sized("<span style=\"color:red;font-size:9pt\">⟨word⟩</span>", ""), "<span style=\"color:red\">⟨word⟩</span>");
+    EXPECT_EQ(colored("<span class=\"x\" style=\"color:red\">⟨word⟩</span>", ""), "<span class=\"x\">⟨word⟩</span>");
+    EXPECT_EQ(colored("a ⟨word⟩", ""), "a ⟨word⟩");
+    EXPECT_EQ(colored("a‸", ""), "a‸");
+    // A part of it: the rest keeps it
+    EXPECT_EQ(colored("<span style=\"color:red\">one ⟨two⟩ three</span>", ""),
+              "<span style=\"color:red\">one </span>⟨two⟩<span style=\"color:red\"> three</span>");
+    EXPECT_EQ(colored("<span style=\"color:red;font-size:9pt\">one ⟨two⟩ three</span>", ""),
+              "<span style=\"color:red;font-size:9pt\">one </span><span style=\"font-size:9pt\">⟨two⟩</span>"
+              "<span style=\"color:red;font-size:9pt\"> three</span>");
+    // More than it: all of the selection
+    EXPECT_EQ(colored("⟨a <span style=\"color:red\">b</span> c <span style=\"color:blue\">d</span>⟩", ""), "⟨a b c d⟩");
+}
+
+TEST(MdFormat, colourOverOtherMarks) {
+    EXPECT_EQ(colored("⟨a **b** c⟩"), "<span style=\"color:#c62828\">⟨a **b** c⟩</span>");
+    // The colours in it give way to the new one
+    EXPECT_EQ(colored("⟨a <span style=\"color:red;font-size:9pt\">b</span> c⟩"),
+              "<span style=\"color:#c62828\">⟨a <span style=\"font-size:9pt\">b</span> c⟩</span>");
+    // Never across a mark: a piece on each side
+    EXPECT_EQ(colored("**a ⟨b** c⟩ d"),
+              "**a <span style=\"color:#c62828\">⟨b</span>** <span style=\"color:#c62828\">c⟩</span> d");
+    EXPECT_EQ(colored("⟨a [b⟩ c](d)"),
+              "<span style=\"color:#c62828\">⟨a</span> [<span style=\"color:#c62828\">b⟩</span> c](d)");
+    EXPECT_EQ(colored("| ⟨a | b⟩ |\n|---|---|"),
+              "| <span style=\"color:#c62828\">⟨a</span> | <span style=\"color:#c62828\">b⟩</span> |\n|---|---|");
+    // Not in code and formulas: they show what is typed
+    EXPECT_EQ(colored("`a ⟨b⟩ c`"), "`a ⟨b⟩ c`");
+    EXPECT_EQ(colored("$a ⟨b⟩ c$"), "$a ⟨b⟩ c$");
+    EXPECT_EQ(colored("⟨`a`⟩"), "<span style=\"color:#c62828\">⟨`a`⟩</span>");
+    EXPECT_EQ(colored("```\n⟨a⟩\n```"), "```\n⟨a⟩\n```");
+}
+
+TEST(MdFormat, onlyValuesThatAreOnes) {
+    for (const std::string bad: {"red\">x<b a=\"", "url(x)", "12", "#12"}) {
+        EXPECT_EQ(colored("⟨a⟩", bad), "⟨a⟩") << bad;
+    }
+    for (const std::string bad: {"x", "0", "-3", "1\"", "12;color:red;x:1"}) {
+        EXPECT_EQ(sized("⟨a⟩", bad), "⟨a⟩") << bad;
+    }
+}
+
+TEST(MdFormat, colourAndSizeAtTheCursor) {
+    const auto at = [](const std::string& marked) {
+        const Marked m = unmark(marked);
+        const format::State s = format::stateAt(m.text, m.anchor, m.caret);
+        return s.color + "|" + s.size;
+    };
+    EXPECT_EQ(at("a‸"), "|");
+    EXPECT_EQ(at("<span style=\"color:red\">a‸</span>"), "#ff0000|");
+    EXPECT_EQ(at("<span style=\"color:red;font-size:9.5pt\">⟨a⟩</span>"), "#ff0000|9.5");
+    EXPECT_EQ(at("<span style=\"color:red\"><span style=\"color:blue;font-size:2em\">a‸</span></span>"), "#0000ff|2em");
+    EXPECT_EQ(at("`<span style=\"color:red\">a‸</span>`"), "|");
+}

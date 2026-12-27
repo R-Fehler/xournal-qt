@@ -18,6 +18,7 @@
 #include "EmojiFont.h"
 #include "MdImages.h"
 #include "MdRaw.h"
+#include "MdReferences.h"
 
 namespace xqt::md {
 
@@ -56,7 +57,8 @@ const Layout& cachedLayout(const std::string& source, const Style& style, size_t
     key += '\x1f';
     key += std::to_string(style.size) + '/' + std::to_string(uint32_t(style.color)) + '/' +
            std::to_string(style.width) + '@' + std::to_string(active) + '#' +
-           std::to_string(images::generation());  // (a picture written or fetched: laid out again)
+           std::to_string(images::generation()) + '#' +  // (a picture written or fetched: laid out again)
+           std::to_string(refs::namesGeneration());
     for (auto it = cache.begin(); it != cache.end(); ++it) {
         if (it->key == key) {
             cache.splice(cache.begin(), cache, it);
@@ -185,6 +187,19 @@ const Layout& shownLayout(const Text& text) {
         }
     }
     return cachedLayout(text.getText(), styleOf(text), active);
+}
+
+std::optional<ImageHit> imageAt(const Text& text, double x, double y) {
+    const auto& shift = text.getTransformation().shift;
+    for (ImageHit& hit: imageRects(shownLayout(text))) {
+        hit.rect.x += shift.x;
+        hit.rect.y += shift.y;
+        const Rect& r = hit.rect;
+        if (hit.drawn && x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height) {
+            return std::move(hit);
+        }
+    }
+    return std::nullopt;
 }
 
 std::vector<std::string> shownTexts(const Text& text) {

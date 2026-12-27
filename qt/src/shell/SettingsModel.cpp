@@ -30,6 +30,7 @@
 #include "CanvasView.h"
 #include "CurtainLayer.h"
 #include "HoverPointer.h"
+#include "MdReferences.h"
 #include "PenGestures.h"
 #include "ScreenCalibration.h"
 #include "Todos.h"
@@ -91,6 +92,38 @@ int SettingsModel::fuzzyTypos(Settings& s) {
 }
 
 void SettingsModel::applyFuzzyTypos(Settings& s) { FuzzyQuery::setTypoTolerance(fuzzyTypos(s)); }
+
+namespace {
+/// The names of references and captions (Settings → Markdown): the setting's key, and where it goes.
+struct ReferenceName {
+    const char* key;
+    std::string& (*of)(md::refs::Names&);
+};
+constexpr ReferenceName REFERENCE_NAMES[] = {
+        {"refFigure", [](md::refs::Names& n) -> std::string& { return n.figure.one; }},
+        {"refFigures", [](md::refs::Names& n) -> std::string& { return n.figure.several; }},
+        {"captionFigure", [](md::refs::Names& n) -> std::string& { return n.figureTitle; }},
+        {"refTable", [](md::refs::Names& n) -> std::string& { return n.table.one; }},
+        {"refTables", [](md::refs::Names& n) -> std::string& { return n.table.several; }},
+        {"captionTable", [](md::refs::Names& n) -> std::string& { return n.tableTitle; }},
+        {"refEquation", [](md::refs::Names& n) -> std::string& { return n.equation.one; }},
+        {"refEquations", [](md::refs::Names& n) -> std::string& { return n.equation.several; }},
+        {"refSection", [](md::refs::Names& n) -> std::string& { return n.section.one; }},
+        {"refSections", [](md::refs::Names& n) -> std::string& { return n.section.several; }},
+};
+}  // namespace
+
+void SettingsModel::applyReferenceNames(Settings& s) {
+    md::refs::Names names;
+    for (const ReferenceName& name: REFERENCE_NAMES) {
+        std::string v;
+        s.getCustomElement("xournalQt").getString(name.key, v);
+        if (!v.empty()) {
+            name.of(names) = v;
+        }
+    }
+    md::refs::setNames(std::move(names));
+}
 
 bool SettingsModel::handWhenOpening(Settings& s) {
 #ifdef Q_OS_ANDROID
@@ -387,6 +420,21 @@ SettingsModel::SettingsModel(AppContext& app, QObject* parent):
             s.customSettingsChanged();
             applyFuzzyTypos(s);
         });
+    // What Markdown calls a figure, a table, … ("": pandoc-crossref's name; qt/docs/features/md-references.md)
+    for (const ReferenceName& name: REFERENCE_NAMES) {
+        add(name.key,
+            [&s, key = name.key] {
+                std::string v;
+                s.getCustomElement("xournalQt").getString(key, v);
+                return QVariant(QString::fromStdString(v));
+            },
+            [this, &s, key = name.key](const QVariant& v) {
+                s.getCustomElement("xournalQt").setString(key, v.toString().simplified().toStdString());
+                s.customSettingsChanged();
+                applyReferenceNames(s);
+                Q_EMIT referenceNamesChanged();
+            });
+    }
     add("snapGrid", [&s] { return QVariant(s.isSnapGrid()); }, [&s](const QVariant& v) { s.setSnapGrid(v.toBool()); });
 
     // --- touch ---

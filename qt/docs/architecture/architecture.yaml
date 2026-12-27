@@ -575,10 +575,16 @@ blocks:
       - name: MdBox
         path: qt/src/markdown/MdBox.h
         what: Markdown boxes on pages; sets the hooks of model/MarkdownText.h
+      - name: MdHtml
+        path: qt/src/markdown/MdHtml.h
+        what: the small set of HTML that is drawn
+      - name: MdReferences
+        path: qt/src/markdown/MdReferences.h
+        what: numbers, references to them, footnotes
       - name: MdMath
         path: qt/src/markdown/MdMath.h
         what: formulas by MicroTeX
-    docs: [qt/src/markdown/README.md, qt/docs/features/markdown-boxes.md]
+    docs: [qt/src/markdown/README.md, qt/docs/features/markdown-boxes.md, qt/docs/features/md-references.md]
   - id: session
     name: session
     layer: document

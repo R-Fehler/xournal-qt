@@ -5,6 +5,7 @@
 
 #include "EmojiData.h"
 #include "Grapheme.h"
+#include "MdReferences.h"
 
 namespace xqt {
 
@@ -27,6 +28,21 @@ QVariantList EmojiNames::completions(const QString& prefix, int limit) const {
         out.append(QVariantMap{{QStringLiteral("emoji"), QString::fromUtf8(c.emoji->emoji)},
                                {QStringLiteral("name"),
                                 QString::fromUtf8(c.name.data(), static_cast<qsizetype>(c.name.size()))}});
+    }
+    return out;
+}
+
+QString EmojiNames::typedReference(const QString& before) const {
+    return QString::fromStdString(std::string(md::refs::typedReference(before.toStdString())));
+}
+
+QVariantList EmojiNames::labels(const QString& source, const QString& typed, int limit) const {
+    QVariantList out;
+    for (const auto& s: md::refs::complete(source.toStdString(), typed.toStdString(), static_cast<size_t>(std::max(0, limit)))) {
+        out.append(QVariantMap{{QStringLiteral("emoji"), QString::fromStdString(s.shown)},
+                               {QStringLiteral("name"), QString::fromStdString(s.text.empty() ? s.id : s.text)},
+                               {QStringLiteral("text"), QString::fromStdString("@" + s.id)},
+                               {QStringLiteral("label"), true}});
     }
     return out;
 }

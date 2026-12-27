@@ -370,9 +370,13 @@ Embedded embedFiles(ObjectSink& sink, QPDF& q, const Prepared& prep, bool archiv
         if (!had) {
             addFile(sink, efdh, f);
         } else if (a.fixed) {
-            // A picture: the one the file has stays as it is (its data does not change under its name); a new one is
-            // added (qt/docs/features/md-images.md)
-            if (!before.erase(a.name)) {
+            // A picture: the one the file has stays as it is, unless another program changed it ("Open with"); a new
+            // one is added (qt/docs/features/md-images.md)
+            if (before.erase(a.name)) {
+                if (!replaceData(sink, efdh, f, true)) {
+                    throw std::runtime_error("a picture of the document is missing");
+                }
+            } else {
                 if (archive) {
                     throw std::runtime_error("a new attachment of an archive PDF");  // (its /AF: written in full)
                 }
