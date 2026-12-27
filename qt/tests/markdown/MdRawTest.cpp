@@ -32,7 +32,7 @@ std::string slice(const std::string& text) { return std::string(raw::MARKER) + "
 CodeSpan colourOf(const std::string& s, const std::string& what, const std::string& after = {}) {
     const size_t at = s.find(what, after.empty() ? 0 : s.find(after));
     EXPECT_NE(at, std::string::npos) << what;
-    for (const CodeSpan& c: raw::colours(s)) {
+    for (const CodeSpan& c: raw::drawn(s).colours) {
         if (static_cast<size_t>(c.start) <= at && at + what.size() <= static_cast<size_t>(c.start + c.length)) {
             return c;
         }
@@ -77,13 +77,60 @@ TEST(MdRaw, theMarkdownIsInColours) {
     }
     // Sorted, none over another, none in the marker line (it is not shown)
     int at = static_cast<int>(raw::MARKER.size());
-    for (const CodeSpan& c: raw::colours(s)) {
+    for (const CodeSpan& c: raw::drawn(s).colours) {
         EXPECT_GE(c.start, at);
         EXPECT_GT(c.length, 0);
         at = c.start + c.length;
     }
     EXPECT_LE(at, static_cast<int>(s.size()));
-    EXPECT_TRUE(raw::colours("# not raw\n").empty());
+    EXPECT_TRUE(raw::drawn("# not raw\n").colours.empty());
+}
+
+// Each link with its marks and its address, over the lines it is on
+TEST(MdRaw, itsLinksAreFoundWithTheirMarks) {
+    const std::string s = slice(
+            "[plain](https://a.org) **[bold](b.md \"a ) title\")** [**in** it](<c d.md>) [par](https://p.org/x_(y)) end\n\n"
+            "[[Page]] [[Other page|label]] https://bare.org/x <https://angle.org> [text][ref] [ref]\n\n"
+            "[over two\nlines](two.md) and ![picture](p.png), `[code](no.md)`, [none] (at all)\n\n"
+            "```\n[in code](no.md)\n[no]: no.md\n```\n\n[ref]: <https://ref.org> \"Title\"\n");
+    const raw::Drawn d = raw::drawn(s);
+    std::vector<std::pair<std::string, std::string>> found;
+    for (const raw::LinkPlace& p: d.places) {
+        ASSERT_GE(p.link, 0);
+        found.emplace_back(s.substr(p.begin, p.end - p.begin), d.links.at(static_cast<size_t>(p.link)));
+        EXPECT_EQ(d.wikiLinks.at(static_cast<size_t>(p.link)), found.back().first.substr(0, 2) == "[[");
+    }
+    const std::vector<std::pair<std::string, std::string>> expected = {
+            {"[plain](https://a.org)", "https://a.org"},
+            {"[bold](b.md \"a ) title\")", "b.md"},
+            {"[**in** it](<c d.md>)", "c d.md"},
+            {"[par](https://p.org/x_(y))", "https://p.org/x_(y)"},
+            {"[[Page]]", "Page"},
+            {"[[Other page|label]]", "Other page"},
+            {"https://bare.org/x", "https://bare.org/x"},
+            {"<https://angle.org>", "https://angle.org"},
+            {"[text][ref]", "https://ref.org"},
+            {"[ref]", "https://ref.org"},
+            {"[over two\nlines](two.md)", "two.md"},
+            {"<https://ref.org>", "https://ref.org"}};
+    EXPECT_EQ(found, expected);
+    // In the layout: a place on the address is the link, one beside it is none; a link over two lines is on both
+    const Layout lay = layout(parse(s), rawStyle());
+    const auto at = [&](const std::string& what) {
+        const size_t from = s.find(what);
+        const auto rects = sourceRects(lay, from, from + what.size());
+        EXPECT_FALSE(rects.empty()) << what;
+        const auto hit = rects.empty() ? std::nullopt
+                                       : linkAt(lay, rects.front().x + rects.front().width / 2,
+                                                rects.front().y + rects.front().height / 2);
+        return hit ? hit->target : std::string();
+    };
+    EXPECT_EQ(at("https://a.org"), "https://a.org");
+    EXPECT_EQ(at("[plain"), "https://a.org");
+    EXPECT_EQ(at(" end"), "");
+    EXPECT_EQ(at("over two"), "two.md");
+    EXPECT_EQ(at("lines"), "two.md");
+    EXPECT_EQ(at("in code"), "");
 }
 
 TEST(MdRaw, codeHasItsLanguagesColours) {

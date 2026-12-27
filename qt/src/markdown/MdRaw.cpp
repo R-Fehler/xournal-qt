@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <map>
 #include <optional>
 
 #include "MdText.h"
@@ -122,11 +123,71 @@ size_t frontMatterEnd(std::string_view slice) {
     return 0;
 }
 
-class Colours {
-public:
-    explicit Colours(std::string_view slice): slice(slice) {}
+/// The end of a link's "(address "title")" that begins at `at` (npos: it does not end in its paragraph).
+size_t targetEnd(std::string_view s, size_t at) {
+    int depth = 0;
+    char quote = 0;
+    for (size_t i = at; i < s.size(); ++i) {
+        const char c = s[i];
+        if (c == '\\') {
+            ++i;
+        } else if (c == '\n' && afterIndent(lineAt(s, i + 1)).empty()) {
+            break;
+        } else if (quote) {
+            quote = c == quote ? 0 : quote;
+        } else if (c == '<' && i == at + 1) {
+            quote = '>';
+        } else if ((c == '"' || c == '\'') && (s[i - 1] == ' ' || s[i - 1] == '\t' || s[i - 1] == '\n')) {
+            quote = c;
+        } else if (c == '(') {
+            ++depth;
+        } else if (c == ')' && --depth == 0) {
+            return i + 1;
+        }
+    }
+    return std::string_view::npos;
+}
 
-    std::vector<CodeSpan> run() {
+/// A link's text [begin, end) with the link's marks around it, its address among them.
+std::pair<size_t, size_t> wholeLink(std::string_view s, size_t begin, size_t end, bool wiki) {
+    if (wiki) {
+        const size_t open = s.rfind("[[", begin);
+        const size_t close = s.find("]]", end);
+        return open == std::string_view::npos || close == std::string_view::npos ? std::pair(begin, end)
+                                                                                 : std::pair(open, close + 2);
+    }
+    if (begin > 0 && s[begin - 1] == '<' && end < s.size() && s[end] == '>') {
+        return {begin - 1, end + 1};
+    }
+    // (between the brackets and the text: marks of its formatting only)
+    constexpr std::string_view FORMAT = "*_~`\\";
+    size_t open = begin;
+    while (open > 0 && FORMAT.find(s[open - 1]) != std::string_view::npos) {
+        --open;
+    }
+    size_t close = end;
+    while (close < s.size() && FORMAT.find(s[close]) != std::string_view::npos) {
+        ++close;
+    }
+    if (open == 0 || s[open - 1] != '[' || close >= s.size() || s[close] != ']') {
+        return {begin, end};
+    }
+    ++close;
+    size_t to = std::string_view::npos;
+    if (close < s.size() && s[close] == '(') {
+        to = targetEnd(s, close);
+    } else if (close < s.size() && s[close] == '[') {
+        to = lineAt(s, close).find(']');
+        to = to == std::string_view::npos ? to : close + to + 1;
+    }
+    return {open - 1, to == std::string_view::npos ? close : to};
+}
+
+class Drawer {
+public:
+    explicit Drawer(std::string_view slice): slice(slice) {}
+
+    Drawn run() {
         std::string markdown = asMarkdown(slice);
         if (const auto fence = carried(slice)) {
             size_t closing = 0;
@@ -140,9 +201,18 @@ public:
         }
         const Document doc = parse(markdown);
         block(doc.root, false);
+        Drawn drawn;
+        drawn.links = doc.links;
+        drawn.wikiLinks = doc.wikiLinks;
+        for (const auto& [link, text]: linkTexts) {
+            const auto k = static_cast<size_t>(link);
+            const auto [from, to] = wholeLink(markdown, text.first, text.second, k < doc.wikiLinks.size() && doc.wikiLinks[k]);
+            drawn.places.push_back({from, to, link});
+        }
+        definitions(markdown, drawn);
         std::sort(spans.begin(), spans.end(), [](const Span& a, const Span& b) { return a.begin < b.begin; });
         // What is no text is Markdown's marks: dimmed. The marker line is not shown.
-        std::vector<CodeSpan> out;
+        std::vector<CodeSpan>& out = drawn.colours;
         size_t at = nextLine(slice, 0);
         const auto marks = [&](size_t to) {
             const size_t first = slice.substr(0, to).find_first_not_of(" \t\r\n", at);
@@ -162,7 +232,7 @@ public:
             at = s.end;
         }
         marks(slice.size());
-        return out;
+        return drawn;
     }
 
 private:
@@ -214,6 +284,33 @@ private:
         }
     }
 
+    /// The lines "[name]: address": no text of the parsed Markdown is in them.
+    void definitions(std::string_view markdown, Drawn& drawn) {
+        for (size_t at = nextLine(markdown, 0); at < markdown.size(); at = nextLine(markdown, at)) {
+            const std::string_view line = lineAt(markdown, at);
+            const std::string_view s = afterIndent(line);
+            const size_t colon = s.find("]:");
+            if (s.size() < 2 || s[0] != '[' || s[1] == '^' || colon == std::string_view::npos || colon < 2) {
+                continue;
+            }
+            const size_t from = s.find_first_not_of(" \t", colon + 2);
+            if (from == std::string_view::npos ||
+                std::any_of(spans.begin(), spans.end(),
+                            [&](const Span& p) { return p.begin < at + line.size() && p.end > at; })) {
+                continue;
+            }
+            std::string_view address = s.substr(from, s.find_first_of(" \t", from) - from);
+            const size_t begin = at + (line.size() - s.size()) + from;
+            shown(begin, begin + address.size(), {LINK, false, false});
+            drawn.places.push_back({begin, begin + address.size(), static_cast<int>(drawn.links.size())});
+            if (address.size() > 2 && address.front() == '<' && address.back() == '>') {
+                address = address.substr(1, address.size() - 2);
+            }
+            drawn.links.emplace_back(address);
+            drawn.wikiLinks.push_back(false);
+        }
+    }
+
     void block(const Block& b, bool heading) {
         heading = heading || b.kind == BlockKind::Heading;
         if (b.kind == BlockKind::CodeBlock) {
@@ -229,6 +326,11 @@ private:
         for (const Run& r: b.runs) {
             if (r.source == NO_SOURCE || r.sourceLength == 0) {
                 continue;
+            }
+            if ((r.flags & Link) && !(r.flags & Image) && r.link >= 0) {
+                const size_t end = r.source + r.sourceLength;
+                const auto [it, added] = linkTexts.try_emplace(r.link, r.source, end);
+                it->second = {std::min(it->second.first, r.source), std::max(it->second.second, end)};
             }
             Look look;
             look.color = b.kind == BlockKind::Html || (r.flags & (Html | Strike)) ? MUTED
@@ -248,6 +350,7 @@ private:
 
     std::string_view slice;
     std::vector<Span> spans;
+    std::map<int, std::pair<size_t, size_t>> linkTexts;  ///< per link: from its first to its last text
 };
 }  // namespace
 
@@ -297,6 +400,6 @@ std::string asMarkdown(std::string_view slice) {
 
 Document parseContent(std::string_view source) { return isRaw(source) ? parse(asMarkdown(source)) : parse(source); }
 
-std::vector<CodeSpan> colours(std::string_view slice) { return isRaw(slice) ? Colours(slice).run() : std::vector<CodeSpan>(); }
+Drawn drawn(std::string_view slice) { return isRaw(slice) ? Drawer(slice).run() : Drawn(); }
 
 }  // namespace xqt::md::raw

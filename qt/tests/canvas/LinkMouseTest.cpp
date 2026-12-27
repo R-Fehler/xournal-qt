@@ -21,6 +21,7 @@
 #include <QPointingDevice>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTouchEvent>
 #include <gtest/gtest.h>
 
 #include "control/ToolEnums.h"
@@ -322,4 +323,72 @@ TEST_F(LinkMouseTest, inTextBeingWrittenAClickPutsTheCursorAndCtrlClickFollows) 
     click(*link, Qt::ControlModifier);
     ASSERT_EQ(followed.count(), 1) << "Ctrl + click follows it";
     EXPECT_EQ(followed.at(0).at(0).toString(), "https://example.org/md");
+}
+
+// A .md shown as its source: its links as in a code editor (Ctrl + click), and with a click or a tap while read only
+TEST_F(LinkMouseTest, theLinksOfAMarkdownFilesSourceAreFollowed) {
+    const fs::path md = fs::path(tmp.path().toStdString()) / "source.md";
+    std::ofstream(md, std::ios::binary) << "# Note\n\nRead [the paper](https://example.org/md) today.\n\n"
+                                           "See [[Other note]] and [it][ref].\n\n[ref]: https://example.org/ref\n";
+    auto file = std::make_unique<TextFile>();
+    std::string error;
+    ASSERT_TRUE(file->load(md, TextFile::Kind::Markdown, error)) << error;
+    session = std::make_unique<DocumentSession>(*app, MarkdownFile::textDocument(*file, false));
+    session->setTextFile(std::move(file), false);
+    makeView();
+    view->showTextSource(true);
+    processEvents();
+    ASSERT_TRUE(session->isTextSource());
+    ASSERT_TRUE(view->textMode());
+
+    const auto address = linkPlace(0, "example.org/md");
+    const auto wiki = linkPlace(0, "[[Other note]]");
+    ASSERT_TRUE(address);
+    ASSERT_TRUE(wiki);
+    ASSERT_TRUE(linkPlace(0, "example.org/ref"));
+    QPointingDevice screen{"test touchscreen", 1106, QInputDevice::DeviceType::TouchScreen,
+                           QPointingDevice::PointerType::Finger,
+                           QInputDevice::Capability::Position | QInputDevice::Capability::Area, 5, 0};
+    const auto tap = [&](QPointF pos) {
+        for (const auto& [type, state]: {std::pair(QEvent::TouchBegin, QEventPoint::Pressed),
+                                         std::pair(QEvent::TouchEnd, QEventPoint::Released)}) {
+            QEventPoint p(1, state, pos, pos);
+            QTouchEvent e(type, &screen, Qt::NoModifier, {p});
+            input->touchEvent(&e, [](QPointF scene) { return scene; });
+        }
+        processEvents(600);
+    };
+
+    QSignalSpy followed(view.get(), &CanvasView::linkTapped);
+    const size_t from = session->currentText().find("[the paper]");
+    const size_t to = session->currentText().find(" today");
+    const auto cursorIsInTheLink = [&] {
+        const auto* editor = view->getMarkdownEditor();
+        const size_t cursor = editor ? editor->cursorPosition() : 0;
+        const size_t marker = editor ? editor->text().find("# Note") : 0;  // (after the page's marker)
+        return cursor > from + marker && cursor < to + marker;
+    };
+    click(*address);
+    EXPECT_EQ(followed.count(), 0) << "a click while writing";
+    EXPECT_TRUE(cursorIsInTheLink());
+    click(*wiki);
+    EXPECT_FALSE(cursorIsInTheLink());
+    tap(*address);
+    EXPECT_EQ(followed.count(), 0) << "a finger's tap while writing: the address can be changed";
+    EXPECT_TRUE(cursorIsInTheLink());
+    click(*address, Qt::ControlModifier);
+    ASSERT_EQ(followed.count(), 1);
+    EXPECT_EQ(followed.at(0).at(0).toString(), "https://example.org/md");
+    click(*wiki, Qt::ControlModifier);
+    ASSERT_EQ(followed.count(), 2);
+    EXPECT_EQ(followed.at(1).at(0).toString(), "[[Other note]]");
+
+    view->setReadingOnly(true);
+    processEvents();
+    ASSERT_FALSE(view->textMode());
+    click(*address);
+    EXPECT_EQ(followed.count(), 3) << "read only: a click";
+    tap(*wiki);
+    ASSERT_EQ(followed.count(), 4) << "and a tap";
+    EXPECT_EQ(followed.at(3).at(0).toString(), "[[Other note]]");
 }

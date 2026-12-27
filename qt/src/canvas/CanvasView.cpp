@@ -1426,7 +1426,9 @@ bool CanvasView::tapAt(QPointF viewPos) {
         }
     }
     // A web address in a text on the page comes first: it lies on top of the PDF
-    if (auto text = textLinkAt(viewPos)) {
+    // (the source of a .md being written: a tap puts the cursor into an address, as into any other text; Ctrl + click
+    // follows it)
+    if (auto text = textMode() && session.isTextSource() ? std::nullopt : textLinkAt(viewPos)) {
         Q_EMIT linkTapped(text->uri, text->page, viewController.viewToScreen(text->viewRect));
         return true;
     }

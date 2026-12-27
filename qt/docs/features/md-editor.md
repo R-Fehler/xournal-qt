@@ -122,7 +122,9 @@ colours, as in a code editor. **Markdown source** (the Markdown sign on the page
 
 - **Nothing is formatted**: no pictures, formulas, check boxes or tables drawn, and the app's own comments (bookmarks)
   are lines as any other. Headings, bold and italic text, links, code (in its language's colours), formulas, HTML and
-  front matter have their colours; Markdown's marks are grey. A click on a link does not follow it.
+  front matter have their colours; Markdown's marks are grey. A link is
+  followed with Ctrl + click on any part of it (its text, its address, a `[name]: address` line), read only with a
+  click or a tap; while writing, a click or a finger's tap puts the cursor into it.
 - **Writing**: the formatting bar and its keys work as in the formatted text, and so do pasted pictures, find and replace
   and undo. Enter is one line break, without the two spaces of the formatted text, and keeps the line's indentation; in a
   list or a quote it starts the next item.
@@ -137,10 +139,11 @@ colours, as in a code editor. **Markdown source** (the Markdown sign on the page
 
 In the engine (`MdRaw.h`) the source is a plain text (below) with a marker of its own, `<!-- xqt:plain markdown -->`, on a
 continuing page `<!-- xqt:cont plain markdown -->`; a page that starts in a code block says so (`` fence=```cpp ``), so
-each page is coloured alone. `raw::colours` takes the colours from the parsed Markdown, so what is coloured is what is
-drawn formatted. `raw::parseContent` is for everything that asks for a page's headings, tasks or bookmarks.
+each page is coloured alone. `raw::drawn` takes the colours and the links from the parsed Markdown, so they are those of
+the formatted text. `raw::parseContent` is for everything that asks for a page's headings, tasks or bookmarks.
 `MarkdownFile::showSource` switches (one `SourceUndoAction`), `CanvasView::showTextSource` keeps the place. Tests:
-`MdRaw.*` (`-L markdown`), `TextDocumentTest.*Source*` (`-L canvas`), `LibraryFilesTest.*Source*` (`-L shell`),
+`MdRaw.*` (`-L markdown`), `TextDocumentTest.*Source*` and `LinkMouseTest.*Source*` (`-L canvas`),
+`LibraryFilesTest.*Source*` (`-L shell`),
 `HomeScreenMarkdownTest.aMarkdownFileIsWrittenAndCopiedAsItsSource` (`-L ui`).
 
 ## Plain text (`.txt`)

@@ -766,7 +766,7 @@ bool CanvasInput::actionStart(const Event& event) {
     const bool snipping = snip::isArmed() && isSelectToolType(toolType);
     if (view.textMode() && toolType != TOOL_HAND && !snipping) {
         this->textPress = true;
-        if ((event.state & GDK_CONTROL_MASK) && view.tapAt(event.viewPos)) {
+        if ((event.state & GDK_CONTROL_MASK) && (view.followLinkAt(event.viewPos) || view.tapAt(event.viewPos))) {
             return true;  // Ctrl + click: a link is followed (as in text editors)
         }
         if (currentPage) {

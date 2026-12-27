@@ -343,13 +343,16 @@ private:
     Layout runPlain(const Document& doc) {
         const auto& blocks = doc.root.children;
         out.blocks.resize(blocks.size());
-        std::vector<CodeSpan> colours;
+        raw::Drawn drawn;
+        const std::vector<CodeSpan>& colours = drawn.colours;
         if (doc.raw) {
             std::string slice;  // (the layout may be made without the source: its lines are all of it)
             for (const Block& b: blocks) {
                 slice += (slice.empty() ? "" : "\n") + plainText(b);
             }
-            colours = raw::colours(slice);
+            drawn = raw::drawn(slice);
+            out.links = drawn.links;
+            out.wikiLinks = drawn.wikiLinks;
         }
         size_t colour = 0;  // (the first one that ends after the line's begin)
         for (size_t i = 0; i < blocks.size(); ++i) {
@@ -380,6 +383,12 @@ private:
             auto l = text(runs, {st.size, false, false, st.width, PLAIN_LINE_SPACING}, line);
             const double h = pangoHeight(l.get());
             const size_t index = addText(std::move(l), 0, y, st.color);
+            for (const raw::LinkPlace& p: drawn.places) {
+                if (p.begin < b.textEnd && p.end > b.textBegin) {
+                    out.items[index].links.push_back({static_cast<int>(std::max(p.begin, b.textBegin)) - from,
+                                                      static_cast<int>(std::min(p.end, b.textEnd)) - from, p.link});
+                }
+            }
             out.blocks[i] = {y, y + h, static_cast<int>(index), {}};
             const size_t next = i + 1 < blocks.size() ? blocks[i + 1].textBegin : NO_SOURCE;
             const bool withCursor = active != NO_SOURCE && active >= b.textBegin && active < next;

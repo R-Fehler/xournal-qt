@@ -36,7 +36,20 @@ std::string asMarkdown(std::string_view slice);
 /// drawing of a slice goes by parse(): its lines.
 Document parseContent(std::string_view source);
 
-/// The colours of a slice: bytes of it, sorted, none over another.
-std::vector<CodeSpan> colours(std::string_view slice);
+/// A link in a slice, with its marks: "[text](address)", "[[page]]", an address, "[name]: address".
+struct LinkPlace {
+    size_t begin = 0;
+    size_t end = 0;
+    int link = -1;  ///< index into Drawn::links
+};
+/// What a slice is drawn with.
+struct Drawn {
+    std::vector<CodeSpan> colours;  ///< bytes of the slice, sorted, none over another
+    std::vector<LinkPlace> places;
+    std::vector<std::string> links;  ///< as Document::links, then those of the "[name]: address" lines
+    std::vector<bool> wikiLinks;
+};
+/// The colours and links of a slice (nothing for another text).
+Drawn drawn(std::string_view slice);
 
 }  // namespace xqt::md::raw
