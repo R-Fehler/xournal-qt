@@ -930,8 +930,12 @@ TEST_F(LibraryFilesTest, aFileOpenedFromOutsideIsCopiedWhenTheSettingIsOn) {
         return done.isEmpty() ? -1 : done.first().first().toInt();
     };
 
-    // Off: where it is
+    // The first one asks (the window: OpenedFilesTest). Off: where it is
+    settings->set("copyOpenedFilesAsked", false);
     c.openUrls({QUrl::fromLocalFile(qstr(outside / "Lecture.xopp"))});
+    EXPECT_EQ(c.openQuestion().value("kind").toString(), "copy");
+    c.answerOpenQuestion("here");
+    EXPECT_TRUE(c.openQuestion().isEmpty());
     EXPECT_EQ(shownFile(), outside / "Lecture.xopp");
     EXPECT_FALSE(fs::exists(imported));
     c.closeTab(c.currentTab());

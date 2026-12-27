@@ -344,6 +344,7 @@ class AppController: public QObject {
     Q_PROPERTY(QObject* plugins READ pluginsObject CONSTANT)
     /// Documents of a crashed previous run that can be recovered: [{ title, time }]. Empty when there are none.
     Q_PROPERTY(QVariantList recoveryItems READ recoveryItems NOTIFY recoveryChanged)
+    Q_PROPERTY(QVariantMap openQuestion READ openQuestion NOTIFY openQuestionChanged)
     /// How documents are kept (session/DocumentMode.h): "xopp" (Xournal++ files) or "pdf" (PDF files: every document
     /// one PDF with notes). Written by the first-start question and Settings → Documents (stored at once).
     Q_PROPERTY(QString documentMode READ documentMode WRITE setDocumentMode NOTIFY documentModeChanged)
@@ -915,8 +916,15 @@ public:
     void openPaths(const QStringList& paths);
     /// Files the user gave the app (the Open dialog, a file manager, the command line): opened, or, with "Copy files I
     /// open into the library" on, those outside the libraries copied into the default library's folder "Imported"
-    /// first and the copies opened, once they are there (filesReceived). AppOpenedCopies.cpp.
+    /// first and the copies opened, once they are there (filesReceived). The first file from outside waits for the
+    /// answer whether to copy (openQuestion). AppOpenedCopies.cpp.
     void openGiven(const QStringList& paths);
+    /// What the window must ask before a file given to the app is opened (OpenedFileDialogs.qml); empty: nothing.
+    /// "kind" "copy": copy files from outside into the library? (once; "name": the file). It is kept until it is
+    /// answered, as a file on the command line comes before the window.
+    QVariantMap openQuestion() const;
+    /// The answer: "copy" (from now on) or "here" (opened where they are).
+    Q_INVOKABLE void answerOpenQuestion(const QString& answer);
     /// Open what the home screen lists: documents and text files as tabs, other files with the system app.
     Q_INVOKABLE void openListed(const QStringList& paths);
     /// Open a file with the app the system has for it (SystemApps.h).
@@ -935,8 +943,8 @@ public:
     void receiveFiles(const QStringList& sources);
     /// The folder receiveFiles copies into.
     fs::path receivedFolder() const;
-    /// openGiven opens a copy of this file
-    bool copiedWhenOpened(const QString& path) const;
+    /// A document outside the libraries, not open yet: openGiven copies it (with the setting on)
+    bool fromOutside(const QString& path) const;
     /// Drawing with the finger (the tool bar's toggle, setting "touchDrawing") on or off, once: the first start on a
     /// device decides (Android: on when it has no stylus); afterwards the user's choice stays.
     void setFingerDrawingDefault(bool on);
@@ -955,6 +963,9 @@ private:
     /// The Markdown texts of every open document that show this picture: laid out again and drawn.
     void relayoutPictures(const std::string& link);
     void openReceived(const fs::path& folder, const std::vector<fs::path>& files, const QStringList& errors);
+    /// Files from outside: copied into the library, the copies opened (AppOpenedCopies.cpp)
+    void openCopies(const QStringList& outside);
+    QStringList waitingForCopyAnswer;  ///< files from outside, until the question whether to copy is answered
 
 public:
     // --- version history (qt/docs/features/hybrid-pdf.md "Version history"; the model: `versions`) -------------------
@@ -1624,6 +1635,7 @@ Q_SIGNALS:
     /// The window should come to the front (e.g. another instance handed over files).
     void raiseRequested();
     void recoveryChanged();
+    void openQuestionChanged();
     void documentModeChanged();
     /// The tutorial's copy was made or removed (tutorialExists)
     void tutorialChanged();

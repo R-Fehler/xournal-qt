@@ -343,6 +343,7 @@ set(XQT_QML_FILES
     src/app/qml/LibraryImport.qml
     src/app/qml/ShareZipDialog.qml
     src/app/qml/OpenZipDialog.qml
+    src/app/qml/OpenedFileDialogs.qml
     src/app/qml/FolderChooser.qml
     src/app/qml/DocumentCard.qml
     src/app/qml/BookmarksView.qml
@@ -544,6 +545,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.h
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AddPageTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/OpenedFilesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AdaptiveAuditTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AdaptiveLayoutTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/FractionalScaleTest.cpp)

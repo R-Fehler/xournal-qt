@@ -3,12 +3,14 @@
  * opened from elsewhere"): a file given to the app from outside its libraries (the Open dialog, a file manager, the
  * command line) is copied into the default library's folder "Imported", and the copy is opened. The copies are made off
  * the UI thread. Which file a copy was made from is kept in the library's config folder ("imported.json"), so the same
- * file opened again shows its copy, with what was written on it.
+ * file opened again shows its copy, with what was written on it. The first such file asks whether to copy; the answer
+ * is the setting.
  *
  * @license GNU GPLv2 or later
  */
 #include <algorithm>
 #include <mutex>
+#include <utility>
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -73,10 +75,10 @@ fs::path copyOf(const fs::path& file, const fs::path& folder, const fs::path& re
 }
 }  // namespace
 
-bool AppController::copiedWhenOpened(const QString& path) const {
-    if (!settingsView->get("copyOpenedFiles").toBool()) {
-        return false;
-    }
+bool AppController::fromOutside(const QString& path) const {
+#ifdef Q_OS_ANDROID
+    return false;  // (other apps' files are copied there anyway: receiveFiles)
+#else
     const fs::path file = fs::path(QFileInfo(path).absoluteFilePath().toStdString());
     std::error_code ec;
     if (!fs::is_regular_file(file, ec) || QFileInfo(path).suffix().compare(QLatin1String("zip"), Qt::CaseInsensitive) == 0 ||
@@ -92,12 +94,15 @@ bool AppController::copiedWhenOpened(const QString& path) const {
         const Library l(fs::path(lib.value("path").toString().toStdString()));
         return !lib.value("downloads").toBool() && (l.contains(file) || (!real.empty() && l.contains(real)));
     });
+#endif
 }
 
 void AppController::openGiven(const QStringList& paths) {
+    const bool copy = settingsView->get("copyOpenedFiles").toBool();
+    const bool ask = !copy && !settingsView->get("copyOpenedFilesAsked").toBool();
     QStringList outside;
     for (const QString& p: paths) {
-        if (copiedWhenOpened(p)) {
+        if ((copy || ask) && fromOutside(p)) {
             outside << QFileInfo(p).absoluteFilePath();
         } else {
             openPath(p);
@@ -106,6 +111,34 @@ void AppController::openGiven(const QStringList& paths) {
     if (outside.isEmpty()) {
         return;
     }
+    if (ask) {
+        waitingForCopyAnswer += outside;
+        waitingForCopyAnswer.removeDuplicates();
+        Q_EMIT openQuestionChanged();
+        return;
+    }
+    openCopies(outside);
+}
+
+QVariantMap AppController::openQuestion() const {
+    if (!waitingForCopyAnswer.isEmpty()) {
+        return {{"kind", "copy"}, {"name", QFileInfo(waitingForCopyAnswer.first()).fileName()}};
+    }
+    return {};
+}
+
+void AppController::answerOpenQuestion(const QString& answer) {
+    if (waitingForCopyAnswer.isEmpty()) {
+        return;
+    }
+    const QStringList files = std::exchange(waitingForCopyAnswer, {});
+    settingsView->set("copyOpenedFiles", answer == QLatin1String("copy"));
+    settingsView->set("copyOpenedFilesAsked", true);  // (also when the setting stays as it was)
+    Q_EMIT openQuestionChanged();
+    openGiven(files);
+}
+
+void AppController::openCopies(const QStringList& outside) {
     const Library lib(Library::defaultRoot());
     const fs::path folder = lib.root() / IMPORTED;
     const fs::path record = lib.configDir() / "imported.json";

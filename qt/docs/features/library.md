@@ -225,7 +225,10 @@ version is a **conflict copy** next to it, named its own way (`qt/src/shell/Sync
 ### Files opened from elsewhere
 
 A file given to the app from outside its libraries (the Open dialog, a file manager's "Open with", the command line, a
-second start) opens where it is, and is saved there. With **Settings → Documents → "Copy files I open into the
+second start) opens where it is, and is saved there. **The first such file asks once** whether to open it where it is
+or to copy it into the library, and says where the setting is; the answer sets it (Esc: where it is). Whoever changed
+the setting before is not asked. Files that come before the window wait for the question, which comes after those of the
+first start. With **Settings → Documents → "Copy files I open into the
 library"** (`copyOpenedFiles`, off by default) it is copied first and the copy is opened:
 
 - The copy goes into the visible folder `Imported/` (a fixed English name, as `Stickers/`) of the **default** library
@@ -242,8 +245,8 @@ library"** (`copyOpenedFiles`, off by default) it is copied first and the copy i
 - **Android** has no such setting: files of other apps always come as copies, into `Opened/` of the library shown
   ([android.md](../development/android.md)).
 
-Code: `qt/src/app/AppOpenedCopies.cpp` (`AppController::openGiven`). Test:
-`LibraryFilesTest.aFileOpenedFromOutsideIsCopiedWhenTheSettingIsOn`.
+Code: `qt/src/app/AppOpenedCopies.cpp` (`AppController::openGiven`, `openQuestion`), `OpenedFileDialogs.qml`. Tests:
+`LibraryFilesTest.aFileOpenedFromOutsideIsCopiedWhenTheSettingIsOn`, `OpenedFilesTest`.
 
 ### Changed by another program
 An open document whose files another program changes (a sync app bringing a newer version, Xournal++, a PDF viewer

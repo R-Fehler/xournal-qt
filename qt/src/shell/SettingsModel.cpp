@@ -222,6 +222,18 @@ SettingsModel::SettingsModel(AppContext& app, QObject* parent):
         },
         [&s](const QVariant& v) {
             s.getCustomElement("xournalQt").setBool("copyOpenedFiles", v.toBool());
+            s.getCustomElement("xournalQt").setBool("copyOpenedFilesAsked", true);  // (decided: no question any more)
+            s.customSettingsChanged();
+        });
+    // The question whether to copy them was answered, or the setting above was changed (AppOpenedCopies.cpp)
+    add("copyOpenedFilesAsked",
+        [&s] {
+            bool asked = false;
+            s.getCustomElement("xournalQt").getBool("copyOpenedFilesAsked", asked);
+            return QVariant(asked);
+        },
+        [&s](const QVariant& v) {
+            s.getCustomElement("xournalQt").setBool("copyOpenedFilesAsked", v.toBool());
             s.customSettingsChanged();
         });
     // A tapped link to another document (qt/docs/features/links.md): "ask" (the default: a popup offers the three), or
