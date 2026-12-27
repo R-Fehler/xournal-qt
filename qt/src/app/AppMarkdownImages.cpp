@@ -138,7 +138,10 @@ bool AppController::openPicture(const QString& file, const QString& link) {
 }
 
 void AppController::relayoutPictures(const std::string& link) {
-    // Every open document (all windows): its Markdown texts that show this picture are laid out again and drawn
+    relayoutTexts([&](const std::string& text) { return text.find(link) != std::string::npos; });
+}
+
+void AppController::relayoutTexts(const std::function<bool(const std::string&)>& shows) {
     for (DocumentSession* s: appServices->openDocuments().all()) {
         Document* doc = s->getDocument();
         if (!doc) {
@@ -146,17 +149,17 @@ void AppController::relayoutPictures(const std::string& link) {
         }
         for (size_t p = 0; p < doc->getPageCount(); ++p) {
             const PageRef page = doc->getPage(p);
-            bool shows = false;
+            bool changed = false;
             {
                 std::unique_lock lock(*doc);
                 for (Text* text: md::boxesOf(*page)) {  // (the Markdown layer's and the sticky notes' texts)
-                    if (text->getText().find(link) != std::string::npos) {
-                        text->setText(text->getText());  // (its size again: the picture's)
-                        shows = true;
+                    if (shows(text->getText())) {
+                        text->setText(text->getText());  // (its size again)
+                        changed = true;
                     }
                 }
             }
-            if (shows) {
+            if (changed) {
                 page->firePageChanged();
                 s->firePageChanged(p);
             }

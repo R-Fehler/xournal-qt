@@ -52,6 +52,7 @@ Popup {
         {key: "touch", title: qsTr("Touch")},
         {key: "stabilizer", title: qsTr("Stabilizer")},
         {key: "documents", title: qsTr("Documents")},
+        {key: "markdown", title: qsTr("Markdown")},
         {key: "display", title: qsTr("Display")},
         {key: "search", title: qsTr("Search")},
         {key: "newPages", title: qsTr("New pages")},
@@ -206,6 +207,9 @@ Popup {
 
             // --- Documents ---
             SettingsDocuments {}
+
+            // --- Markdown: what references and captions are called (qt/docs/features/md-references.md) ---
+            SettingsMarkdown {}
 
             // --- Display: the screen's calibration, so that 100 % is the size of the paper (ScreenCalibration.h) ---
             SettingsDisplay {}

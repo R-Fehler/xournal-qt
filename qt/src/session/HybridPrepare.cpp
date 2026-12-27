@@ -44,6 +44,7 @@
 #include "audio/DocumentAudio.h"
 #include "DocumentLink.h"
 #include "MdBox.h"
+#include "MdReferences.h"
 #include "PageBookmarks.h"
 #include "StickyNote.h"
 #include "TextDocument.h"
@@ -115,7 +116,15 @@ protected:
     void visitLayer(XmlNode* page, const Layer* l) override {
         SaveHandler::visitLayer(page, l);
         if (current < layers.size()) {
-            layers[current].push_back(hashOfNode((page->*&XmlAccess::children).back().get()));
+            uint64_t hash = hashOfNode((page->*&XmlAccess::children).back().get());
+            if (md::holdsBoxes(*l)) {  // (names the user chose are drawn, and are not in the text: Settings → Markdown)
+                for (const Element* e: l->getElementsView()) {
+                    if (e->getType() == ELEMENT_TEXT) {
+                        hash = fileio::fnv1a(md::refs::namesIn(static_cast<const Text*>(e)->getText()), hash);
+                    }
+                }
+            }
+            layers[current].push_back(hash);
         }
     }
 

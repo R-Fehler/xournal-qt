@@ -308,6 +308,7 @@ set(XQT_QML_FILES
     src/app/qml/SettingsShortcuts.qml
     src/app/qml/SettingsPlugins.qml
     src/app/qml/SettingsHelp.qml
+    src/app/qml/SettingsMarkdown.qml
     src/app/qml/ModelLicenceDialog.qml
     src/app/qml/TabOverview.qml
     src/app/qml/SearchBar.qml

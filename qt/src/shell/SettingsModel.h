@@ -56,6 +56,9 @@ public:
     /// letters, 2 two in words of 8+; WordMatch.h), and applying it to the queries parsed from then on.
     static int fuzzyTypos(Settings& settings);
     static void applyFuzzyTypos(Settings& settings);
+    /// What references and captions of Markdown texts are called (Settings → Markdown, md::refs::Names): the stored
+    /// names handed to the Markdown engine; one that is not set is the default.
+    static void applyReferenceNames(Settings& settings);
     /// Documents open with the hand tool, so that one finger scrolls and the pen is chosen when wanted
     /// ("handWhenOpening" in the touch part). On by default on Android, where one finger is expected to scroll; off
     /// on the desktop, where the tool stays as it was.
@@ -107,6 +110,8 @@ public:
 
 Q_SIGNALS:
     void changed();
+    /// Markdown texts with references and captions show other names now
+    void referenceNamesChanged();
 
 private:
     struct Entry {

@@ -59,6 +59,7 @@ AppServices::AppServices() {
     SettingsModel::applyPreviewMemory(stored);
     SettingsModel::applyCanvasMemory(stored);
     SettingsModel::applyFuzzyTypos(stored);
+    SettingsModel::applyReferenceNames(stored);
 
     pages = std::make_unique<PageClipboard>();
     settings = std::make_unique<SettingsModel>(*app);

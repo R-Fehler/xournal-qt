@@ -22,6 +22,7 @@
 #include "session/TextDocument.h"
 #include "session/TextFile.h"
 #include "session/PageBookmarks.h"
+#include "MdReferences.h"
 
 namespace xqt::DocumentLinks {
 
@@ -73,10 +74,10 @@ QString nameOf(const md::Label& l, bool numbered) {
         return QCoreApplication::translate("DocumentLinks", "Back to the text");
     }
     if (!l.automatic && is("fig:")) {
-        return captioned(QCoreApplication::translate("DocumentLinks", "Figure %1").arg(number));
+        return captioned(QString::fromStdString(md::refs::names()->figureTitle) + QLatin1Char(' ') + number);
     }
     if (!l.automatic && is("tbl:")) {
-        return captioned(QCoreApplication::translate("DocumentLinks", "Table %1").arg(number));
+        return captioned(QString::fromStdString(md::refs::names()->tableTitle) + QLatin1Char(' ') + number);
     }
     if (!l.automatic && is("eq:")) {
         return QCoreApplication::translate("DocumentLinks", "Equation %1").arg(number);

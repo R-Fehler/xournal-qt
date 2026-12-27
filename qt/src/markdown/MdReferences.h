@@ -17,7 +17,9 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,6 +28,30 @@
 #include "MdDocument.h"
 
 namespace xqt::md::refs {
+
+/// What the numbers are called where they are shown: the user's choice for the app (Settings → Markdown). The defaults
+/// are pandoc-crossref's.
+struct Names {
+    struct Word {
+        std::string one;      ///< "fig." 3
+        std::string several;  ///< "figs." 1, 2
+        bool operator==(const Word&) const = default;
+    };
+    Word figure{"fig.", "figs."};
+    Word equation{"eq.", "eqs."};
+    Word table{"tbl.", "tbls."};
+    Word section{"sec.", "secs."};
+    std::string figureTitle = "Figure";  ///< the caption: "Figure 3: …"
+    std::string tableTitle = "Table";
+    bool operator==(const Names&) const = default;
+};
+/// Texts parsed from now on have these (a layout made before keeps its own). Any thread.
+void setNames(Names names);
+std::shared_ptr<const Names> names();
+/// Changes with them: caches of laid out texts are keyed by it.
+uint64_t namesGeneration();
+/// What a saved drawing of this text shows of the names: "" with the defaults, or if the text has none of them.
+std::string namesIn(std::string_view source);
 
 /// What a part of a text must know of the rest.
 struct Numbers {

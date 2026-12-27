@@ -5,6 +5,7 @@
  * @license GNU GPLv2 or later
  */
 #include "HybridPdfTestSupport.h"
+#include "MdReferences.h"
 
 using namespace xqt;
 using namespace xqt::test::hybrid;
@@ -614,6 +615,32 @@ TEST_F(HybridPdfTest, referencesInATextLeadToTheirPlaceInThePdf) {
     }
     EXPECT_LT(to[0].second, to[2].second) << "the equation is above the heading";
     EXPECT_LT(to[2].second, to[1].second) << "the note below it";
+
+    // Names chosen in the settings are not in the text: a save that adds to the file draws the page again all the same
+    const auto drawn = [&] {  // the first page, by poppler
+        XojPdfDocument pdf;
+        EXPECT_TRUE(pdf.load(out, "", nullptr));
+        cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 595, 842);
+        cairo_t* cr = cairo_create(s);
+        pdf.getPage(0)->render(cr);
+        cairo_destroy(cr);
+        cairo_surface_flush(s);
+        const std::string pixels(reinterpret_cast<const char*>(cairo_image_surface_get_data(s)),
+                                 static_cast<size_t>(cairo_image_surface_get_stride(s)) * 842);
+        cairo_surface_destroy(s);
+        return pixels;
+    };
+    const std::string before = drawn();
+    md::refs::Names names;
+    names.equation.one = "Gl.";
+    md::refs::setNames(names);
+    options.revision = &revision;
+    const auto renamed = HybridPdf::write(doc, out, {}, npos, {}, options);
+    EXPECT_TRUE(renamed.ok) << renamed.error;
+    EXPECT_TRUE(drawn() != before) << "Gl. 1";
+    md::refs::setNames({});
+    ASSERT_TRUE(HybridPdf::write(doc, out, {}, npos, {}, options).ok);
+    EXPECT_TRUE(drawn() == before) << "eq. 1 again";
 
     // The second page's text moves down: the links on the first page stay where they are and lead there now
     boxes[1]->setTransformation(xoj::util::Matrix::TRANSLATION(56, 400));

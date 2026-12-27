@@ -1,11 +1,14 @@
 #include "MdReferences.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <cstdlib>
 #include <functional>
 #include <iterator>
+#include <mutex>
 #include <set>
+#include <utility>
 
 #include "MdText.h"
 
@@ -266,6 +269,32 @@ size_t noteEnd(std::string_view s, size_t at) {
     return end == std::string_view::npos || s[end] != ']' || end == at + 2 ? std::string_view::npos : end;
 }
 
+/// The first letter as a capital (a to z, and those of Latin-1 as "é").
+std::string capitalized(std::string w) {
+    if (!w.empty() && w[0] >= 'a' && w[0] <= 'z') {
+        w[0] = static_cast<char>(w[0] - 'a' + 'A');
+    } else if (w.size() > 1 && w[0] == '\xc3') {
+        const auto c = static_cast<unsigned char>(w[1]);
+        if (c >= 0xa0 && c <= 0xbe && c != 0xb7) {
+            w[1] = static_cast<char>(c - 0x20);
+        }
+    }
+    return w;
+}
+const Names::Word& wordOf(const Names& names, std::string_view kind) {
+    return kind == "fig" ? names.figure : kind == "eq" ? names.equation : kind == "tbl" ? names.table : names.section;
+}
+
+struct Current {
+    std::mutex mutex;
+    std::shared_ptr<const Names> names = std::make_shared<const Names>();
+    std::atomic<uint64_t> generation{0};
+};
+Current& current() {
+    static Current c;
+    return c;
+}
+
 class Resolver {
 public:
     Resolver(Document& doc, std::string_view source, const Numbers& start):
@@ -359,7 +388,7 @@ private:
                 if (a && kindOf(a->id) == "tbl") {
                     const std::string number = std::to_string(++counters.table);
                     counted(b.textBegin);
-                    b.number = "Table" + std::string(NBSP) + number;
+                    b.number = called->tableTitle + std::string(NBSP) + number;
                     label(a->id, number, plain(b.runs), b.textBegin);
                 }
                 return;
@@ -413,7 +442,7 @@ private:
         if (labelled) {
             const std::string number = std::to_string(++counters.figure);
             counted(picture.source);
-            caption.number = "Figure" + std::string(NBSP) + number;
+            caption.number = called->figureTitle + std::string(NBSP) + number;
             label(a.id, number, text, picture.source);
         } else {
             if (!a.id.empty()) {
@@ -652,12 +681,10 @@ private:
         }
     }
 
-    static std::string word(std::string_view kind, bool capital, bool several) {
-        std::string w = kind == "fig" ? "fig" : kind == "eq" ? "eq" : kind == "tbl" ? "tbl" : "sec";
-        if (capital) {
-            w[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(w[0])));
-        }
-        return w + (several ? "s." : ".") + std::string(NBSP);
+    std::string word(std::string_view kind, bool capital, bool several) const {
+        const Names::Word& w = wordOf(*called, kind);
+        const std::string& shown = several ? w.several : w.one;
+        return (capital ? capitalized(shown) : shown) + std::string(NBSP);
     }
 
     /// A run with its references and footnote marks as runs of their own.
@@ -764,6 +791,7 @@ public:
 
 private:
     Document& doc;
+    std::shared_ptr<const Names> called = names();
     bool tight = false;       // in a tight list
     bool htmlFigure = false;  // between a <figure> and its </figure>
     std::string_view source;
@@ -792,6 +820,36 @@ bool wantsNumbers(std::string_view matter) {
 }
 
 }  // namespace
+
+void setNames(Names n) {
+    Current& c = current();
+    std::lock_guard lock(c.mutex);
+    if (*c.names == n) {
+        return;
+    }
+    c.names = std::make_shared<const Names>(std::move(n));
+    ++c.generation;
+}
+
+std::shared_ptr<const Names> names() {
+    Current& c = current();
+    std::lock_guard lock(c.mutex);
+    return c.names;
+}
+
+uint64_t namesGeneration() { return current().generation.load(); }
+
+std::string namesIn(std::string_view source) {
+    const auto n = names();
+    if (*n == Names{} || !mayUse(source)) {
+        return {};
+    }
+    std::string out;
+    for (const Names::Word* w: {&n->figure, &n->equation, &n->table, &n->section}) {
+        out += w->one + '\x1f' + w->several + '\x1f';
+    }
+    return out + n->figureTitle + '\x1f' + n->tableTitle;
+}
 
 bool mayUse(std::string_view s) {
     for (const std::string_view mark: {"{#", "[^", "numbersections", "@fig:", "@eq:", "@tbl:", "@sec:", "@Fig:", "@Eq:", "@Tbl:",
@@ -914,6 +972,7 @@ std::vector<Suggestion> complete(std::string_view source, std::string_view typed
     };
     const std::string query = lower(typed.substr(1));
     std::vector<Suggestion> holds;
+    const auto called = names();
     for (const Label& l: parse(source).labels) {
         const std::string_view kind = kindOf(l.id);
         if (l.automatic || kind.empty()) {
@@ -925,7 +984,7 @@ std::vector<Suggestion> complete(std::string_view source, std::string_view typed
         }
         const bool first = id.rfind(query, 0) == 0;
         if (first || id.find(query) != std::string::npos || lower(l.text).find(query) != std::string::npos) {
-            (first ? begins : holds).push_back({l.id, std::string(kind) + "." + std::string(NBSP) + l.number, l.text});
+            (first ? begins : holds).push_back({l.id, wordOf(*called, kind).one + std::string(NBSP) + l.number, l.text});
         }
     }
     begins.insert(begins.end(), holds.begin(), holds.end());

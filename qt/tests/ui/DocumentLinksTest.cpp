@@ -486,6 +486,63 @@ TEST_F(DocumentLinksTest, referencesLeadToTheirPlaceInTheText) {
     EXPECT_EQ(controller->pageNumber(), 1);
 }
 
+// Settings → Markdown: the names of figures, … in references and captions; open texts show them at once.
+TEST_F(DocumentLinksTest, theNamesOfReferencesAreSet) {
+    writeFile(root / "Notes" / "paper.md",
+              "See @fig:gear and [@fig:gear; @fig:b].\n\n![A gear](gear.png){#fig:gear}\n\n![B](b.png){#fig:b}\n");
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "paper.md").string())));
+    wait(200);
+    const auto pageShows = [&](const char* text) {
+        const Text* box = xqt::md::boxOf(*xqt::md::markdownLayer(current()->getDocument()->getPage(0)));
+        return !xqt::md::findText(*box, text).empty();
+    };
+    ASSERT_TRUE(pageShows("fig."));
+    auto* sheet = find("settingsPage");
+    QMetaObject::invokeMethod(sheet, "open");
+    ASSERT_TRUE(waitOpened(sheet, true));
+    QMetaObject::invokeMethod(sheet, "showSection", Q_ARG(QVariant, "markdown"));
+    wait(300);
+    const auto write = [&](const char* field, const char* text) {
+        click(findItem(field));
+        type(text);
+        key(Qt::Key_Return);
+    };
+    ASSERT_TRUE(findItem("refFigureField")->isVisible());
+    EXPECT_FALSE(findItem("captionSectionField")) << "a section has no caption";
+    EXPECT_FALSE(findItem("referenceNamesReset")->isEnabled());
+    write("refFigureField", "Abb.");
+    write("captionFigureField", "Abbildung");
+    EXPECT_EQ(settings()->get("refFigure").toString(), "Abb.");
+    EXPECT_TRUE(findItem("referenceNamesExample")->property("text").toString().contains("Abbildung 1: "));
+    EXPECT_TRUE(pageShows("Abb."));
+    EXPECT_TRUE(pageShows("Abbildung"));
+    EXPECT_TRUE(pageShows("figs.")) << "the others stay";
+    EXPECT_FALSE(current()->isModified()) << "a setting, no change of the document";
+    EXPECT_EQ(controller->documentLink("#fig:gear").value("place").toString(), "Abbildung 1: A gear");
+    if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
+        wait(300);
+        window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT"));
+    }
+    click(findItem("referenceNamesReset"));
+    EXPECT_EQ(settings()->get("captionFigure").toString(), "");
+    EXPECT_TRUE(pageShows("fig."));
+    EXPECT_FALSE(pageShows("Abb."));
+    EXPECT_EQ(findItem("refFigureField")->property("text").toString(), "");
+
+    // As wide as a phone: the three fields of a row fit
+    window->resize(380, 780);
+    until([&] { return sheet->property("phone").toBool(); });
+    ASSERT_TRUE(sheet->property("phone").toBool());
+    QMetaObject::invokeMethod(sheet, "showSection", Q_ARG(QVariant, "markdown"));
+    wait(300);
+    auto* last = findItem("captionFigureField");
+    EXPECT_GE(last->width(), 60);
+    EXPECT_LE(last->mapToScene(QPointF(last->width(), 0)).x(), window->width());
+    if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
+        window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT") + ".phone.png");
+    }
+}
+
 // Links with the mouse (qt/docs/features/links.md): resting on a link shows where it leads in a line at the bottom of
 // the canvas; in a text being written a plain click puts the cursor there, Ctrl + click follows.
 TEST_F(DocumentLinksTest, hoveringALinkShowsWhereItLeadsAndAClickInWrittenTextPutsTheCursor) {

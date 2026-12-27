@@ -299,8 +299,8 @@ Rerun a failure alone before calling it a flake; harden a test by waiting for th
 - [ ] Citations: look-up in the Markdown source panel; `.bib` files.
 - [ ] Table column widths can differ per page of a table split over pages.
 - [ ] Numbers and references in Markdown, what is left: the numbers in the outline and the chapters, links in a PDF
-  exported without notes, `{width=50%}` of a picture, footnotes of several paragraphs, subfigures, names in other
-  languages (pandoc-crossref's `figPrefix`), a table of contents.
+  exported without notes, `{width=50%}` of a picture, footnotes of several paragraphs, subfigures, the names of
+  references from the front matter (pandoc-crossref's `figPrefix`), a table of contents.
 
 ### Tools and canvas
 - [ ] Pen styles: change the line style or filling of a selection; a fill color for the highlighter.

@@ -11,6 +11,7 @@
 #include <cairo.h>
 #include <gtest/gtest.h>
 
+#include "MdBox.h"
 #include "MdLayout.h"
 #include "MdPaginate.h"
 #include "MdPassages.h"
@@ -41,6 +42,14 @@ std::string shown(const Block& b) {
     return out;
 }
 std::string shown(const std::string& source) { return shown(parse(source).root); }
+/// The text of a layout.
+std::string allTextOf(const Layout& l) {
+    std::string out;
+    for (const auto& item: l.items) {
+        out += item.layout ? readable(pango_layout_get_text(item.layout.get())) + "\n" : "";
+    }
+    return out;
+}
 /// What the pages show, one after the other.
 std::string shown(const Pagination& p) {
     std::string out;
@@ -126,6 +135,34 @@ TEST(MdReferences, figures) {
     const auto passages = xqt::md::passages(d);
     ASSERT_GE(passages.size(), 1u);
     EXPECT_EQ(passages[0].text, "A red gear");
+}
+
+// The names of Settings → Markdown.
+TEST(MdReferences, namesOfOnesOwn) {
+    struct Defaults {
+        ~Defaults() { refs::setNames({}); }
+    } defaults;
+    const std::string src = "![A gear](a.png){#fig:a}\n\n![b](b.png){#fig:b}\n\nSee @fig:a, [@fig:a; @fig:b], @Eq:e and [-@fig:b].\n\n"
+                            "$$E$$ {#eq:e}\n\n: Loads {#tbl:l}\n";
+    Style s = style();
+    const std::string before = allTextOf(xqt::md::cachedLayout(src, s));
+    EXPECT_NE(before.find("fig.~1"), std::string::npos) << before;
+    EXPECT_EQ(refs::namesIn(src), "") << "the defaults";
+    refs::Names names;
+    names.figure = {"Abb.", "Abb."};
+    names.equation.one = "\xc3\xa9q.";
+    names.figureTitle = "Abbildung";
+    names.tableTitle = "Tabelle";
+    refs::setNames(names);
+    const std::string after = shown(src);
+    for (const char* part: {"Abbildung~1|A gear", "See Abb.~1, Abb.~1, 2, \xc3\x89q.~1 and 2.", "Tabelle~1|Loads"}) {
+        EXPECT_NE(after.find(part), std::string::npos) << part << " in\n" << after;
+    }
+    EXPECT_NE(allTextOf(xqt::md::cachedLayout(src, s)).find("Abb.~1"), std::string::npos) << "not the layout from before";
+    EXPECT_EQ(refs::complete(src, "@fig:a").size(), 0u);
+    EXPECT_EQ(readable(refs::complete(src, "@fig")[0].shown), "Abb.~1");
+    EXPECT_NE(refs::namesIn(src), "");
+    EXPECT_EQ(refs::namesIn("# No references\n\n![A gear](a.png)\n"), "");
 }
 
 // Pandoc's implicit_figures: a picture alone in its paragraph has its alt text as a caption, without a number.

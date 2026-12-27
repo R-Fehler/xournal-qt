@@ -29,7 +29,8 @@ file written here is numbered the same by them. Related: [markdown-boxes.md](mar
   loaded, its place shows the alt text already, and there is no caption below.
 - A reference to a label that is not there is drawn in red as it is written. `@` and any other word (`@miller2020`: a
   citation, later) stays text, as does an e-mail address.
-- The names are pandoc-crossref's defaults, in English; its settings (`figPrefix`, …) are not read.
+- The names are pandoc-crossref's defaults, in English, until others are set (below). Its settings in a front matter
+  (`figPrefix`, …) are not read.
 - Footnotes are numbered in the order of their marks. Notes are best written at the end of the text: that is where the
   bar's button puts them, and where they appear.
 - The block with the cursor shows its Markdown; the front matter is shown only while the cursor is in it. It is found
@@ -43,6 +44,16 @@ file written here is numbered the same by them. Related: [markdown-boxes.md](mar
 - The formatting bar's **Footnote** (in *Insert* on a narrow bar) puts a mark at the cursor and begins its text at the
   end of the text; the cursor is there. The marks are drawn 1, 2, 3 whatever is written in them, so nothing needs
   renumbering.
+
+## Names of one's own
+
+**Settings → Markdown** has a field for each name: one and several of figures, tables, equations and sections (`fig.`,
+`figs.`), and the word before the number in the caption of a figure and a table (`Figure`, `Table`). An empty field is the
+default. `@Fig:gear` begins with a capital letter of the same name.
+
+The names are a setting of the app, not of the text: open documents show them at once and do not count as changed, the
+`.md` keeps `@fig:gear`, and Pandoc shows its own names. A PDF with notes has the names of its last save. The pages of
+an open text are not broken anew for them, only when it is edited or opened again. The command line has the defaults.
 
 ## Following
 
@@ -70,7 +81,7 @@ Markdown** gives the source.
 
 ## Not yet
 
-- Citations (`[@key]`) and a `.bib` file; settings of the names; several labels of one figure (subfigures); a
+- Citations (`[@key]`) and a `.bib` file; names set in the front matter; several labels of one figure (subfigures); a
   footnote of several paragraphs, or `^[an inline one]`; `{width=50%}` after a picture (read and left out).
 - The numbers in the outline and the chapters of the sidebar.
 - A PDF exported without notes ("Export as PDF" of a `.xopp`) has the numbers as text, but no links, as for web links.
@@ -85,8 +96,9 @@ Markdown** gives the source.
 | `qt/src/markdown/MdLayout.cpp` | numbers of headings and formulas, captions, notes |
 | `qt/src/session/TextDocument.*` (`Anchors`), `HybridPrepare.cpp`, `HybridCommon.cpp` | places of labels, links in the PDF |
 | `qt/src/shell/DocumentLinks.cpp`, `qt/src/app/AppLinks.cpp` | following |
+| `md::refs::Names`, `SettingsModel::applyReferenceNames`, `qml/SettingsMarkdown.qml` | the names (keys `refFigure`, `refFigures`, `captionFigure`, … in the `xournalQt` part of the settings) |
 | `qt/src/canvas/EmojiCompletion.*`, `qt/src/quick/EmojiNames.*`, `qml/EmojiSuggestions.qml` | the list after `@` |
-| `qt/tests/markdown/MdReferencesTest.cpp`, `MdFormatTest.cpp`, `EmojiEditingTest.cpp`, `HybridPdfTest.cpp`, `DocumentLinksTest.cpp` | the tests (`XQT_MD_REFERENCES_SHOTS=<folder>` draws a paper to look at) |
+| `qt/tests/markdown/MdReferencesTest.cpp`, `MdFormatTest.cpp`, `EmojiEditingTest.cpp`, `HybridPdfTest.cpp`, `DocumentLinksTest.cpp`, `SettingsModelTest.cpp` | the tests (`XQT_MD_REFERENCES_SHOTS=<folder>` draws a paper to look at) |
 
 ## On the device
 

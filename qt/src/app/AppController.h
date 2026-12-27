@@ -949,7 +949,9 @@ private:
     /// The file a new document shows (an image written on, a file shown read-only) was renamed or moved: the tab and
     /// its pages' image backgrounds follow.
     void followShownFile(xqt::DocumentSession& s, const fs::path& from, const fs::path& to);
-    /// The Markdown texts of every open document that show this picture: laid out again and drawn.
+    /// The Markdown texts of every open document (all windows) that `shows` picks: laid out again and drawn.
+    void relayoutTexts(const std::function<bool(const std::string& text)>& shows);
+    /// Those that show this picture.
     void relayoutPictures(const std::string& link);
     /// The pictures opened in other programs (openPicture; the last WATCHED_PICTURES): file, link as written
     static constexpr int WATCHED_PICTURES = 16;
