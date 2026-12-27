@@ -101,12 +101,13 @@ Rectangle {
                                 required property var modelData
                                 readonly property bool current: modelData.current
                                 readonly property string label: modelData.downloads ? qsTr("Downloads folder (quick library)") : modelData.name
-                                text: current ? qsTr("%1 — this window").arg(label) : label
+                                text: label
                                 font.weight: current ? Font.DemiBold : Font.Normal
                                 // A folder elsewhere (opened as library, or kept in the list): a folder, and where it is
                                 icon.source: app.iconUrl(modelData.downloads ? "xqt-download"
                                                          : modelData.external ? "xqt-folder" : "xqt-library")
-                                detail: modelData.external ? app.displayPath(modelData.path) : ""
+                                detail: [current ? qsTr("This window") : "", modelData.external ? app.displayPath(modelData.path) : ""]
+                                            .filter(function(t) { return t !== "" }).join(" · ")
                                 icon.color: current ? Material.accentColor : "#566d86"
                                 background: Rectangle {
                                     color: libraryItem.current ? "#e8eaf6" : (libraryItem.highlighted ? "#f1f3f4" : "transparent")
@@ -122,7 +123,7 @@ Rectangle {
                         // A folder elsewhere opened as this window's library: kept in the list (it stays there), or out
                         AdaptiveMenuItem {
                             objectName: "keepLibraryItem"
-                            text: qsTr("Keep “%1” in this list").arg(libraryMenu.currentEntry ? libraryMenu.currentEntry.name : "")
+                            text: qsTr("Keep this library in the list")
                             icon.source: app.iconUrl("xqt-folder-plus")
                             offered: libraryMenu.currentEntry !== null && libraryMenu.currentEntry.external
                                      && !libraryMenu.currentEntry.kept
@@ -130,7 +131,7 @@ Rectangle {
                         }
                         AdaptiveMenuItem {
                             objectName: "unkeepLibraryItem"
-                            text: qsTr("Remove “%1” from this list").arg(libraryMenu.currentEntry ? libraryMenu.currentEntry.name : "")
+                            text: qsTr("Remove this library from the list")
                             offered: libraryMenu.currentEntry !== null && libraryMenu.currentEntry.kept
                             onTriggered: app.keepLibrary(libraryMenu.currentEntry.path, false)
                         }

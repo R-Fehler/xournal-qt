@@ -112,7 +112,7 @@ TEST_F(AnnotationsPanelTest, listsJumpsFollowsEditsFiltersAndExports) {
     wait(50);
     EXPECT_EQ(model()->pagesRead(), 0) << "nothing is read while the panel is not shown";
 
-    click(find<QQuickItem>("sidebarAnnotationsButton"));
+    click(findItem("sidebarAnnotationsButton"));
     auto* list = find<QQuickItem>("annotationList");
     ASSERT_NE(list, nullptr);
     until([&] { return list->isVisible() && list->property("count").toInt() == 3; });
@@ -231,7 +231,7 @@ TEST_F(AnnotationsPanelTest, aHundredPagesDrawOnlyThePicturesInView) {
     wait(100);
     QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));  // (a binding: shown by its button)
     wait(50);
-    click(find<QQuickItem>("sidebarAnnotationsButton"));
+    click(findItem("sidebarAnnotationsButton"));
     auto* list = find<QQuickItem>("annotationList");
     ASSERT_NE(list, nullptr);
     until([&] { return list->isVisible() && list->property("count").toInt() == 100; });

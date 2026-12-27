@@ -17,8 +17,8 @@ A **library** is a plain folder of documents that a window works in, like a work
 - **Folders elsewhere** (opened as library, not in `<Documents>/Xournal_Libraries`) are marked as such: a folder icon
   instead of the library's on the home screen's library tab (its tip says where the folder is) and in the library menu,
   where their path is a grey line under the name (the home folder as `~`, cut in the middle when long). The library
-  menu **keeps** this window's folder in the list ("Keep “name” in this list"), so it is there after the window closes,
-  or takes it out ("Remove “name” from this list"; the folder stays). The list is `libraries/external` in the app's
+  menu **keeps** this window's folder in the list ("Keep this library in the list"), so it is there after the window closes,
+  or takes it out ("Remove this library from the list"; the folder stays). The list is `libraries/external` in the app's
   settings (`AppController::keepLibrary`); a kept folder that is gone (a disk not mounted) is left out of the menu but
   stays kept. A window started for a folder ("Open a folder as library…", `xournal-qt <folder>`, the file manager's
   action) offers once, in a snackbar on the home screen, to keep it ("Keep in list"), unless it is kept already.

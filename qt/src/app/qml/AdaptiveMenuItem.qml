@@ -30,6 +30,7 @@ MenuItem {
         anchors.bottomMargin: 6
         elide: Text.ElideMiddle
         font.pixelSize: 11
+        font.weight: Font.Normal
         color: "#6b6f75"
     }
 }

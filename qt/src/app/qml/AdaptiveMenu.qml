@@ -21,7 +21,8 @@ Menu {
     /// As a submenu: the icon of its entry in the menu above
     property string iconName: ""
     property real minimumWidth: 200
-    property real maximumWidth: 420
+    /// (the longest entries in a language with long words, as German, are 450 px wide)
+    property real maximumWidth: 520
     /// The window's layout (Main.qml's `win.adaptive`), if there is one
     readonly property var adaptiveLayout: win.adaptive
     /// In a phone class (by the layout class: "Adapt the layout" off keeps the desktop menus) it opens as a sheet

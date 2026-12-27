@@ -58,7 +58,7 @@ let go, never under it. The setting **Settings → Touch → Buttons sized for f
 off) overrides it.
 
 `minTarget` is 48 with the touch profile and 40 without. It sizes the page sidebar's switch (Pages, Layers,
-Contents, Annotations), the full-screen tab bar (36 px high, arrows 48 wide), the title row and stacked buttons of
+Contents, Annotations, Version history), the full-screen tab bar (36 px high, arrows 48 wide), the title row and stacked buttons of
 the dialogs (below), the sidebar's arrow and the target of the tab that puts the top bar away, the tab strip's
 overview, ‹ ›, + and the tabs' × (the strip grows
 to 54 px with the touch profile), the tab overview's card buttons (×, the star, the reference; the star shows on every
@@ -107,6 +107,12 @@ size, and "Reset the layout choices".
   presenting. With the top bar put away it stays: nothing else opens the sidebar then (until 0.12.0 it went with the
   bar, testers in xournalpp/xournalpp#7770).
 
+Its **modes** (Pages, Layers, Contents, Annotations, Version history) are icons at its top (`sidebarPagesButton`, …),
+with the name of the one shown below them (`sidebarModeName`), a tip on hover and the name above a finger held on
+one. (Until 0.13.1 the first three were words: in the 210 px beside the page their texts ran over each other's
+buttons, in English too.) The icons share the width; where a finger's targets do not all fit into one row, they take
+two.
+
 `win.layout.showSidebar(shown)` and `win.layout.dockSidebar()` are the functions; `sidebarDocked`, `sidebarDrawerOpen`
 and `sidebarShown` the state.
 
@@ -154,8 +160,10 @@ menu, the toolbox's menus (a tool's menu, the kinds of tools, ⋯) (every menu o
 and the page grid, a popup of icons) follows the same rules.
 
 - **Desktop and tablet classes**: a `Menu`
-  - as wide as its widest entry (`entryWidth`, a binding over the entries offered; 200 to 420 px, never wider than
-    the window minus 16), so no entry is cut off;
+  - as wide as its widest entry (`entryWidth`, a binding over the entries offered; 200 to 520 px, never wider than
+    the window minus 16), so no entry is cut off, in a language with long words either (German: up to 450 px). A name
+    of the user's in an entry (a library's) may be longer: it ends in "…", and what the app says about it is in the
+    entry's second line (`detail`);
   - never taller than the window; what does not fit scrolls, with a scroll bar that shows it (`menuScrollBar`);
   - opened again while it still fades out from its last use (an entry chosen a moment ago), it opens once it has
     closed (`reopen`): Qt ignores opening a popup that is closing, so a quick second tap did nothing;
@@ -169,7 +177,8 @@ and the page grid, a popup of icons) follows the same rules.
   - a bottom sheet, as wide as the safe area (at most 640 px, centred in it), at most 85 % of the window high (the
     rest scrolls), its last row above the bottom safe area (`win.insets.bottom`); while the soft keyboard is open it
     rests on the keyboard (below, "Safe areas and the soft keyboard");
-  - rows of at least 48 px; a check mark for a checked choice, an arrow for a submenu;
+  - rows of at least 48 px; an entry wider than the sheet goes on in a second line; a check mark for a checked choice,
+    an arrow for a submenu;
   - **a submenu drills in**: the sheet shows its entries, with a back arrow and its title (and deeper: View → Dark
     pages). A menu with a `title` (the tab menu: the tab's name; a card's menu: the file's name) shows it on
     top;

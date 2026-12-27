@@ -1,0 +1,353 @@
+/*
+ * xournal-qt: the left sidebars in the real window (qt/docs/features/library.md, "The sidebar";
+ * qt/docs/features/adaptive-layout.md, "The page sidebar"): the menus and the tabs of the document's sidebar and of the
+ * library hold their entries at every width, in English and in German.
+ *
+ * The app has no German texts yet: LongTexts stands in for them (the words of these menus as they would be in German,
+ * any other text about a third longer, as German is).
+ *
+ * @license GNU GPLv2 or later
+ */
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <QCoreApplication>
+#include <QPointer>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTranslator>
+#include <gtest/gtest.h>
+
+#include "shell/Library.h"
+#include "shell/LibraryModel.h"
+#include "shell/RecentFiles.h"
+
+#include "AppController.h"
+#include "UiFixture.h"
+#include "config-test.h"
+#include "filesystem.h"
+
+namespace {
+
+/// The app's texts as long as German ones
+class LongTexts final: public QTranslator {
+public:
+    bool isEmpty() const override { return false; }
+    QString translate(const char*, const char* source, const char*, int) const override {
+        static const std::map<std::string, QString> german{
+                {"Pages", "Seiten"},
+                {"Layers", "Ebenen"},
+                {"Contents", "Inhaltsverzeichnis"},
+                {"Annotations", "Anmerkungen"},
+                {"Version history", "Versionsverlauf"},
+                {"Merge into the one below", "Mit der darunterliegenden zusammenführen"},
+                {"Compare with another version…", "Mit einer anderen Version vergleichen…"},
+                {"Show beside the document", "Neben dem Dokument anzeigen"},
+                {"Copy link to this chapter", "Link zu diesem Kapitel kopieren"},
+                {"Copy link to this page", "Link zu dieser Seite kopieren"},
+                {"Remove bookmark", "Lesezeichen entfernen"},
+                {"Background…", "Hintergrund…"},
+                {"Size…", "Größe…"},
+                {"Insert pages…", "Seiten einfügen…"},
+                {"Select all pages", "Alle Seiten auswählen"},
+                {"Start a chapter here…", "Hier ein Kapitel beginnen…"},
+                {"Make it the title page", "Als Titelseite verwenden"},
+                {"New library… (new window)", "Neue Bibliothek… (neues Fenster)"},
+                {"Open a folder as library… (new window)", "Ordner als Bibliothek öffnen… (neues Fenster)"},
+                {"Downloads folder (quick library)", "Downloads-Ordner (schnelle Bibliothek)"},
+                {"Show in file manager", "In der Dateiverwaltung anzeigen"},
+                {"Export library as archive…", "Bibliothek als Archiv exportieren…"},
+                {"Open as library (new window)", "Als Bibliothek öffnen (neues Fenster)"},
+                {"Import a folder with its subfolders…", "Einen Ordner mit seinen Unterordnern importieren…"},
+                {"Open documents where they were left off", "Dokumente an der zuletzt gelesenen Stelle öffnen"},
+                {"All documents at once (no folders)", "Alle Dokumente auf einmal (ohne Ordner)"},
+                {"Text and code (.txt, .tex, .py, …)", "Text und Quellcode (.txt, .tex, .py, …)"},
+        };
+        if (const auto it = german.find(source); it != german.end()) {
+            return it->second;
+        }
+        const QString text = QString::fromUtf8(source);
+        QString more;
+        for (const QChar c: text) {
+            if (more.size() >= (text.size() + 2) / 3) {
+                break;
+            }
+            if (c.isLetter()) {
+                more += c.toLower();
+            }
+        }
+        return text + more;
+    }
+};
+
+class SidebarTest: public xqt::test::UiFixture {
+protected:
+    void SetUp() override {
+        ASSERT_TRUE(tmp.isValid());
+        // (a folder elsewhere with a long name: its menu entries carry the name)
+        root = fs::path(tmp.path().toStdString()) / "Mechanical engineering, winter semester 2026 and 2027";
+        fs::create_directories(root / "Lectures" / "Mechanics");
+        fs::create_directories(root / "Projects");
+        fs::copy_file(fs::path(GET_TESTFILE(u8"load/pages.xopp")), root / "pages.xopp");
+        fs::copy_file(fs::path(GET_TESTFILE(u8"load/pages.xopp.bg_1.png")), root / "pages.xopp.bg_1.png");
+        fs::copy_file(fs::path(GET_TESTFILE(u8"load/strokes.xopp")), root / "Lectures" / "Mechanics" / "Week 01.xopp");
+    }
+    void TearDown() override {
+        if (controller) {
+            QMetaObject::invokeMethod(controller->settingsModel(), "resetLayoutChoices");
+            QMetaObject::invokeMethod(controller->settingsModel(), "set", Q_ARG(QString, "touchProfile"),
+                                      Q_ARG(QVariant, "auto"));
+        }
+        closeApp();
+        QCoreApplication::removeTranslator(&german);
+    }
+    void start(bool inGerman = false) {
+        if (inGerman) {
+            QCoreApplication::installTranslator(&german);
+        }
+        makeController();
+        controller->setLibraryRoot(root);
+        library = qobject_cast<xqt::LibraryModel*>(controller->libraryModel());
+        qobject_cast<xqt::RecentFiles*>(controller->recentModel())->clear();
+        QMetaObject::invokeMethod(controller->settingsModel(), "resetLayoutChoices");
+        ASSERT_NO_FATAL_FAILURE(loadWindow({.activate = true}));
+    }
+    void touch(bool on) {
+        QMetaObject::invokeMethod(controller->settingsModel(), "set", Q_ARG(QString, "touchProfile"),
+                                  Q_ARG(QVariant, on ? "on" : "off"));
+    }
+    void resize(int w, int h) {
+        window->resize(w, h);
+        until([&] { return window->width() == w && window->height() == h; });
+        wait(150);  // (the bindings and the layout follow)
+    }
+    static QRectF sceneRect(QQuickItem* i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); }
+
+    static void walk(QQuickItem* i, const std::function<void(QQuickItem*)>& f) {
+        if (!i || !i->isVisible()) {
+            return;
+        }
+        f(i);
+        for (QQuickItem* c: i->childItems()) {
+            walk(c, f);
+        }
+    }
+    /// Every text shown in `in` lies inside `box` (and inside its own button), whole: not over its edge, not cut.
+    /// `cutAllowed`: the user's own words (a file's name, a path) may end in "…".
+    void expectTextsFit(const std::string& at, QQuickItem* in, const QRectF& box,
+                        const std::function<bool(QQuickItem*)>& cutAllowed = {}) {
+        walk(in, [&](QQuickItem* i) {
+            const QString text = i->inherits("QQuickText") ? i->property("text").toString() : QString();
+            if (text.isEmpty() || i->property("opacity").toDouble() == 0) {
+                return;
+            }
+            // (where the text is painted: a text without a width of its own is as wide as its words)
+            const double painted = i->property("contentWidth").toDouble();
+            const QRectF r = sceneRect(i);
+            const std::string what = at + ": \"" + text.toStdString() + "\"";
+            EXPECT_LE(painted, r.width() + 1) << what << " wider than its place";
+            EXPECT_GE(r.left(), box.left() - 1) << what << " over the left edge";
+            EXPECT_LE(r.left() + std::min(painted, r.width()), box.right() + 1) << what << " over the right edge";
+            for (QQuickItem* p = i->parentItem(); p && p != in; p = p->parentItem()) {
+                if (p->inherits("QQuickAbstractButton")) {
+                    const QRectF b = sceneRect(p);
+                    EXPECT_LE(r.right(), b.right() + 1) << what << " over the edge of its button";
+                    EXPECT_GE(r.left(), b.left() - 1) << what << " over the edge of its button";
+                    break;
+                }
+            }
+            if (i->property("truncated").toBool() && !(cutAllowed && cutAllowed(i))) {
+                ADD_FAILURE() << what << " cut off (" << painted << " of " << r.width() << " px)";
+            }
+        });
+    }
+    /// The submenus of a menu that are offered, with their row in it
+    static std::vector<std::pair<int, QPointer<QObject>>> submenusOf(QObject* menu) {
+        std::vector<std::pair<int, QPointer<QObject>>> subs;
+        for (int i = 0; i < menu->property("count").toInt(); ++i) {
+            QQuickItem* entry = nullptr;
+            QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem*, entry), Q_ARG(int, i));
+            QObject* sub = entry ? entry->property("subMenu").value<QObject*>() : nullptr;
+            if (sub && sub->property("offered").toBool()) {
+                subs.emplace_back(i, sub);
+            }
+        }
+        return subs;
+    }
+    /// The entries of a menu (or of the phone's sheet) that is open: inside it, whole
+    void checkEntries(const std::string& where, QObject* shown) {
+        wait(30);
+        auto* content = shown->property("contentItem").value<QQuickItem*>();
+        ASSERT_NE(content, nullptr) << where;
+        const QRectF box = sceneRect(content->parentItem());
+        EXPECT_LE(box.right(), window->width() + 1) << where << " wider than the window";
+        EXPECT_GE(box.left(), -1) << where << " wider than the window";
+        // (a title, a path and a library's name are the user's words: they may end in "…")
+        expectTextsFit(where, content, box, [&](QQuickItem* t) {
+            return t->objectName() == "menuTitle" || t->objectName() == "menuSheetTitle" ||
+                   t->objectName().endsWith("Detail") || t->property("text").toString().startsWith("Mechanical");
+        });
+    }
+    /// Every menu under `in` with its submenus, opened and closed again: its entries fit (as a menu, or in the phone's
+    /// sheet)
+    void checkMenus(const std::string& at, QObject* in, std::set<std::string>* seen = nullptr) {
+        QObject* sheet = find("menuSheet");
+        ASSERT_NE(sheet, nullptr);
+        for (const QPointer<QObject>& menu: menusIn(in)) {
+            if (!menu) {
+                continue;  // (in a delegate that is gone)
+            }
+            const std::string name = menu->objectName().toStdString();
+            auto* anchor = menu->property("parent").value<QQuickItem*>();
+            if (!anchor || !anchor->window() || menu->property("count").toInt() == 0) {
+                continue;  // (in a dialog that is closed)
+            }
+            if (seen) {
+                seen->insert(name);
+            }
+            const std::string where = at + ": " + name;
+            const bool asSheet = menu->property("asSheet").toBool();
+            QObject* shown = asSheet ? sheet : menu.data();
+            QMetaObject::invokeMethod(menu, "openMenu", Q_ARG(QVariant, QVariant()), Q_ARG(QVariant, QVariant()));
+            ASSERT_TRUE(waitOpened(shown, true)) << where;
+            ASSERT_NO_FATAL_FAILURE(checkEntries(where, shown));
+            for (const auto& [row, sub]: submenusOf(menu)) {
+                const std::string inside = where + " > " + sub->property("title").toString().toStdString();
+                if (asSheet) {
+                    QMetaObject::invokeMethod(sheet, "drillInto", Q_ARG(QVariant, QVariant::fromValue(sub.data())));
+                    ASSERT_NO_FATAL_FAILURE(checkEntries(inside, sheet));
+                    QMetaObject::invokeMethod(sheet, "back");
+                } else {
+                    menu->setProperty("currentIndex", row);
+                    QTest::keyClick(window, Qt::Key_Right);
+                    ASSERT_TRUE(waitOpened(sub, true)) << inside;
+                    ASSERT_NO_FATAL_FAILURE(checkEntries(inside, sub));
+                    QMetaObject::invokeMethod(sub, "close");
+                    ASSERT_TRUE(waitOpened(sub, false)) << inside;
+                }
+            }
+            QMetaObject::invokeMethod(shown, "close");
+            ASSERT_TRUE(waitOpened(shown, false)) << where;
+        }
+    }
+    /// The app's menus (AdaptiveMenu) below an item: also those in its delegates and submenus
+    static std::vector<QPointer<QObject>> menusIn(QObject* in) {
+        std::vector<QPointer<QObject>> menus;
+        std::set<QObject*> done;
+        std::function<void(QObject*)> look = [&](QObject* o) {
+            if (!o || !done.insert(o).second) {
+                return;
+            }
+            if (o->property("entryWidth").isValid() && o->property("offered").toBool()) {
+                menus.push_back(o);
+            }
+            for (QObject* c: o->children()) {
+                look(c);
+            }
+            if (auto* item = qobject_cast<QQuickItem*>(o)) {
+                for (QQuickItem* c: item->childItems()) {
+                    look(c);
+                }
+            }
+        };
+        look(in);
+        // (a submenu opens from its entry)
+        std::set<QObject*> subs;
+        for (const auto& m: menus) {
+            for (const auto& [row, sub]: submenusOf(m)) {
+                subs.insert(sub);
+            }
+        }
+        std::erase_if(menus, [&](const QPointer<QObject>& m) { return subs.contains(m.data()); });
+        return menus;
+    }
+
+    /// The sidebar of a document (docked, or as the drawer), its tabs and its menus in every mode
+    void checkDocumentSidebar(const std::string& at) {
+        window->setProperty("visible", true);
+        QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+        QQuickItem* sidebar = findItem("sidebar");
+        ASSERT_NE(sidebar, nullptr);
+        ASSERT_TRUE(until([&] { return sidebar->isVisible() && (window->property("drawerSlide").toDouble() == 1 ||
+                                                                 sidebar->x() >= 0); }));
+        const QRectF box = sceneRect(sidebar);
+        for (const char* mode: {"Pages", "Layers", "Contents", "Annotations", "History"}) {
+            QQuickItem* tab = findUnder(sidebar, "sidebar" + QString(mode) + "Button", true);
+            ASSERT_NE(tab, nullptr) << at << ": " << mode;
+            const QRectF r = sceneRect(tab);
+            EXPECT_GE(r.left(), box.left()) << at << ": the tab " << mode;
+            EXPECT_LE(r.right(), box.right()) << at << ": the tab " << mode;
+            expectTextsFit(at + ": the tab " + mode, tab, r);
+            sidebar->setProperty("mode", QString(mode).toLower());
+            wait(30);
+        }
+        sidebar->setProperty("mode", "pages");
+        ASSERT_NO_FATAL_FAILURE(checkMenus(at, sidebar));  // (of all its panels, shown or not)
+        // The page menu: a popup of its own
+        QObject* pageMenu = sidebar->findChild<QObject*>("pageMenu");
+        ASSERT_NE(pageMenu, nullptr);
+        QMetaObject::invokeMethod(pageMenu, "openFor", Q_ARG(QVariant, 0),
+                                  Q_ARG(QVariant, QVariant::fromValue(static_cast<QObject*>(sidebar))),
+                                  Q_ARG(QVariant, 60), Q_ARG(QVariant, 100));
+        ASSERT_TRUE(waitOpened(pageMenu, true)) << at;
+        wait(30);
+        auto* content = pageMenu->property("contentItem").value<QQuickItem*>();
+        expectTextsFit(at + ": the page menu", content, sceneRect(content->parentItem()));
+        QMetaObject::invokeMethod(pageMenu, "close");
+        ASSERT_TRUE(waitOpened(pageMenu, false));
+        QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, false));
+    }
+    /// A document with a contents tab: a bookmark
+    void openDocument() {
+        ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "pages.xopp").string())));
+        ASSERT_TRUE(until([&] { return !controller->homeVisible(); }));
+        QMetaObject::invokeMethod(controller.get(), "toggleBookmark", Q_ARG(int, 0));
+        ASSERT_TRUE(until([&] { return !controller->property("bookmarks").toList().isEmpty(); }));
+    }
+
+    LongTexts german;
+    QTemporaryDir tmp;
+    fs::path root;
+    xqt::LibraryModel* library = nullptr;
+};
+
+struct Window {
+    int width, height;
+    bool touch;
+    bool german;
+};
+std::string nameOf(const Window& w) {
+    return std::to_string(w.width) + (w.touch ? "Touch" : "") + (w.german ? "German" : "English");
+}
+class SidebarMenusTest: public SidebarTest, public ::testing::WithParamInterface<Window> {};
+}  // namespace
+
+// The menus and tabs of the left sidebars at a phone's, a tablet's and a desktop's width: every entry inside its menu,
+// its words whole
+TEST_P(SidebarMenusTest, noEntryIsWiderThanItsMenu) {
+    const Window w = GetParam();
+    start(w.german);
+    ASSERT_NO_FATAL_FAILURE(openDocument());
+    touch(w.touch);
+    resize(w.width, w.height);
+    controller->setHomeVisible(true);
+    wait(30);
+    std::set<std::string> seen;
+    ASSERT_NO_FATAL_FAILURE(checkMenus("the library", findItem("homeView"), &seen));
+    EXPECT_TRUE(seen.contains("libraryMenu"));
+    controller->setHomeVisible(false);
+    wait(30);
+    checkDocumentSidebar("the document");
+}
+INSTANTIATE_TEST_SUITE_P(Widths, SidebarMenusTest,
+                         ::testing::Values(Window{1280, 900, false, false}, Window{1280, 900, true, false},
+                                           Window{768, 1024, true, false}, Window{412, 915, true, false},
+                                           Window{360, 800, true, false}, Window{1280, 900, false, true},
+                                           Window{1280, 900, true, true}, Window{768, 1024, true, true},
+                                           Window{412, 915, true, true}, Window{360, 800, true, true}),
+                         [](const auto& p) { return nameOf(p.param); });
