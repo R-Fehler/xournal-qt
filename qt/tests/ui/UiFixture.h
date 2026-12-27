@@ -68,6 +68,9 @@ protected:
     QQuickItem* findInScene(const QString& name, bool shown = false) const;
     /// An item under `root` by its objectName (nullptr for no root).
     static QQuickItem* findUnder(QQuickItem* root, const QString& name, bool shown = false);
+    /// An item of the library's sidebar (a section, the libraries' button), on the home screen: the sidebar is opened
+    /// first where it is not shown (it closes again by itself where it is a drawer, once something was chosen).
+    QQuickItem* inLibrarySidebar(const QString& name);
     /// An entry of a menu by its name (entries made by a Repeater are not found through the objects' parents).
     static QObject* entryOf(QObject* menu, const QString& name);
 

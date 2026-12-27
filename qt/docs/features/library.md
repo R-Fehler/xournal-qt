@@ -9,7 +9,7 @@ A **library** is a plain folder of documents that a window works in, like a work
   says how the libraries move there safely).
 - `xournal-qt <folder> [files…]` opens a folder as library. Any folder with PDFs, `.xopp`, Markdown files or images
   works.
-- The library menu (▾ next to the library name) lists the libraries in `<Documents>/Xournal_Libraries`. The one of
+- The library menu (the library's name at the top of the sidebar, below) lists the libraries in `<Documents>/Xournal_Libraries`. The one of
   this window is highlighted; choosing another one opens it in a new window, as do "New library…" and "Open a folder
   as library…". A window never shows two libraries. On Android there is one window: it switches to the other library
   (the open tabs stay), and a folder of the phone's storage needs "All files access" ([android.md](../development/android.md));
@@ -17,8 +17,8 @@ A **library** is a plain folder of documents that a window works in, like a work
 - **Folders elsewhere** (opened as library, not in `<Documents>/Xournal_Libraries`) are marked as such: a folder icon
   instead of the library's on the home screen's library tab (its tip says where the folder is) and in the library menu,
   where their path is a grey line under the name (the home folder as `~`, cut in the middle when long). The library
-  menu **keeps** this window's folder in the list ("Keep “name” in this list"), so it is there after the window closes,
-  or takes it out ("Remove “name” from this list"; the folder stays). The list is `libraries/external` in the app's
+  menu **keeps** this window's folder in the list ("Keep this library in the list"), so it is there after the window closes,
+  or takes it out ("Remove this library from the list"; the folder stays). The list is `libraries/external` in the app's
   settings (`AppController::keepLibrary`); a kept folder that is gone (a disk not mounted) is left out of the menu but
   stays kept. A window started for a folder ("Open a folder as library…", `xournal-qt <folder>`, the file manager's
   action) offers once, in a snackbar on the home screen, to keep it ("Keep in list"), unless it is kept already.
@@ -404,7 +404,7 @@ Code: `qt/src/shell/Library.*` (library), `LibraryIndex*` (search index), `FileS
 ## Sharing a folder or the library
 
 **Share folder…** (a folder card's menu, and "Share this folder…" in the library menu while a folder is open) and
-**Share library…** (the library menu, ▾ next to the library's name) put the folder with its subfolders, or the whole
+**Share library…** (the library menu, the library's name at the top of its sidebar) put the folder with its subfolders, or the whole
 library, into one zip (`qt/src/shell/LibraryShare.*`, the dialog `ShareZipDialog.qml`). The zip has one top folder
 named like the folder (or the library), so any unzip makes one folder; the user's files are never changed.
 
@@ -643,7 +643,7 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
   - **Show** (the button next to the sort button; in a narrower window and on a phone View → Kinds of files shown,
     see [adaptive-layout.md](adaptive-layout.md), "The home screen and the tab overview"): which kinds of files the
     library shows. A setting of each library,
-    kept in its `library.json` (`"show"`). It applies to the grid, the flat list, the counts on folder cards and the
+    kept in its `library.json` (`"show"`), for "Folders" in the sidebar ("Files" there shows everything). It applies to the grid, the flat list, the counts on folder cards and the
     search results (the Recent grid is not filtered: it lists what was opened, from any library).
 
     | Toggle | Default |
@@ -729,13 +729,81 @@ On a generated library of 3,000 Markdown files (~12 MB of text) a search takes t
   - The bar at the top: Open, Copy to…, Move to…, (Remove from list), Trash.
   - Dragging a selected card moves the whole selection.
 
+### The sidebar
+
+At the left of the library: what the library holds besides the cards of one folder. The button at the start of the
+header (`librarySidebarButton`) opens and closes it.
+
+- **The library's name** with ▾: the menu of the libraries (another one, a new one, a folder as library, share, export).
+- **Recent** with the number of documents, **Tags**, **To-dos** with the number of open ones: their pages (above, [tags.md](tags.md),
+  [todos.md](todos.md)). While one is shown the header's switch names it, beside the library's tab, which leads back to
+  the documents. The numbers are those of the whole library: the pages' own filters do not change them.
+- **Memos** and **Stickers**: the library's folders of these names ([stickers.md](stickers.md)), each there once the folder
+  is; a tap opens the folder in the grid.
+- **Folders | Files**, the switch above the tree: **Folders** lists the documents the library shows (its "Show" filter);
+  **Files** lists every file in the folders, the ones that are not documents greyed a little. The grid, the flat list
+  and the search show the same set. The choice is kept per library (`"files"` in `library.json`); the kinds chosen in
+  Show are those of Folders: with Files they cannot be changed, and the menu says why. Files that belong to a document
+  (its pictures, recordings, attached PDF), hidden files and backups are listed by neither. With Files, text files come
+  into the search index as with Show's "Text and code".
+- **The tree**: the library's folders and documents by name. A tap on a folder
+  opens it in the grid and unfolds it; the arrow only folds and unfolds. A document opens as a tab, a file that is not
+  a document with the system's app. The tree follows the grid: the folder shown there is marked and the folders above it
+  are unfolded, also after a breadcrumb or a folder card.
+- **Long names, deep folders**: a name takes up to three lines before it is cut at its end (the marked one six); a document's has no `.xopp` (as
+  on the cards; with Files the whole file name). A folder is set in by 12 px a level (9 beside a document), from the sixth
+  or seventh on no further. What is still cut shows whole, with the folders above it, while the mouse rests on it. A
+  finger held on any row shows the same, and letting go then opens nothing. Recent, Tags, To-dos and the switch scroll
+  away with the tree, so a low window has room for the folders; the library's name stays.
+- **Where it is** ([adaptive-layout.md](adaptive-layout.md), "The library's sidebar"): beside the grid in a wide window
+  as long as it is left open there; else, and on a phone, a drawer over the grid, closed at first, which closes once
+  something was chosen.
+
+**Beside a document** the page sidebar's first tab, **Library**, shows the same sidebar (`inDocument`). There a tap on a
+folder only unfolds it and the page stays; **Open in library** at the folder's end (the library's icon with a ›) goes to the library tab at that
+folder, a section to its page there. The open document is marked, and its folder unfolded once it is opened.
+
+Recent, Tags, To-dos and the ▾ menu were in the header's switch until 0.13.1; they have this one place now.
+
+`LibraryTreeModel` (`qt/src/shell/LibraryTree.h`) is the tree: only unfolded folders are read, and only while it is
+shown. `LibraryCounts` has the numbers, from the library's index. `LibrarySidebar.qml` draws it, `LibraryDrawer.qml` puts
+it beside the grid or over it, `PageSidebar.qml` beside a document; `LibraryMenu.qml` is the menu.
+
+### Going to a document or a library
+
+**Ctrl+P** (a shortcut like any other: Settings → Shortcuts, "Go to a document or library…"), or the first entry of the menu of
+the libraries, opens one field over a list, in the middle of the window; on a phone a sheet from the bottom. In this order:
+
+1. **Open**: the open documents, the one used last first and the one on the screen at the end, so Ctrl+P and Enter go
+   back to the document before (on the home screen: to the one behind it);
+2. **Recent**: the last eight, all of them once something is typed;
+3. **In the libraries**: every document of every library, once something is typed (this window's library first);
+4. **Libraries**: those of the menu, and folders opened as one before.
+
+Typing filters by name and by folder ("mech 02", "mechanics/week"): every word must be in one of them. A name that
+starts with it comes first, then a word that does, then the name, then the folder; with the library's **Fuzzy** search on
+the expression is read as there. Up, Down, Page Up and Page Down choose, Enter goes there, Esc closes; a tap goes there
+at once. A document opens as a tab of this window, also one of another library. A library is opened as from the menu:
+this window's shows its home screen, another one a window of its own (Android: the window switches to it).
+
+Each document is listed once. What the "Show" filter hides is found nevertheless; text files only where the library shows
+them; files that are not documents never. The Downloads folder is a library to go to, but its files are listed only while
+it is the library shown. At most 100 rows per group. A row has the name (two lines if need be) and below it the folder, cut
+at its start: the last folders tell more than the first.
+
+Print, which had Ctrl+P until 0.13.1, has **Ctrl+Shift+P**.
+
+`QuickSwitchModel` (`qt/src/shell/QuickSwitch.h`) is the list, `AppQuickSwitch.cpp` fills it and goes to what was chosen,
+`QuickSwitcher.qml` shows it. The libraries' folders are read by a background job each time it opens; what was found the
+last time is listed until then (names and paths only, at most 50,000 documents, kept by the window).
+
 ### In the code
 
 `HomeView.qml` holds the home screen's state (the page shown, the columns of the grids, the selection's helpers, the
 card menu's target `menu*`) and lays out its parts, each a file of its own instantiated once there:
 `HomeSelectionBar.qml` and `HomeSelectionActions.qml` (what to do with a selection: the row at the top, or the bar at
 the bottom), `HomeHeader.qml` (the header's buttons and the slots the switch, the breadcrumbs and the search go into),
-`LibrarySwitch.qml`, `LibraryCrumbs.qml`, `LibrarySearchField.qml`, `LibraryShowMenu.qml`, `LibrarySortMenu.qml`,
+`LibrarySwitch.qml`, `LibraryDrawer.qml` (the sidebar), `LibraryCrumbs.qml`, `LibrarySearchField.qml`, `LibraryShowMenu.qml`, `LibrarySortMenu.qml`,
 `LibraryGridPage.qml` and `RecentGridPage.qml` (the two grids), `MoveDragOverlay.qml`, `LibraryItemMenu.qml` (a card's
 menu), and the dialogs in `LibraryDialogs.qml`, `LibraryArchive.qml` and `LibraryImport.qml`. The parts read the state
 through `home` and one another by their ids (HomeView.qml's context); an id another part uses is an alias on its file's
@@ -749,6 +817,12 @@ What only a real device, screen or another app can show; walked before a release
       documents once (the progress shows), the second start reads nothing; tags, to-dos and bookmarks are there after
       that first read.
 - [ ] The new tile on the Fold folded and unfolded: its links big enough for a finger, Note and Markdown at once.
+- [ ] The library's sidebar with a finger: pulled in from the left edge (Android's own back gesture starts there too: a
+      little further in, the drawer comes), let go half way, closed by a tap beside it and by Back; its rows big enough;
+      a long name held shows whole above the finger, and scrolling the tree does not bring it up; the arrow at the edge of a
+      document's sidebar dragged with a finger and with a pen; on a tablet held sideways it stays beside the cards.
+- [ ] The quick switcher on a phone with its on-screen keyboard: the sheet stays above it, the list scrolls; with some
+      thousand documents on a network drive or a memory card the first letters are not held up.
 - [ ] On the Fold (folded, unfolded, sideways) and a desktop: the home screen's header, switch, breadcrumbs, search,
       grids, the floating "+", a card's menu and its dialogs (rename, move to, trash, import, archive); a card's menu,
       rename and trash act on that card, also on the Recent grid.

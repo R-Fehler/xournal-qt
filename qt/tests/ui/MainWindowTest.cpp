@@ -2588,7 +2588,7 @@ TEST_F(HomeScreenTest, shareLibraryAsZipAndOpenItInTheLibrary) {
 }
 
 TEST_F(HomeScreenTest, libraryMenuMarksThisLibraryWithoutToggles) {
-    click(find<QQuickItem>("libraryMenuButton"));
+    click(inLibrarySidebar("libraryMenuButton"));
     QObject* menu = find("libraryMenu");
     ASSERT_NE(menu, nullptr);
     ASSERT_TRUE(waitOpened(menu, true));
@@ -3373,7 +3373,8 @@ TEST_F(HomeScreenFilterTest, aFolderElsewhereIsMarkedWithItsPathAndCanBeKeptInTh
     ASSERT_NE(entry, nullptr);
     EXPECT_TRUE(entry->property("modelData").toMap().value("external").toBool());
     EXPECT_FALSE(entry->property("modelData").toMap().value("kept").toBool());
-    EXPECT_EQ(entry->property("detail").toString(), controller->displayPath(rootPath)) << "its path under its name";
+    EXPECT_EQ(entry->property("detail").toString(), "This window · " + controller->displayPath(rootPath))
+            << "its path under its name";
     QObject* keep = find("keepLibraryItem");
     ASSERT_NE(keep, nullptr);
     EXPECT_TRUE(keep->property("offered").toBool());
@@ -3926,7 +3927,8 @@ TEST_F(MainWindowTest, zoomPercentageTapDoubleTapAndHold) {
     // The keys still zoom
     key(Qt::Key_0, Qt::ControlModifier);
     wait(50);
-    EXPECT_EQ(controller->zoomPercent(), wide) << "Ctrl+0: the width";
+    // (the finger above switched to the touch profile, whose toolbox is 4 px wider)
+    EXPECT_NEAR(controller->zoomPercent(), wide, 1) << "Ctrl+0: the width";
 }
 
 // The command bar is put away by the tab on its edge, and back by a slim strip; the toolbox stays where it is
@@ -4469,8 +4471,8 @@ TEST_F(MainWindowTest, printingAsksWhatAndWhichPages) {
     auto* dialog = find<QObject>("printDialog");
     ASSERT_NE(dialog, nullptr);
 
-    // Ctrl+P asks first (printer and copies come from the system afterwards)
-    key(Qt::Key_P, Qt::ControlModifier);
+    // Ctrl+Shift+P asks first (printer and copies come from the system afterwards)
+    key(Qt::Key_P, Qt::ControlModifier | Qt::ShiftModifier);
     until([&] { return dialog->property("visible").toBool(); });
     EXPECT_TRUE(dialog->property("visible").toBool());
     EXPECT_EQ(dialog->property("range").toString(), QString()) << "everything by default";
@@ -5493,9 +5495,11 @@ TEST_F(MainWindowTest, readingTheLeftButtonSelectsTextAndTheRightOpensTheMenu) {
 
     // A drag beside the text: no text, no ink
     QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, beside);
-    QTest::mouseMove(window, beside + QPoint(40, 2));
-    QTest::mouseMove(window, beside + QPoint(80, 4));
-    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, beside + QPoint(80, 4));
+    // (within the page's margin at any zoom: 40 points)
+    const QPoint along(static_cast<int>(40 * zoom), 4);
+    QTest::mouseMove(window, beside + along / 2);
+    QTest::mouseMove(window, beside + along);
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, beside + along);
     wait(50);
     EXPECT_EQ(elements(), before);
     EXPECT_FALSE(controller->edit().pdfTextIsSelected()) << "nor text selected";

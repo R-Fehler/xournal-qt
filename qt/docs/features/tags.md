@@ -33,12 +33,11 @@ are what the views and the search use.
 
 ## The library
 
-- **Tags tab** (the switch: Library, Recent, Favourites, **Tags**, Bookmarks, To-dos; `TagsView.qml`,
+- **Tags tab** (**Tags** in the library's sidebar, with their number; `TagsView.qml`,
   `LibraryTagsModel`): every tag with how many documents have it; nested tags folded under their parent (an arrow;
   "Unfold all"); a parent counts each document that has it or a tag inside it once. A text filters the tags (a nested
   one shows with its parents). It follows the library's "Show" filter and the Favourites star; "Only in <folder>"
-  counts only the library's current folder and its subfolders. On a phone the switch has no room for another tab: Tags
-  is in the library's ▾ menu there.
+  counts only the library's current folder and its subfolders.
 - **A tap on a tag** sets the library's tag filter (`LibraryModel::tagFilter`) and shows the library: the documents
   with the tag or one inside it, of the current folder and its subfolders (from the Tags tab without "Only in": the
   library's top), without folders; combined with Show, the star and the search. A chip `#tag ✕` beside the breadcrumbs
@@ -101,7 +100,7 @@ are what the views and the search use.
 - Renaming a tag across the library (its typed `#tags` in every document) is not offered.
 - Tags of handwriting (a handwritten `#exam` read by the recogniser) are not read.
 - A `.md` file's front matter is not edited from "Tags…".
-- Untested on a device: Zotero and Acrobat showing the keywords written; the Fold 7's ▾ menu entry.
+- Untested on a device: Zotero and Acrobat showing the keywords written; the page on the Fold 7.
 
 ## On the device
 

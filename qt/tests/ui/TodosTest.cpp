@@ -177,7 +177,7 @@ protected:
         return canvas->mapToScene(at).toPoint();
     }
     void showTodos() {
-        click(findItem("todosPageButton"));
+        click(inLibrarySidebar("todosPageButton"));
         until([&] { return findItem("todosList") != nullptr; });
         ASSERT_NE(findItem("todosList"), nullptr);
     }

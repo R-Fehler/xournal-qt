@@ -58,7 +58,7 @@ let go, never under it. The setting **Settings → Touch → Buttons sized for f
 off) overrides it.
 
 `minTarget` is 48 with the touch profile and 40 without. It sizes the page sidebar's switch (Pages, Layers,
-Contents, Annotations), the full-screen tab bar (36 px high, arrows 48 wide), the title row and stacked buttons of
+Contents, Annotations, Version history), the full-screen tab bar (36 px high, arrows 48 wide), the title row and stacked buttons of
 the dialogs (below), the sidebar's arrow and the target of the tab that puts the top bar away, the tab strip's
 overview, ‹ ›, + and the tabs' × (the strip grows
 to 54 px with the touch profile), the tab overview's card buttons (×, the star, the reference; the star shows on every
@@ -73,6 +73,8 @@ is stored per class in the app's settings (the `xournalQt` part of `settings.xml
 | `<what>` | Values | Used by |
 | --- | --- | --- |
 | `sidebar` | `shown`, `hidden` (none: automatic) | the page sidebar (below) |
+| `sidebarWidth` | the page sidebar's width, `200` to `520` (none: 256 beside the page, 320 as a drawer; a phone: always none) | the page sidebar (below) |
+| `librarySidebar` | `shown`, `hidden` (none: automatic) | the library's sidebar (below) |
 | `zen` | `off` in a tiny window: Zen left there by hand (none: automatic, Zen in a tiny window) | Zen ([zen.md](zen.md)) |
 | `sourceSplit` | the page's share of the height above the Markdown source below it, `0.2` to `0.8` (none: 0.5, a phone 0.4) | the source panel (below) |
 | `toolbox` | `left`, `right`, `top`, `bottom` (none: automatic, the right; a phone upright: the bottom) | the toolbox ([toolbox.md](toolbox.md)) |
@@ -94,7 +96,7 @@ size, and "Reset the layout choices".
 `win.layout.sidebarShown` (`ChromeLayout.qml`) is a binding:
 
 - **docked** (beside the page) when this class chose `shown`, or nothing was chosen and `roomForSidebar`: the window
-  is at least 1110 px wide (the page keeps ~900 px beside its 210 px), and the class is a desktop one. So a portrait
+  is at least 1110 px wide (the page keeps ~850 px beside its 256 px, `win.layout.dockedWidth`: at 1280 px each half of a split page still has the 480 px the reference's pill needs), and the class is a desktop one. So a portrait
   tablet and a phone never get it docked automatically: a single A4 page must stay well visible;
 - otherwise hidden. The **arrow** at the left edge of the canvas area (`sidebarArrow`) then opens it as a **drawer** over the page, with the rest dimmed. Picking a
   page (or a chapter, or an annotation) closes it, and so does a tap on the dimmed page. The drawer is for the
@@ -107,6 +109,26 @@ size, and "Reset the layout choices".
   presenting. With the top bar put away it stays: nothing else opens the sidebar then (until 0.12.0 it went with the
   bar, testers in xournalpp/xournalpp#7770).
 
+**Its width** is 256 px beside the page and 320 px as a drawer until it is dragged: the arrow at its edge with a finger, a
+pen or the mouse (a tap on it still closes the sidebar), or the whole edge with the mouse (`SidebarEdge.qml`; a finger or
+a pen that begins there goes to the page, so a stroke may begin right beside the sidebar). 200 to 520 px, beside the page at
+most half of the window. It is remembered per size class (`sidebarWidth`), one width for both places; let go within 6 px of
+the width it has by itself, nothing is remembered. A phone's drawer is not dragged: it has nearly the whole width. The
+pages' thumbnails grow with a sidebar dragged wider; they are drawn again once it is let go. In a window of 1280 px a
+split page's reference shows its buttons as a menu once the sidebar is wider than it is by itself.
+
+Its **modes** (Library, Pages, Layers, Contents, Annotations, Version history) are icons at its top (`sidebarPagesButton`, …),
+with the name of the one shown below them (`sidebarModeName`), a tip on hover and the name above a finger held on
+one. (Until 0.13.1 the first three were words: in the 210 px beside the page their texts ran over each other's
+buttons, in English too. The sidebar is 256 px wide since, for the names in Library; the pages' thumbnails kept their
+size, so as many are in sight.) The icons share the width; where a finger's targets do not all fit into one row, they take
+two.
+
+**Library** is the library's sidebar ([library.md](library.md), "The sidebar") beside the page: the same sections and the
+same tree, but the page stays. A folder unfolds there; the button at its end (the library's icon with a ›; the icon alone is
+the tab's, which does not leave the page) goes to the library tab at that folder. It has no words at any width: the names
+need the room. "Open in library" shows on hover and while a finger is held on it. A document opens as a tab.
+
 `win.layout.showSidebar(shown)` and `win.layout.dockSidebar()` are the functions; `sidebarDocked`, `sidebarDrawerOpen`
 and `sidebarShown` the state.
 
@@ -115,7 +137,7 @@ The drawer:
   a tap slides it (the arrow, the dimmed page, a page, a chapter or an annotation picked, Esc, the back key); a change
   of the size class takes it away at once;
 - **Esc and Android's back key** close it;
-- its width (`win.layout.drawerWidth`): 210 px on a tablet and a desktop; on a phone up to 85 % of the window (at most
+- its width (`win.layout.drawerWidth`, until it is dragged): 320 px on a tablet and a desktop (it lies over the page, so it takes no room from it); on a phone up to 85 % of the window (at most
   360 px: 350 at 412), so the thumbnails are larger (the list is one column as wide as the drawer); a phone held
   sideways 260 px (a page's thumbnail stays shorter than the window);
 - Pages, Layers, Contents and Annotations work the same in it; a page, a chapter or an annotation picked closes it,
@@ -154,8 +176,10 @@ menu, the toolbox's menus (a tool's menu, the kinds of tools, ⋯) (every menu o
 and the page grid, a popup of icons) follows the same rules.
 
 - **Desktop and tablet classes**: a `Menu`
-  - as wide as its widest entry (`entryWidth`, a binding over the entries offered; 200 to 420 px, never wider than
-    the window minus 16), so no entry is cut off;
+  - as wide as its widest entry (`entryWidth`, a binding over the entries offered; 200 to 520 px, never wider than
+    the window minus 16), so no entry is cut off, in a language with long words either (German: up to 450 px). A name
+    of the user's in an entry (a library's) may be longer: it ends in "…", and what the app says about it is in the
+    entry's second line (`detail`);
   - never taller than the window; what does not fit scrolls, with a scroll bar that shows it (`menuScrollBar`);
   - opened again while it still fades out from its last use (an entry chosen a moment ago), it opens once it has
     closed (`reopen`): Qt ignores opening a popup that is closing, so a quick second tap did nothing;
@@ -169,7 +193,8 @@ and the page grid, a popup of icons) follows the same rules.
   - a bottom sheet, as wide as the safe area (at most 640 px, centred in it), at most 85 % of the window high (the
     rest scrolls), its last row above the bottom safe area (`win.insets.bottom`); while the soft keyboard is open it
     rests on the keyboard (below, "Safe areas and the soft keyboard");
-  - rows of at least 48 px; a check mark for a checked choice, an arrow for a submenu;
+  - rows of at least 48 px; an entry wider than the sheet goes on in a second line; a check mark for a checked choice,
+    an arrow for a submenu;
   - **a submenu drills in**: the sheet shows its entries, with a back arrow and its title (and deeper: View → Dark
     pages). A menu with a `title` (the tab menu: the tab's name; a card's menu: the file's name) shows it on
     top;
@@ -200,7 +225,7 @@ whether a bar shows it or not (the bars are the user's to arrange, ⋮ is not; [
 | --- | --- |
 | Save as… (not for text files) | |
 | Share… | |
-| Print… (Ctrl+P) | |
+| Print… (Ctrl+Shift+P) | |
 | Find and replace (where text can be written) | |
 | **Document ▸** | New document, Open…, Save, Edit as notes / Open externally (where offered), Bookmark this page / Remove the bookmark, Add to / Remove from favourites, Quick note, Rename…, the password, Version history…, Save with a message… (the milestone), Edit anyway…, Open as PDF document, Remove unused images…, Tags…, Handwriting language ▸, Adopt annotations…, Linked from…, Copy link to this page |
 | **Export ▸** | Export as plain PDF…, Export pages as pictures…, Export for the archive…, Export as Markdown |
@@ -353,13 +378,15 @@ sight:
 | Present without controls | ⋮ → View (it differs from Present); Present's menu on a bar (held) | Ctrl+F5 | the floating toolbox's ⋯ | ⋮ → View |
 | Settings | the top bar's at a first start; ⋮ → Settings | Ctrl+, | the floating toolbox's ⋯; the home screen's settings | the top bar; ⋮ |
 | New | the tab strip's + where it is shown | Ctrl+Shift+N | the floating toolbox's ⋯ → New document | the catalog can place it; ⋮ → Document; the new tile after the last tab of the tab overview and the last card of the library |
-| Open, Save, share, print, a milestone, tags, favourite, bookmark | the top bar's at a first start | Ctrl+O, Ctrl+S, Ctrl+P | the floating toolbox's ⋯ | the top bar; ⋮ |
+| Open, Save, share, print, a milestone, tags, favourite, bookmark | the top bar's at a first start | Ctrl+O, Ctrl+S, Ctrl+Shift+P | the floating toolbox's ⋯ | the top bar; ⋮ |
 | Edit as notes, Open externally | the top bar's end, while offered (not items of the arrangement) | | | the top bar; ⋮ → Document |
 | All pages (was also ⋮ → View) | view pill (the compact pill: its page number) | Ctrl+Alt+G | the view pill stays in the compact chrome | the dock's page number |
 | Contents overview | view pill | Ctrl+Alt+O | as above | the page grid's pill (the dock's page number) |
 | Page layout | view pill (long press: the menu); phone portrait and the compact pill: ⋮ → View → Page layout… | | | ⋮ → View → Page layout… |
 | Zoom fits | view pill's percentage | Ctrl+0, Ctrl+1 | | the page grid's pill (its zoom %); pinch |
 | The page sidebar | the arrow at the canvas's edge / the sidebar's edge | | not in the compact chrome | the arrow (a drawer) |
+| Go to a document or library (the quick switcher) | the first entry of the menu of the libraries (the library's name in its sidebar) | Ctrl+P | the key | the same |
+| The library's sidebar: the libraries, Recent, Tags, To-dos, folders (were in the switch) | the first button of the library's header | | – | the same (a drawer) |
 | Hide the top bar (was also ⋮ → View) | the tab on the bar's edge | | the strip at the top edge shows it again | – (the dock stays; Zen hides everything) |
 | Toolbox position | ⋮ → View → Toolbox position; its grip dragged to an edge | | | – (the dock) |
 | Snap to the grid | Settings | | | Settings |
@@ -369,7 +396,7 @@ sight:
 
 The keys in this table are the defaults: Settings → Shortcuts changes them, and every tip and menu entry names the keys
 as they are set (`win.withKeys(text, id)`: all of an action's keys, the tips of undo and redo; `win.keyNote(id)`: its
-first key, " (Ctrl+P)", for the other tips, the menus and sentences). No label writes a key that can be changed into its
+first key, " (Ctrl+Shift+P)", for the other tips, the menus and sentences). No label writes a key that can be changed into its
 text; the keys that cannot be changed (Esc, Enter, Space, the format bar's Ctrl+B …) are written as they are.
 
 Zen hides everything; its dot and the dot's pill bring the controls back ([zen.md](zen.md)). Zen: the top bar (on every
@@ -387,7 +414,7 @@ window has room for it (`win.layout.sourceAtBottom`, `win.layout.sourcePanel`):
 
 | Where | When | Size |
 | --- | --- | --- |
-| **beside the page** (right) | desktop wide and narrow, a phone held sideways (915×412), "Adapt the layout" off | 38 % of the window, 360 to 600 px, never more than half of it (`win.layout.sourceSideWidth`) |
+| **beside the page** (right) | desktop wide and narrow, a phone held sideways (915×412), "Adapt the layout" off | 38 % of the window, 360 to 600 px, never more than half of it; less than the 38 % where the page would have under 480 px beside the sidebar (`win.layout.sourceSideWidth`) |
 | **below the page** | tablet portrait, phone portrait, and a desktop-narrow or tiny window whose area is portrait (600×800) | the page above keeps the whole width; the source takes the bottom half on a tablet, the bottom 60 % on a phone |
 
 Below the page, the **divider** between them (`sourceDivider`, a touch-sized grip; the whole edge takes a drag) moves
@@ -504,9 +531,10 @@ The floating toolbox stays inside a short window (it scrolls as a short rail doe
 follow the layout class, so "Adapt the layout" off keeps the desktop home screen.
 
 **The switch** (`switchBox`, the same at every size): the library's **name** (`libraryPageButton`, its page; the
-library icon beside it outside the phones; elided when long), its **▾** (`libraryMenuButton`, the libraries menu), then
-three icons: **Recent** (clock), **Favourites** (★, `favouritesChip`) and **Bookmarks** (ribbon). One rule for their
-words: beside the icons only where the header has room for every button and the words (`roomy`, e.g. 1920 px);
+library icon beside it outside the phones; elided when long), then two icons: **Favourites** (★, `favouritesChip`) and
+**Bookmarks** (ribbon). While the library's sidebar shows Recent, Tags or To-dos, a tab with that name
+(`sidebarPageTab`) stands after the library's; on a phone upright the library's tab is its icon then, and Bookmarks
+waits until the documents are back. One rule for the icons' words: beside the icons only where the header has room for every button and the words (`roomy`, e.g. 1920 px);
 everywhere else the icons alone, with their word in a tip on hover and while a finger is held on them.
 
 The star is the Favourites filter as the chip was: a **toggle**, not a page of its own. On the Library and the
@@ -514,12 +542,24 @@ Bookmarks page it shows only the starred documents of the whole library (combine
 filled and marked yellow while on. On Recent (which it does not filter) a tap shows the library's favourites. It is
 not in View: one place per action.
 
+**The library's sidebar** (`LibraryDrawer.qml`; what is in it: [library.md](library.md), "The sidebar"). Its button
+(`librarySidebarButton`) is the first of the header at every size:
+
+- **beside the grid** (240 px) in a window from 1000 px that is not a phone's (`canDock`): there by itself where the header
+  keeps a button for every action beside it (`roomy`, about 1450 px), else once it was opened by hand. Shown or
+  hidden by hand it stays so for this size class (`librarySidebar`). The header and the grid go by the width that is
+  left (`home.gridWidth`);
+- **a drawer** over the grid otherwise, closed at first: 280 px, on a phone up to 85 % of the window (at most 360 px).
+  It slides in from the left as the page sidebar's; a finger from the left edge pulls it in (`librarySidebarEdge`, 32 px
+  wide; let go past a third it opens; in a window with room it stays beside the grid). What was chosen in it closes it (folding a folder does not), and so do a tap on
+  the dimmed grid, Esc and Back.
+
 **The header's ladder.** One row, as many actions as buttons of their own as fit:
 
 - **expanded** (`expanded`: the row has room for every button with a search of 300 px, e.g. 1920 px): the switch,
   the search, Last page, New ▾, Import ▾, New folder, Flat, Show, Sort, − and +, Settings. The need is measured from
   the buttons (`expandedNeed`), not a fixed width.
-- **grouped** (a narrower desktop window: 1280, 1366, the tablets): the switch, the search, **"+"**
+- **grouped** (a narrower desktop window: 1280, 1366, the tablets): the sidebar's button, the switch, the search, **"+"**
   (`newDocumentButton` with the plus icon: New document…, New Markdown file… or New text document…, New text file…,
   Import files…, Import a folder…, New folder…; on Recent: Open a file…) and **View** (`homeViewButton`, the sliders
   icon, marked while it shows less than everything: All documents at once, Kinds of files shown ▸ (the Show switches,
@@ -567,7 +607,7 @@ Select all and, on Recent, Remove from list), icons above their words, as Androi
 
 **Labels without hover**: the icon buttons of the home screen are `IconButton`s with a short `label` (New, Import,
 View, Settings, Sort, Up, …) that a held finger shows; the longer `tip` stays for the mouse.
-The home screen's own buttons (the switch's icons and ★, ▾, the floating "+") show their word while a finger is held
+The home screen's own buttons (the switch's icons and ★, the floating "+") show their word while a finger is held
 on them.
 
 ## The phone chrome
@@ -742,7 +782,7 @@ so they are not size classes either:
 | --- | --- | --- |
 | `ChromeLayout.qml` `sourceAtBottom` | the class (tablet portrait, phone portrait), or a portrait area in desktop narrow / tiny | the Markdown source below the page |
 | `ChromeLayout.qml` `sourceSideWidth` | `min(600, max(min(360, area / 2), 0.38 w))` | the source beside the page |
-| `ChromeLayout.qml` `drawerWidth` | 210; phone: `min(360, 0.85 w)`; phone held sideways: 260 | the sidebar as a drawer |
+| `ChromeLayout.qml` `drawerWidth` | 320; phone: `min(360, 0.85 w)`; phone held sideways: 260 | the sidebar as a drawer |
 | `ViewPill.qml` `compact`, `tight` | canvas < 520, < 360 | the compact view pill |
 | `ReferenceSplit.qml` `vertical` | the area h > w (16 px margin) | top and bottom |
 | `ReferenceSplit.qml` `narrow` | the reference's half < 480 | the pill: page and ⋮ |
@@ -797,7 +837,7 @@ so they are not size classes either:
 - The home screen (`checkHomeScreens`, part of `classesSidebarAndControlsAtFiveSizes` and of the full walk): each of
   its three pages, a deep empty folder (the breadcrumbs: "…" on a phone, the last one whole), everything selected (the
   bar at the bottom on a phone) and the tab overview lie inside the window, and no row of the home screen is wider
-  than it; wherever the header is grouped it is one row with the name, ▾, the three icons, View and Settings (at
+  than it; wherever the header is grouped it is one row with the sidebar's button, the name, the two icons, View and Settings (at
   412 × 915 the search below); at 915 × 412 the breadcrumbs and
   the search are in the header. The menus test opens "+" and View (sheets on phones) and the crumbs' "…".
   `theHomeScreensPlusAndViewMenusWork` (about 20 s) triggers every entry of "+" and View and the star at 412 × 915

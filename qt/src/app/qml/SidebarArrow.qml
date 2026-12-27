@@ -6,7 +6,7 @@ import QtQuick.Controls.Material
 import QtQuick.Layouts
 
 // The page sidebar's tab (qt/docs/features/adaptive-layout.md, "The page sidebar"): an arrow at the left edge of the
-// canvas area opens it (beside the page where there is room, else as the drawer); at the sidebar's edge, "‹" closes it.
+// canvas area opens it (beside the page where there is room, else as the drawer); at the sidebar's edge, "‹" closes it and, dragged, changes its width.
 // A finger's size in the touch profile; not in the compact chrome or Zen, nor while presenting. With the top bar put
 // away it stays: nothing else opens the sidebar then.
 AbstractButton {
@@ -23,10 +23,26 @@ AbstractButton {
     focusPolicy: Qt.NoFocus
     hoverEnabled: true
     Accessible.name: open ? qsTr("Close the page sidebar") : qsTr("Open the page sidebar")
-    ToolTip.visible: hovered
-    ToolTip.text: open ? qsTr("Close the pages") : qsTr("Pages, layers, contents, annotations")
+    ToolTip.visible: hovered && !widthDrag.active
+    ToolTip.text: open ? (win.adaptive.phone ? qsTr("Close the sidebar") : qsTr("Close the sidebar; drag to change its width")) : qsTr("Library, pages, layers, contents, annotations")
     ToolTip.delay: 600
     onClicked: win.layout.showSidebar(!open)
+    DragHandler {
+        id: widthDrag
+        target: null
+        enabled: sidebarArrow.open && !win.adaptive.phone
+        yAxis.enabled: false
+        property real startX: 0
+        onActiveChanged: {
+            if (active) {
+                startX = centroid.scenePressPosition.x
+                win.layout.beginSidebarDrag()
+            } else {
+                win.layout.endSidebarDrag()
+            }
+        }
+        onCentroidChanged: if (active) win.layout.dragSidebar(centroid.scenePosition.x - startX)
+    }
     background: null
     contentItem: Item {
         Rectangle {  // a slim tab against the edge
@@ -35,7 +51,7 @@ AbstractButton {
             width: 18 + radius
             height: 48
             radius: 8
-            color: sidebarArrow.pressed ? "#e8e8e8" : "#f2ffffff"
+            color: sidebarArrow.pressed || widthDrag.active ? "#e8e8e8" : "#f2ffffff"
             border.width: 1
             border.color: "#c9ccd1"
             Image {

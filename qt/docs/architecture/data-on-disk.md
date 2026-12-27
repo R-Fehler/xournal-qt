@@ -49,7 +49,7 @@ Not a cache: deleting it resets the app.
 | `session.json` | the session journal: the open tabs, for recovery and the next start | `SessionRecovery.cpp` |
 | `sessions/<library key>.json` | the journal of a window of another library than the default one (desktop, where each library has a window of its own); Android has one window and one `session.json` | `AppController::journalFileFor` |
 | `documents/pages.json` | reading positions, title pages and favourites of documents outside a library, by their whole path | `DocumentPlaces.cpp` |
-| `libraries/<library key>/library.json` | a library's settings: where its cache is kept (`cache`: `app` or `folders`), what it shows, its root | `Library.cpp` |
+| `libraries/<library key>/library.json` | a library's settings: where its cache is kept (`cache`: `app` or `folders`), what it shows (`show`; `files`: every file), its root | `Library.cpp` |
 | `libraries/<library key>/pages.json` | reading positions, title pages and favourites of a library's documents, by their path in the library | `Library::placesFile` |
 | `libraries/<library key>/stickers.json`, `templates.json` | when each sticker and template was last used (without a library: in `AppConfigLocation`) | `Stickers.cpp` |
 | `edit-as-text.json` | the files the user agreed to edit as text | `AppTextFiles.cpp` |

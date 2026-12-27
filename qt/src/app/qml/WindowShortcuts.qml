@@ -15,6 +15,7 @@ Item {
     //      claims it while it has the focus (the page jump, the page grid, a search field, a text being typed)
     //   1. presenterPill  the presenter's pill (the console, qt/docs/features/presenter-view.md) folds
     //   2. drawer       the page sidebar's drawer closes
+    //                   (the library's sidebar the same, where it is a drawer over the grid)
     //   3. pages        the page grid: its selected pages are unselected, else it closes (presenting: back to the
     //                   slide, the presentation goes on)
     //   4. curtain      the curtain's handles hide
@@ -44,6 +45,7 @@ Item {
         if (back && backTakers > 0) return ""
         if (presenterPill.visible && presenterPill.expanded) return "presenterPill"
         if (win.layout.sidebarDrawerOpen && sidebar.visible) return "drawer"
+        if (app.homeVisible && homeView.librarySidebar.open) return "libraryDrawer"
         if (pageGrid.visible) return "pages"
         if (docKeys && app.curtainHandles) return "curtain"
         if (docKeys && (app.edit.hasSelection || app.edit.noteSelected || app.edit.pdfTextIsSelected)) return "selection"
@@ -60,6 +62,7 @@ Item {
         switch (step) {
         case "presenterPill": presenterPill.expanded = false; break
         case "drawer": win.layout.showSidebar(false); break
+        case "libraryDrawer": homeView.librarySidebar.show(false); break
         case "pages":
             if (app.pages.selectionCount > 0) app.pages.clearSelection()
             else pageGrid.close()
@@ -252,6 +255,7 @@ Item {
             else if (pageGrid.visible) pageGrid.close()
         }
     }
+    Shortcut { sequences: win.keysOf("goTo"); enabled: !app.presenting; onActivated: quickSwitcher.open() }
     Shortcut { sequences: win.keysOf("tabOverview"); onActivated: tabOverview.visible ? tabOverview.close() : tabOverview.open() }
     // Search: all open documents (in their overview), the whole library (on the home screen) - from anywhere
     Shortcut {

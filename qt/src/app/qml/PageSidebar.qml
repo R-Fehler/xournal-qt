@@ -3,19 +3,20 @@
 // empty or the bar's ✕); press and hold, then move, to drag the selected pages to another place; right click or ⋮
 // for the page menu; Ctrl+C/X/V,
 // Delete and Ctrl+Z (the one undo of the document) with the keyboard. While searching, pages with hits are framed and the list can
-// be limited to them. The last buttons show the document's annotations (AnnotationList) and its version history
+// be limited to them. The other modes: the library (LibrarySidebar, the same as in the library tab), the layers, the contents, the document's annotations (AnnotationList) and its version history
 // (HistoryPanel: the versions a PDF with notes keeps; while it keeps none, what that is and the switch).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Window
+import XournalQt.Shell
 import "DevicePixels.js" as DevicePixels
 
 Rectangle {
     id: sidebar
     color: "#eceef1"
-    /// "pages", "layers", "contents", "annotations" or "history"
+    /// "library", "pages", "layers", "contents", "annotations" or "history"
     property string mode: "pages"
     readonly property bool showContents: mode === "contents"
     /// A table of contents, or bookmarks (listed at the top of it)
@@ -39,80 +40,102 @@ Rectangle {
     Binding { target: app.versions; property: "active"; value: sidebar.visible && sidebar.mode === "history" }
     onModeChanged: if (mode === "contents" && !hasContents) mode = "pages"
 
-    // Pages | Layers | Contents (the last one when the document has a table of contents)
-    RowLayout {
+    // The modes: an icon each (their words do not fit side by side: 210 px beside the page; in two rows where a
+    // finger's targets do not fit in one), the name of the one shown below them. A tip on hover, the name above a
+    // finger held on it.
+    readonly property var modes: [
+        { key: "library", text: qsTr("Library"), icon: "xqt-library", shown: true },
+        { key: "pages", text: qsTr("Pages"), icon: "xqt-pages-grid", shown: true },
+        { key: "layers", text: qsTr("Layers"), icon: "xqt-layers", shown: true },
+        // (when the document has a table of contents, or bookmarks)
+        { key: "contents", text: qsTr("Contents"), icon: "xqt-toc", shown: hasContents },
+        { key: "annotations", text: qsTr("Annotations"), icon: "xopp-tool-highlighter", shown: true },
+        // (the versions a PDF with notes keeps)
+        { key: "history", text: qsTr("Version history"), icon: "xqt-history", shown: true }
+    ]
+    Column {
         id: switchRow
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: 6
         spacing: 2
-        Repeater {
-            model: [{ key: "pages", text: qsTr("Pages") },
-                    { key: "layers", text: qsTr("Layers") },
-                    { key: "contents", text: qsTr("Contents") }]
-            delegate: AbstractButton {
-                id: switchButton
-                required property int index
-                required property var modelData
-                objectName: "sidebar" + modelData.key.charAt(0).toUpperCase() + modelData.key.slice(1) + "Button"
-                visible: modelData.key !== "contents" || sidebar.hasContents
-                Layout.fillWidth: true
-                implicitHeight: win.adaptive.touchProfile ? win.adaptive.minTarget : 32  // (a finger: bigger)
-                readonly property bool active: sidebar.mode === modelData.key
-                onClicked: sidebar.mode = modelData.key
-                background: Rectangle { radius: 16; color: switchButton.active ? "#ffffff" : "transparent" }
-                contentItem: Label {
-                    text: switchButton.modelData.text
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
-                    font.weight: switchButton.active ? Font.DemiBold : Font.Normal
+        Flow {
+            id: switchFlow
+            width: parent.width
+            /// The smallest tab, and how many of them go into a row
+            readonly property int smallest: win.adaptive.touchProfile ? win.adaptive.minTarget : 32
+            readonly property int count: {
+                let n = 0
+                for (const m of sidebar.modes) if (m.shown) ++n
+                return n
+            }
+            readonly property int perRow: Math.max(1, Math.min(count, Math.floor(width / smallest)))
+            Repeater {
+                model: sidebar.modes
+                delegate: IconButton {
+                    id: switchButton
+                    required property var modelData
+                    readonly property bool active: sidebar.mode === modelData.key
+                    objectName: "sidebar" + modelData.key.charAt(0).toUpperCase() + modelData.key.slice(1) + "Button"
+                    visible: modelData.shown
+                    width: Math.floor(switchFlow.width / switchFlow.perRow)
+                    height: switchFlow.smallest  // (a finger: bigger)
+                    padding: 0
+                    iconName: modelData.icon
+                    icon.width: 19
+                    icon.height: 19
+                    tip: modelData.text
+                    Accessible.name: modelData.text
+                    onClicked: sidebar.mode = modelData.key
+                    background: Rectangle {
+                        radius: 16
+                        color: switchButton.active ? "#ffffff" : switchButton.pressed ? "#d5d8dc" : "transparent"
+                    }
                 }
             }
         }
-        // Annotations: an icon (the words do not fit beside the others)
-        AbstractButton {
-            id: annotationsButton
-            objectName: "sidebarAnnotationsButton"
-            implicitWidth: win.adaptive.touchProfile ? win.adaptive.minTarget : 36
-            implicitHeight: win.adaptive.touchProfile ? win.adaptive.minTarget : 32
-            readonly property bool active: sidebar.mode === "annotations"
-            onClicked: sidebar.mode = "annotations"
-            Accessible.name: qsTr("Annotations")
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("Annotations")
-            background: Rectangle { radius: 16; color: annotationsButton.active ? "#ffffff" : "transparent" }
-            contentItem: Item {
-                Image {
-                    anchors.centerIn: parent
-                    source: app.iconUrl("xopp-tool-highlighter")
-                    sourceSize.width: 18
-                    sourceSize.height: 18
-                    opacity: annotationsButton.active ? 1 : 0.75
-                }
+        Label {
+            objectName: "sidebarModeName"
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            elide: Text.ElideRight
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
+            color: "#5f6368"
+            text: {
+                for (const m of sidebar.modes) if (m.key === sidebar.mode) return m.text
+                return ""
             }
         }
-        // History: the versions a PDF with notes keeps (an icon too)
-        AbstractButton {
-            id: historyButton
-            objectName: "sidebarHistoryButton"
-            implicitWidth: win.adaptive.touchProfile ? win.adaptive.minTarget : 36
-            implicitHeight: win.adaptive.touchProfile ? win.adaptive.minTarget : 32
-            readonly property bool active: sidebar.mode === "history"
-            onClicked: sidebar.mode = "history"
-            Accessible.name: qsTr("Version history")
-            ToolTip.visible: hovered
-            ToolTip.text: qsTr("Version history")
-            background: Rectangle { radius: 16; color: historyButton.active ? "#ffffff" : "transparent" }
-            contentItem: Item {
-                Image {
-                    anchors.centerIn: parent
-                    source: app.iconUrl("xqt-history")
-                    sourceSize.width: 18
-                    sourceSize.height: 18
-                    opacity: historyButton.active ? 1 : 0.75
-                }
-            }
+    }
+    // The library's sidebar, made when it is first looked at. Its folders stay as they were unfolded; the document
+    // shown is marked
+    LibraryTreeModel {
+        id: libraryTree
+        library: app.library
+        currentFile: app.documentFile
+        active: libraryLoader.visible
+    }
+    Loader {
+        id: libraryLoader
+        objectName: "sidebarLibrary"
+        property bool used: false
+        onVisibleChanged: if (visible) used = true
+        active: used
+        visible: sidebar.visible && sidebar.mode === "library"
+        anchors.top: switchRow.bottom
+        anchors.bottom: parent.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        sourceComponent: LibrarySidebar {
+            objectName: "documentLibrarySidebar"
+            home: homeView
+            tree: libraryTree
+            inDocument: true
+            color: "transparent"
+            bottomInset: sidebar.bottomInset
+            onChosen: sidebar.pagePicked()
         }
     }
     HistoryPanel {
@@ -265,7 +288,10 @@ Rectangle {
             Rectangle {
                 id: frame
                 anchors.horizontalCenter: parent.horizontalCenter
-                width: list.width - 36
+                // (at its own width the sidebar has room for the names in Library, and the pages stay small enough
+                // to see several; dragged wider they grow with it)
+                width: win.adaptive.phone ? list.width - 36
+                     : Math.min(list.width - 36, 174 + Math.max(0, sidebar.width - win.layout.sidebarAuto))
                 height: width * entry.aspect
                 color: "white"
                 border.width: DevicePixels.whole(entry.current || entry.selected || entry.searchHitCount > 0 ? 3 : 1, Screen.devicePixelRatio)
@@ -280,7 +306,14 @@ Rectangle {
                     racing: list.race.racing
                     // By the frame, not by this image: the frame's border is thicker on the current page, and a new
                     // size would draw the page again - each page that is scrolled past blinked
-                    sourceWidth: Math.round(frame.width)
+                    // (while the sidebar's width is dragged the picture is only scaled: drawn again once let go)
+                    sourceWidth: drawnWidth
+                    property int drawnWidth: Math.round(frame.width)
+                    Binding on drawnWidth {
+                        when: win.layout.sidebarWidthLive === 0
+                        value: Math.round(frame.width)
+                        restoreMode: Binding.RestoreNone
+                    }
                 }
                 Repeater {
                     model: entry.searchHits

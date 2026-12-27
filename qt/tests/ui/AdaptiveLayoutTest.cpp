@@ -636,12 +636,18 @@ protected:
         EXPECT_TRUE(opened(pageMenu, false)) << at;
     }
     void checkHomeMenus(const std::string& at) {
-        auto* libraryButton = findItem("libraryMenuButton");
+        auto* libraryButton = inLibrarySidebar("libraryMenuButton");
         auto* libraryMenu = window->findChild<QObject*>("libraryMenu");
         ASSERT_NE(libraryButton, nullptr);
         ASSERT_NE(libraryMenu, nullptr);
         QMetaObject::invokeMethod(libraryButton, "clicked");
         checkOpenMenu(at, libraryMenu, libraryButton);
+        if (findItem("librarySidebarScrim")->isVisible()) {
+            QTest::keyClick(window, Qt::Key_Escape);  // (a drawer over the grid)
+        } else {
+            click(findItem("librarySidebarButton"));
+        }
+        ASSERT_TRUE(until([&] { return !findItem("librarySidebar")->isVisible(); })) << at;
         // A card's ⋮ (in a short window the grid is scrolled to show one)
         QQuickItem* cardButton = nullptr;
         std::function<void(QQuickItem*)> walk = [&](QQuickItem* i) {
@@ -811,10 +817,10 @@ void AdaptiveLayoutTest::checkHomeScreens(const std::string& at) {
         EXPECT_TRUE(shownInWindow(findItem("newDocumentFab"))) << at << ": \"+\" floats at the bottom";
         EXPECT_FALSE(findItem("newDocumentButton")->isVisible()) << at << ": (not in the header too)";
     }
-    // Wherever the header groups its actions: the switch is the library's name, its ▾ and three icons (Recent,
+    // Wherever the header groups its actions: the sidebar's button, the switch (the library's name and two icons:
     // Favourites, Bookmarks), all in the header's row with View and Settings
-    const char* const headerRow[] = {"libraryPageButton", "libraryMenuButton", "recentPageButton", "favouritesChip",
-                                     "bookmarksPageButton", "homeViewButton", "homeSettingsButton"};
+    const char* const headerRow[] = {"librarySidebarButton", "libraryPageButton", "favouritesChip", "bookmarksPageButton",
+                                     "homeViewButton", "homeSettingsButton"};
     if (!home->property("expanded").toBool()) {
         auto* header = findItem("homeHeader");
         EXPECT_FALSE(header->property("interactive").toBool()) << at << ": the header fits without scrolling";
@@ -825,7 +831,7 @@ void AdaptiveLayoutTest::checkHomeScreens(const std::string& at) {
             EXPECT_TRUE(shownInWindow(b)) << at << ": " << name;
             EXPECT_NEAR(sceneRect(b).center().y(), row, 4) << at << ": " << name << " in the header's row";
         }
-        for (const char* name: {"recentPageButton", "favouritesChip", "bookmarksPageButton"}) {
+        for (const char* name: {"favouritesChip", "bookmarksPageButton"}) {
             EXPECT_TRUE(findItem(name)->property("iconOnly").toBool()) << at << ": " << name << " as its icon";
         }
         EXPECT_GE(findItem("libraryPageButton")->width(), 80) << at << ": room for the library's name";
@@ -2299,7 +2305,7 @@ TEST_F(AdaptiveLayoutTest, sidebarDrawerKeysAndPhoneWidth) {
         EXPECT_TRUE(sidebar->isVisible());
         until([&] { return window->property("drawerSlide").toDouble() >= 1.0; });
         EXPECT_NEAR(sceneRect(sidebar).left(), 0, 1) << "slid in";
-        EXPECT_NEAR(sidebar->width(), 210, 1) << "a tablet: the sidebar's width";
+        EXPECT_NEAR(sidebar->width(), 320, 1) << "a tablet: wider than beside the page";
         QTest::keyClick(window, k);
         EXPECT_FALSE(flag("sidebarShown")) << k;
         until([&] { return !sidebar->isVisible(); });

@@ -39,11 +39,22 @@ Flickable {
         height: headerFlick.height
         spacing: home.phoneLayout ? 4 : 6
 
-        // The switch: the library's name with its ▾, Recent, Favourites, Bookmarks (switchBox); on a phone upright
+        // The library's sidebar: its sections and folders (LibraryDrawer.qml)
+        IconButton {
+            objectName: "librarySidebarButton"
+            label: qsTr("Library sidebar")
+            implicitWidth: home.phoneLayout ? 44 : 48
+            iconName: "xopp-sidebar-show"
+            tip: libraryDrawer.shown ? qsTr("Close the sidebar") : qsTr("Sidebar: libraries, recent documents, tags, to-dos, folders")
+            checked: libraryDrawer.shown
+            onClicked: libraryDrawer.show(!libraryDrawer.shown)
+        }
+
+        // The switch: the library's name, Favourites, Bookmarks (switchBox); on a phone upright
         // it takes what the row leaves (the name elided)
         Item {
             id: switchSlot
-            readonly property real smallest: switchBox.implicitWidth - switchBox.libraryTab.implicitWidth + 64
+            readonly property real smallest: switchBox.implicitWidth + Math.min(0, 64 - switchBox.libraryTab.implicitWidth)
             Layout.fillWidth: home.portraitPhone
             Layout.minimumWidth: home.portraitPhone ? smallest : switchBox.implicitWidth
             Layout.preferredWidth: home.portraitPhone ? smallest : switchBox.implicitWidth
@@ -223,7 +234,8 @@ Flickable {
             label: qsTr("Show")
             visible: home.expanded && (home.page === 0 || home.page >= 2) && app.library.available
             iconName: "xqt-filter"
-            tip: app.library.showFiltered ? qsTr("Show: some kinds of files are hidden or added") : qsTr("Show: which kinds of files")
+            tip: app.library.allFiles ? qsTr("Show: every file (Files in the sidebar)")
+                 : app.library.showFiltered ? qsTr("Show: some kinds of files are hidden or added") : qsTr("Show: which kinds of files")
             checked: app.library.showFiltered
             onClicked: Popups.openAt(showPopup)
             LibraryShowMenu { id: showPopup; objectName: "showPopup"; prefix: "show"; heading: true }

@@ -197,7 +197,7 @@ void AdaptiveAuditTest::walk() {
         shot("home", QString("sidebarDefault=%1").arg(window->property("sidebarShown").toBool()));
     }
     if (wanted("libraryMenu")) {
-        if (auto* b = findItem("libraryMenuButton")) {
+        if (auto* b = inLibrarySidebar("libraryMenuButton")) {
             QMetaObject::invokeMethod(b, "clicked");
             wait(350);
             shot("libraryMenu", menuFit(find("libraryMenu")));

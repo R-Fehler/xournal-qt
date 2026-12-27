@@ -27,13 +27,28 @@ AdaptiveMenu {
             Layout.topMargin: 4
             Layout.bottomMargin: 4
         }
+        // ("Files" in the sidebar shows everything: the kinds are those of "Folders")
+        Label {
+            objectName: showMenu.prefix + "AllFilesNote"
+            visible: app.library.allFiles
+            text: qsTr("The sidebar is set to Files: every file is shown. The kinds chosen here are for Folders.")
+            font.pixelSize: 12
+            color: "#5f6368"
+            wrapMode: Text.Wrap
+            Layout.fillWidth: true
+            Layout.preferredWidth: 220
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+        }
         ShowToggle { objectName: showMenu.prefix + "Notes"; key: "notes"; text: qsTr("Notes (.xopp, .xoj)") }
         ShowToggle { objectName: showMenu.prefix + "Pdfs"; key: "pdfs"; text: qsTr("PDFs") }
         ShowToggle {
             objectName: showMenu.prefix + "OnlyPdfsWithNotes"
             key: "onlyPdfsWithNotes"
             text: qsTr("Only PDFs with notes")
-            enabled: app.library.show.pdfs === true
+            enabled: !app.library.allFiles && app.library.show.pdfs === true
             leftPadding: 40
             font.pixelSize: 13
         }
@@ -41,7 +56,7 @@ AdaptiveMenu {
             objectName: showMenu.prefix + "OnlyTextDocuments"
             key: "onlyTextDocuments"
             text: qsTr("Only PDF text documents")
-            enabled: app.library.show.pdfs === true
+            enabled: !app.library.allFiles && app.library.show.pdfs === true
             leftPadding: 40
             font.pixelSize: 13
         }
@@ -55,7 +70,7 @@ AdaptiveMenu {
             Layout.rightMargin: 8
             flat: true
             text: qsTr("Defaults")
-            enabled: app.library.showFiltered
+            enabled: !app.library.allFiles && app.library.showFiltered
             onClicked: app.library.resetShown()
         }
     }
@@ -64,6 +79,7 @@ AdaptiveMenu {
     component ShowToggle: CheckDelegate {
         property string key
         Layout.fillWidth: true
+        enabled: !app.library.allFiles
         checked: app.library.show[key] === true
         onToggled: app.library.setShown(key, checked)
         font.pixelSize: 14

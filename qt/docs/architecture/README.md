@@ -104,6 +104,7 @@ The home screen: the library grid, recent files, bookmarks, to-dos and tags, the
 | --- | --- |
 | [`HomeView.qml`](../../src/app/qml/HomeView.qml) | the home screen; instantiates its parts once each |
 | [`DocumentGrid.qml, DocumentCard.qml`](../../src/app/qml/DocumentGrid.qml) | the library's and Recent's grid (LibraryGridPage, RecentGridPage) and a document's card (image://cover) |
+| [`LibrarySidebar.qml, LibraryDrawer.qml`](../../src/app/qml/LibrarySidebar.qml) | the library's sidebar (the libraries, Recent, Tags, To-dos, the folders), beside the grid or a drawer |
 | [`BookmarksView.qml, TodosView.qml, TagsView.qml`](../../src/app/qml/TodosView.qml) | the library's bookmarks, to-dos and tags |
 
 Depends on:
@@ -317,6 +318,8 @@ The library: a plain folder of documents, its index of every document's text and
 | [`LibraryIndex`](../../src/shell/LibraryIndex.h) | the text and notes of every document, and the search |
 | [`LibraryModel`](../../src/shell/LibraryModel.h) | the grid and its file operations (QML list model) |
 | [`RecentFiles, LibraryBookmarks, LibraryTodos, LibraryTags`](../../src/shell/RecentFiles.h) | the home screen's other lists |
+| [`QuickSwitchModel`](../../src/shell/QuickSwitch.h) | the quick switcher's list (open and recent documents, every library's documents, the libraries) |
+| [`LibraryTreeModel, LibraryCounts`](../../src/shell/LibraryTree.h) | the library's sidebar, its folder tree and its numbers |
 | [`LibraryInkJob`](../../src/shell/LibraryInkJob.h) | reads the handwriting of the library's documents |
 
 Depends on:

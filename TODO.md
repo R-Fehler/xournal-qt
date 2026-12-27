@@ -22,8 +22,8 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 - [x] The options of a tool: the ◢ in the corner of what has options (app items with a list, groups, snips, the tool
   in hand), a tap there opens them; the second tap keeps cycling; the long-press menu only arranges. The curtain and
   spotlight stay in the setsquare's list (they work with any tool).
-- [ ] Overflowing entries of the left sidebar's menus (find which, at which width). Moved to block B of
-  [the handoff of 2027-01](qt/docs/agents/handoff-2027-01.md).
+- [x] Overflowing entries of the left sidebar's menus (`qt/sidebar`): the words of the page sidebar's tabs in the 210 px
+  beside the page, the entries with the library's name at every width, the long rows of the phone's sheet.
 - [x] A "new" tile in the library grid and the tab overview: a note, a Markdown file, Import, a hint about dropping
   files and folders. Quick note is off the home screen (the tile makes a note there).
 - [x] Upstream merge of 2026-12 (`qt/upstream-2026-12`): merged into `master-qt` on 2026-12-27, the undo ring
@@ -50,6 +50,16 @@ Block A (`qt/input-feel`; [scrolling.md](qt/docs/features/scrolling.md), [toolbo
   phases, the deltas and the speed. Left: L3, how it feels on the laptop (scrolling.md, "On the device").
 - [x] One finger scrolls along the axis it started on: canvas, page grid, library. Left: a phone and a tablet.
 - [x] A pen with constant width: "Pressure changes the width" in each pen's editor. Left: nothing.
+
+Block B (`qt/sidebar`), built:
+- [x] The library's sidebar in the library tab. Left: Memos opens the folder `Memos` until block C fills it; the swipe
+  from the left edge against Android's back gesture is for the device pass.
+- [x] Folders | Files, kept per library.
+- [x] The Library tab in a document's sidebar.
+- [x] The quick switcher (Ctrl+P; Print is Ctrl+Shift+P). Left: a user who gave one of these keys to another action has
+  it twice until they change one (Settings → Shortcuts marks it).
+- [ ] The manual UI audit (`XQT_UI_AUDIT`, `AdaptiveAuditTest`) crashes when its window closes
+  (`AppController::selectionHasInk`); found on the way, not looked into. It is skipped in normal runs.
 
 ### Noted, not picked for 2027-01 (the author's notes of 2026-12-27; kept so nothing is lost)
 

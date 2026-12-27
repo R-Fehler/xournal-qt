@@ -258,7 +258,7 @@ Popup {
                                 /// A second line under the name (an entry's `detail`: the look-up menu's web addresses)
                                 readonly property string detail: menuEntry && typeof menuEntry.detail === "string" ? menuEntry.detail : ""
                                 width: parent.width
-                                height: sheet.rowHeight + (detail !== "" ? 18 : 0)
+                                height: Math.max(sheet.rowHeight, longText ? longLabel.implicitHeight + 14 : 0) + (detail !== "" ? 18 : 0)
                                 bottomPadding: detail !== "" ? 24 : 6
                                 enabled: menuEntry.enabled
                                 highlighted: sheet.keyIndex === entry.index
@@ -267,7 +267,28 @@ Popup {
                                 icon.color: menuEntry.icon ? menuEntry.icon.color : "transparent"
                                 font: menuEntry.font
                                 leftPadding: 20
-                                rightPadding: 20 + (marker.visible ? marker.width + 12 : 0)
+                                readonly property real textEnd: 20 + (marker.visible ? marker.width + 12 : 0)
+                                /// Wider than the sheet: on a second line (a delegate's own text would end in "…"),
+                                /// beside its icon alone
+                                readonly property bool hasIcon: icon.source.toString() !== ""
+                                readonly property real textStart: leftPadding + (hasIcon ? icon.width + spacing : 0)
+                                readonly property bool longText: textMetrics.advanceWidth + 1 > width - textStart - textEnd
+                                TextMetrics { id: textMetrics; text: row.text; font: row.font }
+                                display: longText ? AbstractButton.IconOnly : AbstractButton.TextBesideIcon
+                                rightPadding: longText && hasIcon ? width - leftPadding - icon.width : textEnd
+                                Label {
+                                    id: longLabel
+                                    objectName: "menuSheetLongText"
+                                    visible: row.longText
+                                    x: row.textStart
+                                    width: row.width - row.textStart - row.textEnd
+                                    height: row.height - (row.detail !== "" ? 18 : 0)
+                                    verticalAlignment: Text.AlignVCenter
+                                    wrapMode: Text.Wrap
+                                    text: row.text
+                                    font: row.font
+                                    color: row.enabled ? row.Material.foreground : row.Material.hintTextColor
+                                }
                                 focusPolicy: Qt.NoFocus
                                 onClicked: sheet.activate(menuEntry)
                                 Label {
@@ -275,11 +296,12 @@ Popup {
                                     visible: row.detail !== ""
                                     text: row.detail
                                     x: row.leftPadding
-                                    width: row.width - row.leftPadding - row.rightPadding
+                                    width: row.width - row.leftPadding - row.textEnd
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: 8
                                     elide: Text.ElideRight
                                     font.pixelSize: 11
+                                    font.weight: Font.Normal
                                     color: "#6b6f75"
                                 }
                                 // A check mark (a checked choice) or the arrow of a submenu
