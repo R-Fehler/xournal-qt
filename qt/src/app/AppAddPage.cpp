@@ -71,6 +71,9 @@ fs::path AppController::addPageTemplate(const QString& choice) const {
 }
 
 bool AppController::addPage() {
+    if (!textPagesFixed() && refuseWhileReading()) {
+        return true;  // (nothing to ask)
+    }
     if (!canAddPage()) {
         if (session() && !textPagesFixed()) {
             Q_EMIT pageActionDone(tr("No pages can be added here (the document is open for reading only)"), false);
@@ -93,7 +96,7 @@ bool AppController::addPage() {
 }
 
 bool AppController::addPageOf(const QString& kind, bool fromNowOn) {
-    if (!canAddPage()) {
+    if (textPagesFixed() || refuseWhileReading() || !canAddPage()) {
         return false;
     }
     const auto format = paperOf(kind);
@@ -120,7 +123,7 @@ bool AppController::addPageOf(const QString& kind, bool fromNowOn) {
 }
 
 bool AppController::addPageFromTemplate(const QString& path, bool fromNowOn) {
-    if (!canAddPage() || !insertTemplate(path)) {
+    if (textPagesFixed() || refuseWhileReading() || !canAddPage() || !insertTemplate(path)) {
         return false;
     }
     QString choice;
