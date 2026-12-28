@@ -15,7 +15,7 @@ use typst::diag::{FileError, FileResult, PackageError, Severity, SourceDiagnosti
 use typst::foundations::{Bytes, Datetime, Duration as TypstDuration};
 use typst::syntax::package::{PackageManifest, PackageSpec};
 use typst::syntax::{DiagSpan, FileId, RootedPath, Source, VirtualPath, VirtualRoot};
-use typst::text::{Font, FontBook};
+use typst::text::{Font, FontBook, FontInfo};
 use typst::utils::LazyHash;
 use typst::{Library, LibraryExt, World, WorldExt};
 use typst_kit::fonts::FontStore;
@@ -190,23 +190,27 @@ fn imports_in(text: &str, found: &mut Vec<PackageSpec>) {
 }
 
 impl PackageDirs {
-    /// The packages that `text` and the files under `folder` import, and theirs in turn, that are not here.
-    fn missing_under(&self, text: &str, folder: Option<&Path>) -> Vec<String> {
+    /// The packages that `text` and the files under `folder` import, and theirs in turn: the folders of those that are
+    /// here, and the names of those that are not.
+    fn used_under(&self, text: &str, folder: Option<&Path>) -> (Vec<PathBuf>, Vec<String>) {
         let mut specs = Vec::new();
         imports_in(text, &mut specs);
         if let Some(folder) = folder {
             imports_under(folder, false, &mut specs);
         }
-        let mut missing = Vec::new();
+        let (mut here, mut missing) = (Vec::new(), Vec::new());
         let mut i = 0;
         while i < specs.len() {
             match self.find(&specs[i]) {
-                Some(dir) => imports_under(&dir, true, &mut specs),
+                Some(dir) => {
+                    imports_under(&dir, true, &mut specs);
+                    here.push(dir);
+                }
                 None => missing.push(specs[i].to_string()),
             }
             i += 1;
         }
-        missing
+        (here, missing)
     }
 }
 
@@ -319,6 +323,101 @@ fn fonts(system: bool) -> Arc<FontStore> {
     }
 }
 
+/// The fonts of a document (qt/docs/features/typst.md, "Fonts"): its own (`extra`, which win over the others of the same
+/// name), then the bundled and the machine's.
+pub struct Fonts {
+    extra: FontStore,
+    extra_count: usize,
+    base: Arc<FontStore>,
+    /// (both books in one; the base's own if there are no others)
+    book: Option<LazyHash<FontBook>>,
+}
+
+impl Fonts {
+    fn new(extra: FontStore, base: Arc<FontStore>) -> Self {
+        let mut extra_count = 0;
+        while extra.book().info(extra_count).is_some() {
+            extra_count += 1;
+        }
+        let book = (extra_count > 0).then(|| {
+            let infos = (0..extra_count).filter_map(|i| extra.book().info(i).cloned());
+            let mut i = 0;
+            let base_infos = std::iter::from_fn(|| {
+                let info = base.book().info(i).cloned();
+                i += 1;
+                info
+            });
+            LazyHash::new(FontBook::from_infos(infos.chain(base_infos)))
+        });
+        Self { extra, extra_count, base, book }
+    }
+    fn book(&self) -> &LazyHash<FontBook> {
+        self.book.as_ref().unwrap_or_else(|| self.base.book())
+    }
+    fn font(&self, index: usize) -> Option<Font> {
+        if index < self.extra_count {
+            self.extra.font(index)
+        } else {
+            self.base.font(index - self.extra_count)
+        }
+    }
+}
+
+/// A font file and what tells that it changed.
+type FontFile = (PathBuf, u64, Option<SystemTime>);
+
+/// The font files a document sees besides the bundled and the machine's: those in its folder and below, in the folders of
+/// `TYPST_FONT_PATHS` (as the `typst` program has them), and in the `fonts` folder of each package it uses (which Typst
+/// itself does not do yet; templates bring their fonts so). Hidden folders are skipped, and at most `MAX_WALKED`
+/// entries are looked at in all.
+fn font_files(folders: &[PathBuf]) -> Vec<FontFile> {
+    const MAX_WALKED: usize = 20_000;
+    let mut out = Vec::new();
+    let mut walked = 0;
+    let mut todo: Vec<PathBuf> = folders.to_vec();
+    while let Some(dir) = todo.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            walked += 1;
+            if walked > MAX_WALKED {
+                out.sort();
+                return out;
+            }
+            let path = entry.path();
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() {
+                todo.push(path);
+            } else if kind.is_file()
+                && path.extension().is_some_and(|e| {
+                    ["ttf", "otf", "ttc", "otc"].iter().any(|f| e.eq_ignore_ascii_case(f))
+                })
+            {
+                let meta = entry.metadata().ok();
+                out.push((
+                    path,
+                    meta.as_ref().map_or(0, |m| m.len()),
+                    meta.and_then(|m| m.modified().ok()),
+                ));
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// The fonts of the last document, kept while its font files stay the same; looked at again after `RECHECK`.
+struct FontCache {
+    root: Option<PathBuf>,
+    checked: Instant,
+    files: Vec<FontFile>,
+    fonts: Arc<Fonts>,
+}
+const RECHECK: Duration = Duration::from_secs(3);
+
 // --- what a document can see ----------------------------------------------------------------------------------------
 
 /// A file as it was read, and what tells that it changed.
@@ -341,7 +440,7 @@ struct FileCache {
 /// document that came of it, as its places are found through the sources.
 pub struct Snapshot {
     library: Arc<LazyHash<Library>>,
-    fonts: Arc<FontStore>,
+    fonts: Arc<Fonts>,
     /// The document's folder without symbolic links; `None`: it does not exist
     root: Option<PathBuf>,
     main: Source,
@@ -652,7 +751,8 @@ fn compile(world: Arc<Snapshot>) -> Outcome {
             missing_packages.extend(
                 world
                     .packages
-                    .missing_under(world.main.text(), world.root.as_deref()),
+                    .used_under(world.main.text(), world.root.as_deref())
+                    .1,
             );
         }
         missing_packages.sort();
@@ -709,9 +809,51 @@ pub struct Engine {
     cache: Arc<Mutex<FileCache>>,
     main: Mutex<Option<Source>>,
     broken: Mutex<Option<Status>>,
+    fonts: Mutex<Option<FontCache>>,
 }
 
 impl Engine {
+    /// The fonts for a document in `root`: those of the last one while nothing changed.
+    fn fonts_of(&self, root: Option<&Path>, main: &Source) -> Arc<Fonts> {
+        let mut cache = self.fonts.lock().unwrap();
+        if let Some(c) = cache.as_ref() {
+            if c.root.as_deref() == root && c.checked.elapsed() < RECHECK {
+                return c.fonts.clone();
+            }
+        }
+        let mut folders: Vec<PathBuf> = root.into_iter().map(Path::to_path_buf).collect();
+        if let Some(paths) = std::env::var_os("TYPST_FONT_PATHS") {
+            folders.extend(std::env::split_paths(&paths).filter(|p| !p.as_os_str().is_empty()));
+        }
+        let (packages, _) = self.config.packages.used_under(main.text(), root);
+        folders.extend(packages.into_iter().map(|p| p.join("fonts")));
+        let files = font_files(&folders);
+        if let Some(c) = cache.as_mut() {
+            if c.root.as_deref() == root && c.files == files {
+                c.checked = Instant::now();
+                return c.fonts.clone();
+            }
+        }
+        let mut extra = FontStore::new();
+        for (path, size, _) in &files {
+            if *size > MAX_FILE {
+                continue;
+            }
+            let Ok(data) = fs::read(path) else { continue };
+            for (index, info) in FontInfo::iter(&data).enumerate() {
+                extra.push((typst_kit::fonts::FontPath { path: path.clone(), index: index as u32 }, info));
+            }
+        }
+        let fonts = Arc::new(Fonts::new(extra, fonts(self.config.system_fonts)));
+        *cache = Some(FontCache {
+            root: root.map(Path::to_path_buf),
+            checked: Instant::now(),
+            files,
+            fonts: fonts.clone(),
+        });
+        fonts
+    }
+
     pub fn new(config: Config) -> Result<Self, String> {
         let control = Control::new(config.memory_limit);
         let threads = match config.threads {
@@ -733,6 +875,7 @@ impl Engine {
             cache: Arc::default(),
             main: Mutex::new(None),
             broken: Mutex::new(None),
+            fonts: Mutex::new(None),
         })
     }
 
@@ -783,7 +926,7 @@ impl Engine {
         *last = Some(main.clone());
         Snapshot {
             library: self.library.clone(),
-            fonts: fonts(self.config.system_fonts),
+            fonts: self.fonts_of(root.as_deref(), &main),
             root,
             main,
             now: SystemTime::now()

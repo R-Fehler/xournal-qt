@@ -730,3 +730,59 @@ fn turned_text_is_found_too() {
     let offset = document.place_at(0, x, y).unwrap().offset;
     assert!(offset >= text.find("Turned").unwrap(), "{offset}");
 }
+
+// --- fonts (qt/docs/features/typst.md, "Fonts") ----------------------------------------------------------------------
+
+/// A font file of this machine whose family Typst does not bring, and that family; `None` if there is none.
+fn a_font_typst_does_not_have() -> Option<(PathBuf, String)> {
+    let bundled: Vec<String> = typst_kit::fonts::embedded().map(|(_, i)| i.family.to_lowercase()).collect();
+    let mut todo = vec![PathBuf::from("/usr/share/fonts")];
+    while let Some(dir) = todo.pop() {
+        for entry in fs::read_dir(&dir).ok()?.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                todo.push(path);
+            } else if path.extension().is_some_and(|e| e == "ttf" || e == "otf") {
+                let data = fs::read(&path).ok()?;
+                let family = typst::text::FontInfo::iter(&data).next().map(|i| i.family);
+                if let Some(family) = family.filter(|f| !bundled.contains(&f.to_lowercase())) {
+                    return Some((path, family));
+                }
+            }
+        }
+    }
+    None
+}
+
+fn unknown_font(made: &Outcome) -> bool {
+    made.diagnostics.iter().any(|d| d.message.contains("unknown font family"))
+}
+
+#[test]
+fn fonts_of_the_folder_and_of_packages_are_used() {
+    let Some((font, family)) = a_font_typst_does_not_have() else {
+        eprintln!("skipped: no font here that Typst does not bring");
+        return;
+    };
+    let text = format!("#set text(font: \"{family}\")\nText");
+    let (folder, data, cache) = (Folder::new(), Folder::new(), Folder::new());
+    let engine = engine_with_packages(&data.0, &cache.0);
+    assert!(unknown_font(&compile_with(&engine, &folder.0, &text)), "{family} is not there yet");
+
+    // in a folder of the document's
+    fs::create_dir_all(folder.0.join("assets/fonts")).unwrap();
+    fs::copy(&font, folder.0.join("assets/fonts").join(font.file_name().unwrap())).unwrap();
+    let made = compile_with(&engine_with_packages(&data.0, &cache.0), &folder.0, &text);
+    assert!(!unknown_font(&made), "{:?}", made.diagnostics);
+
+    // in the fonts folder of a package it uses
+    let other = Folder::new();
+    data.write("local/kit/0.1.0/typst.toml", "[package]\nname = \"kit\"\nversion = \"0.1.0\"\nentrypoint = \"lib.typ\"\n");
+    data.write("local/kit/0.1.0/lib.typ", "#let kit = []");
+    fs::create_dir_all(data.0.join("local/kit/0.1.0/fonts")).unwrap();
+    fs::copy(&font, data.0.join("local/kit/0.1.0/fonts").join(font.file_name().unwrap())).unwrap();
+    let engine = engine_with_packages(&data.0, &cache.0);
+    assert!(unknown_font(&compile_with(&engine, &other.0, &text)), "not without the package");
+    let made = compile_with(&engine_with_packages(&data.0, &cache.0), &other.0, &format!("#import \"@local/kit:0.1.0\": kit\n{text}"));
+    assert!(!unknown_font(&made), "{:?}", made.diagnostics);
+}

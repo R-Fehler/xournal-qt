@@ -60,7 +60,18 @@ between them, each at the place of the other. A file with text opens with its pa
 ## What a document may read
 Files **of its own folder and below**, nothing else: `../` out of it, a symbolic link that leads out, and the network are
 refused with a message at the place. (`/pictures/a.png` is from the document's folder, as in Typst.) A file above 256 MB
-is refused. Packages: see below. Fonts: those that Typst brings and the machine's.
+is refused. Packages and fonts: see below.
+
+## Fonts
+A document can use, in this order (a font found earlier wins over one of the same name found later):
+1. **Font files of its own folder and below** (`.ttf`, `.otf`, `.ttc`, `.otc`, also in a `fonts/` or `assets/` folder), as in
+   the Typst web app.
+2. **The folders of `TYPST_FONT_PATHS`**, as the `typst` program has them.
+3. **The `fonts/` folder of each package it uses**, how templates bring their fonts. Typst itself doesn't do that yet.
+4. The fonts that Typst brings, and the machine's.
+
+Hidden folders are skipped, and at most 20,000 entries are looked at. The fonts are read once and kept while their
+files stay the same; whether they changed is looked at again after 3 seconds at the earliest.
 
 ## Packages
 A document's `#import "@preview/…"` and `"@local/…"` packages come from **Typst's own package folders**, the same ones the
@@ -134,7 +145,6 @@ screen; 250 ms of it are the pause:
 ## Limits of this version
 - Linux only, and the packages do not bring the library.
 - No completion while typing, no help on a function under the cursor.
-- Fonts only from Typst and the machine: not from a `fonts/` folder of the document or a package, nor `TYPST_FONT_PATHS`.
 - No ink or notes on the pages (export the PDF and write on that).
 - A card shows the first lines of the source, not the first page.
 - An included file shows its own pages when it is opened, not those of the document that includes it; unsaved changes of it are
