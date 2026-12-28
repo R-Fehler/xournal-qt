@@ -102,10 +102,12 @@ TEST_F(RustTypesetterTest, onlyFilesOfTheFolderAreRead) {
     }
 }
 
-TEST_F(RustTypesetterTest, packagesAreRefusedInWords) {
-    const Result r = typeset("#import \"@preview/cetz:0.3.4\"");
+TEST_F(RustTypesetterTest, aMissingPackageIsNamed) {
+    // (one that is in no package folder of this machine)
+    const Result r = typeset("#import \"@preview/xqt-no-such-package:0.0.1\"");
     ASSERT_EQ(r.status, Status::Errors);
-    EXPECT_NE(said(r).find("does not download packages"), std::string::npos) << said(r);
+    EXPECT_NE(said(r).find("xqt-no-such-package"), std::string::npos) << said(r);
+    EXPECT_EQ(r.missingPackages, std::vector<QString>{"@preview/xqt-no-such-package:0.0.1"});
 }
 
 TEST_F(RustTypesetterTest, aDocumentWithoutAnEndIsGivenUp) {
