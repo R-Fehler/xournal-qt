@@ -156,69 +156,49 @@ Rectangle {
             onChosen: sidebar.pagePicked()
         }
     }
+    // Where the panels of the modes are, but for the library's (which goes on below the navigation bar) and the pages'
+    Item {
+        id: panels
+        anchors.top: switchRow.bottom
+        anchors.topMargin: 4
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: sidebar.bottomInset
+        anchors.left: parent.left
+        anchors.right: parent.right
+    }
     HistoryPanel {
         objectName: "historyPanel"
         onPicked: sidebar.pagePicked()
         onMessageRequested: function(id) { sidebar.versionMessageRequested(id) }
         visible: sidebar.mode === "history"
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
     }
     DocumentTodos {
         objectName: "documentTodos"
         visible: sidebar.mode === "todos"
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
     }
     RecordingList {
         objectName: "recordingList"
         onPagePicked: sidebar.pagePicked()
         visible: sidebar.mode === "recordings"
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
         anchors.leftMargin: 4
         anchors.rightMargin: 4
     }
     AnnotationList {
         onPicked: sidebar.pagePicked()
         visible: sidebar.mode === "annotations"
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
     }
     LayerList {
         visible: sidebar.mode === "layers"
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
     }
     OutlineList {
         onPicked: sidebar.pagePicked()
         visible: sidebar.showContents && sidebar.hasContents
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
     }
 
     // The selection mode: how many pages are selected, their menu, and the way out
