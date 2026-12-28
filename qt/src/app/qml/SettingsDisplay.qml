@@ -213,7 +213,7 @@ ScrollView {
                                                 .arg(Math.round(adaptive.classWidth))
                                                 .arg(Math.round(adaptive.classHeight))
                   + " " + ((sheet.s.revision, sheet.s.get("adaptiveLayout"))
-                             ? qsTr("The page sidebar shows beside the page when there is room for it. "
+                             ? qsTr("The sidebar shows beside the page and the library when there is room for it. "
                                     + "What you show or hide by hand is kept for each kind of window.")
                              : qsTr("The window keeps the desktop layout at every size."))
         }

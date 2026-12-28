@@ -2,14 +2,14 @@
 // window's.
 import QtQuick
 
-// The edge of the page sidebar: dragged with the mouse, its width is remembered for this size class
+// The edge of the sidebar: dragged with the mouse, its width is remembered for this size class
 // (qt/docs/features/adaptive-layout.md, "Its width"). A finger and a pen drag the arrow (SidebarArrow.qml): the strip
 // lets them through, so that a stroke may begin right beside the sidebar.
 MouseArea {
     id: sidebarEdge
     objectName: "sidebarEdge"
     visible: sidebar.visible && !win.adaptive.phone && (win.layout.sidebarDocked || win.layout.drawerSlide === 1)
-    z: 49  // (over the page and the drawer, under the arrow)
+    z: app.homeVisible ? 53 : 49  // (over the page and the drawer, under the arrow)
     x: sidebar.x + sidebar.width - 2
     y: sidebar.y
     width: 8

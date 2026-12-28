@@ -1,10 +1,10 @@
 // xournal-qt: the library's sidebar (qt/docs/features/library.md, "The sidebar"): the library's name with the menu of
 // the libraries, its sections (Recent, Tags, To-dos, Memos, Stickers) with their numbers, and its folders and documents
 // as a tree.
-// LibraryDrawer shows it beside the library's grid (or over it): a section shows its page there, a folder opens in
+// The window's sidebar (WindowSidebar.qml) shows it: on the home screen a section shows its page there, a folder opens in
 // the grid, a document opens as a tab.
-// The page sidebar's Library tab (PageSidebar.qml) shows the same beside a document (`inDocument`): there a folder
-// unfolds in the sidebar and the page stays; "Open in library" at its end goes to the library tab at that folder.
+// Beside a document (`inDocument`) it is the same, but a folder unfolds here and the page stays; "Open in library" at its
+// end goes to the library tab at that folder.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -20,11 +20,13 @@ Rectangle {
     /// The home screen (its pages, its dialogs)
     required property var home
     /// Beside a document's page, not in the library tab
-    property bool inDocument: false
+    readonly property bool inDocument: !app.homeVisible
     /// Room at the bottom for the system's navigation bar (the tree ends above it; the color goes on below)
     property real bottomInset: 0
     /// Something was chosen that is shown elsewhere now (a drawer closes then)
     signal chosen()
+    /// A document (or a file) of the tree was opened
+    signal documentOpened()
 
     readonly property bool touch: win.adaptive.touchProfile
     /// A row: what a finger needs, else a compact line
@@ -47,6 +49,7 @@ Rectangle {
     function openDocument(path) {
         side.chosen()
         app.openListed([path])  // (a file that is not a document: with the system's app)
+        side.documentOpened()
     }
 
     LibraryCounts {
@@ -381,10 +384,9 @@ Rectangle {
         rightPadding: 0
         Accessible.name: name
         // (deep folders: no further in, the names keep their room)
-        readonly property bool narrow: side.inDocument  // (beside a page: the names need the room)
-        readonly property real indent: narrow ? 2 + Math.min(depth, 5) * 9 : 6 + Math.min(depth, 6) * 12
-        /// The arrow's place before the icon (a finger's target reaches under the icon where it is narrow)
-        readonly property int foldRoom: !side.touch ? 24 : narrow ? 30 : 40
+        readonly property real indent: 2 + Math.min(depth, 5) * 9
+        /// The arrow's place before the icon (a finger's target reaches under the icon)
+        readonly property int foldRoom: side.touch ? 30 : 24
         ToolTip.visible: !held && hovered && nameLabel.truncated
         ToolTip.text: whole
         ToolTip.delay: 600

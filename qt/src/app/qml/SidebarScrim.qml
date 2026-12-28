@@ -5,12 +5,12 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// Behind the drawer: the page dimmed; a tap there closes the drawer (and does not draw)
+// Behind the drawer: the page (the home screen) dimmed; a tap there closes the drawer (and does not draw)
 Rectangle {
     objectName: "sidebarScrim"
     visible: sidebar.visible && !win.layout.sidebarDocked
     anchors.fill: parent
-    z: 48
+    z: app.homeVisible ? 52 : 48
     color: "#4d000000"
     opacity: win.layout.drawerSlide
     MouseArea {

@@ -312,7 +312,7 @@ protected:
             sidebar->setProperty("mode", QString(mode).toLower());
             wait(30);
             if (QString(mode) == "Library") {  // (the names of files and folders may end in "…")
-                QQuickItem* library = findUnder(sidebar, "documentLibrarySidebar", true);
+                QQuickItem* library = findUnder(sidebar, "librarySidebar", true);
                 ASSERT_NE(library, nullptr) << at;
                 expectTextsFit(at + ": the Library tab", library, box, [](QQuickItem* t) {
                     return t->objectName() == "libraryTreeName" || t->objectName() == "librarySidebarName";
@@ -372,6 +372,8 @@ TEST_P(SidebarMenusTest, noEntryIsWiderThanItsMenu) {
     wait(30);
     std::set<std::string> seen;
     ASSERT_NO_FATAL_FAILURE(checkMenus("the library", findItem("homeView"), &seen));
+    ASSERT_NE(inLibrarySidebar("libraryMenuButton"), nullptr);
+    ASSERT_NO_FATAL_FAILURE(checkMenus("the library's sidebar", findItem("librarySidebar"), &seen));
     EXPECT_TRUE(seen.contains("libraryMenu"));
     controller->setHomeVisible(false);
     wait(30);
@@ -387,7 +389,7 @@ INSTANTIATE_TEST_SUITE_P(Widths, SidebarMenusTest,
 
 // --- the library's sidebar (qt/docs/features/library.md, "The sidebar") ---
 
-// A wide window: the sidebar beside the grid, there by itself where the header keeps all its buttons; hidden or shown by
+// A wide window: the sidebar beside the grid, there by itself; hidden or shown by
 // hand it stays so. A section shows its page, a folder opens in the grid, and the tree follows the grid
 TEST_F(SidebarTest, besideTheGridInAWideWindow) {
     start();
@@ -397,10 +399,12 @@ TEST_F(SidebarTest, besideTheGridInAWideWindow) {
     EXPECT_TRUE(side->isVisible()) << "there by itself";
     QQuickItem* header = findItem("homeHeader");
     EXPECT_GE(sceneRect(header).left(), sceneRect(side).right() - 1) << "the grid and its header beside it";
+    EXPECT_EQ(findItem("sidebarPagesButton", true), nullptr) << "no document, no tabs of one";
     EXPECT_TRUE(findItem("importButton")->isVisible()) << "every action keeps its button";
 
-    click(findItem("librarySidebarButton"));
+    click(findItem("sidebarArrow", true));  // (at its edge, as beside a document)
     ASSERT_TRUE(until([&] { return !side->isVisible(); }));
+    EXPECT_EQ(findItem("sidebarArrow", true), nullptr) << "over the cards it would take their taps";
     EXPECT_LE(sceneRect(header).left(), 1) << "the grid takes its room";
     resize(1500, 950);
     resize(1700, 950);
@@ -494,16 +498,17 @@ TEST_F(SidebarTest, filesListsEveryFile) {
     EXPECT_EQ(library->rowCount(), before);
 }
 
-// A tablet held sideways has room beside the grid: a finger from the left edge brings it there, and it stays
+// A tablet held sideways has room beside the grid: hidden there, a finger from the left edge brings it back, and it stays
 TEST_F(SidebarTest, theSwipeLeavesItBesideTheGridOnAWideTablet) {
     start();
     touch(true);
     resize(1280, 800);
+    ASSERT_TRUE(until([&] { return findItem("librarySidebar", true) != nullptr; })) << "there by itself";
     QQuickItem* side = findItem("librarySidebar");
-    ASSERT_NE(side, nullptr);
-    EXPECT_FALSE(side->isVisible()) << "the header has no room for all its buttons beside it: not by itself";
+    click(findItem("librarySidebarButton"));
+    ASSERT_TRUE(until([&] { return !side->isVisible(); }));
     swipeIn(240);
-    ASSERT_TRUE(until([&] { return side->isVisible() && side->x() == 0; }));
+    ASSERT_TRUE(until([&] { return side->isVisible() && window->property("sidebarShown").toBool(); }));
     EXPECT_NEAR(findItem("homeHeader")->width(), 1280 - side->width(), 1);
     click(treeRow(side, "Lectures"));
     wait(250);
@@ -521,12 +526,15 @@ TEST_F(SidebarTest, aDrawerWithoutRoom) {
         resize(size.width(), size.height());
         const std::string at = std::to_string(size.width());
         QQuickItem* home = findItem("homeView");
-        QQuickItem* side = findItem("librarySidebar");
-        ASSERT_NE(side, nullptr);
-        EXPECT_FALSE(side->isVisible()) << at << ": closed by default";
+        QQuickItem* sidebar = findItem("sidebar");
+        QQuickItem* side = nullptr;  // (made when it is first opened)
+        EXPECT_FALSE(sidebar->isVisible()) << at << ": closed by default";
         const double grid = findItem("homeHeader")->width();
-        auto opened = [&] { return side->isVisible() && side->x() == 0; };
-        auto closed = [&] { return !side->isVisible(); };
+        auto opened = [&] {
+            side = findItem("librarySidebar", true);
+            return side && sidebar->x() >= 0 && window->property("sidebarShown").toBool();
+        };
+        auto closed = [&] { return !sidebar->isVisible(); };
         auto open = [&] {
             click(findItem("librarySidebarButton"));
             return until(opened);
@@ -572,7 +580,7 @@ TEST_F(SidebarTest, aDrawerWithoutRoom) {
         // The swipe: let go past a third it opens, before it closes again
         swipeIn(60);
         wait(250);
-        EXPECT_FALSE(side->isVisible()) << at << ": pulled in a little and let go";
+        EXPECT_FALSE(sidebar->isVisible()) << at << ": pulled in a little and let go";
         swipeIn(240);
         EXPECT_TRUE(until(opened)) << at << ": pulled in";
         QTest::keyClick(window, Qt::Key_Escape);
@@ -604,7 +612,7 @@ TEST_F(SidebarTest, theLibraryBesideADocument) {
         ASSERT_TRUE(show()) << at;
         click(findUnder(sidebar, "sidebarLibraryButton", true));
         QQuickItem* side = nullptr;
-        ASSERT_TRUE(until([&] { return (side = findUnder(sidebar, "documentLibrarySidebar", true)) != nullptr; })) << at;
+        ASSERT_TRUE(until([&] { return (side = findUnder(sidebar, "librarySidebar", true)) != nullptr; })) << at;
         ASSERT_TRUE(until([&] { return treeRow(side, "Week 01.xopp") != nullptr; })) << at;
         EXPECT_TRUE(treeRow(side, "Week 01.xopp")->property("current").toBool()) << at << ": the open one is marked";
 
@@ -656,7 +664,7 @@ TEST_F(SidebarTest, theLibraryBesideADocument) {
     }
     // The menu of the libraries works from here too: its dialogs are the home screen's
     resize(1500, 950);
-    QQuickItem* side = findUnder(findItem("sidebar"), "documentLibrarySidebar", true);
+    QQuickItem* side = findUnder(findItem("sidebar"), "librarySidebar", true);
     ASSERT_NE(side, nullptr);
     click(findUnder(side, "libraryMenuButton", true));
     QObject* menu = side->findChild<QObject*>("libraryMenu");
@@ -859,4 +867,85 @@ TEST_F(SidebarTest, theDocumentSidebarsWidthIsDraggedAndRememberedPerClass) {
     resize(1440, 900);
     EXPECT_NEAR(sidebar->width(), wide, 1);
     EXPECT_EQ(layer->getElements().size(), elements) << "nothing drawn";
+}
+
+// One sidebar for the library and the documents: as wide and as open in both, and the tree of folders stays as it was
+TEST_F(SidebarTest, theSameInTheLibraryAndBesideADocument) {
+    start();
+    resize(1440, 900);
+    QQuickItem* sidebar = findItem("sidebar");
+    ASSERT_TRUE(until([&] { return treeRow(sidebar, "Lectures") != nullptr; }));
+    QQuickItem* side = findItem("librarySidebar", true);
+    const double byItself = sidebar->width();
+
+    // Its width is dragged in the library as beside a page
+    QQuickItem* edge = findItem("sidebarEdge", true);
+    ASSERT_NE(edge, nullptr);
+    const QPoint from = edge->mapToScene(QPointF(edge->width() / 2, 500)).toPoint();
+    QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from);
+    for (int i = 1; i <= 8; ++i) {
+        QTest::mouseMove(window, from + QPoint(80 * i / 8, 0));
+        wait(5);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, from + QPoint(80, 0));
+    wait(60);
+    EXPECT_NEAR(sidebar->width(), byItself + 80, 2);
+    EXPECT_NEAR(sceneRect(findItem("homeHeader")).left(), sceneRect(sidebar).right(), 1) << "the cards beside it";
+    const QRectF place = sceneRect(sidebar);
+
+    // A document opened from the tree: the same sidebar at the same place, the tree still there, the document marked
+    click(findUnder(treeRow(side, "Lectures"), "libraryTreeFold", true));
+    ASSERT_TRUE(until([&] { return treeRow(side, "Mechanics") != nullptr; }));
+    click(treeRow(side, "pages.xopp"));
+    ASSERT_TRUE(until([&] { return !controller->homeVisible(); }));
+    EXPECT_EQ(sceneRect(sidebar), place);
+    ASSERT_TRUE(until([&] { return findItem("sidebarPagesButton", true) != nullptr; })) << "now with the document's tabs";
+    EXPECT_EQ(findItem("librarySidebar", true), side);
+    EXPECT_NE(treeRow(side, "Mechanics"), nullptr) << "still unfolded";
+    EXPECT_TRUE(until([&] { return treeRow(side, "pages.xopp")->property("current").toBool(); }));
+
+    // A document's tab is kept while the library is shown
+    click(findItem("sidebarLayersButton", true));
+    controller->setHomeVisible(true);
+    ASSERT_TRUE(until([&] { return side->isVisible(); }));
+    EXPECT_EQ(findItem("sidebarLayersButton", true), nullptr);
+    EXPECT_NE(treeRow(side, "Mechanics"), nullptr) << "still unfolded";
+    controller->setHomeVisible(false);
+    EXPECT_TRUE(until([&] { return !side->isVisible(); }));
+    EXPECT_EQ(sidebar->property("mode").toString(), "layers");
+
+    // Closed beside the document, it is closed in the library, and opened there it is open here
+    click(findItem("sidebarArrow", true));
+    ASSERT_TRUE(until([&] { return !sidebar->isVisible(); }));
+    controller->setHomeVisible(true);
+    wait(100);
+    EXPECT_FALSE(sidebar->isVisible());
+    EXPECT_LE(sceneRect(findItem("homeHeader")).left(), 1);
+    click(findItem("librarySidebarButton", true));
+    ASSERT_TRUE(until([&] { return side->isVisible(); }));
+    controller->setHomeVisible(false);
+    wait(100);
+    EXPECT_TRUE(sidebar->isVisible());
+    EXPECT_EQ(sceneRect(sidebar), place);
+}
+
+// Kept open beside a page on a phone or an upright tablet, it leaves the library's cards their room: a drawer there
+TEST_F(SidebarTest, keptBesideAPageItLeavesTheCardsTheirRoom) {
+    start();
+    ASSERT_NO_FATAL_FAILURE(openDocument());
+    touch(true);
+    resize(412, 915);
+    QQuickItem* sidebar = findItem("sidebar");
+    QMetaObject::invokeMethod(window, "chooseLayout", Q_ARG(QVariant, "sidebar"), Q_ARG(QVariant, "shown"));
+    ASSERT_TRUE(until([&] { return sidebar->isVisible(); }));
+    controller->setHomeVisible(true);
+    ASSERT_TRUE(until([&] { return !sidebar->isVisible(); }));
+    EXPECT_NEAR(findItem("homeHeader")->width(), 412, 1);
+    ASSERT_NE(inLibrarySidebar("recentPageButton"), nullptr);
+    EXPECT_NEAR(findItem("homeHeader")->width(), 412, 1) << "over the cards";
+    EXPECT_EQ(findItem("sidebarPin", true), nullptr) << "not to be kept here";
+    // Going to the document takes the drawer away; there it is beside the page
+    controller->setHomeVisible(false);
+    ASSERT_TRUE(until([&] { return sidebar->isVisible() && sidebar->x() >= 0; }));
+    EXPECT_NEAR(sceneRect(findItem("canvas")).left(), sceneRect(sidebar).right(), 1);
 }

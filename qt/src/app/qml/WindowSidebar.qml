@@ -1,10 +1,14 @@
-// Page sidebar: thumbnails of the current document. Tap a page to go there; Ctrl/Shift+click to select pages; a
-// finger held on a page starts the selection mode with that page selected (taps then select, until the selection is
-// empty or the bar's ✕); press and hold, then move, to drag the selected pages to another place; right click or ⋮
-// for the page menu; Ctrl+C/X/V,
-// Delete and Ctrl+Z (the one undo of the document) with the keyboard. While searching, pages with hits are framed and the list can
-// be limited to them. The other modes: the library (LibrarySidebar, the same as in the library tab), the layers, the contents, the document's annotations (AnnotationList), the to-dos linked to it (DocumentTodos) and its version history
-// (HistoryPanel: the versions a PDF with notes keeps; while it keeps none, what that is and the switch).
+// The window's sidebar (qt/docs/features/adaptive-layout.md, "The sidebar"): one for the library and the documents, at
+// the same place, as wide and as open in both (ChromeLayout.qml). The library's part (LibrarySidebar) is all of it while
+// the home screen is shown; beside a document it is the first of its tabs. The others: the pages, the layers, the
+// contents, the annotations (AnnotationList), the to-dos linked to the document (DocumentTodos), its recordings
+// (RecordingList) and its version history (HistoryPanel: the versions a PDF with notes keeps; while it keeps none, what
+// that is and the switch).
+// The pages: thumbnails; tap one to go there; Ctrl/Shift+click to select pages; a finger held on a page starts the
+// selection mode with that page selected (taps then select, until the selection is empty or the bar's ✕); press and hold,
+// then move, to drag the selected pages to another place; right click or ⋮ for the page menu; Ctrl+C/X/V, Delete and
+// Ctrl+Z (the one undo of the document) with the keyboard. While searching, pages with hits are framed and the list can
+// be limited to them.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -16,9 +20,18 @@ import "DevicePixels.js" as DevicePixels
 Rectangle {
     id: sidebar
     color: "#eceef1"
-    /// "library", "pages", "layers", "contents", "annotations", "todos", "recordings" or "history"
+    // (nothing below it takes a tap or the wheel)
+    MouseArea { anchors.fill: parent; onWheel: function(wheel) { wheel.accepted = true } }
+    // (the home screen is nearly of its color)
+    Rectangle { visible: sidebar.atHome; z: 1; anchors.right: parent.right; width: 1; height: parent.height; color: "#d5d8dc" }
+    /// The tab chosen beside a document: "library", "pages", "layers", "contents", "annotations", "todos", "recordings" or
+    /// "history" (kept while the home screen is shown)
     property string mode: "pages"
-    readonly property bool showContents: mode === "contents"
+    /// The home screen is shown: the library, and no tabs
+    readonly property bool atHome: app.homeVisible
+    /// What it shows now
+    readonly property string shownMode: atHome ? "library" : mode
+    readonly property bool showContents: shownMode === "contents"
     /// A table of contents, or bookmarks (listed at the top of it)
     readonly property bool hasContents: app.outline.available || app.bookmarks.length > 0
     /// Read again a moment after a change (it looks at every page)
@@ -28,8 +41,9 @@ Rectangle {
         if (mode === "recordings" && !hasRecordings) mode = "pages"
     }
     onVisibleChanged: if (visible) recordingsTimer.restart()
+    onAtHomeChanged: if (!atHome) recordingsTimer.restart()
     Component.onCompleted: recordingsTimer.restart()
-    Timer { id: recordingsTimer; interval: 400; onTriggered: if (sidebar.visible) sidebar.lookForRecordings() }
+    Timer { id: recordingsTimer; interval: 400; onTriggered: if (sidebar.visible && !sidebar.atHome) sidebar.lookForRecordings() }
     Connections {
         target: app
         function onUndoRedoChanged() { recordingsTimer.restart() }
@@ -49,9 +63,9 @@ Rectangle {
         function onSelectionChanged() { if (app.pages.selectionCount === 0) sidebar.selectionMode = false }
     }
     // The annotations are read only while they are shown
-    Binding { target: app.annotations; property: "active"; value: sidebar.visible && sidebar.mode === "annotations" }
+    Binding { target: app.annotations; property: "active"; value: sidebar.visible && sidebar.shownMode === "annotations" }
     // The versions too (reading them reads the whole file)
-    Binding { target: app.versions; property: "active"; value: sidebar.visible && sidebar.mode === "history" }
+    Binding { target: app.versions; property: "active"; value: sidebar.visible && sidebar.shownMode === "history" }
     onModeChanged: if (mode === "contents" && !hasContents) mode = "pages"
 
     // The modes: an icon each (their words do not fit side by side: 210 px beside the page; in two rows where a
@@ -77,6 +91,7 @@ Rectangle {
     }
     Column {
         id: switchRow
+        visible: !sidebar.atHome
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.right: parent.right
@@ -131,11 +146,12 @@ Rectangle {
             }
         }
     }
-    // The library's sidebar, made when it is first looked at. Its folders stay as they were unfolded; the document
-    // shown is marked
+    // The library's sidebar, made when it is first looked at. Its folders stay as they were unfolded, from the home
+    // screen to a document and back; marked is the folder of the grid, or the document shown
     LibraryTreeModel {
         id: libraryTree
         library: app.library
+        followsGrid: sidebar.atHome
         currentFile: app.documentFile
         active: libraryLoader.visible
     }
@@ -144,20 +160,22 @@ Rectangle {
         objectName: "sidebarLibrary"
         property bool used: false
         onVisibleChanged: if (visible) used = true
+        Component.onCompleted: if (visible) used = true  // (there from the start: on the home screen)
         active: used
-        visible: sidebar.visible && sidebar.mode === "library"
-        anchors.top: switchRow.bottom
+        visible: sidebar.visible && sidebar.shownMode === "library"
+        anchors.top: sidebar.atHome ? parent.top : switchRow.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
         sourceComponent: LibrarySidebar {
-            objectName: "documentLibrarySidebar"
+            objectName: "librarySidebar"
             home: homeView
             tree: libraryTree
-            inDocument: true
             color: "transparent"
             bottomInset: sidebar.bottomInset
             onChosen: sidebar.pagePicked()
+            // (a document opened here, the sidebar beside it: the tree that was at hand stays)
+            onDocumentOpened: if (win.layout.sidebarDocked && !app.homeVisible) sidebar.mode = "library"
         }
     }
     // Where the panels of the modes are, but for the library's (which goes on below the navigation bar) and the pages'
@@ -174,29 +192,29 @@ Rectangle {
         objectName: "historyPanel"
         onPicked: sidebar.pagePicked()
         onMessageRequested: function(id) { sidebar.versionMessageRequested(id) }
-        visible: sidebar.mode === "history"
+        visible: sidebar.shownMode === "history"
         anchors.fill: panels
     }
     DocumentTodos {
         objectName: "documentTodos"
-        visible: sidebar.mode === "todos"
+        visible: sidebar.shownMode === "todos"
         anchors.fill: panels
     }
     RecordingList {
         objectName: "recordingList"
         onPagePicked: sidebar.pagePicked()
-        visible: sidebar.mode === "recordings"
+        visible: sidebar.shownMode === "recordings"
         anchors.fill: panels
         anchors.leftMargin: 4
         anchors.rightMargin: 4
     }
     AnnotationList {
         onPicked: sidebar.pagePicked()
-        visible: sidebar.mode === "annotations"
+        visible: sidebar.shownMode === "annotations"
         anchors.fill: panels
     }
     LayerList {
-        visible: sidebar.mode === "layers"
+        visible: sidebar.shownMode === "layers"
         anchors.fill: panels
     }
     OutlineList {
@@ -209,7 +227,7 @@ Rectangle {
     Pane {
         id: selectionBar
         objectName: "sidebarSelectionBar"
-        visible: sidebar.selectionMode && sidebar.mode === "pages"
+        visible: sidebar.selectionMode && sidebar.shownMode === "pages"
         anchors.top: switchRow.bottom
         anchors.topMargin: 4
         anchors.left: parent.left
@@ -255,7 +273,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: 8
-        visible: app.searchQuery !== "" && sidebar.mode === "pages"
+        visible: app.searchQuery !== "" && sidebar.shownMode === "pages"
     }
 
     PageKeys { id: pageKeys }
@@ -264,7 +282,7 @@ Rectangle {
     ListView {
         id: list
         objectName: "sidebarList"
-        visible: sidebar.mode === "pages"
+        visible: sidebar.shownMode === "pages"
         anchors.top: filterChip.visible ? filterChip.bottom
                    : selectionBar.visible ? selectionBar.bottom : (switchRow.visible ? switchRow.bottom : parent.top)
         anchors.bottom: parent.bottom

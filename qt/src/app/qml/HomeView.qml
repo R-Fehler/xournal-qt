@@ -45,10 +45,9 @@ Rectangle {
     // cards behind "View" ("grouped"). Only one of the two is there at a time: no action in two places.
     /// The row's width (16 px margin at the left, 8 at the right)
     readonly property real headerRoom: gridWidth - 24
-    /// The window beside the library's sidebar (LibraryDrawer.qml)
-    readonly property real gridWidth: width - libraryDrawer.dockedWidth
-    /// The library's sidebar: its state, and show(on)
-    readonly property alias librarySidebar: libraryDrawer
+    /// What the window's sidebar takes of it at the left (0: hidden, or a drawer over it)
+    readonly property real sidebarWidth: win.layout.sidebarDocked ? win.layout.dockedWidth : 0
+    readonly property real gridWidth: width - sidebarWidth
     readonly property real searchMinimum: 150 + 6 + 48
     /// The switch as icons: the library's name, Favourites, Bookmarks; and the button of the sidebar before it
     readonly property real switchNeed: switchBox.libraryTab.implicitWidth + 2 * 40 + 2 * 2 + 8 + 48 + 6
@@ -329,7 +328,7 @@ Rectangle {
         target: app.library
         function onError(text) { errorDialog.text = text; errorDialog.open() }
         // (Android: the window switched to another library, e.g. from the Recent grid: show it)
-        function onLibraryChanged() { home.page = 0; if (libraryDrawer.open) libraryDrawer.show(false) }
+        function onLibraryChanged() { home.page = 0; if (win.layout.sidebarDrawerOpen) win.layout.showSidebar(false) }
         function onImported(count) {
             if (count > 0) importedNote.show(count === 1 ? qsTr("1 document imported") : qsTr("%1 documents imported").arg(count), false)
         }
@@ -350,7 +349,7 @@ Rectangle {
 
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: libraryDrawer.dockedWidth
+        anchors.leftMargin: home.sidebarWidth
         spacing: 0
 
         // --- while items are selected: what to do with them ---
@@ -494,9 +493,6 @@ Rectangle {
         // Open, Copy, Move and Trash, and ⋮ for the rest, as the file apps of phones have them
         HomeSelectionActions { id: selectionActions }
     }
-
-    // The library's sidebar: the libraries, Recent, Tags, To-dos, the folders; beside the grid or a drawer over it
-    LibraryDrawer { id: libraryDrawer; anchors.fill: parent; z: 40 }
 
     // The switch in the header: the library's name (its page), Favourites (★), Bookmarks
     LibrarySwitch { id: switchBox }

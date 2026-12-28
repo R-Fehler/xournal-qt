@@ -9,17 +9,26 @@ Item {
     id: layout
     visible: false
 
-    // --- the page sidebar ------------------------------------------------------------------------------------------
-    // Beside the page when there is room for it (the page keeps ~900 px; not in portrait or on a phone), unless it was
-    // hidden or shown by hand in this size class. Without room, its button opens it as a drawer over the page, which
+    // --- the sidebar (WindowSidebar.qml: the library's and a document's) ----------------------------------------------
+    // Beside the page, or the library's cards, when there is room for it (the page keeps ~900 px; not in portrait or on a
+    // phone), unless it was hidden or shown by hand in this size class; the same for both. Without room, its button opens it as a drawer over the page, which
     // closes when a page is picked or the page is tapped.
     readonly property string sidebarChoice: win.layoutChoice("sidebar")
-    readonly property bool sidebarDocked: sidebarChoice === "shown" || (sidebarChoice === "" && win.adaptive.roomForSidebar)
+    readonly property bool sidebarDocked: sidebarFits
+                                          && (sidebarChoice === "shown" || (sidebarChoice === "" && win.adaptive.roomForSidebar))
+    /// The home screen needs room for two cards and its header beside it (a page is only shown smaller)
+    readonly property bool sidebarFits: !app.homeVisible || win.width - dockedWidth >= 480
+    /// It takes room from the canvas (also while the home screen lies over it: the page stays as it is)
+    readonly property bool sidebarBesidePage: win.modes.fullChrome && sidebarDocked
     property bool sidebarDrawerOpen: false
     readonly property bool sidebarShown: sidebarDocked || sidebarDrawerOpen
     onSidebarDockedChanged: closeDrawerNow()
     readonly property string layoutClass: win.adaptive.layoutClass
     onLayoutClassChanged: closeDrawerNow()  // (a drawer is for the moment, in the size it was opened in)
+    Connections {
+        target: app
+        function onHomeVisibleChanged() { layout.closeDrawerNow() }
+    }
     /// The drawer slides in from the left and out again (0: out of sight, 1: in place); beside the page there is no
     /// slide. Only a tap (the arrow, the dimmed page, a page picked, Esc, the back key) slides it; a change of the size
     /// class takes it away at once.
@@ -40,6 +49,20 @@ Item {
         sidebarDrawerOpen = false
         drawerSlideAnimation.stop()
         drawerSlide = 0
+    }
+    /// A finger pulls the drawer in (SidebarSwipe.qml; `share`: how far, 0 to 1), and lets it go
+    function pullDrawer(share) {
+        drawerSlideAnimation.stop()
+        drawerSlide = Math.max(0, Math.min(1, share))
+    }
+    function releaseDrawer(open) {
+        if (open && win.adaptive.roomForSidebar && sidebarFits) {  // (there is room: it stays there)
+            closeDrawerNow()
+            showSidebar(true)
+        } else {
+            sidebarDrawerOpen = open
+            slideDrawer(open)
+        }
     }
     /// The width it has by itself beside the page: a deep folder's names have room in its Library tab, and at 1280 px
     /// each half of a split page keeps 480 px (a narrower one folds the reference's pill: ReferenceSplit.qml)
@@ -82,7 +105,7 @@ Item {
     function showSidebar(shown) {
         if (shown) {
             if (sidebarDocked) return
-            if (win.adaptive.roomForSidebar) {
+            if (win.adaptive.roomForSidebar && sidebarFits) {
                 win.chooseLayout("sidebar", "")  // (it was hidden by hand: automatic again)
             } else {
                 sidebarDrawerOpen = true

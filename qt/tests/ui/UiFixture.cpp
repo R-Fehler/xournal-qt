@@ -139,12 +139,12 @@ QPoint UiFixture::onPage(double x, double y) const {
 
 QQuickItem* UiFixture::inLibrarySidebar(const QString& name) {
     QQuickItem* side = findItem("librarySidebar");
+    if (!side || !side->isVisible()) {  // (made when it is first looked at)
+        click(findItem("librarySidebarButton"));
+        waitFor([&] { return (side = findItem("librarySidebar", true)) && findItem("sidebar")->x() >= 0; }, untilMs);
+    }
     if (!side) {
         return nullptr;
-    }
-    if (!side->isVisible()) {
-        click(findItem("librarySidebarButton"));
-        waitFor([&] { return side->isVisible() && side->x() == 0; }, untilMs);
     }
     return findUnder(side, name, true);
 }

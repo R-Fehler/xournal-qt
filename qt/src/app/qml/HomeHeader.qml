@@ -39,15 +39,15 @@ Flickable {
         height: headerFlick.height
         spacing: home.phoneLayout ? 4 : 6
 
-        // The library's sidebar: its sections and folders (LibraryDrawer.qml)
+        // The window's sidebar, here with the library's sections and folders (WindowSidebar.qml)
         IconButton {
             objectName: "librarySidebarButton"
             label: qsTr("Library sidebar")
             implicitWidth: home.phoneLayout ? 44 : 48
             iconName: "xopp-sidebar-show"
-            tip: libraryDrawer.shown ? qsTr("Close the sidebar") : qsTr("Sidebar: libraries, recent documents, tags, to-dos, folders")
-            checked: libraryDrawer.shown
-            onClicked: libraryDrawer.show(!libraryDrawer.shown)
+            tip: win.layout.sidebarShown ? qsTr("Close the sidebar") : qsTr("Sidebar: libraries, recent documents, tags, to-dos, folders")
+            checked: win.layout.sidebarShown
+            onClicked: win.layout.showSidebar(!win.layout.sidebarShown)
         }
 
         // The switch: the library's name, Favourites, Bookmarks (switchBox); on a phone upright

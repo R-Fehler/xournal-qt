@@ -295,6 +295,7 @@ set(XQT_QML_FILES
     src/app/qml/SidebarArrow.qml
     src/app/qml/SidebarEdge.qml
     src/app/qml/SidebarScrim.qml
+    src/app/qml/SidebarSwipe.qml
     src/app/qml/FullScreenTabs.qml
     src/app/qml/TabToast.qml
     src/app/qml/PresentPageIndicator.qml
@@ -321,7 +322,7 @@ set(XQT_QML_FILES
     src/app/qml/RenameDialog.qml
     src/app/qml/RenameGestures.qml
     src/app/qml/TabStrip.qml
-    src/app/qml/PageSidebar.qml
+    src/app/qml/WindowSidebar.qml
     src/app/qml/SettingsPage.qml
     # (the settings' rows and sections, instantiated in SettingsPage.qml)
     src/app/qml/SettingsSectionTitle.qml
@@ -360,7 +361,6 @@ set(XQT_QML_FILES
     src/app/qml/HomeHeader.qml
     src/app/qml/LibrarySwitch.qml
     src/app/qml/LibrarySidebar.qml
-    src/app/qml/LibraryDrawer.qml
     src/app/qml/LibraryMenu.qml
     src/app/qml/QuickSwitcher.qml
     src/app/qml/LibraryShowMenu.qml

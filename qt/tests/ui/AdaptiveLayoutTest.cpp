@@ -634,12 +634,12 @@ protected:
         ASSERT_NE(libraryMenu, nullptr);
         QMetaObject::invokeMethod(libraryButton, "clicked");
         checkOpenMenu(at, libraryMenu, libraryButton);
-        if (findItem("librarySidebarScrim")->isVisible()) {
+        if (findItem("sidebarScrim")->isVisible()) {
             QTest::keyClick(window, Qt::Key_Escape);  // (a drawer over the grid)
         } else {
             click(findItem("librarySidebarButton"));
         }
-        ASSERT_TRUE(until([&] { return !findItem("librarySidebar")->isVisible(); })) << at;
+        ASSERT_TRUE(until([&] { return !findItem("sidebar")->isVisible(); })) << at;
         // A card's ⋮ (in a short window the grid is scrolled to show one)
         QQuickItem* cardButton = nullptr;
         std::function<void(QQuickItem*)> walk = [&](QQuickItem* i) {

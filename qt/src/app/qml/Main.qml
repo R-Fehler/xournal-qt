@@ -524,7 +524,8 @@ ApplicationWindow {
     function takeBack(on) { windowShortcuts.takeBack(on) }
 
 
-    PageSidebar {
+    // The window's sidebar: the library's sections and folders, and beside a document its pages, layers, contents, …
+    WindowSidebar {
         id: sidebar
         objectName: "sidebar"
         anchors.top: parent.top
@@ -537,19 +538,21 @@ ApplicationWindow {
            - (win.layout.sidebarDocked ? 0 : Math.round((1 - win.layout.drawerSlide) * (width + win.insets.left)))
         width: win.layout.sidebarDocked ? win.layout.dockedWidth : win.layout.drawerWidth
         bottomInset: Math.max(0, height - win.insets.controlsBottom)
-        visible: win.modes.fullChrome && (win.layout.sidebarShown || (!win.layout.sidebarDocked && win.layout.drawerSlide > 0))
-        // As a drawer (no room beside the page): over the page, below the home screen; it closes once a page is picked
-        z: !win.layout.sidebarDocked ? 49 : 0
+        visible: (win.modes.fullChrome || app.homeVisible)
+                 && (win.layout.sidebarShown || (!win.layout.sidebarDocked && win.layout.drawerSlide > 0))
+        // As a drawer (no room beside the page): over the page; it closes once a page is picked. Over the home screen (50),
+        // which leaves it its room
+        z: app.homeVisible ? 53 : !win.layout.sidebarDocked ? 49 : 0
         onPagePicked: if (!win.layout.sidebarDocked) win.layout.showSidebar(false)
         onVersionMessageRequested: function(id) { versionMessageDialog.openFor(id) }
-        // The drawer's pin, just outside its edge: keep the sidebar beside the page at this window size
+        // The drawer's pin, just outside its edge: keep the sidebar beside the page (the cards) at this window size
         IconButton {
             objectName: "sidebarPin"
-            visible: !win.layout.sidebarDocked
+            visible: !win.layout.sidebarDocked && win.layout.sidebarFits
             x: parent.width + 8
             y: 8
             iconName: "xopp-sidebar-show"
-            tip: qsTr("Keep the pages beside the page at this window size")
+            tip: qsTr("Keep the sidebar open at this window size")
             onClicked: win.layout.dockSidebar()
             background: Rectangle { radius: 12; color: parent.pressed ? "#e8e8e8" : "#ffffff"; border.color: "#d5d8dc" }
         }
@@ -568,6 +571,7 @@ ApplicationWindow {
     SidebarEdge {}
     SidebarArrow { id: sidebarArrow }
     SidebarScrim {}
+    SidebarSwipe {}
 
     DocumentCanvas {
         id: canvas
@@ -671,7 +675,7 @@ ApplicationWindow {
                        : win.layout.dockRail ? phoneDock.left
                        : (win.layout.sideEdge === "right" ? sideTools.left : parent.right)
         anchors.left: typstPanel.visible && typstPanel.beside ? typstPanel.right
-                      : sidebar.visible && win.layout.sidebarDocked ? sidebar.right
+                      : win.layout.sidebarBesidePage ? sidebar.right
                       : (win.layout.sideEdge === "left" ? sideTools.right : parent.left)
     }
     // A Typst file: its source at the left of the pages, or over them where the window is narrow
@@ -684,7 +688,7 @@ ApplicationWindow {
     }
     TypstPanel {
         id: typstPanel
-        areaLeft: sidebar.visible && win.layout.sidebarDocked ? sidebar.x + sidebar.width
+        areaLeft: win.layout.sidebarBesidePage ? sidebar.x + sidebar.width
                   : win.layout.sideEdge === "left" ? sideTools.x + sideTools.width : 0
         areaWidth: (win.layout.dockRail ? phoneDock.x : win.layout.sideEdge === "right" ? sideTools.x : parent.width) - areaLeft
         anchors.top: parent.top
