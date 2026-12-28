@@ -304,6 +304,11 @@ Rerun a failure alone before calling it a flake; harden a test by waiting for th
   `TextPdf.picturesAreCarriedInsideAPdfTextDocument`.
 - [ ] `MainWindowTest.postersAndFlashcardsFromTheDialogs` leaves the shared page template at 300×500, so
   `emojiInTheMarkdownEditorBesideThePage` and `emojiAreInTheExportedPdfInColour` fail after it in the same process.
+- [ ] Two halves of `xqt-ui-tests` beside each other (each one process, 4 CPUs, 2026-12-28, the state before Typst too):
+  `MainWindowTest.labelsInTheMarkdownEditorBesideThePage`, `AdaptiveLayoutTest.sidebarArrowOpensAndCloses` and
+  `AdaptiveLayoutTest.theTabOverviewOpensFromTheTabDotsOnAPhone` fail every time after the tests before them;
+  `MainWindowTest.fastScrollingComposesFewTilesPerFrameAndShowsPreviews` (with `sidebarPagesShowTheirSketch…`) in 2 of 5
+  runs. All pass alone.
 - [ ] `Tabs.closingATabDoesNotWaitForQueuedWork` checks a fixed time limit; make it relative to one render's time.
 - [ ] `StickerFileTest.thePictureBehindLiesAtTheBottom` fails in the full session run, passes alone (test order).
 
