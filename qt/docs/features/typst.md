@@ -63,6 +63,24 @@ takes less than a millisecond in a thesis of 150 pages; each question may take a
 - **Paste (Ctrl+V)**: a copied picture (a screenshot, from a browser) is saved as `figures/pasted-<date>-<time>.png` and
   written as a figure; copied picture files are copied as above. A copied text is pasted as text.
 
+## Review copies
+The `.typ` files stay what counts; a review copy is the pages as they were at a moment, to write on and to compare with
+later. In the sidebar's **Review copies** tab (only for Typst files):
+- **Make a review copy**: the pages as they are now (with an error: the last pages without one, and it says so) become a
+  PDF in the hidden folder `.review` next to the document's main file, named by it and the time: `main 2026-12-28
+  15.40.pdf` (twice in a minute: `… (2).pdf`). It is a **PDF with notes** from the start ([hybrid-pdf.md](hybrid-pdf.md)):
+  written on, Ctrl+S saves into it without asking where, the notes stay editable here and other PDF apps show them.
+- The list: the newest first, each with its time and "With notes" once it was saved after it was made. **A tap opens it**
+  as a tab of its own, to write on.
+- Its menu (⋮, a right click, or a finger held on it):
+  - **Compare with the pages now**: it opens beside the current pages as the tab's reference
+    ([reference-view.md](reference-view.md)): the old pages with their notes on one side, the new ones on the other,
+    scrolled together if wanted.
+  - **Copy to the library**: a copy with its notes, by the same name, next to the main file if that is in the library
+    (else into the library's folder), where it is found as a document of its own.
+  - **Show in the file manager**, **Delete** (to the system's bin where there is one).
+- Not yet: the changes between two copies marked on the pages.
+
 ## The pages
 - They are made again **250 ms after the last key**, off the UI thread, always of the newest text. Files the document
   reads (pictures, `#include`, `.bib`, `.csv`) are watched: saved by another program, the pages follow.
@@ -207,6 +225,7 @@ screen; 250 ms of it are the pause:
       keyboard's own suggestions arrive once.
 - [ ] A tap with a finger and with the pen on the pages puts the cursor there; scrolling and pinching do not.
 - [ ] A laptop on battery: typing in a long document (fans, heat).
+- [ ] Review copies: make one, write on it with the pen, save; compare it beside the pages after a change.
 
 ## Decisions for the author
 1. **Ship the library in the Linux packages?** 50 MB, 15 MB in the package; it makes the whole package GPL version 3

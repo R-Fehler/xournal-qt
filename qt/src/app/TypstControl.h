@@ -53,6 +53,9 @@ class TypstControl final: public QObject {
     Q_PROPERTY(QObject* current READ currentObject NOTIFY currentChanged)
     /// The window shows documents for reading only (ViewModes): the source cannot be changed
     Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY lockedChanged)
+    /// The review copies of the current file's document, the newest first (qt/docs/features/typst.md, "Review
+    /// copies"): path, name, made (the time, as text), notes (written on)
+    Q_PROPERTY(QVariantList reviews READ reviews NOTIFY reviewsChanged)
 
 public:
     explicit TypstControl(const WindowContext& window, QObject* parent = nullptr);
@@ -83,6 +86,18 @@ public:
 
     /// Where the current document's PDF is suggested to go: next to it ("report.typ" → "report.pdf")
     Q_INVOKABLE QUrl suggestedPdf() const;
+
+    // --- review copies (TypstReviews.h) ---
+    QVariantList reviews() const { return reviewList; }
+    /// Read them again (their folder may have changed)
+    Q_INVOKABLE void refreshReviews();
+    /// The pages as they are now as a new review copy: its path, "" (message says why)
+    Q_INVOKABLE QString makeReviewCopy();
+    /// A copy of a review copy, notes and all, next to the document's main file if that is in the library, else in the
+    /// library's folder (or next to the main file without a library): its path, "" (message says why)
+    Q_INVOKABLE QString copyReviewToLibrary(const QString& path);
+    /// The review copy goes (to the system's bin where there is one)
+    Q_INVOKABLE bool deleteReview(const QString& path);
     /// Write the current document as a PDF. Said in `message` how it went. Off the UI thread.
     Q_INVOKABLE void exportPdf(const QUrl& target);
 
@@ -93,6 +108,7 @@ public:
 Q_SIGNALS:
     void currentChanged();
     void lockedChanged();
+    void reviewsChanged();
     void undoRedoChanged();
     /// To tell: `error`: in a dialog, else in passing
     void message(const QString& title, const QString& text, bool error);
@@ -101,6 +117,7 @@ Q_SIGNALS:
     void fileRequested(const QString& path);
 
 private:
+    QVariantList reviewList;
     void pageTapped(int page, QPointF at);
     /// The document a file is a part of: one that an open tab's last pages read it for, else one in its folder or
     /// above that includes it (and the one that includes that, ...). Empty: none.

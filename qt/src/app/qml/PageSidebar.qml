@@ -53,6 +53,11 @@ Rectangle {
     // The versions too (reading them reads the whole file)
     Binding { target: app.versions; property: "active"; value: sidebar.visible && sidebar.mode === "history" }
     onModeChanged: if (mode === "contents" && !hasContents) mode = "pages"
+    // (another tab: a mode it does not offer goes back to the pages)
+    Connections {
+        target: app.typst
+        function onCurrentChanged() { if (!sidebar.offers(sidebar.mode)) sidebar.mode = "pages" }
+    }
 
     // The modes: an icon each (their words do not fit side by side: 210 px beside the page; in two rows where a
     // finger's targets do not fit in one), the name of the one shown below them. A tip on hover, the name above a
@@ -69,11 +74,13 @@ Rectangle {
         { key: "todos", text: qsTr("To-dos"), icon: "xqt-list-todo" },
         { key: "recordings", text: qsTr("Recordings"), icon: "xqt-volume" },
         // (the versions a PDF with notes keeps)
-        { key: "history", text: qsTr("Version history"), icon: "xqt-history" }
+        { key: "history", text: qsTr("Version history"), icon: "xqt-history" },
+        // (a Typst document's review copies)
+        { key: "review", text: qsTr("Review copies"), icon: "xqt-file-pen" }
     ]
     function offers(key) {
         return key === "contents" ? hasContents : key === "todos" ? app.library.available
-             : key === "recordings" ? hasRecordings : true
+             : key === "recordings" ? hasRecordings : key === "review" ? app.typst.current !== null : true
     }
     Column {
         id: switchRow
@@ -181,6 +188,13 @@ Rectangle {
         objectName: "documentTodos"
         visible: sidebar.mode === "todos"
         anchors.fill: panels
+    }
+    TypstReviewList {
+        objectName: "typstReviews"
+        visible: sidebar.mode === "review"
+        anchors.fill: panels
+        anchors.leftMargin: 4
+        anchors.rightMargin: 4
     }
     RecordingList {
         objectName: "recordingList"

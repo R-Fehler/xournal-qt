@@ -221,6 +221,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstDocument.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstDocument.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstReviews.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstReviews.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TimelineControl.h
@@ -290,6 +292,7 @@ set(XQT_QML_FILES
     src/app/qml/SourceDivider.qml
     src/app/qml/TypstPanel.qml
     src/app/qml/TypstEditor.qml
+    src/app/qml/TypstReviewList.qml
     src/app/qml/TypstMessages.qml
     src/app/qml/TypstPages.qml
     src/app/qml/SidebarArrow.qml

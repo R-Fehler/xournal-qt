@@ -4,8 +4,10 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QTextBlock>
 #include <QGuiApplication>
+#include <QLocale>
 #include <QRegularExpression>
 #include <QTextDocument>
 #include <algorithm>
@@ -23,6 +25,7 @@
 #include "typst/RustTypesetter.h"
 #include "typst/SourceEdit.h"
 #include "typst/TypstFigures.h"
+#include "TypstReviews.h"
 
 #include "AppServices.h"
 #include "CanvasView.h"
@@ -208,6 +211,7 @@ void TypstControl::tabsChanged() {
     if (now != shown) {
         shown = now;
         Q_EMIT currentChanged();
+        refreshReviews();
     }
 }
 
@@ -537,6 +541,77 @@ void TypstControl::write(std::shared_ptr<const typst::Typeset> document, const Q
                         Qt::QueuedConnection);
             },
             BackgroundJobs::Priority::Normal);
+}
+
+}  // namespace xqt
+
+// --- review copies ---------------------------------------------------------------------------------------------------
+
+namespace xqt {
+
+void TypstControl::refreshReviews() {
+    QVariantList now;
+    if (const TypstDocument* d = current(); d && !d->compiledFile().empty()) {
+        for (const typst::review::Copy& c: typst::review::list(d->compiledFile())) {
+            now.push_back(QVariantMap{{"path", qstr(c.path)},
+                                      {"name", QString::fromStdString(c.path.stem().string())},
+                                      {"made", QLocale().toString(c.made, QLocale::ShortFormat)},
+                                      {"notes", c.notes}});
+        }
+    }
+    if (now != reviewList) {
+        reviewList = now;
+        Q_EMIT reviewsChanged();
+    }
+}
+
+QString TypstControl::makeReviewCopy() {
+    TypstDocument* d = current();
+    if (!d || !d->session() || d->compiledFile().empty()) {
+        return {};
+    }
+    QString error;
+    const fs::path made = typst::review::make(d->compiledFile(), d->session()->getDocument()->getPdfFilepath(), error);
+    if (made.empty()) {
+        Q_EMIT message({}, error, true);
+        return {};
+    }
+    refreshReviews();
+    Q_EMIT message({}, d->stale() ? tr("Review copy made, of the last pages without errors") : tr("Review copy made"),
+                   false);
+    return qstr(made);
+}
+
+QString TypstControl::copyReviewToLibrary(const QString& path) {
+    const TypstDocument* d = current();
+    const fs::path main = d ? d->compiledFile() : fs::path();
+    const QString root = window.services.library().rootPath();
+    fs::path folder = main.parent_path();
+    if (!root.isEmpty()) {
+        const fs::path r = fs::path(root.toStdString()).lexically_normal();
+        const fs::path relative = folder.lexically_relative(r);
+        if (folder.empty() || relative.empty() || *relative.begin() == "..") {
+            folder = r;  // (the document is not in the library: its folder)
+        }
+    }
+    if (folder.empty()) {
+        return {};
+    }
+    QString error;
+    const fs::path copied = typst::review::copyTo(path.toStdString(), folder, error);
+    if (copied.empty()) {
+        Q_EMIT message({}, error, true);
+        return {};
+    }
+    window.services.library().refresh();
+    Q_EMIT message({}, tr("Copied to the library: %1").arg(QString::fromStdString(copied.filename().string())), false);
+    return qstr(copied);
+}
+
+bool TypstControl::deleteReview(const QString& path) {
+    const bool gone = QFile::moveToTrash(path) || QFile::remove(path);
+    refreshReviews();
+    return gone;
 }
 
 }  // namespace xqt

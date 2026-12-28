@@ -31,9 +31,15 @@
 
 #include "control/ToolEnums.h"
 #include "model/Document.h"
+#include "model/Layer.h"
+#include "model/Stroke.h"
+#include "model/XojPage.h"
 #include "session/DocumentSession.h"
+#include "session/HybridPdf.h"
 #include "session/TextFile.h"
 #include "shell/TabManager.h"
+#include "undo/InsertUndoAction.h"
+#include "undo/UndoRedoHandler.h"
 #include "support/FakeNet.h"
 #include "support/FakeTypesetter.h"
 #include "support/TestSupport.h"
@@ -678,6 +684,12 @@ TEST_F(TypstRealUiTest, aProjectWithPackages) {
                     m["line"].toInt(), qPrintable(m["message"].toString()));
     }
     std::printf("pages: %zu, a part of: '%s'\n", pages(), qPrintable(document()->mainName()));
+    QElapsedTimer review;
+    review.start();
+    const QString copy = typst().makeReviewCopy();
+    std::printf("review copy: %lld ms, %s, with the marker: %d, %lld bytes\n", static_cast<long long>(review.elapsed()),
+                qPrintable(copy), HybridPdf::isHybrid(copy.toStdString()), static_cast<long long>(QFileInfo(copy).size()));
+    QFile::remove(copy);
 }
 
 TEST_F(TypstUiTest, anIncludedFileShowsThePagesOfItsDocument) {
@@ -1085,4 +1097,91 @@ TEST_F(TypstUiTest, aPictureBecomesAFigureKeptInTheDocumentsFolder) {
     QGuiApplication::clipboard()->setText("plain words");
     key(Qt::Key_V, Qt::ControlModifier);
     EXPECT_TRUE(text().contains("plain words"));
+}
+
+// --- review copies (qt/docs/features/typst.md, "Review copies") -------------------------------------------------------
+
+namespace {
+/// A stroke on a page of the current document, through the undo stack (the document is changed).
+void drawStroke(DocumentSession& s, size_t pageNo) {
+    auto page = s.getDocument()->getPage(pageNo);
+    auto stroke = std::make_unique<Stroke>();
+    stroke->setWidth(2);
+    stroke->setColor(Color(0xffcc0000U));
+    stroke->addPoint(Point(100, 100, 1.0));
+    stroke->addPoint(Point(200, 180, 3.0));
+    const Stroke* raw = stroke.get();
+    Layer* layer = page->getSelectedLayer();
+    s.getDocument()->lock();
+    layer->addElement(std::move(stroke));
+    s.getDocument()->unlock();
+    s.getUndoRedoHandler()->addUndoAction(std::make_unique<InsertUndoAction>(page, layer, raw));
+}
+}  // namespace
+
+TEST_F(TypstUiTest, reviewCopiesAreMadeListedOpenedCopiedAndDeleted) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    TypstDocument* source = document();
+    // The sidebar has a tab for them in a Typst file
+    QQuickItem* tab = nullptr;
+    ASSERT_TRUE(until([&] { return (tab = findItem("sidebarReviewButton", true)) != nullptr; }))
+            << "the Review copies tab of the sidebar";
+    nextFrame();
+    click(tab);
+    ASSERT_TRUE(until([&] { return findItem("typstReviewsEmpty", true) != nullptr; })) << "none yet, and why to make one";
+    click(findItem("typstMakeReview", true));
+    const fs::path folder = file.parent_path() / ".review";
+    ASSERT_TRUE(until([&] { return findItem("typstReview0", true) != nullptr; }));
+    std::vector<fs::path> copies;
+    for (const auto& e: fs::directory_iterator(folder)) {
+        copies.push_back(e.path());
+    }
+    ASSERT_EQ(copies.size(), 1u);
+    const std::string name = copies[0].filename().string();
+    EXPECT_TRUE(name.starts_with("report 20") && name.ends_with(".pdf")) << name;
+    EXPECT_TRUE(HybridPdf::isHybrid(copies[0])) << "a PDF with notes, to be saved into itself";
+    EXPECT_FALSE(typst().reviews().at(0).toMap().value("notes").toBool());
+    // Another one in the same minute: a name of its own
+    ASSERT_FALSE(typst().makeReviewCopy().isEmpty());
+    ASSERT_EQ(typst().reviews().size(), 2);
+    // Into the library, next to the document
+    const QString first = typst().reviews().at(0).toMap().value("path").toString();
+    const QString copied = typst().copyReviewToLibrary(first);
+    ASSERT_FALSE(copied.isEmpty());
+    EXPECT_EQ(fs::path(copied.toStdString()).parent_path(), file.parent_path());
+    EXPECT_TRUE(fs::exists(copied.toStdString()));
+    // Opened: a tab of its own, to write on
+    ASSERT_TRUE(controller->openPath(first));
+    ASSERT_TRUE(until([&] { return typst().current() == nullptr; })) << "a PDF, not the source";
+    EXPECT_EQ(controller->tabManager().currentSession()->getDocument()->getPageCount(), 2u) << "its pages";
+    // Written on and saved: into itself, without a dialog
+    EXPECT_TRUE(controller->savesWithoutDialog());
+    drawStroke(*controller->tabManager().currentSession(), 0);
+    ASSERT_TRUE(controller->save());
+    until([&] { return !controller->anySaving(); }, 20000);
+    EXPECT_FALSE(controller->modified());
+    // Back to the source: deleted there
+    controller->tabManager().setCurrentIndex(0);
+    ASSERT_TRUE(until([&] { return document() == source; }));
+    typst().refreshReviews();
+    bool written = false;
+    for (const QVariant& r: typst().reviews()) {
+        written = written || (r.toMap().value("path") == first && r.toMap().value("notes").toBool());
+    }
+    EXPECT_TRUE(written) << "it says that it was written on";
+    const QString second = typst().reviews().at(1).toMap().value("path").toString();
+    EXPECT_TRUE(typst().deleteReview(second));
+    EXPECT_EQ(typst().reviews().size(), 1);
+}
+
+TEST_F(TypstUiTest, aReviewCopyIsComparedBesideThePagesNow) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    const QString copy = typst().makeReviewCopy();
+    ASSERT_FALSE(copy.isEmpty());
+    const int sourceTab = controller->tabManager().currentIndex();
+    ASSERT_TRUE(controller->openAsReference(copy));
+    EXPECT_TRUE(until([&] { return controller->tabManager().referenceOf(sourceTab) >= 0; }))
+            << "the copy is the reference of the source's tab";
 }
