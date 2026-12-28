@@ -173,6 +173,11 @@ private:
     /// Review: the file of the document in the source panel beside the frozen pages (one of its files open in a tab;
     /// empty: its main)
     fs::path reviewedFile;
+    /// Between a source's tab and a review copy of it, the place in view goes along (the text that was in the middle of
+    /// one is at the same height in the other; where there is no text, the same spot of the same page)
+    void carryPlace(DocumentSession* from, DocumentSession* to);
+    QPointer<DocumentSession> lastSession;
+    bool hopping = false;  ///< (a tap leads into another file: the window goes there and back)
     bool lockedNow = false;
 };
 

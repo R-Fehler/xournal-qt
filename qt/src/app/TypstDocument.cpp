@@ -825,8 +825,9 @@ void TypstDocument::setFrozen(std::shared_ptr<Frozen> frozen) {
     updateSpot();
 }
 
-std::shared_ptr<const typst::Typeset> TypstDocument::frozenFor(const QString& name, QString* old) const {
-    if (!frozenPages || !frozenPages->pages) {
+std::shared_ptr<const typst::Typeset> TypstDocument::frozenFor(const Frozen& f, const QString& name, QString* old) {
+    const Frozen* frozenPages = &f;
+    if (!frozenPages->pages) {
         return nullptr;
     }
     const auto text = frozenPages->sources.find(name);
@@ -844,6 +845,68 @@ std::shared_ptr<const typst::Typeset> TypstDocument::frozenFor(const QString& na
         kept = frozenPages->pages->forFile(name, text->second);
     }
     return kept;
+}
+
+QString TypstDocument::textNow(const QString& name) const {
+    if (name == currentName()) {
+        return text;
+    }
+    const fs::path file =
+            (folder() / (name.isEmpty() ? compiledFile().filename() : fs::path(name.toStdString()))).lexically_normal();
+    return textOfFile ? textOfFile(file) : QString();
+}
+
+std::optional<std::pair<QString, qsizetype>> TypstDocument::sourcePlace(const Frozen* frozen, int page,
+                                                                         QPointF at) const {
+    if (frozen) {
+        QString old;
+        const auto pages = frozenFor(*frozen, {}, &old);
+        const auto place = pages ? pages->sourceAt(page, at) : std::nullopt;
+        if (!place) {
+            return std::nullopt;
+        }
+        qsizetype position = place->position;
+        if (!place->file.isEmpty()) {
+            const auto file = frozenFor(*frozen, place->file, &old);
+            const auto there = file ? file->sourceAt(page, at) : std::nullopt;
+            if (!there || !there->file.isEmpty()) {
+                return std::nullopt;
+            }
+            position = there->position;
+        }
+        return std::pair{place->file, typst::TextMap(old, textNow(place->file)).toAfter(position)};
+    }
+    const auto place = document ? document->sourceAt(page, at) : std::nullopt;
+    if (!place) {
+        return std::nullopt;
+    }
+    if (place->file.isEmpty()) {
+        return std::pair{currentName(), toNow(place->position)};
+    }
+    // (another file: its own places)
+    const auto file = document->forFile(place->file, textNow(place->file));
+    const auto there = file ? file->sourceAt(page, at) : std::nullopt;
+    if (!there || !there->file.isEmpty()) {
+        return std::nullopt;
+    }
+    return std::pair{place->file, there->position};
+}
+
+std::optional<typst::PagePlace> TypstDocument::pagePlace(const Frozen* frozen, const QString& file,
+                                                         qsizetype position) const {
+    if (frozen) {
+        QString old;
+        const auto pages = frozenFor(*frozen, file, &old);
+        return pages ? pages->pageOf(typst::TextMap(old, textNow(file)).toBefore(position)) : std::nullopt;
+    }
+    if (!document) {
+        return std::nullopt;
+    }
+    if (file == currentName()) {
+        return document->pageOf(toShown(position));
+    }
+    const auto other = document->forFile(file, textNow(file));
+    return other ? other->pageOf(position) : std::nullopt;
 }
 
 std::optional<typst::PagePlace> TypstDocument::frozenSpot() const {

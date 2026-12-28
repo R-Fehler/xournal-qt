@@ -857,6 +857,40 @@ TEST_F(TypstRealUiTest, inReviewATapOnTheTextOfAnIncludedFileOpensItBesideTheFro
     xqt::SystemApps::setInstance(nullptr);
 }
 
+TEST_F(TypstRealUiTest, theFrozenPagesAndThePagesNowShowTheSameTextOfAChapter) {
+    Bin bin;
+    xqt::SystemApps::setInstance(&bin);
+    const fs::path folder = file.parent_path() / "thesis";
+    std::string chapter = "= One\n\n";
+    for (int i = 1; i <= 4; ++i) {
+        chapter += "#pagebreak()\nPage " + std::to_string(i) + " of the chapter, with some words on it.\n";
+    }
+    writeFile(folder / "main.typ", "#set page(height: 10cm)\nTitle page\n#pagebreak()\n#include \"content/one.typ\"\n");
+    writeFile(folder / "content" / "one.typ", chapter);
+    file = folder / "main.typ";
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 30000));
+    const int sourceTab = controller->tabManager().currentIndex();
+    ASSERT_TRUE(typst().enterReview());
+    ASSERT_TRUE(until([&] { return document()->frozenReady(); }, 30000));
+    const int copyTab = controller->tabManager().currentIndex();
+    // Two pages more in front of the chapter
+    area()->setProperty("text", QString("#set page(height: 10cm)\nTitle page\n#pagebreak()\nNew\n#pagebreak()\nNewer\n"
+                                        "#pagebreak()\n#include \"content/one.typ\"\n"));
+    ASSERT_TRUE(until([&] { return !document()->pending() && document()->state() == "ok"; }, 30000));
+    wait(200);
+    ViewController& frozenView = controller->tabManager().view(copyTab)->getViewController();
+    ViewController& nowView = controller->tabManager().view(sourceTab)->getViewController();
+    frozenView.scrollToPage(4);
+    nextFrame();
+    const size_t frozenPage = frozenView.pageInView();
+    controller->tabManager().setCurrentIndex(sourceTab);
+    EXPECT_TRUE(until([&] { return nowView.pageInView() == frozenPage + 2; }))
+            << "the same text, two pages further back: " << frozenPage << " → " << nowView.pageInView();
+    closeApp();
+    xqt::SystemApps::setInstance(nullptr);
+}
+
 TEST_F(TypstRealUiTest, theReportIsShownAndItsPlacesAreFoundBothWays) {
     ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
     ASSERT_TRUE(until([&] { return !document()->pending(); }, 30000));
@@ -1340,6 +1374,37 @@ TEST_F(TypstUiTest, reviewFreezesThePagesWhileTheSourceChangesAndIsResolved) {
     EXPECT_EQ(std::count_if(bin.got.begin(), bin.got.end(), [](const QString& n) { return n.endsWith(".pdf"); }), 1);
     closeApp();
     EXPECT_EQ(bin.got.size(), 4u) << "the last, when the window closes";
+    xqt::SystemApps::setInstance(nullptr);
+}
+
+TEST_F(TypstUiTest, goingBetweenTheSourceAndItsFrozenPagesKeepsThePlaceInView) {
+    Bin bin;
+    xqt::SystemApps::setInstance(&bin);
+    writeFile(file, "One\n#pagebreak()\nTwo\n#pagebreak()\nThree\n#pagebreak()\nFour\n#pagebreak()\nFive\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(5));
+    const int sourceTab = controller->tabManager().currentIndex();
+    ASSERT_TRUE(typst().enterReview());
+    ASSERT_TRUE(until([&] { return document()->frozenReady(); }));
+    const int copyTab = controller->tabManager().currentIndex();
+    ViewController& frozenView = controller->tabManager().view(copyTab)->getViewController();
+    ViewController& nowView = controller->tabManager().view(sourceTab)->getViewController();
+    // A page more in front of the source: on the pages now all of it is one further back
+    area()->setProperty("text", "Zero\n#pagebreak()\n" + text());
+    ASSERT_TRUE(until([&] { return !document()->pending(); }));
+    wait(100);
+    // The frozen pages at "Three", then to the source: there too
+    frozenView.scrollToPage(2);
+    nextFrame();
+    ASSERT_EQ(frozenView.pageInView(), 2u);
+    controller->tabManager().setCurrentIndex(sourceTab);
+    ASSERT_TRUE(until([&] { return nowView.pageInView() == 3; })) << "the pages now at \"Three\": " << nowView.pageInView();
+    // The pages now at "Five", then to the frozen pages: there too
+    nowView.scrollToPage(5);
+    nextFrame();
+    controller->tabManager().setCurrentIndex(copyTab);
+    ASSERT_TRUE(until([&] { return frozenView.pageInView() == 4; })) << "the frozen pages at \"Five\": " << frozenView.pageInView();
+    closeApp();
     xqt::SystemApps::setInstance(nullptr);
 }
 

@@ -240,6 +240,116 @@ std::shared_ptr<TypstDocument::Frozen> TypstControl::frozenOf(const fs::path& co
     return f;
 }
 
+namespace {
+fs::path fileOf(const DocumentSession* s) {
+    if (!s) {
+        return {};
+    }
+    fs::path p = s->getFilePath();
+    if (p.empty()) {
+        p = s->shownFile();
+    }
+    std::error_code ec;
+    return p.empty() ? p : fs::absolute(p, ec).lexically_normal();
+}
+QSizeF pageSize(const CanvasView& v, size_t page) {
+    const double z = v.getViewController().zoom();
+    return z > 0 ? v.pageViewRect(page).size() / z : QSizeF();
+}
+}  // namespace
+
+void TypstControl::carryPlace(DocumentSession* from, DocumentSession* to) {
+    if (!from || !to) {
+        return;
+    }
+    fs::path main;
+    TypstDocument* live = nullptr;
+    const TypstDocument::Frozen* fromFrozen = nullptr;
+    std::shared_ptr<TypstDocument::Frozen> toFrozen;
+    TypstDocument* reader = nullptr;  // (whose texts the places are found in)
+    if (typst::review::isCopy(fileOf(from), &main)) {
+        live = documents->of(to);
+        if (!live || live->compiledFile() != main || !shown) {
+            return;
+        }
+        const auto f = frozen.find(fileOf(from));
+        fromFrozen = f != frozen.end() ? f->second.get() : nullptr;
+        reader = shown;
+    } else if (typst::review::isCopy(fileOf(to), &main)) {
+        live = documents->of(from);
+        if (!live || live->compiledFile() != main) {
+            return;
+        }
+        toFrozen = frozenOf(fileOf(to), main);
+        reader = live;
+    } else {
+        return;
+    }
+    CanvasView* fromView = window.tabs.view(window.tabs.indexOf(from));
+    if (!fromView || fromView->getViewController().viewSize().isEmpty()) {
+        return;
+    }
+    // The text nearest the middle of the view left (else the spot of its page there)
+    const ViewController& fv = fromView->getViewController();
+    const QSizeF size = fv.viewSize();
+    const QPointF middle(size.width() / 2, size.height() / 2);
+    const auto fallback = fv.placeAt(middle);
+    std::optional<std::pair<QString, qsizetype>> text;
+    QPointF at = middle;
+    for (double y: {0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74}) {
+        for (double x: {0.5, 0.35, 0.65}) {
+            const QPointF p(size.width() * x, size.height() * y);
+            const auto place = fv.placeAt(p);
+            if (!place || place->relative.x() < 0 || place->relative.x() > 1 || place->relative.y() < 0 ||
+                place->relative.y() > 1) {
+                continue;
+            }
+            const QSizeF ps = pageSize(*fromView, place->page);
+            const QPointF pt(place->relative.x() * ps.width(), place->relative.y() * ps.height());
+            text = fromFrozen || toFrozen ? reader->sourcePlace(fromFrozen, static_cast<int>(place->page), pt)
+                                          : std::nullopt;
+            if (text) {
+                at = p;
+                break;
+            }
+        }
+        if (text) {
+            break;
+        }
+    }
+    // Shown in the other view once it has its size (a tab just opened has none yet)
+    auto show = [this, to = QPointer<DocumentSession>(to), reader = QPointer<TypstDocument>(reader), toFrozen,
+                 text, at, fallback](auto& self, int tries) -> void {
+        CanvasView* v = to ? window.tabs.view(window.tabs.indexOf(to)) : nullptr;
+        if (!v || !reader) {
+            return;
+        }
+        ViewController& vc = v->getViewController();
+        if (vc.viewSize().isEmpty() || vc.pageCount() == 0) {
+            if (tries > 0) {
+                QTimer::singleShot(30, this, [self, tries]() mutable { self(self, tries - 1); });
+            }
+            return;
+        }
+        // (to the frozen pages: their places, once known; till then the same spot, as they are much the same pages)
+        const TypstDocument::Frozen* f = toFrozen.get();
+        const auto page = text && (!toFrozen || toFrozen->pages) ? reader->pagePlace(f, text->first, text->second)
+                                                                 : std::nullopt;
+        if (page) {
+            const QSizeF ps = pageSize(*v, static_cast<size_t>(page->page));
+            if (ps.width() > 0 && ps.height() > 0) {
+                const QPointF pt(page->box.x() + (page->exact ? page->caret : 0), page->box.center().y());
+                vc.showPlace({static_cast<size_t>(page->page), QPointF(pt.x() / ps.width(), pt.y() / ps.height())}, at);
+                return;
+            }
+        }
+        if (fallback) {
+            vc.showPlace(*fallback, QPointF(vc.viewSize().width() / 2, vc.viewSize().height() / 2));
+        }
+    };
+    QTimer::singleShot(0, this, [show]() mutable { show(show, 20); });
+}
+
 void TypstControl::linkReview() {
     fs::path main;
     const fs::path copy = currentCopy(&main);
@@ -341,6 +451,10 @@ void TypstControl::tabsChanged() {
     if (now) {
         now->begin();
     }
+    if (!hopping && lastSession != window.session()) {
+        carryPlace(lastSession, window.session());
+    }
+    lastSession = window.session();
     linkReview();
     if (now != shown || currentCopy() != shownCopy) {
         shown = now;
@@ -483,6 +597,7 @@ void TypstControl::otherFile(const TypstDocument& from, const QString& file, int
     if (!copy.empty()) {
         reviewedFile = path;
     }
+    hopping = !copy.empty();
     Q_EMIT fileRequested(qstr(path));
     if (!copy.empty()) {
         const int nowCopy = window.tabs.indexOfFile(copy);
@@ -491,6 +606,7 @@ void TypstControl::otherFile(const TypstDocument& from, const QString& file, int
         }
         tabsChanged();  // (the panel's file, now)
     }
+    hopping = false;
     TypstDocument* there = current();
     if (there && there != &from && line > 0) {
         there->goToLine(line);

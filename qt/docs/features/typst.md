@@ -83,6 +83,10 @@ Review → Read only → Write.
   the same beginning or end of a changed line). Also in a chapter (`#include`d file) and from one file to another: a tap
   on a chapter's text puts that chapter into the source panel, beside the frozen pages (its tab opens behind them). Till
   the copy's texts are made (a moment after it is opened) a tap goes by the pages now.
+- **The place in view goes along**: going from the frozen pages to the source's own tab and back (the mode switcher,
+  the snowflake, the tabs), the other shows the same text at the same height: the text nearest the middle of the view is
+  found in the source as it is now and on the other pages, also after pages came or went in front of it (where there is
+  no text there: the same spot of the same page).
 - **Ctrl+S** saves the notes on the copy and the source.
 - **Frozen | Now**: the snowflake in the view pill switches straight between the frozen pages and the pages now (Review
   and Write), as long as there is a copy (`typstFrozenButton`).

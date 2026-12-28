@@ -205,6 +205,12 @@ public:
     };
     /// nullptr: the pages now again
     void setFrozen(std::shared_ptr<Frozen> frozen);
+    /// Where a point of a page is in the source as it is now: a file of the document (from its folder; "" its main
+    /// file) and the position in its text now. Of the frozen pages `frozen`, else of the pages now. (Going between the
+    /// two keeps the place in view: TypstControl.)
+    std::optional<std::pair<QString, qsizetype>> sourcePlace(const Frozen* frozen, int page, QPointF at) const;
+    /// ... and where such a place is on them
+    std::optional<typst::PagePlace> pagePlace(const Frozen* frozen, const QString& file, qsizetype position) const;
     bool isFrozen() const { return frozenPages != nullptr; }
     /// ... and the places of its pages are known (till then a tap on them goes by the pages now)
     bool frozenReady() const { return frozenPages && frozenPages->pages; }
@@ -281,7 +287,12 @@ private:
     QPointer<typst::TypesetQueue> queue;
     std::shared_ptr<Frozen> frozenPages;
     /// Of the frozen pages: those of file `name` (its text then: `old`), or nullptr
-    std::shared_ptr<const typst::Typeset> frozenFor(const QString& name, QString* old) const;
+    std::shared_ptr<const typst::Typeset> frozenFor(const QString& name, QString* old) const {
+        return frozenPages ? frozenFor(*frozenPages, name, old) : nullptr;
+    }
+    static std::shared_ptr<const typst::Typeset> frozenFor(const Frozen& f, const QString& name, QString* old);
+    /// The text now of a file of the document (from its folder; "" its main file)
+    QString textNow(const QString& name) const;
     std::optional<typst::PagePlace> frozenSpot() const;
     bool frozenSource(int page, const QPointF& at);
     const quint64 number;
