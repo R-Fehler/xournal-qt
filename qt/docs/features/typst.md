@@ -87,11 +87,15 @@ Review → Read only → Write.
   the snowflake, the tabs), the other shows the same text at the same height: the text nearest the middle of the view is
   found in the source as it is now and on the other pages, also after pages came or went in front of it (where there is
   no text there: the same spot of the same page).
-- **Ctrl+S** saves the notes on the copy and the source.
+- **Ctrl+S** saves the notes on the copy and the source. **Undo** is of the notes, and of the source while its editor
+  has the keys (a tap into it; drawing on the pages gives them back).
+- **PDF only**: the chip's switch hides the source, and the frozen pages are as wide as the window, written on as any
+  PDF with notes; **Source beside** brings it back (only where there is room for both).
 - **Frozen | Now**: the snowflake in the view pill switches straight between the frozen pages and the pages now (Review
   and Write), as long as there is a copy (`typstFrozenButton`).
-- **A strip over a copy** says what it is ("Review copy of main.typ · 28/12/2026 15:40"), with **Source** (back to the
-  source; for a copy opened on its own, from the file manager or the library: "Open the source") and **Resolved**.
+- **A small chip in the top right corner** of a copy's pages says that they are frozen ("Review copy"; its tool tip:
+  of which file, made when), with **PDF only**, **Write** (back to the source; for a copy opened on its own, from the
+  file manager or the library: "Open the source") and **Resolved**, as icons with tool tips.
 - **Resolved**: the copy is done with. Its tab closes, it and its texts leave the list, and a note says it goes to the
   bin, with **Undo**. Ten seconds later (or when the next one is resolved, or the window closes) it is in the system's bin
   (`SystemApps`; where there is none, deleted). The next Review makes a new copy of the pages then.

@@ -21,8 +21,14 @@ Pane {
     readonly property bool beside: areaWidth >= 720
     /// Without room for both: the source is shown, not the pages
     property bool sourceShown: false
-    readonly property bool covers: offered && !beside && sourceShown
-    visible: offered && (beside || sourceShown)
+    /// Review: the frozen pages alone, as wide as the window, as any PDF written on (TypstReviewStrip's switch); the
+    /// source beside them again with it, or when Review ends
+    property bool reviewPdfOnly: false
+    readonly property bool pdfOnly: reviewPdfOnly && app.typst.reviewing
+    // (the keys go to the pages then: undo is of the notes)
+    onPdfOnlyChanged: if (pdfOnly) { if (editor) editor.area.focus = false; app.typst.sourceFocused = false }
+    readonly property bool covers: offered && !pdfOnly && !beside && sourceShown
+    visible: offered && !pdfOnly && (beside || sourceShown)
     /// The source's share of the width, dragged at its edge and remembered for this size class
     readonly property real share: {
         const v = parseFloat(win.layoutChoice("typstSplit"))

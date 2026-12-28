@@ -1321,7 +1321,11 @@ TEST_F(TypstUiTest, reviewFreezesThePagesWhileTheSourceChangesAndIsResolved) {
     EXPECT_EQ(typst().current(), source) << "its source beside them";
     EXPECT_EQ(findItem("docModeButton", true)->property("mode").toString(), "review");
     ASSERT_TRUE(until([&] { return findItem("typstReviewStrip", true) != nullptr; }));
-    EXPECT_TRUE(findItem("typstReviewStripText", true)->property("text").toString().contains("report.typ"));
+    QQuickItem* chip = findItem("typstReviewStrip", true);
+    EXPECT_EQ(findItem("typstReviewStripText", true)->property("text").toString(), "Review copy");
+    EXPECT_LE(chip->height(), 28);
+    nextFrame();
+    EXPECT_GE(sceneRect(chip).left(), sceneRect(find<QQuickItem>("canvas")).center().x()) << "at the right, out of the way";
     QQuickItem* frozenButton = findItem("typstFrozenButton", true);
     ASSERT_NE(frozenButton, nullptr);
     EXPECT_TRUE(frozenButton->property("checked").toBool());
@@ -1333,8 +1337,41 @@ TEST_F(TypstUiTest, reviewFreezesThePagesWhileTheSourceChangesAndIsResolved) {
     setCursor(static_cast<int>(now.indexOf("more of it")));
     ASSERT_TRUE(until([&] { return source->spotPage() == 0; }))
             << "on the frozen pages: their first (on those now it is the second)";
+    // Undo: of the notes on the frozen pages, where the pen was; of the source while it is written
+    DocumentSession& notes = *controller->tabManager().currentSession();
+    const auto strokes = [&] { return notes.getDocument()->getPage(0)->getSelectedLayer()->getElements().size(); };
+    find<QQuickItem>("canvas")->forceActiveFocus();
+    drawStroke(notes, 0);
+    ASSERT_EQ(strokes(), 1u);
+    EXPECT_TRUE(controller->canUndo());
+    controller->undo();
+    EXPECT_EQ(strokes(), 0u) << "the stroke";
+    EXPECT_TRUE(text().startsWith("A new beginning")) << "not the source";
+    controller->redo();
+    EXPECT_EQ(strokes(), 1u);
+    area()->forceActiveFocus();
+    ASSERT_TRUE(typst().sourceFocused());
+    setCursor(0);
+    type("Q");
+    ASSERT_TRUE(text().startsWith("QA new beginning"));
+    controller->undo();
+    EXPECT_TRUE(text().startsWith("A new beginning")) << "the source's last change";
+    EXPECT_EQ(strokes(), 1u);
+    // PDF only: the frozen pages as wide as the window, written on as any PDF; and the source beside them again
+    QQuickItem* panel = findItem("typstPanel", true);
+    ASSERT_NE(panel, nullptr);
+    const qreal split = sceneRect(find<QQuickItem>("canvas")).width();
+    click(findItem("typstReviewPdfOnly", true));
+    ASSERT_TRUE(until([&] { return !panel->isVisible(); }));
+    nextFrame();
+    EXPECT_GT(sceneRect(find<QQuickItem>("canvas")).width(), split + 300) << "the pages take the room";
+    EXPECT_TRUE(typst().reviewing());
+    controller->undo();
+    EXPECT_EQ(strokes(), 0u) << "undo: the notes";
+    controller->redo();
+    click(findItem("typstReviewPdfOnly", true));
+    ASSERT_TRUE(until([&] { return panel->isVisible(); })) << "the source beside them again";
     // Saved: the notes on the frozen pages, and the source
-    drawStroke(*controller->tabManager().currentSession(), 0);
     ASSERT_TRUE(controller->save());
     until([&] { return !controller->anySaving(); }, 20000);
     EXPECT_EQ(readFile(file).rfind("A new beginning", 0), 0u) << "the source too";

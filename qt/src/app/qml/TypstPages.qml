@@ -33,7 +33,7 @@ Item {
             void (pages.canvasItem.contentX, pages.canvasItem.contentY, pages.canvasItem.contentWidth, pages.canvasItem.contentHeight)
             return pages.canvasItem.pageRectToItem(pages.document.spotPage, pages.document.spotRect)
         }
-        visible: pages.panel.offered && placed.width > 0 && placed.height > 0
+        visible: pages.panel.offered && !pages.panel.pdfOnly && placed.width > 0 && placed.height > 0
         x: placed.x - 2
         y: placed.y - 1
         width: placed.width + 4

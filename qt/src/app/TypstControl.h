@@ -66,6 +66,9 @@ class TypstControl final: public QObject {
     Q_PROPERTY(QString reviewOf READ reviewOf NOTIFY currentChanged)
     Q_PROPERTY(QString reviewMade READ reviewMade NOTIFY currentChanged)
     Q_PROPERTY(QString reviewPath READ reviewPath NOTIFY currentChanged)
+    /// The source's editor has the keys (TypstEditor sets it). In review undo goes to the source then, else to the
+    /// notes on the frozen pages.
+    Q_PROPERTY(bool sourceFocused READ sourceFocused WRITE setSourceFocused NOTIFY undoRedoChanged)
 
 public:
     explicit TypstControl(const WindowContext& window, QObject* parent = nullptr);
@@ -107,6 +110,13 @@ public:
     /// library's folder (or next to the main file without a library): its path, "" (message says why)
     Q_INVOKABLE QString copyReviewToLibrary(const QString& path);
     bool reviewing() const;
+    bool sourceFocused() const { return sourceFocusedNow; }
+    void setSourceFocused(bool on) {
+        if (on != sourceFocusedNow) {
+            sourceFocusedNow = on;
+            Q_EMIT undoRedoChanged();
+        }
+    }
     QString reviewOf() const;
     QString reviewMade() const;
     QString reviewPath() const { return QString::fromStdString(currentCopy().string()); }
@@ -177,7 +187,8 @@ private:
     /// one is at the same height in the other; where there is no text, the same spot of the same page)
     void carryPlace(DocumentSession* from, DocumentSession* to);
     QPointer<DocumentSession> lastSession;
-    bool hopping = false;  ///< (a tap leads into another file: the window goes there and back)
+    bool hopping = false;
+    bool sourceFocusedNow = false;  ///< (a tap leads into another file: the window goes there and back)
     bool lockedNow = false;
 };
 

@@ -330,7 +330,10 @@ FocusScope {
             }
 
             property double leftAt: 0
-            onActiveFocusChanged: if (!activeFocus) { leftAt = Date.now(); editor.closeSuggestions() }
+            onActiveFocusChanged: {
+                app.typst.sourceFocused = activeFocus
+                if (!activeFocus) { leftAt = Date.now(); editor.closeSuggestions() }
+            }
 
             readonly property bool plainKeys: !readOnly
             /// The keys that are typing: they come here and not to the window's single keys (the handler below decides

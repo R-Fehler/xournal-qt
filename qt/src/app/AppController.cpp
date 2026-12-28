@@ -4367,7 +4367,14 @@ MarkdownEditor* AppController::undoneMarkdown() const {
 }
 
 TypstDocument* AppController::undoneTypst() const {
-    return typstControl && !editedReference() ? typstControl->current() : nullptr;
+    if (!typstControl || editedReference()) {
+        return nullptr;
+    }
+    // (review: the notes on the frozen pages, unless the source is being written)
+    if (typstControl->reviewing() && !typstControl->sourceFocused()) {
+        return nullptr;
+    }
+    return typstControl->current();
 }
 
 DocumentSession* AppController::undoneSession() const {

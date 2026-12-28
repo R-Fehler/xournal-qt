@@ -684,6 +684,7 @@ ApplicationWindow {
     }
     TypstReviewStrip {
         canvasItem: canvas
+        panel: typstPanel
         z: 2
     }
     TypstPanel {
