@@ -92,12 +92,6 @@ protected:
         view()->getViewController().scrollToPageRect(0, QRectF(0, 0, 400, 400));
         wait(200);
     }
-    /// Window coordinates of a point of page 1 (points)
-    QPoint onPage(double x, double y) const {
-        auto* canvas = find<QQuickItem>("canvas");
-        const QPointF at = view()->pageViewRect(0).topLeft() + QPointF(x, y) * view()->getViewController().zoom();
-        return canvas->mapToScene(at).toPoint();
-    }
     /// A mouse drag through these points of page 1
     void drag(const std::vector<QPointF>& points) {
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, onPage(points.front().x(), points.front().y()));

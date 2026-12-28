@@ -128,12 +128,6 @@ protected:
         QMetaObject::invokeMethod(controller->settingsModel(), "set", Q_ARG(QString, "touchProfile"),
                                   Q_ARG(QVariant, on ? "on" : "off"));
     }
-    void resize(int w, int h) {
-        window->resize(w, h);
-        until([&] { return window->width() == w && window->height() == h; });
-        wait(150);  // (the bindings and the layout follow)
-    }
-    static QRectF sceneRect(QQuickItem* i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); }
 
     /// A finger from the left edge to `to`, at rest before it is lifted (no fling)
     void swipeIn(int to) {

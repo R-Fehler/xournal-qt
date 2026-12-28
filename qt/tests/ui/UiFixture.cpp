@@ -12,8 +12,10 @@
 #include <QSignalSpy>
 #include <QTest>
 
+#include "CanvasView.h"
 #include "EngineSetup.h"
 #include "shell/ImageWorkers.h"
+#include "shell/TabManager.h"
 #include "support/TestSupport.h"
 
 namespace xqt::test {
@@ -118,6 +120,23 @@ QQuickItem* UiFixture::findInScene(const QString& name, bool shown) const {
     return findUnder(root, name, shown);
 }
 
+void UiFixture::walk(QQuickItem* root, const std::function<void(QQuickItem*)>& f) {
+    f(root);
+    for (QQuickItem* c: root->childItems()) {
+        walk(c, f);
+    }
+}
+
+QRectF UiFixture::sceneRect(const QQuickItem* item) {
+    return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+}
+
+QPoint UiFixture::onPage(double x, double y) const {
+    const CanvasView* view = controller->tabManager().currentView();
+    const QPointF at = view->pageViewRect(0).topLeft() + QPointF(x, y) * view->getViewController().zoom();
+    return find<QQuickItem>("canvas")->mapToScene(at).toPoint();
+}
+
 QQuickItem* UiFixture::inLibrarySidebar(const QString& name) {
     QQuickItem* side = findItem("librarySidebar");
     if (!side) {
@@ -146,6 +165,12 @@ void UiFixture::click(QQuickItem* item, Qt::KeyboardModifiers m, Qt::MouseButton
     ASSERT_NE(item, nullptr);
     QTest::mouseClick(window, button, m, item->mapToScene(QPointF(item->width() / 2, item->height() / 2)).toPoint());
     wait(50);  // (no state to wait for: what a click starts differs)
+}
+
+void UiFixture::resize(int w, int h, int settleMs) {
+    window->resize(w, h);
+    until([&] { return window->width() == w && window->height() == h; });
+    wait(settleMs);
 }
 
 void UiFixture::key(Qt::Key k, Qt::KeyboardModifiers m) {

@@ -96,7 +96,6 @@ protected:
         return walk(root);
     }
     QQuickItem* find(const char* name) const { return findIn(window, name); }
-    static QRectF sceneRect(const QQuickItem* i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); }
     xqt::SettingsModel* settings() const { return qobject_cast<xqt::SettingsModel*>(controller->settingsModel()); }
     xqt::DocumentSession* session() const { return controller->tabManager().currentSession(); }
     xqt::CanvasView* presenterView() const { return controller->tabManager().currentView(); }

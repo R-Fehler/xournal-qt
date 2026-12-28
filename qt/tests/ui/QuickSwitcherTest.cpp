@@ -73,11 +73,6 @@ protected:
         fs::copy_file(fs::path(GET_TESTFILE(u8"load/strokes.xopp")), to);
     }
     static QString path(const fs::path& p) { return QString::fromStdString(p.string()); }
-    void resize(int w, int h) {
-        window->resize(w, h);
-        until([&] { return window->width() == w && window->height() == h; });
-        wait(150);
-    }
     bool ctrlP() {
         QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier);
         return ready();

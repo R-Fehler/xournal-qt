@@ -123,21 +123,8 @@ protected:
         ASSERT_EQ(library->searchIndex()->todos().size(), 5u);
     }
 
-    void walk(QQuickItem* i, const std::function<void(QQuickItem*)>& f) const {
-        f(i);
-        for (QQuickItem* c: i->childItems()) {
-            walk(c, f);
-        }
-    }
-    QQuickItem* findItem(const QString& name) const {
-        QQuickItem* found = nullptr;
-        walk(window->contentItem(), [&](QQuickItem* i) {
-            if (!found && i->objectName() == name && i->isVisible()) {
-                found = i;
-            }
-        });
-        return found;
-    }
+    /// (a shown one)
+    QQuickItem* findItem(const QString& name) const { return UiFixture::findItem(name, true); }
     /// The row of the list showing this text (nullptr: none)
     QQuickItem* rowWith(const QString& text) const {
         QQuickItem* found = nullptr;
@@ -152,15 +139,7 @@ protected:
         });
         return found;
     }
-    QQuickItem* childNamed(QQuickItem* in, const QString& name) const {
-        QQuickItem* found = nullptr;
-        walk(in, [&](QQuickItem* c) {
-            if (!found && c->objectName() == name) {
-                found = c;
-            }
-        });
-        return found;
-    }
+    static QQuickItem* childNamed(QQuickItem* in, const QString& name) { return findUnder(in, name); }
     std::vector<std::string> shownTexts() const {
         std::vector<std::string> out;
         for (int i = 0; i < todos->count(); ++i) {
@@ -170,12 +149,6 @@ protected:
     }
     xqt::DocumentSession* current() const { return controller->tabManager().currentSession(); }
     xqt::CanvasView* view() const { return controller->tabManager().currentView(); }
-    /// Window coordinates of a point of page 1 (points)
-    QPoint onPage(double x, double y) const {
-        QQuickItem* canvas = window->findChild<QQuickItem*>("canvas");
-        const QPointF at = view()->pageViewRect(0).topLeft() + QPointF(x, y) * view()->getViewController().zoom();
-        return canvas->mapToScene(at).toPoint();
-    }
     void showTodos() {
         click(inLibrarySidebar("todosPageButton"));
         until([&] { return findItem("todosList") != nullptr; });

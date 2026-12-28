@@ -76,11 +76,7 @@ protected:
 
     xqt::SettingsModel* settings() const { return qobject_cast<xqt::SettingsModel*>(controller->settingsModel()); }
     xqt::ToolboxModel* tools() const { return controller->toolboxModel(); }
-    void resize(int w, int h) {
-        window->resize(w, h);
-        until([&] { return window->width() == w && window->height() == h; });
-        wait(300);  // (the size class, then the plans settle)
-    }
+    void resize(int w, int h) { UiFixture::resize(w, h, 300); }  // (the size class, then the plans settle)
     /// By its objectName: among the window's objects, else in the tree of items (a Repeater's delegates)
     template <typename T = QQuickItem>
     T* find(const QString& name) const {
