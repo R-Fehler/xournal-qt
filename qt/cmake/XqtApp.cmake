@@ -376,6 +376,7 @@ set(XQT_QML_FILES
     src/app/qml/MemosView.qml
     src/app/qml/LinkChip.qml
     src/app/qml/FolderOnlyChip.qml
+    src/app/qml/EmptyPage.qml
     src/app/qml/TodoLists.qml
     src/app/qml/DocumentTodos.qml
     src/app/qml/DueLabel.qml

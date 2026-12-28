@@ -237,32 +237,14 @@ FocusScope {
             }
         }
     }
-    // Nothing there: what comes here
-    ColumnLayout {
-        anchors.centerIn: parent
+    EmptyPage {
+        anchors.verticalCenter: parent.verticalCenter
         visible: view.memos.count === 0
-        width: Math.min(parent.width - 48, 420)
-        spacing: 8
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            source: app.iconUrl("xqt-mic")
-            sourceSize.width: 48
-            sourceSize.height: 48
-            opacity: 0.5
-        }
-        Label {
-            Layout.alignment: Qt.AlignHCenter
-            text: qsTr("No memos yet")
-            font.pixelSize: 18
-        }
-        Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            color: "#5f6368"
-            text: app.audio.available ? qsTr("A memo is a recording that belongs to no page. It is a file in the library's folder Memos.")
-                                      : qsTr("This version of the app cannot record. Recordings in the library's folder Memos are listed here.")
-        }
+        iconName: "xqt-mic"
+        textName: "memosEmpty"
+        text: qsTr("No memos yet")
+        hint: app.audio.available ? qsTr("A memo is a recording that belongs to no page. It is a file in the library's folder Memos.")
+                                  : qsTr("This version of the app cannot record. Recordings in the library's folder Memos are listed here.")
     }
 
     component RowField: TextField {

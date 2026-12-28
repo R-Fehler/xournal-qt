@@ -387,37 +387,17 @@ FocusScope {
     }
 
     // Nothing listed: what comes here (below the field for the first one)
-    ColumnLayout {
-        anchors.horizontalCenter: parent.horizontalCenter
+    EmptyPage {
+        readonly property bool none: view.todos.total + app.todoLists.total === 0
         y: Math.max(parent.height / 2 - height / 2, list.y + (list.headerItem ? list.headerItem.height : 0) + 24)
         visible: list.count === 0 && app.todoLists.count === 0 && y + height < parent.height
-        spacing: 10
-        width: Math.min(parent.width - 40, 460)
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            source: app.iconUrl("xqt-list-todo")
-            sourceSize.width: 56; sourceSize.height: 56
-            opacity: 0.5
-        }
-        Label {
-            objectName: "todosEmpty"
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pixelSize: 16
-            color: "#5f6368"
-            text: view.todos.total + app.todoLists.total > 0 ? qsTr("No to-dos match") : qsTr("No to-dos yet")
-        }
-        Label {
-            visible: view.todos.total + app.todoLists.total === 0
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            color: "#80868b"
-            text: view.todos.collectAll
-                  ? qsTr("Write them here. Check box lines of Markdown (- [ ] …) in notes, sticky notes and Markdown files are listed, too.")
-                  : qsTr("Write them here. Lines like “- [ ] %1 call the lab 📅 2026-10-12” in Markdown boxes, sticky notes and "
-                         + "Markdown files are listed, too (Settings → To-dos).").arg(view.todos.marker)
-        }
+        iconName: "xqt-list-todo"
+        textName: "todosEmpty"
+        text: none ? qsTr("No to-dos yet") : qsTr("No to-dos match")
+        hint: !none ? ""
+              : view.todos.collectAll
+              ? qsTr("Write them here. Check box lines of Markdown (- [ ] …) in notes, sticky notes and Markdown files are listed, too.")
+              : qsTr("Write them here. Lines like “- [ ] %1 call the lab 📅 2026-10-12” in Markdown boxes, sticky notes and "
+                     + "Markdown files are listed, too (Settings → To-dos).").arg(view.todos.marker)
     }
 }

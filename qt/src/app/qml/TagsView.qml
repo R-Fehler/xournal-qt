@@ -149,35 +149,14 @@ FocusScope {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
+    EmptyPage {
+        anchors.verticalCenter: parent.verticalCenter
         visible: list.count === 0
-        spacing: 10
-        width: Math.min(parent.width - 40, 460)
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            source: app.iconUrl("xqt-tag")
-            sourceSize.width: 56; sourceSize.height: 56
-            opacity: 0.5
-        }
-        Label {
-            objectName: "tagsEmpty"
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pixelSize: 16
-            color: "#5f6368"
-            text: view.tags.query !== "" || app.library.favouritesOnly || view.tags.folderOnly ? qsTr("No tags match")
-                                                                                              : qsTr("No tags yet")
-        }
-        Label {
-            visible: view.tags.query === "" && !app.library.favouritesOnly
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            color: "#80868b"
-            text: qsTr("Type #tag in a document's text, a Markdown box or a sticky note (#course/math for a tag inside "
-                       + "another), or give a PDF tags with \"Tags…\" in its menu. Keywords of PDFs are tags too.")
-        }
+        iconName: "xqt-tag"
+        textName: "tagsEmpty"
+        text: view.tags.query !== "" || app.library.favouritesOnly || view.tags.folderOnly ? qsTr("No tags match") : qsTr("No tags yet")
+        hint: view.tags.query !== "" || app.library.favouritesOnly
+              ? "" : qsTr("Type #tag in a document's text, a Markdown box or a sticky note (#course/math for a tag inside "
+                          + "another), or give a PDF tags with \"Tags…\" in its menu. Keywords of PDFs are tags too.")
     }
 }
