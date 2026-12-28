@@ -99,6 +99,16 @@ Item {
                         }
                     }
                     IconButton {
+                        objectName: "typstReviewResolve" + row.index
+                        iconName: "xqt-check-circle"
+                        implicitWidth: 36
+                        implicitHeight: 36
+                        icon.width: 18
+                        icon.height: 18
+                        tip: qsTr("Resolved: to the bin")
+                        onClicked: app.typst.resolveReview(row.modelData.path)
+                    }
+                    IconButton {
                         objectName: "typstReviewMenu" + row.index
                         iconName: "xqt-more"
                         implicitWidth: 36
@@ -138,12 +148,7 @@ Item {
                         icon.source: app.iconUrl("xqt-folder")
                         onTriggered: app.showInFileManager(row.modelData.path)
                     }
-                    AdaptiveMenuItem {
-                        objectName: "typstReviewDelete"
-                        text: qsTr("Delete")
-                        icon.source: app.iconUrl("xqt-delete")
-                        onTriggered: app.typst.deleteReview(row.modelData.path)
-                    }
+
                 }
             }
         }

@@ -37,6 +37,7 @@
 #include "session/DocumentSession.h"
 #include "session/HybridPdf.h"
 #include "session/TextFile.h"
+#include "shell/SystemApps.h"
 #include "shell/TabManager.h"
 #include "undo/InsertUndoAction.h"
 #include "undo/UndoRedoHandler.h"
@@ -59,6 +60,18 @@ using xqt::test::readFile;
 using xqt::test::writeFile;
 
 namespace {
+namespace {
+struct Bin: xqt::SystemApps {
+    std::vector<QString> got;
+    bool moveToTrash(const QString& path) override {
+        got.push_back(QFileInfo(path).fileName());
+        std::error_code ec;
+        fs::remove_all(fs::path(path.toStdString()), ec);
+        return true;
+    }
+};
+}  // namespace
+
 class TypstUiTest: public xqt::test::UiFixture {
 protected:
     void SetUp() override {
@@ -684,12 +697,27 @@ TEST_F(TypstRealUiTest, aProjectWithPackages) {
                     m["line"].toInt(), qPrintable(m["message"].toString()));
     }
     std::printf("pages: %zu, a part of: '%s'\n", pages(), qPrintable(document()->mainName()));
-    QElapsedTimer review;
-    review.start();
-    const QString copy = typst().makeReviewCopy();
-    std::printf("review copy: %lld ms, %s, with the marker: %d, %lld bytes\n", static_cast<long long>(review.elapsed()),
-                qPrintable(copy), HybridPdf::isHybrid(copy.toStdString()), static_cast<long long>(QFileInfo(copy).size()));
-    QFile::remove(copy);
+    // Review on it: frozen pages, their places found through its texts (nothing of it is left in the project after)
+    const fs::path reviews = fs::path(project.toStdString()).parent_path() / ".review";
+    const bool hadReviews = fs::exists(reviews);
+    Bin bin;
+    xqt::SystemApps::setInstance(&bin);
+    QElapsedTimer took;
+    took.start();
+    ASSERT_TRUE(typst().enterReview());
+    std::printf("review copy: %lld ms\n", static_cast<long long>(took.elapsed()));
+    TypstDocument* d = document();
+    ASSERT_TRUE(until([&] { return d->isFrozen(); }, 120000));
+    const int at = static_cast<int>(text().size() / 2);
+    setCursor(at);
+    EXPECT_TRUE(until([&] { return d->spotPage() >= 0; }, 120000)) << "the cursor's place on the frozen pages";
+    std::printf("frozen spot: page %d, %lld ms\n", d->spotPage(), static_cast<long long>(took.elapsed()));
+    ASSERT_TRUE(typst().resolveReview(typst().reviewPath()));
+    closeApp();
+    xqt::SystemApps::setInstance(nullptr);
+    if (!hadReviews) {
+        fs::remove_all(reviews);
+    }
 }
 
 TEST_F(TypstUiTest, anIncludedFileShowsThePagesOfItsDocument) {
@@ -833,6 +861,34 @@ TEST_F(TypstRealUiTest, theReportIsShownAndItsPlacesAreFoundBothWays) {
                 << word.toStdString() << " is at " << from << ", the cursor went to " << cursor();
     }
     EXPECT_GE(back, 1) << "one of them is on a page further back";
+}
+
+TEST_F(TypstRealUiTest, theFrozenPagesOfAReviewLeadToTheTextAsItIsNow) {
+    Bin bin;
+    xqt::SystemApps::setInstance(&bin);
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return !document()->pending(); }, 30000));
+    ASSERT_EQ(document()->state(), "ok");
+    TypstDocument* d = document();
+    setCursor(static_cast<int>(text().lastIndexOf("Evaluation")) + 1);
+    wait(300);  // (its place found)
+    ASSERT_GE(d->spotPage(), 1) << "a page further back";
+    const int page = d->spotPage();
+    ASSERT_TRUE(typst().enterReview());
+    ASSERT_TRUE(until([&] { return d->isFrozen() && d->spotPage() == page; }, 30000)) << "on the frozen pages";
+    // Two pages more in front: on the pages now it is two further back, on the frozen ones where it was
+    area()->setProperty("text", "#pagebreak()\n#pagebreak()\n" + text());
+    const int now = static_cast<int>(text().lastIndexOf("Evaluation"));
+    setCursor(now + 1);
+    wait(300);
+    EXPECT_EQ(d->spotPage(), page);
+    const QRectF box = d->spotRect();
+    QSignalSpy cursorTo(d, &TypstDocument::cursorRequested);
+    ASSERT_TRUE(d->goToSource(page, box.center()));
+    ASSERT_EQ(cursorTo.size(), 1);
+    EXPECT_LE(std::abs(cursorTo.at(0).at(0).toInt() - now), 12) << "a tap there: in the text now";
+    closeApp();
+    xqt::SystemApps::setInstance(nullptr);
 }
 
 TEST_F(TypstRealUiTest, anErrorOfTheCompilerIsAtItsPlace) {
@@ -1135,9 +1191,13 @@ TEST_F(TypstUiTest, reviewCopiesAreMadeListedOpenedCopiedAndDeleted) {
     ASSERT_TRUE(until([&] { return findItem("typstReview0", true) != nullptr; }));
     std::vector<fs::path> copies;
     for (const auto& e: fs::directory_iterator(folder)) {
-        copies.push_back(e.path());
+        if (e.path().extension() == ".pdf") {
+            copies.push_back(e.path());
+        }
     }
     ASSERT_EQ(copies.size(), 1u);
+    EXPECT_TRUE(fs::exists(fs::path(copies[0]).replace_extension(".source") / "report.typ"))
+            << "the texts it was made of, for the way to the source later";
     const std::string name = copies[0].filename().string();
     EXPECT_TRUE(name.starts_with("report 20") && name.ends_with(".pdf")) << name;
     EXPECT_TRUE(HybridPdf::isHybrid(copies[0])) << "a PDF with notes, to be saved into itself";
@@ -1153,7 +1213,8 @@ TEST_F(TypstUiTest, reviewCopiesAreMadeListedOpenedCopiedAndDeleted) {
     EXPECT_TRUE(fs::exists(copied.toStdString()));
     // Opened: a tab of its own, to write on
     ASSERT_TRUE(controller->openPath(first));
-    ASSERT_TRUE(until([&] { return typst().current() == nullptr; })) << "a PDF, not the source";
+    ASSERT_TRUE(until([&] { return typst().reviewing(); })) << "the frozen pages, with the source beside them";
+    EXPECT_EQ(typst().current(), source);
     EXPECT_EQ(controller->tabManager().currentSession()->getDocument()->getPageCount(), 2u) << "its pages";
     // Written on and saved: into itself, without a dialog
     EXPECT_TRUE(controller->savesWithoutDialog());
@@ -1171,8 +1232,84 @@ TEST_F(TypstUiTest, reviewCopiesAreMadeListedOpenedCopiedAndDeleted) {
     }
     EXPECT_TRUE(written) << "it says that it was written on";
     const QString second = typst().reviews().at(1).toMap().value("path").toString();
-    EXPECT_TRUE(typst().deleteReview(second));
+    EXPECT_TRUE(typst().resolveReview(second));
     EXPECT_EQ(typst().reviews().size(), 1);
+    EXPECT_TRUE(typst().restoreReview()) << "Undo";
+    EXPECT_EQ(typst().reviews().size(), 2);
+}
+
+
+TEST_F(TypstUiTest, reviewFreezesThePagesWhileTheSourceChangesAndIsResolved) {
+    Bin bin;
+    xqt::SystemApps::setInstance(&bin);
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    TypstDocument* source = document();
+    const int sourceTab = controller->tabManager().currentIndex();
+    // The mode switcher: Write → Review, a copy made as there is none, next to the source's tab
+    QQuickItem* mode = findItem("docModeButton", true);
+    ASSERT_NE(mode, nullptr);
+    EXPECT_EQ(findItem("docModeButton", true)->property("mode").toString(), "write");
+    click(mode);
+    ASSERT_TRUE(until([&] { return typst().reviewing(); })) << "the frozen pages";
+    EXPECT_EQ(controller->tabManager().currentIndex(), sourceTab + 1);
+    EXPECT_EQ(typst().current(), source) << "its source beside them";
+    EXPECT_EQ(findItem("docModeButton", true)->property("mode").toString(), "review");
+    ASSERT_TRUE(until([&] { return findItem("typstReviewStrip", true) != nullptr; }));
+    EXPECT_TRUE(findItem("typstReviewStripText", true)->property("text").toString().contains("report.typ"));
+    QQuickItem* frozenButton = findItem("typstFrozenButton", true);
+    ASSERT_NE(frozenButton, nullptr);
+    EXPECT_TRUE(frozenButton->property("checked").toBool());
+    ASSERT_TRUE(until([&] { return source->isFrozen(); }));
+    // The source changes: a page in front of it. The frozen pages stay; their places are found in the text now.
+    area()->setProperty("text", "A new beginning\n#pagebreak()\nFirst page\nmore of it\n#pagebreak()\nSecond page\n");
+    EXPECT_EQ(controller->tabManager().currentSession()->getDocument()->getPageCount(), 2u) << "frozen";
+    const QString now = text();
+    setCursor(static_cast<int>(now.indexOf("more of it")));
+    ASSERT_TRUE(until([&] { return source->spotPage() == 0; }))
+            << "on the frozen pages: their first (on those now it is the second)";
+    // Saved: the notes on the frozen pages, and the source
+    drawStroke(*controller->tabManager().currentSession(), 0);
+    ASSERT_TRUE(controller->save());
+    until([&] { return !controller->anySaving(); }, 20000);
+    EXPECT_EQ(readFile(file).rfind("A new beginning", 0), 0u) << "the source too";
+    QSignalSpy cursorTo(source, &TypstDocument::cursorRequested);
+    ASSERT_TRUE(source->goToSource(1, QPointF(80, 90)));
+    ASSERT_EQ(cursorTo.size(), 1);
+    // (the fake's second page begins where the page break's line ends)
+    EXPECT_EQ(cursorTo.at(0).at(0).toInt(), now.indexOf("\nSecond page")) << "a tap on the frozen pages, in the text now";
+    // Back: Review → Read → Write, the source's tab
+    click(mode);
+    ASSERT_TRUE(until([&] {
+        return findItem("docModeButton", true)->property("mode").toString() == "read";
+    }));
+    click(mode);
+    ASSERT_TRUE(until([&] { return controller->tabManager().currentIndex() == sourceTab && !typst().reviewing(); }));
+    EXPECT_FALSE(source->isFrozen()) << "the pages now again";
+    // The pill's switch: to the frozen pages, at once
+    frozenButton = findItem("typstFrozenButton", true);
+    ASSERT_NE(frozenButton, nullptr) << "there is a review copy";
+    click(frozenButton);
+    ASSERT_TRUE(until([&] { return typst().reviewing(); }));
+    // Resolved: the tab closes, the copy leaves the list; Undo brings it back
+    const QString copy = typst().reviewPath();
+    click(findItem("typstReviewResolved", true));
+    ASSERT_TRUE(until([&] { return controller->tabManager().currentIndex() == sourceTab && !typst().reviewing(); }));
+    EXPECT_TRUE(typst().reviews().isEmpty());
+    EXPECT_FALSE(QFileInfo::exists(copy));
+    EXPECT_TRUE(typst().restoreReview());
+    EXPECT_TRUE(QFileInfo::exists(copy));
+    ASSERT_EQ(typst().reviews().size(), 1);
+    // Resolved for good: it goes to the bin (with its texts), when the next is resolved at the latest
+    ASSERT_TRUE(typst().resolveReview(copy));
+    const QString other = typst().makeReviewCopy();
+    ASSERT_FALSE(other.isEmpty());
+    ASSERT_TRUE(typst().resolveReview(other));
+    EXPECT_EQ(bin.got.size(), 2u) << "the first copy and its texts";
+    EXPECT_EQ(std::count_if(bin.got.begin(), bin.got.end(), [](const QString& n) { return n.endsWith(".pdf"); }), 1);
+    closeApp();
+    EXPECT_EQ(bin.got.size(), 4u) << "the last, when the window closes";
+    xqt::SystemApps::setInstance(nullptr);
 }
 
 TEST_F(TypstUiTest, aReviewCopyIsComparedBesideThePagesNow) {

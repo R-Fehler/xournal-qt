@@ -23,6 +23,7 @@
 #include <QTimer>
 #include <QVariantList>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -190,6 +191,22 @@ public:
     /// The window's read-only switch changed.
     void setLocked(bool on);
 
+    /// Review (qt/docs/features/typst.md, "Review"): the window shows a review copy of the document, frozen pages,
+    /// in place of the pages now. The cursor's place, a tap on a page and the scrolling to the cursor go to them: made
+    /// of the texts the copy was made of (`sources`, by their names from the document's folder, "" its main file),
+    /// whose places are found in the texts as they are now (typst::TextMap).
+    struct Frozen {
+        std::shared_ptr<const typst::Typeset> pages;  ///< (nullptr: still being made)
+        std::map<QString, QString> sources;
+        QPointer<DocumentSession> session;            ///< the copy's tab
+        std::function<bool(int page, const QRectF& box)> visible;
+        /// (each file's places, once asked for)
+        mutable std::map<QString, std::shared_ptr<const typst::Typeset>> files;
+    };
+    /// nullptr: the pages now again
+    void setFrozen(std::shared_ptr<Frozen> frozen);
+    bool isFrozen() const { return frozenPages != nullptr; }
+
     /// A result of the queue for this document.
     void take(const typst::TypesetQueue::Done& done);
     /// The last good result (nullptr: none), and whether it is of the text as it is now.
@@ -260,6 +277,11 @@ private:
 
     QPointer<DocumentSession> shown;
     QPointer<typst::TypesetQueue> queue;
+    std::shared_ptr<Frozen> frozenPages;
+    /// Of the frozen pages: those of file `name` (its text then: `old`), or nullptr
+    std::shared_ptr<const typst::Typeset> frozenFor(const QString& name, QString* old) const;
+    std::optional<typst::PagePlace> frozenSpot() const;
+    bool frozenSource(int page, const QPointF& at);
     const quint64 number;
     QPointer<QTextDocument> editor;
     QPointer<typst::TypstHighlighter> highlighter;

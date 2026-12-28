@@ -3187,6 +3187,14 @@ bool AppController::startSave(SaveWay way, const fs::path& target, std::function
     if (!s) {
         return false;
     }
+    // Review of a Typst document (qt/docs/features/typst.md, "Review"): the source written beside the frozen pages is
+    // saved with the notes on them
+    if (way == SaveWay::Save && !document && typstControl->reviewing()) {
+        if (TypstDocument* d = typstControl->current(); d && d->session() && d->session() != s &&
+                                                         d->session()->isModified()) {
+            startSave(SaveWay::Save, {}, {}, d->session());
+        }
+    }
     if (s->textFile() && !s->hasFilePath() && way != SaveWay::Save) {
         return false;  // (a text file is saved as itself: no other name, no hybrid PDF, no .xopp)
     }

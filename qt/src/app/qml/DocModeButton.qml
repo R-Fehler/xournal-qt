@@ -6,7 +6,8 @@ import QtQuick
 
 IconButton {
     readonly property string mode: win.modes.docMode
-    iconName: mode === "ink" ? "xopp-tool-pencil" : mode === "text" ? "xqt-page-text" : "xqt-eye"
+    iconName: mode === "ink" ? "xopp-tool-pencil" : mode === "text" || mode === "write" ? "xqt-page-text"
+            : mode === "review" ? "xqt-file-pen" : "xqt-eye"
     label: win.modes.docModeName(mode)
     tip: qsTr("%1: a tap, the next mode (also the Zen dot held)").arg(win.modes.docModeName(mode))
     implicitWidth: 40; implicitHeight: 40

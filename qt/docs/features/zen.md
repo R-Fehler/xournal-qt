@@ -52,7 +52,8 @@ of tools for each mode ([toolbox.md](toolbox.md), "A set for each mode"). Not wh
 is not offered (the home screen, the replay, a file that is only shown).
 
 A **text file** (`.md`, `.txt`) has no ink: it is written (text) or read only, and the switcher goes from one to the
-other.
+other. A **Typst file** has its own three: write (blue), review (frozen pages to write on; red) and read only
+([typst.md](typst.md), "Review").
 
 In Zen the dot takes the mode's color, and holding it goes to the next mode; the mode's name shows above the dot for a
 moment (`zenDotModeName`). A tap still opens the dot's pill.

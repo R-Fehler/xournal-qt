@@ -84,10 +84,23 @@ Item {
     readonly property bool docModeOffered: readOnlyOffered
     /// "ink" (the pen and the tools), "text" (Markdown written on the page, formatted while typing) or "read" (read
     /// only: nothing changes, the edges turn the pages). A text file has no ink: text or read
-    readonly property string docMode: readOnlyOn || (win.textDoc && !app.textEditable) ? "read"
+    /// A Typst file, or a review copy of one with its source open (qt/docs/features/typst.md, "Review"): its own
+    /// modes, "write" (the source and the pages now), "review" (the pages of a review copy, frozen, to write on; the
+    /// source beside them) and "read"
+    readonly property bool typstModes: app.typst.current !== null
+    readonly property string docMode: typstModes ? (readOnlyOn ? "read" : app.typst.reviewing ? "review" : "write")
+                                      : readOnlyOn || (win.textDoc && !app.textEditable) ? "read"
                                       : win.textDoc || app.markdownOnPage ? "text" : "ink"
+    /// The tool set of the mode (ToolboxModel: ink, text, read): Typst's write has that of text, its review that of ink
+    readonly property string toolMode: docMode === "write" ? "text" : docMode === "review" ? "ink" : docMode
     function setDocMode(m) {
         if (!docModeOffered || m === docMode) return
+        if (typstModes) {
+            readOnly = m === "read"
+            if (m === "review") app.typst.enterReview()
+            else if (m === "write" && app.typst.reviewing) app.typst.showSource()
+            return
+        }
         if (m === "read") {
             if (app.markdownOnPage) app.endMarkdownOnPage()
             readOnly = true
@@ -107,15 +120,27 @@ Item {
     }
     /// ink → text → read → ink, in a text file text → read → text (the switcher, the Zen dot held)
     function cycleDocMode() {
+        if (typstModes) {
+            setDocMode(docMode === "write" ? "review" : docMode === "review" ? "read" : "write")
+            return
+        }
         setDocMode(docMode === "ink" ? "text" : docMode === "text" ? "read" : win.textDoc ? "text" : "ink")
     }
     /// Its color: a light hue for a pill's background, a strong one for a mark (ink warm, text blue, read none)
-    function docModeTint(m) { return m === "ink" ? "#f2fdeceb" : m === "text" ? "#f2e4eefc" : "#f2fafafa" }
-    function docModeColor(m) { return m === "ink" ? "#d6342c" : m === "text" ? "#1d5fd1" : "#5f6368" }
+    /// (Typst: write as text, blue; review as ink on paper, warm)
+    function docModeTint(m) {
+        return m === "ink" || m === "review" ? "#f2fdeceb" : m === "text" || m === "write" ? "#f2e4eefc" : "#f2fafafa"
+    }
+    function docModeColor(m) {
+        return m === "ink" || m === "review" ? "#d6342c" : m === "text" || m === "write" ? "#1d5fd1" : "#5f6368"
+    }
     /// (its edge on a pill: the strong color, half see-through; read only: the pill's usual edge)
-    function docModeEdge(m) { return m === "ink" ? "#73d6342c" : m === "text" ? "#731d5fd1" : "#40000000" }
+    function docModeEdge(m) {
+        return m === "ink" || m === "review" ? "#73d6342c" : m === "text" || m === "write" ? "#731d5fd1" : "#40000000"
+    }
     function docModeName(m) {
-        return m === "ink" ? qsTr("Ink") : m === "text" ? qsTr("Text on the page") : qsTr("Read only")
+        return m === "ink" ? qsTr("Ink") : m === "text" ? qsTr("Text on the page") : m === "write" ? qsTr("Write")
+             : m === "review" ? qsTr("Review") : qsTr("Read only")
     }
     /// The document's timeline is replayed (qt/docs/features/timeline.md): the page as of a moment and the play bar at
     /// the bottom, read-only; no tools (as reading), the play bar's keys. The command bar and the phone's dock are put

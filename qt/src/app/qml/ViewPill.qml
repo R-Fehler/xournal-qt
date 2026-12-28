@@ -94,6 +94,21 @@ Pane {
             objectName: "docModeButton"
             visible: win.modes.docModeOffered  // (also in the narrowest pill: the one way out of read only)
         }
+        // Typst (qt/docs/features/typst.md, "Review"): between the frozen pages of the newest review copy and the pages
+        // now, while there is a copy
+        IconButton {
+            objectName: "typstFrozenButton"
+            visible: win.modes.typstModes && !win.modes.readOnlyOn
+                     && (app.typst.reviewing || app.typst.reviews.length > 0)
+            iconName: "xqt-snowflake"
+            checked: app.typst.reviewing
+            label: app.typst.reviewing ? qsTr("Frozen") : qsTr("Now")
+            tip: app.typst.reviewing ? qsTr("Frozen pages of a review copy: a tap, the pages now")
+                                     : qsTr("The pages now: a tap, the frozen pages of the newest review copy")
+            implicitWidth: 40; implicitHeight: 40
+            icon.width: 20; icon.height: 20
+            onClicked: app.typst.reviewing ? app.typst.showSource() : app.typst.enterReview()
+        }
         // A .md: its source, in colours, or formatted (qt/docs/features/md-editor.md, "The source"): beside the mode, as it
         // is for writing and for read only alike
         IconButton {

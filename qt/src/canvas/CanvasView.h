@@ -194,6 +194,9 @@ public:
     /// Upright again (the double tap, the fits, the chip): about a point of the screen, or the middle
     void resetRotation(std::optional<QPointF> screenAnchor = std::nullopt);
     bool isReadingOnly() const { return readingOnly || replaying; }
+    /// The pages are a review copy of a Typst document whose source is open beside them (qt/docs/features/typst.md,
+    /// "Review"): a tap that no tool takes (the hand, Ctrl + click) goes to the source, as on the pages of a .typ
+    void setSourceLinked(bool on) { sourceLinked = on; }
     /// A text file (a .md, a .txt) shown for reading only: a page's text is one element there, so nothing selects
     /// elements (lifted out of its page, the text would be missing from the file for as long); the select tools are the
     /// hand. Its text is selected as PDF text is, to copy it (textSelection)
@@ -768,6 +771,7 @@ private:
     std::vector<std::unique_ptr<CanvasPage>> pages;
     bool shown = false;
     bool readingOnly = false;
+    bool sourceLinked = false;
     double edgeTapWidth = 0;
     bool replaying = false;
     std::shared_ptr<TimelineReplay> replayState;  ///< (render threads ask it for the filter, under replayMutex)

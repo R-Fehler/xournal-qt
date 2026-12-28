@@ -63,22 +63,48 @@ takes less than a millisecond in a thesis of 150 pages; each question may take a
 - **Paste (Ctrl+V)**: a copied picture (a screenshot, from a browser) is saved as `figures/pasted-<date>-<time>.png` and
   written as a figure; copied picture files are copied as above. A copied text is pasted as text.
 
-## Review copies
-The `.typ` files stay what counts; a review copy is the pages as they were at a moment, to write on and to compare with
-later. In the sidebar's **Review copies** tab (only for Typst files):
+## Review
+Revising as on paper: the pages frozen, notes written on them, the source changed with the notes in sight
+(the author, 2026-12-28). The `.typ` files stay what counts.
+
+**Three modes** in a Typst file, on the mode switcher ([zen.md](zen.md), "The mode switcher"): **Write** (the source and
+the pages now; blue), **Review** (frozen pages to write on, the source beside them; red, as ink) and **Read only**. Write →
+Review → Read only → Write.
+
+- **Review** shows the **newest review copy**; where there is none, one is made of the pages now. It is a tab of its own,
+  next to the source's, so its notes are saved, undone and closed as in any PDF; the source panel beside it is the
+  document's source, written on as in Write.
+- **The frozen pages do not change** while the source does: the pages are made again in the background (for the errors
+  and the source's own tab), not shown there.
+- **The way between them stays exact** after the source changed: each copy keeps the texts it was made of (the `.typ`
+  files and the bibliography, in `<copy>.source/` next to it), whose pages are made once more when it is opened. The
+  cursor's place is marked on the frozen pages, and a tap on them (with the hand, or Ctrl + click; the pen writes) goes
+  to the source; between the texts then and now places are found line by line (`typst/TextMap.h`: lines that stayed,
+  the same beginning or end of a changed line). Also in a chapter (`#include`d file) and from one file to another.
+- **Ctrl+S** saves the notes on the copy and the source.
+- **Frozen | Now**: the snowflake in the view pill switches straight between the frozen pages and the pages now (Review
+  and Write), as long as there is a copy (`typstFrozenButton`).
+- **A strip over a copy** says what it is ("Review copy of main.typ · 28/12/2026 15:40"), with **Source** (back to the
+  source; for a copy opened on its own, from the file manager or the library: "Open the source") and **Resolved**.
+- **Resolved**: the copy is done with. Its tab closes, it and its texts leave the list, and a note says it goes to the
+  bin, with **Undo**. Ten seconds later (or when the next one is resolved, or the window closes) it is in the system's bin
+  (`SystemApps`; where there is none, deleted). The next Review makes a new copy of the pages then.
+
+### Review copies
+A review copy is the pages as they were at a moment. In the sidebar's **Review copies** tab (only for Typst files):
 - **Make a review copy**: the pages as they are now (with an error: the last pages without one, and it says so) become a
   PDF in the hidden folder `.review` next to the document's main file, named by it and the time: `main 2026-12-28
   15.40.pdf` (twice in a minute: `… (2).pdf`). It is a **PDF with notes** from the start ([hybrid-pdf.md](hybrid-pdf.md)):
   written on, Ctrl+S saves into it without asking where, the notes stay editable here and other PDF apps show them.
-- The list: the newest first, each with its time and "With notes" once it was saved after it was made. **A tap opens it**
-  as a tab of its own, to write on.
+- The list: the newest first, each with its time and "With notes" once it was saved after it was made. **A tap opens
+  it**, frozen pages as in Review. ✓ beside it: **Resolved**.
 - Its menu (⋮, a right click, or a finger held on it):
   - **Compare with the pages now**: it opens beside the current pages as the tab's reference
     ([reference-view.md](reference-view.md)): the old pages with their notes on one side, the new ones on the other,
     scrolled together if wanted.
   - **Copy to the library**: a copy with its notes, by the same name, next to the main file if that is in the library
     (else into the library's folder), where it is found as a document of its own.
-  - **Show in the file manager**, **Delete** (to the system's bin where there is one).
+  - **Show in the file manager**.
 - Not yet: the changes between two copies marked on the pages.
 
 ## The pages
@@ -225,7 +251,8 @@ screen; 250 ms of it are the pause:
       keyboard's own suggestions arrive once.
 - [ ] A tap with a finger and with the pen on the pages puts the cursor there; scrolling and pinching do not.
 - [ ] A laptop on battery: typing in a long document (fans, heat).
-- [ ] Review copies: make one, write on it with the pen, save; compare it beside the pages after a change.
+- [ ] Review: write notes on the frozen pages with the pen, change the source, tap the notes' places (hand tool, Ctrl +
+  click); Frozen | Now; Resolved and Undo.
 
 ## Decisions for the author
 1. **Ship the library in the Linux packages?** 50 MB, 15 MB in the package; it makes the whole package GPL version 3

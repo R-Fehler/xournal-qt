@@ -419,7 +419,7 @@ ApplicationWindow {
         // (a phone upright: undo and redo are the pill over the page, DockPills)
         // (read only: nothing to undo)
         headShown: !win.layout.dockPills && win.modes.docMode !== "read"
-        mode: win.modes.docMode
+        mode: win.modes.toolMode
         // (the phone's dock: "+" at the end of its items, the room goes to the tools)
         addInline: win.layout.toolboxInDock
         peer: topBarPane
@@ -498,7 +498,7 @@ ApplicationWindow {
         id: topBarPane
         bar: "top"
         edge: "top"
-        mode: win.modes.docMode
+        mode: win.modes.toolMode
         peer: toolboxPane
         /// In a text document: inside the format bar's row (that row scrolls), as long as its items
         readonly property bool inline: win.layout.toolsInFormatBar && !win.layout.phoneChrome
@@ -680,6 +680,10 @@ ApplicationWindow {
         id: typstPages
         canvasItem: canvas
         panel: typstPanel
+        z: 2
+    }
+    TypstReviewStrip {
+        canvasItem: canvas
         z: 2
     }
     TypstPanel {

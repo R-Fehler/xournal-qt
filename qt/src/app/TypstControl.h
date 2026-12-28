@@ -15,9 +15,11 @@
 
 #include <QAbstractListModel>
 #include <QObject>
+#include <QTimer>
 #include <QQuickTextDocument>
 #include <QUrl>
 #include <QVariantMap>
+#include <map>
 #include <memory>
 #include <vector>
 
@@ -56,6 +58,14 @@ class TypstControl final: public QObject {
     /// The review copies of the current file's document, the newest first (qt/docs/features/typst.md, "Review
     /// copies"): path, name, made (the time, as text), notes (written on)
     Q_PROPERTY(QVariantList reviews READ reviews NOTIFY reviewsChanged)
+    /// Review (qt/docs/features/typst.md, "Review"): the current tab is a review copy, its pages frozen, and its
+    /// document's source is open in another tab: `current` is that, the cursor and taps go to the copy's pages
+    Q_PROPERTY(bool reviewing READ reviewing NOTIFY currentChanged)
+    /// The current tab is a review copy (of a document open or not): the name of its main file ("": it is none), and
+    /// when it was made (as text)
+    Q_PROPERTY(QString reviewOf READ reviewOf NOTIFY currentChanged)
+    Q_PROPERTY(QString reviewMade READ reviewMade NOTIFY currentChanged)
+    Q_PROPERTY(QString reviewPath READ reviewPath NOTIFY currentChanged)
 
 public:
     explicit TypstControl(const WindowContext& window, QObject* parent = nullptr);
@@ -96,8 +106,19 @@ public:
     /// A copy of a review copy, notes and all, next to the document's main file if that is in the library, else in the
     /// library's folder (or next to the main file without a library): its path, "" (message says why)
     Q_INVOKABLE QString copyReviewToLibrary(const QString& path);
-    /// The review copy goes (to the system's bin where there is one)
-    Q_INVOKABLE bool deleteReview(const QString& path);
+    bool reviewing() const;
+    QString reviewOf() const;
+    QString reviewMade() const;
+    QString reviewPath() const { return QString::fromStdString(currentCopy().string()); }
+    /// Review: the newest review copy of the current document (one made now if there is none) in its tab, next to
+    /// the source's. False: there are no pages to freeze (message says why).
+    Q_INVOKABLE bool enterReview();
+    /// Back to the source's tab (opened if it is not: from a copy opened on its own)
+    Q_INVOKABLE bool showSource();
+    /// The copy is resolved: its tab closes, it and its texts go to the bin; the window is told (resolvedReview) so it
+    /// can offer to bring it back (restoreReview)
+    Q_INVOKABLE bool resolveReview(const QString& path);
+    Q_INVOKABLE bool restoreReview();
     /// Write the current document as a PDF. Said in `message` how it went. Off the UI thread.
     Q_INVOKABLE void exportPdf(const QUrl& target);
 
@@ -115,9 +136,24 @@ Q_SIGNALS:
 
     /// Open this file of the document's folder in the window
     void fileRequested(const QString& path);
+    /// A review copy was resolved: it goes to the bin (`inBin`; where there is none: it is deleted) in a few seconds,
+    /// restoreReview brings it back until then
+    void resolvedReview(const QString& name, bool inBin);
 
 private:
     QVariantList reviewList;
+    /// The current tab's review copy (empty: it is none), and its document's main file
+    fs::path currentCopy(fs::path* main = nullptr) const;
+    /// Its frozen pages (being made the first time they are asked for)
+    std::shared_ptr<TypstDocument::Frozen> frozenOf(const fs::path& copy, const fs::path& main);
+    void linkReview();
+    std::map<fs::path, std::shared_ptr<TypstDocument::Frozen>> frozen;
+    /// The work that makes frozen pages: its number → the copy
+    std::map<quint64, fs::path> freezing;
+    std::vector<std::pair<fs::path, fs::path>> resolved;  ///< (the last resolved copy, held aside for an undo)
+    fs::path resolvedFolder;
+    QTimer releaseTimer;  ///< then it goes to the bin
+    void releaseResolved();
     void pageTapped(int page, QPointF at);
     /// The document a file is a part of: one that an open tab's last pages read it for, else one in its folder or
     /// above that includes it (and the one that includes that, ...). Empty: none.
@@ -133,6 +169,7 @@ private:
     std::unique_ptr<typst::TypesetQueue> queue;  // (outlives the documents)
     std::unique_ptr<TypstDocuments> documents;
     QPointer<TypstDocument> shown;
+    fs::path shownCopy;
     bool lockedNow = false;
 };
 

@@ -10,6 +10,7 @@
 #include "model/Document.h"
 #include "session/DetachedDocument.h"
 #include "session/HybridPdf.h"
+#include "shell/SystemApps.h"
 
 namespace xqt::typst::review {
 
@@ -55,6 +56,94 @@ void madeAt(const fs::path& copy, const QDateTime& when) {
 
 fs::path folderOf(const fs::path& main) { return main.parent_path() / ".review"; }
 
+bool isCopy(const fs::path& pdf, fs::path* main) {
+    static const QRegularExpression name(QStringLiteral("^(.+) \\d{4}-\\d\\d-\\d\\d \\d\\d\\.\\d\\d( \\(\\d+\\))?\\.pdf$"));
+    if (pdf.parent_path().filename() != ".review") {
+        return false;
+    }
+    const QRegularExpressionMatch m = name.match(QString::fromStdString(pdf.filename().string()));
+    if (!m.hasMatch()) {
+        return false;
+    }
+    if (main) {
+        *main = pdf.parent_path().parent_path() / (m.captured(1) + QStringLiteral(".typ")).toStdString();
+    }
+    return true;
+}
+
+fs::path sourcesOf(const fs::path& copy) {
+    fs::path p = copy;
+    return p.replace_extension(".source");
+}
+
+Sources readSources(const fs::path& copy) {
+    Sources out;
+    fs::path main;
+    const fs::path folder = sourcesOf(copy);
+    std::error_code ec;
+    if (!isCopy(copy, &main) || !fs::is_directory(folder, ec)) {
+        return out;
+    }
+    for (auto it = fs::recursive_directory_iterator(folder, ec); !ec && it != fs::recursive_directory_iterator();
+         it.increment(ec)) {
+        if (!it->is_regular_file()) {
+            continue;
+        }
+        QFile f(qpath(it->path()));
+        if (!f.open(QIODevice::ReadOnly)) {
+            continue;
+        }
+        const QString name = QString::fromStdString(it->path().lexically_relative(folder).generic_string());
+        out[name == QString::fromStdString(main.filename().string()) ? QString() : name] = QString::fromUtf8(f.readAll());
+    }
+    return out;
+}
+
+std::vector<std::pair<fs::path, fs::path>> hold(const fs::path& copy) {
+    std::vector<std::pair<fs::path, fs::path>> moved;
+    const fs::path aside = copy.parent_path() / ".resolved";
+    std::error_code ec;
+    fs::create_directories(aside, ec);
+    for (const fs::path& p: {copy, sourcesOf(copy)}) {
+        if (!fs::exists(p, ec)) {
+            continue;
+        }
+        const fs::path to = aside / p.filename();
+        fs::remove_all(to, ec);
+        fs::rename(p, to, ec);
+        if (!ec) {
+            moved.emplace_back(p, to);
+        }
+    }
+    return moved;
+}
+
+void release(const fs::path& folder) {
+    const fs::path aside = folder / ".resolved";
+    std::error_code ec;
+    if (!fs::is_directory(aside, ec)) {
+        return;
+    }
+    for (const auto& e: fs::directory_iterator(aside, ec)) {
+        if (!SystemApps::canTrash() || !SystemApps::instance().moveToTrash(qpath(e.path()))) {
+            std::error_code gone;
+            fs::remove_all(e.path(), gone);
+        }
+    }
+    fs::remove(aside, ec);  // (empty now)
+}
+
+bool restore(const std::vector<std::pair<fs::path, fs::path>>& moved) {
+    bool all = !moved.empty();
+    for (const auto& [was, there]: moved) {
+        std::error_code ec;
+        fs::create_directories(was.parent_path(), ec);
+        fs::rename(there, was, ec);
+        all = all && !ec;
+    }
+    return all;
+}
+
 fs::path freeName(const fs::path& folder, const fs::path& main, const QDateTime& when) {
     return freeIn(folder, QString::fromStdString(main.stem().string()) + u' ' + when.toString(TIME));
 }
@@ -90,7 +179,7 @@ std::vector<Copy> list(const fs::path& main) {
     return out;
 }
 
-fs::path make(const fs::path& main, const fs::path& pdf, QString& error, const QDateTime& now) {
+fs::path make(const fs::path& main, const fs::path& pdf, const Sources& sources, QString& error, const QDateTime& now) {
     std::error_code ec;
     if (pdf.empty() || !fs::is_regular_file(pdf, ec)) {
         error = QObject::tr("There are no pages to copy yet.");
@@ -99,6 +188,16 @@ fs::path make(const fs::path& main, const fs::path& pdf, QString& error, const Q
     // A PDF with notes from the start: notes written on it are saved into it, without asking where (a plain PDF would
     // ask, and suggest "name.notes.pdf" beside it)
     const fs::path to = freeName(folderOf(main), main, now);
+    // The texts it is made of (a copy that has none still works: its pages are then found in the source as it is now)
+    for (const auto& [name, text]: sources) {
+        const fs::path file = sourcesOf(to) / (name.isEmpty() ? main.filename() : fs::path(name.toStdString()));
+        std::error_code ec;
+        fs::create_directories(file.parent_path(), ec);
+        QFile f(qpath(file));
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            f.write(text.toUtf8());
+        }
+    }
     const fs::path plain = to.string() + ".plain";
     if (!copyFile(pdf, plain, error)) {
         return {};

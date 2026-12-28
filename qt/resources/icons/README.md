@@ -78,3 +78,6 @@ reading tools (qt/docs/features/toolbox.md, "A set for each mode").
 (qt/docs/features/md-editor.md, "Size and colour of a text").
 
 `xqt-grip` is Lucide's `grip-vertical`: the handle a to-do is dragged by to another place (qt/docs/features/todos.md).
+
+Typst's review (qt/docs/features/typst.md, "Review"): Lucide's `xqt-snowflake` (`snowflake`: the frozen pages) and
+`xqt-check-circle` (`circle-check`: a review copy resolved).

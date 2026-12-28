@@ -295,6 +295,7 @@ set(XQT_QML_FILES
     src/app/qml/TypstReviewList.qml
     src/app/qml/TypstMessages.qml
     src/app/qml/TypstPages.qml
+    src/app/qml/TypstReviewStrip.qml
     src/app/qml/SidebarArrow.qml
     src/app/qml/SidebarEdge.qml
     src/app/qml/SidebarScrim.qml

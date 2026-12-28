@@ -1447,7 +1447,7 @@ bool CanvasView::tapAt(QPointF viewPos) {
     }
     // The pages of a Typst file: the window goes to what made this place. The tap is not taken by it: with a second
     // one it is a double tap, as on any page.
-    if (session.isTypst() && !isReadingOnly()) {
+    if ((session.isTypst() || sourceLinked) && !isReadingOnly()) {
         if (const auto idx = layout.pageAt(viewController.viewToContent(viewPos), viewController.zoom())) {
             const QRectF r = pageViewRect(*idx);
             Q_EMIT typesetTapped(static_cast<int>(*idx), (viewPos - r.topLeft()) / viewController.zoom());

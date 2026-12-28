@@ -1,6 +1,8 @@
 #include "TypstControl.h"
 
 #include <QClipboard>
+#include <QCoreApplication>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
@@ -21,6 +23,7 @@
 #include "shell/LibraryModel.h"
 #include "shell/LocalUrl.h"
 #include "shell/Paths.h"
+#include "shell/SystemApps.h"
 #include "shell/TabManager.h"
 #include "typst/RustTypesetter.h"
 #include "typst/SourceEdit.h"
@@ -103,6 +106,21 @@ TypstControl::TypstControl(const WindowContext& window, QObject* parent):
         documents(std::make_unique<TypstDocuments>()) {
     connect(queue.get(), &typst::TypesetQueue::done, this,
             [this](const std::shared_ptr<const typst::TypesetQueue::Done>& done) {
+                if (const auto f = freezing.find(done->document); f != freezing.end()) {
+                    // The pages of a review copy's texts: for its places only
+                    std::error_code ec;
+                    fs::remove(done->pdf, ec);
+                    if (const auto it = frozen.find(f->second); it != frozen.end() && done->result.document) {
+                        it->second->pages = done->result.document;
+                        it->second->files.clear();
+                        if (TypstDocument* d = current(); d && d->isFrozen()) {
+                            d->setFrozen(nullptr);  // (again: its spot is found now)
+                            linkReview();
+                        }
+                    }
+                    freezing.erase(f);
+                    return;
+                }
                 if (TypstDocument* d = documents->byId(done->document)) {
                     d->take(*done);
                     // The other open files of the same document take it too (they don't make it again)
@@ -122,14 +140,124 @@ TypstControl::TypstControl(const WindowContext& window, QObject* parent):
                 }
             });
     connect(&this->window.tabs, &TabManager::countChanged, this, &TypstControl::tabsChanged);
+    // (a little longer than the note that offers the undo)
+    releaseTimer.setSingleShot(true);
+    releaseTimer.setInterval(10000);
+    connect(&releaseTimer, &QTimer::timeout, this, &TypstControl::releaseResolved);
 }
 
 TypstControl::~TypstControl() {
+    releaseResolved();
     documents.reset();  // (each ends its work)
     queue.reset();
 }
 
-TypstDocument* TypstControl::current() const { return documents->of(window.session()); }
+TypstDocument* TypstControl::current() const {
+    if (TypstDocument* d = documents->of(window.session())) {
+        return d;
+    }
+    // A review copy: its document's source, if it is open (its own tab, else one of its files)
+    fs::path main;
+    if (currentCopy(&main).empty()) {
+        return nullptr;
+    }
+    TypstDocument* part = nullptr;
+    for (const auto& d: documents->all()) {
+        if (d->compiledFile() == main) {
+            if (d->ownFile() == main) {
+                return d.get();
+            }
+            part = part ? part : d.get();
+        }
+    }
+    return part;
+}
+
+fs::path TypstControl::currentCopy(fs::path* main) const {
+    const DocumentSession* s = window.session();
+    if (!s) {
+        return {};
+    }
+    fs::path p = s->getFilePath();
+    if (p.empty()) {
+        p = s->shownFile();
+    }
+    std::error_code ec;
+    p = fs::absolute(p, ec).lexically_normal();
+    return !p.empty() && typst::review::isCopy(p, main) ? p : fs::path();
+}
+
+bool TypstControl::reviewing() const { return !currentCopy().empty() && current() != nullptr; }
+
+QString TypstControl::reviewOf() const {
+    fs::path main;
+    return currentCopy(&main).empty() ? QString() : QString::fromStdString(main.filename().string());
+}
+
+QString TypstControl::reviewMade() const {
+    fs::path main;
+    const fs::path copy = currentCopy(&main);
+    for (const typst::review::Copy& c: copy.empty() ? std::vector<typst::review::Copy>() : typst::review::list(main)) {
+        if (c.path == copy) {
+            return QLocale().toString(c.made, QLocale::ShortFormat);
+        }
+    }
+    return {};
+}
+
+std::shared_ptr<TypstDocument::Frozen> TypstControl::frozenOf(const fs::path& copy, const fs::path& main) {
+    auto& f = frozen[copy];
+    if (f) {
+        return f;
+    }
+    f = std::make_shared<TypstDocument::Frozen>();
+    f->sources = typst::review::readSources(copy);
+    const auto own = f->sources.find(QString());
+    if (own == f->sources.end()) {
+        return f;  // (a copy without its texts: no places on it)
+    }
+    // Its texts made once more, for their places (the PDF is not wanted)
+    typst::TypesetQueue::Job job;
+    static quint64 next = quint64(1) << 62;
+    job.document = ++next;
+    job.number = 1;
+    job.request.text = own->second;
+    job.request.file = main;
+    for (const auto& [name, text]: f->sources) {
+        if (!name.isEmpty()) {
+            job.request.overlays.emplace_back((main.parent_path() / name.toStdString()).lexically_normal(), text);
+        }
+    }
+    job.pdf = fs::path(QDir::tempPath().toStdString()) /
+              QStringLiteral("xqt-frozen-%1-%2.pdf").arg(QCoreApplication::applicationPid()).arg(job.document).toStdString();
+    freezing[job.document] = copy;
+    queue->start(std::move(job));
+    return f;
+}
+
+void TypstControl::linkReview() {
+    fs::path main;
+    const fs::path copy = currentCopy(&main);
+    TypstDocument* d = copy.empty() ? nullptr : current();
+    for (const auto& other: documents->all()) {
+        if (other.get() != d) {
+            other->setFrozen(nullptr);
+        }
+    }
+    if (!d) {
+        return;
+    }
+    auto f = frozenOf(copy, main);
+    f->session = window.session();
+    f->visible = [this, s = window.session()](int page, const QRectF& box) {
+        const CanvasView* v = window.tabs.view(window.tabs.indexOf(s));
+        return v && v->showsPlace(static_cast<size_t>(page), box);
+    };
+    if (CanvasView* v = window.view()) {
+        v->setSourceLinked(true);
+    }
+    d->setFrozen(f);
+}
 
 void TypstControl::setLocked(bool on) {
     if (lockedNow == on) {
@@ -208,8 +336,10 @@ void TypstControl::tabsChanged() {
     if (now) {
         now->begin();
     }
-    if (now != shown) {
+    linkReview();
+    if (now != shown || currentCopy() != shownCopy) {
         shown = now;
+        shownCopy = currentCopy();
         Q_EMIT currentChanged();
         refreshReviews();
     }
@@ -570,8 +700,36 @@ QString TypstControl::makeReviewCopy() {
     if (!d || !d->session() || d->compiledFile().empty()) {
         return {};
     }
+    // The texts the pages were made of, for the way between them and the source later
+    typst::review::Sources sources;
+    const TypstDocument* leader = leaderOf(*d) ? leaderOf(*d) : d;
+    const fs::path folder = d->folder();
+    std::vector<fs::path> files{d->compiledFile()};
+    for (const QString& f: leader->readFiles()) {
+        files.emplace_back(f.toStdString());
+    }
+    qint64 total = 0;
+    for (const fs::path& f: files) {
+        const QString ext = QString::fromStdString(f.extension().string()).toLower();
+        const fs::path name = f.lexically_relative(folder);
+        if ((ext != ".typ" && ext != ".bib" && ext != ".yml" && ext != ".yaml") || name.empty() ||
+            *name.begin() == "..") {
+            continue;
+        }
+        const QString key = f == d->compiledFile() ? QString() : QString::fromStdString(name.generic_string());
+        if (sources.count(key) || !d->textOfFile) {
+            continue;
+        }
+        QString text = d->textOfFile(f);
+        total += text.size();
+        if (total > MAX_SOURCE) {
+            break;
+        }
+        sources[key] = std::move(text);
+    }
     QString error;
-    const fs::path made = typst::review::make(d->compiledFile(), d->session()->getDocument()->getPdfFilepath(), error);
+    const fs::path made =
+            typst::review::make(d->compiledFile(), d->session()->getDocument()->getPdfFilepath(), sources, error);
     if (made.empty()) {
         Q_EMIT message({}, error, true);
         return {};
@@ -608,10 +766,85 @@ QString TypstControl::copyReviewToLibrary(const QString& path) {
     return qstr(copied);
 }
 
-bool TypstControl::deleteReview(const QString& path) {
-    const bool gone = QFile::moveToTrash(path) || QFile::remove(path);
+bool TypstControl::enterReview() {
+    TypstDocument* d = current();
+    if (!d || d->compiledFile().empty()) {
+        return false;
+    }
+    if (!currentCopy().empty()) {
+        return true;  // (already)
+    }
     refreshReviews();
-    return gone;
+    QString copy = reviewList.isEmpty() ? makeReviewCopy() : reviewList.front().toMap().value("path").toString();
+    if (copy.isEmpty()) {
+        return false;
+    }
+    const int source = window.tabs.currentIndex();
+    Q_EMIT fileRequested(copy);
+    // (next to the source's tab)
+    const int at = window.tabs.indexOfFile(copy.toStdString());
+    if (at >= 0 && source >= 0 && at != source + 1) {
+        window.tabs.moveTab(at, at > source ? source + 1 : source);
+    }
+    return !currentCopy().empty();
+}
+
+bool TypstControl::showSource() {
+    fs::path main;
+    if (currentCopy(&main).empty()) {
+        return false;
+    }
+    TypstDocument* d = current();
+    const fs::path file = d ? d->ownFile() : main;
+    Q_EMIT fileRequested(qstr(file));
+    return true;
+}
+
+bool TypstControl::resolveReview(const QString& path) {
+    const fs::path copy = fs::absolute(fs::path(path.toStdString())).lexically_normal();
+    fs::path main;
+    if (!typst::review::isCopy(copy, &main)) {
+        return false;
+    }
+    // Its tab closes (the notes in it are saved before: they go to the bin with it)
+    if (const int tab = window.tabs.indexOfFile(copy); tab >= 0) {
+        DocumentSession* s = window.tabs.session(tab);
+        if (s && s->isModified()) {
+            s->save();
+        }
+        const bool wasCurrent = tab == window.tabs.currentIndex();
+        window.tabs.closeTab(tab);
+        if (wasCurrent) {
+            if (const int source = window.tabs.indexOfFile(main); source >= 0) {
+                window.tabs.setCurrentIndex(source);
+            }
+        }
+    }
+    frozen.erase(copy);
+    releaseResolved();  // (one resolved before: to the bin now)
+    resolved = typst::review::hold(copy);
+    resolvedFolder = copy.parent_path();
+    releaseTimer.start();
+    refreshReviews();
+    Q_EMIT resolvedReview(QString::fromStdString(copy.stem().string()), SystemApps::canTrash());
+    return !resolved.empty();
+}
+
+bool TypstControl::restoreReview() {
+    releaseTimer.stop();
+    const bool back = typst::review::restore(resolved);
+    resolved.clear();
+    refreshReviews();
+    return back;
+}
+
+void TypstControl::releaseResolved() {
+    releaseTimer.stop();
+    if (!resolvedFolder.empty()) {
+        typst::review::release(resolvedFolder);
+    }
+    resolved.clear();
+    resolvedFolder.clear();
 }
 
 }  // namespace xqt

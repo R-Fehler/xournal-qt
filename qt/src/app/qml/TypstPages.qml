@@ -60,7 +60,7 @@ Item {
         readonly property var d: pages.document
         readonly property bool slow: d !== null && d.slow
         readonly property bool bad: d !== null && (d.state === "errors" || d.state === "stopped")
-        visible: slow || bad
+        visible: (slow || bad) && !app.typst.reviewing  // (review: the pages shown are frozen)
         anchors.horizontalCenter: parent.horizontalCenter
         y: 10 + (sourceButton.visible && x < sourceButton.x + sourceButton.width + 8 ? sourceButton.height + 8 : 0)
         width: Math.min(noteRow.implicitWidth + 24, pages.width - 24)

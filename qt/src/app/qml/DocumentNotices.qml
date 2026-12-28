@@ -317,6 +317,13 @@ Item {
         }
     }
     Connections {
+        target: app.typst
+        function onResolvedReview(name, inBin) {
+            snackbar.show(inBin ? qsTr("Resolved: %1 is in the bin").arg(name) : qsTr("Resolved: %1 is deleted").arg(name),
+                          false, inBin ? qsTr("Undo") : "", inBin ? function() { app.typst.restoreReview() } : null)
+        }
+    }
+    Connections {
         target: app.audio
         function onMessage(text) { snackbar.show(text, false) }
     }

@@ -12,6 +12,7 @@
 
 #include "session/DocumentSession.h"
 #include "session/TextFile.h"
+#include "typst/TextMap.h"
 #include "typst/SourceEdit.h"
 #include "typst/TypstHighlighter.h"
 #include "typst/TypstPackages.h"
@@ -670,7 +671,7 @@ void TypstDocument::show(const typst::TypesetQueue::Done& done) {
     std::erase_if(changes, [&](const Change& c) { return c.before < done.number; });
     watch(done.result.files);
     setResult(QStringLiteral("ok"), {}, done.result.diagnostics);
-    if (followed && !followSpot) {
+    if (followed && !followSpot && !frozenPages) {
         // (seen before: the pages only move if the new ones have taken it out of view, not to put it in the middle)
         const auto now = document->pageOf(toShown(cursor));
         followSpot = now && !visible(*now);
@@ -778,6 +779,9 @@ qsizetype TypstDocument::toShown(qsizetype p) const {
 }
 
 bool TypstDocument::goToSource(int page, const QPointF& at) {
+    if (frozenPages) {
+        return frozenSource(page, at);
+    }
     const auto place = document ? document->sourceAt(page, at) : std::nullopt;
     if (!place) {
         return false;
@@ -805,16 +809,98 @@ bool TypstDocument::showInPages() {
 }
 
 bool TypstDocument::visible(const typst::PagePlace& place) const {
+    if (frozenPages) {
+        return frozenPages->visible && frozenPages->visible(place.page, place.box);
+    }
     return placeVisible && placeVisible(place.page, place.box);
+}
+
+// --- review: frozen pages ----------------------------------------------------------------------------------------------
+
+void TypstDocument::setFrozen(std::shared_ptr<Frozen> frozen) {
+    if (frozen == frozenPages) {
+        return;
+    }
+    frozenPages = std::move(frozen);
+    updateSpot();
+}
+
+std::shared_ptr<const typst::Typeset> TypstDocument::frozenFor(const QString& name, QString* old) const {
+    if (!frozenPages || !frozenPages->pages) {
+        return nullptr;
+    }
+    const auto text = frozenPages->sources.find(name);
+    if (text == frozenPages->sources.end()) {
+        return nullptr;  // (a file the copy was not made of)
+    }
+    if (old) {
+        *old = text->second;
+    }
+    if (name.isEmpty()) {
+        return frozenPages->pages;
+    }
+    auto& kept = frozenPages->files[name];
+    if (!kept) {
+        kept = frozenPages->pages->forFile(name, text->second);
+    }
+    return kept;
+}
+
+std::optional<typst::PagePlace> TypstDocument::frozenSpot() const {
+    QString old;
+    const auto pages = frozenFor(currentName(), &old);
+    if (!pages) {
+        return std::nullopt;
+    }
+    return pages->pageOf(typst::TextMap(old, text).toBefore(cursor));
+}
+
+bool TypstDocument::frozenSource(int page, const QPointF& at) {
+    const auto pages = frozenFor({}, nullptr);
+    auto place = pages ? pages->sourceAt(page, at) : std::nullopt;
+    if (!place) {
+        return false;
+    }
+    QString old;
+    qsizetype position = place->position;
+    if (!place->file.isEmpty()) {
+        // (in another file: its line; its own places say where in it)
+        const auto file = frozenFor(place->file, &old);
+        const auto there = file ? file->sourceAt(page, at) : std::nullopt;
+        if (!there || !there->file.isEmpty()) {
+            return false;
+        }
+        position = there->position;
+    } else {
+        frozenFor({}, &old);
+    }
+    const QString name = place->file;
+    if (name == currentName()) {
+        Q_EMIT cursorRequested(static_cast<int>(typst::TextMap(old, text).toAfter(position)));
+        return true;
+    }
+    // Another file: its line now
+    const QString now = textOfFile ? textOfFile((folder() / fs::path(name.isEmpty() ? compiledFile().filename()
+                                                                                    : fs::path(name.toStdString())))
+                                                    .lexically_normal())
+                                   : QString();
+    const qsizetype p = typst::TextMap(old, now).toAfter(position);
+    Q_EMIT placeInOtherFile(name.isEmpty() ? QString::fromStdString(compiledFile().filename().string()) : name,
+                            static_cast<int>(QStringView(now).left(p).count(u'\n')) + 1, true);
+    return true;
 }
 
 void TypstDocument::updateSpot() {
     spotTimer.stop();
-    spot = document ? document->pageOf(toShown(cursor)) : std::nullopt;
+    spot = frozenPages ? frozenSpot() : document ? document->pageOf(toShown(cursor)) : std::nullopt;
+    if (frozenPages && !spot) {
+        followSpot = false;
+    }
     if (document && !spot) {
         followSpot = false;  // (nowhere on the pages: nothing to wait for)
     }
-    if (followSpot && spot && shown) {
+    DocumentSession* scrolled = frozenPages ? frozenPages->session.data() : shown.data();
+    if (followSpot && spot && scrolled) {
         followSpot = false;
         // (a picture or a table is bigger than the view may be: its beginning)
         QRectF to = spot->box;
@@ -822,7 +908,7 @@ void TypstDocument::updateSpot() {
         if (spot->exact && to.width() > 200) {
             to = QRectF(to.x() + spot->caret - 40, to.y(), 80, to.height());
         }
-        Q_EMIT shown->scrollToRectRequested(static_cast<qulonglong>(spot->page), to.adjusted(-10, -20, 10, 20));
+        Q_EMIT scrolled->scrollToRectRequested(static_cast<qulonglong>(spot->page), to.adjusted(-10, -20, 10, 20));
     }
     Q_EMIT spotChanged();
 }

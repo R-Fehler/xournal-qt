@@ -141,7 +141,7 @@ Item {
     function topBarCommands() {
         const own = ["present", "zen", "search", "settings", "fullScreen"]
         const out = []
-        const list = (app.toolbox.revision, app.toolbox.items(app.toolbox.barOfMode(win.modes.docMode, "top")))
+        const list = (app.toolbox.revision, app.toolbox.items(app.toolbox.barOfMode(win.modes.toolMode, "top")))
         for (let i = 0; i < list.length; ++i) {
             const e = list[i]
             const items = e.group === true ? e.members : [e]
@@ -240,7 +240,7 @@ Item {
             text: toolEntryMenu.bar === "top" ? qsTr("Move to the rail") : qsTr("Move to the top bar")
             icon.source: app.iconUrl(toolEntryMenu.bar === "top" ? "xqt-columns" : "xqt-panel-top")
             onTriggered: {
-                const other = toolEntryMenu.store.barOfMode(win.modes.docMode, toolEntryMenu.bar === "top" ? "rail" : "top")
+                const other = toolEntryMenu.store.barOfMode(win.modes.toolMode, toolEntryMenu.bar === "top" ? "rail" : "top")
                 toolEntryMenu.store.moveTo(toolEntryMenu.entryId, other, toolEntryMenu.store.items(other).length)
             }
         }
@@ -275,9 +275,9 @@ Item {
         property Item button: null
         /// The bar it adds to: "rail", "top" of the document's mode (barKey: its name in the arrangement)
         property string bar: "rail"
-        readonly property string barKey: app.toolbox.barOfMode(win.modes.docMode, bar)
+        readonly property string barKey: app.toolbox.barOfMode(win.modes.toolMode, bar)
         /// The kinds of tools this mode can hold (reading: none that writes)
-        readonly property var types: app.toolbox.typesOf(win.modes.docMode)
+        readonly property var types: app.toolbox.typesOf(win.modes.toolMode)
         function ask(why, id, b, toBar) {
             purpose = why
             entryId = id
@@ -368,7 +368,7 @@ Item {
                                                  .map(function(c) { return c.key }))
         sections.push({ section: "plugins", title: qsTr("Plugins"),
                         names: plugins.filter(function(c) { return c.place !== "insert" }).map(function(c) { return c.key }) })
-        const free = (app.toolbox.revision, app.toolbox.unplaced(win.modes.docMode))
+        const free = (app.toolbox.revision, app.toolbox.unplaced(win.modes.toolMode))
         const out = []
         sections.forEach(function(sec) {
             const names = sec.names.filter(function(n) {
