@@ -164,9 +164,10 @@ FocusScope {
                                     active: row.writing === "name"
                                     visible: active
                                     Layout.fillWidth: true
-                                    sourceComponent: RowField {
+                                    sourceComponent: InlineField {
                                         objectName: "memoNameField"
                                         initial: entry.name
+                                        selectsAll: true
                                         onEnded: function(text, changed) {
                                             row.writing = ""
                                             if (changed && text !== "") view.memos.rename(entry.index, text)
@@ -195,9 +196,10 @@ FocusScope {
                                     active: row.writing === "note"
                                     visible: active
                                     Layout.fillWidth: true
-                                    sourceComponent: RowField {
+                                    sourceComponent: InlineField {
                                         objectName: "memoNoteField"
                                         initial: entry.note
+                                        selectsAll: true
                                         placeholderText: qsTr("A short text")
                                         onEnded: function(text, changed) {
                                             row.writing = ""
@@ -245,28 +247,6 @@ FocusScope {
         text: qsTr("No memos yet")
         hint: app.audio.available ? qsTr("A memo is a recording that belongs to no page. It is a file in the library's folder Memos.")
                                   : qsTr("This version of the app cannot record. Recordings in the library's folder Memos are listed here.")
-    }
-
-    component RowField: TextField {
-        id: field
-        required property string initial
-        signal ended(string text, bool changed)
-        property bool over: false
-        text: initial
-        font.pixelSize: 14
-        topPadding: 6
-        bottomPadding: 6
-        leftPadding: 6
-        selectByMouse: true
-        Component.onCompleted: { forceActiveFocus(); selectAll() }
-        function end(keep) {
-            if (over) return
-            over = true
-            ended(text.trim(), keep && text.trim() !== initial)
-        }
-        onAccepted: end(true)
-        onActiveFocusChanged: if (!activeFocus) end(true)
-        Keys.onEscapePressed: end(false)
     }
 
     AdaptiveMenu {

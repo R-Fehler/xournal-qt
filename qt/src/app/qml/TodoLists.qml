@@ -408,29 +408,13 @@ Item {
             }
         }
     }
-    // The text of a row while it is edited: Enter or another place keeps it, Esc does not
-    component EditField: TextField {
-        required property string initial
+    // The text of a row while it is edited
+    component EditField: InlineField {
         required property Item row
         property bool ofList: false  ///< a list's name, not a to-do
-        property bool ended: false
-        text: initial
         font.pixelSize: lists.beside ? 13 : 14
-        topPadding: 6
-        bottomPadding: 6
-        leftPadding: 6
-        selectByMouse: true
-        Component.onCompleted: { lists.editor = this; forceActiveFocus(); cursorPosition = text.length }
-        // (once: the row may be made anew by what is written)
-        function end(keep) {
-            if (ended) return
-            ended = true
-            const written = text.trim()
-            lists.endEdit(row, ofList, keep && written !== initial ? written : "")
-        }
-        onAccepted: end(true)
-        onActiveFocusChanged: if (!activeFocus) end(true)
-        Keys.onEscapePressed: end(false)
+        onEnded: function(text, changed) { lists.endEdit(row, ofList, changed ? text : "") }
+        Component.onCompleted: lists.editor = this
     }
     // Where the dragged to-do goes
     Rectangle {
