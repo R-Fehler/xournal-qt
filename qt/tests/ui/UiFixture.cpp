@@ -13,6 +13,7 @@
 #include <QTest>
 
 #include "EngineSetup.h"
+#include "shell/ImageWorkers.h"
 #include "support/TestSupport.h"
 
 namespace xqt::test {
@@ -24,7 +25,10 @@ void UiFixture::SetUp() {
 
 void UiFixture::TearDown() { closeApp(); }
 
-void UiFixture::makeController() { controller = std::make_unique<AppController>(); }
+void UiFixture::makeController() {
+    ImageWorkers::reopen();  // (closeApp of the test before, where several run in one process, stopped them)
+    controller = std::make_unique<AppController>();
+}
 
 void UiFixture::loadWindow(const WindowOptions& options) {
     if (!controller) {
