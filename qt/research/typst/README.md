@@ -1,8 +1,10 @@
 # Typst in xournal-qt (research, 2026-12)
 
 Research for the author's question (2026-12-25): what it takes to ship the [Typst](https://typst.app) compiler with the
-app, so that Typst source is written on the left and its PDF is seen on the right. **Nothing here is decided or built
-into the app**; the recommendations are the agent's, not the author's.
+app, so that Typst source is written on the left and its PDF is seen on the right. **Decided and built since** (a first
+version on Linux, 2026-12-28): [features/typst.md](../../docs/features/typst.md) says how it works,
+[ADR 0009](../../docs/decisions/0009-rust-library.md) how the library is built in, and `qt/rust` has the code that the probe
+here was the start of. What is below is the research as it was; its recommendations are the agent's.
 
 - **Measured** means run in the cloud container (Linux x86_64, 4 cores) with Typst 0.15.1, 2026-12-25 and 27.
 - **To check** marks what was not tried or only known from memory.

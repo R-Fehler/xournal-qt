@@ -29,6 +29,10 @@ cmake --build build-qt -j$(nproc) --target <what you need>  # e.g. xournal-qt, x
   `XQT_BUILD_SPIKES` (off: the input spike of ADR 0001 in `qt/spikes/`).
 - **ccache** is used when installed (`XQT_USE_CCACHE`), with the workspace as its base directory, so a new worktree
   reuses the objects the other checkouts compiled. It needs ccache 4.7 or newer.
+- **Typst** ([features/typst.md](../features/typst.md)) needs a library in Rust that the app loads at run time. The build
+  and the tests do not need it; without it the app says that Typst is not available. `qt/scripts/rust-build.sh` (or
+  `cmake --build build-qt --target xqt-rust`) builds it into the build folder, where the app finds it: Rust 1.92 or newer
+  (rustup) and six minutes the first time ([qt/rust/README.md](../../rust/README.md)). Not beside a full build of the app.
 - Build only the targets you need; the test binaries and their labels are in [testing/README.md](../testing/README.md).
 
 ### A big machine

@@ -17,6 +17,7 @@ working directory.
 | `session` | `xqt-session-tests` | `qt/tests/session` | 285 | ~26 s | `DocumentSession`, the PDF formats, file formats |
 | `canvas` | `xqt-canvas-tests` | `qt/tests/canvas` | 302 | ~65 s | views, input replay, editors, tools |
 | `hwr` | `xqt-hwr-tests` | `qt/tests/hwr` | 84 | | layout, recognisers (tiny stand-in models in `qt/tests/hwr/data`), search |
+| `typst` | `xqt-typst-tests` | `qt/tests/typst` | 32 | ~12 s | the compiler's library and its absence, the worker, the source's colours and keys; 9 need the Rust library |
 | `quick` | `xqt-quick-tests` | `qt/tests/quick` | 64 | ~74 s | `DocumentCanvasItem`: rendering, input, fractional scales |
 | `shell` | `xqt-shell-tests` | `qt/tests/shell` | 434 | ~62 s | library, tabs, models, settings, CLI |
 | `ui` | `xqt-ui-tests` | `qt/tests/ui` | 435 | ~1700 s | the real window (`Main.qml` + `AppController`) driven off-screen |
@@ -74,6 +75,10 @@ with `XQT_FAST_DEV` that halved the time of a short test.
   although the app has it on by default: the documents of unrelated tests are not read in the background. A test of
   the search switches it on (`app.handwriting.enabled`, or `HandwritingSearch::setEnabledIn`) and gives it a
   recogniser (`HandwritingSearch::setFactory` with a `FakeRecognizer`); the `hwr` tests see the app's default.
+- **Typst without the Rust library**: a test gives the app a compiler of its own (`TypstControl::setFactory` with
+  `support/FakeTypesetter.h`: a paragraph per page place, `#error`, `#warning`, `#endless`). A test that needs the real one
+  skips where the library is not built (`typst::library()`); `XQT_RUST_LIBRARY=/none` runs any test without it.
+  `qt/scripts/rust-build.sh --test` runs the Rust crate's own tests.
 - **QML items a test needs carry an `objectName`.** Find them by it, never by position or text.
 - **Canvas tests do not sleep.** The view and its input run on a `ManualClock` (`qt/src/canvas/Clock.h`; give it with
   `view->setClock(clock)` before the `CanvasInput` is made). The fixtures' `processEvents(ms)` move it on with

@@ -484,6 +484,15 @@ the core part done")
   [qt/research/collaboration.md](qt/research/collaboration.md) (2026-10-05, restored; possibly outdated). Its
   permission-checked operations layer is being built with the plugins (`qt/js-plugins`, ADR 0008), so plugins and
   collaboration share one checked path for changes to a document.
+- [ ] **Typst**, what is left after the first version ([typst.md](qt/docs/features/typst.md); Linux, the library built by
+  hand):
+  - the library in the packages (`.deb`, AppImage) and a CI job that builds and tests it (its proposal is in typst.md,
+    "Decisions for the author"); then Windows, macOS, Android;
+  - `@preview` packages (from the internet, or a folder of them); completion and help while typing;
+  - the first page as a card's cover in the library; notes on the pages; "Save as";
+  - a tab undocked into another window keeps its undo history.
+- [ ] More from Rust, now that it is in the build: the author's shortlist (`.bib` with a references table, Loro, iroh,
+  Harper, ocrs) in [rust-features.md](qt/research/typst/rust-features.md).
 
 - [ ] Forms (only on PDFs that have fields) and a "My signature" stamp; cryptographic signing (backlog).
 - [ ] OCR (Tesseract): photo import with cropping, a text layer in PDFs; never automatic.
