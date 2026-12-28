@@ -19,6 +19,7 @@ Bugs:
 
 | Commit | What was wrong |
 | --- | --- |
+| Read only: the keys of the clipboard and of a selection change nothing either | Ctrl+V, Ctrl+X, Delete and Ctrl+G changed a document in read-only mode |
 | The emergency save looks at no document that is gone | the crash handler kept pointers to closed documents (`RecoveryTest` crashed at times) |
 | The To-dos view opens at its lists | it opened scrolled down, past the lists |
 | A to-do linked to two documents names the other one | the row was not redrawn when only its links changed |
