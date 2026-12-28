@@ -97,6 +97,12 @@ TypstControl::TypstControl(const WindowContext& window, QObject* parent):
             [this](const std::shared_ptr<const typst::TypesetQueue::Done>& done) {
                 if (TypstDocument* d = documents->byId(done->document)) {
                     d->take(*done);
+                    // The other open files of the same document take it too (they don't make it again)
+                    for (const auto& other: documents->all()) {
+                        if (other.get() != d && leaderOf(*other) == d) {
+                            other->adopt(*done);
+                        }
+                    }
                     if (d->session() && !done->pdf.empty() &&
                         d->session()->getDocument()->getPdfFilepath() == done->pdf) {
                         return;
@@ -176,6 +182,7 @@ void TypstControl::tabsChanged() {
                     }
                 }
             });
+            d->leaderOf = [this](const TypstDocument& asking) { return leaderOf(asking); };
             d->setMain(mainOf(d->ownFile()));
             connect(d.get(), &TypstDocument::placeInOtherFile, this,
                     [this, from = d.get()](const QString& file, int line, bool open) {
@@ -238,6 +245,26 @@ std::vector<fs::path> sourcesIn(const fs::path& folder) {
     return out;
 }
 }  // namespace
+
+TypstDocument* TypstControl::leaderOf(const TypstDocument& d) const {
+    const fs::path compiled = d.compiledFile();
+    if (compiled.empty()) {
+        return nullptr;
+    }
+    TypstDocument* first = nullptr;
+    for (const auto& other: documents->all()) {
+        if (other->compiledFile() != compiled) {
+            continue;
+        }
+        if (other->ownFile() == compiled) {
+            return other.get();  // (the document's own tab)
+        }
+        if (!first) {
+            first = other.get();
+        }
+    }
+    return first;
+}
 
 fs::path TypstControl::mainOf(const fs::path& file) const {
     if (file.empty()) {

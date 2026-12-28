@@ -693,6 +693,29 @@ TEST_F(TypstUiTest, anIncludedFileShowsThePagesOfItsDocument) {
     ASSERT_TRUE(made(1));
 }
 
+TEST_F(TypstUiTest, theFilesOfOneDocumentShareItsPages) {
+    const fs::path folder = file.parent_path() / "thesis";
+    const fs::path chapter = folder / "content" / "one.typ";
+    writeFile(folder / "main.typ", "Title page\n#pagebreak()\n#include \"content/one.typ\"\n");
+    writeFile(chapter, "= One\nThe first chapter\n");
+    file = folder / "main.typ";
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    TypstDocument* main = document();
+    const int before = FakeTypesetter::runs;
+    ASSERT_TRUE(controller->openPath(test::qstr(chapter)));
+    ASSERT_TRUE(until([&] { return document() != main && document()->state() == "ok" && pages() == 2; }));
+    EXPECT_EQ(document()->mainName(), "../main.typ");
+    EXPECT_EQ(FakeTypesetter::runs, before) << "the pages of the open document are taken, not made again";
+    // A change in the chapter: made once, and both have it
+    // (the fake leaves #include as it is: what counts is how often it is made)
+    area()->setProperty("text", "= One\nThe first chapter, changed\n");
+    ASSERT_TRUE(until([&] { return FakeTypesetter::runs > before && !main->pending() && !document()->pending(); }));
+    wait(300);
+    EXPECT_EQ(FakeTypesetter::runs, before + 1) << "made once for both";
+    EXPECT_EQ(document()->state(), "ok");
+}
+
 TEST_F(TypstUiTest, aFileIncludedByNothingIsItsOwnDocument) {
     writeFile(file.parent_path() / "other.typ", "#include \"elsewhere.typ\"\n");
     ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
@@ -734,6 +757,30 @@ TEST_F(TypstRealUiTest, theplacesOfAnIncludedFileGoBothWays) {
     const QVariantMap e = document()->diagnostics().value(0).toMap();
     EXPECT_EQ(e["file"].toString(), "") << "in this file";
     EXPECT_GT(e["line"].toInt(), 5);
+}
+
+TEST_F(TypstRealUiTest, aClickOnTheTextOfAnIncludedFileOpensItThere) {
+    const fs::path folder = file.parent_path() / "thesis";
+    const std::string chapter = "= One\n\nThe first chapter.\n\n#pagebreak()\nAnd a second page of it.\n";
+    writeFile(folder / "main.typ", "#set page(height: 10cm)\nTitle page\n#pagebreak()\n#include \"content/one.typ\"\n");
+    writeFile(folder / "content" / "one.typ", chapter);
+    file = folder / "main.typ";
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 30000));
+    TypstDocument* main = document();
+    const auto there = main->result()->forFile("content/one.typ", QString::fromStdString(chapter))
+                               ->pageOf(static_cast<qsizetype>(chapter.find("second") + 1));
+    ASSERT_TRUE(there && there->page == 2);
+    ViewController& view = controller->tabManager().currentView()->getViewController();
+    view.scrollToPageRect(2, there->box);
+    nextFrame();
+    clickPage(2, {there->box.x() + std::max<qreal>(there->caret, 1), there->box.center().y()});
+    ASSERT_TRUE(until([&] { return document() != main && document()->hasPages(); }, 30000));
+    EXPECT_EQ(document()->mainName(), "../main.typ");
+    EXPECT_TRUE(until([&] { return document()->spotPage() == 2; })) << "the cursor is at that line";
+    EXPECT_TRUE(until([&] {
+        return controller->tabManager().currentView()->showsPlace(2, document()->spotRect());
+    })) << "and the pages show it";
 }
 
 TEST_F(TypstRealUiTest, theReportIsShownAndItsPlacesAreFoundBothWays) {

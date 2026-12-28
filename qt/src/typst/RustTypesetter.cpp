@@ -65,16 +65,20 @@ private:
 
 class RustTypeset final: public Typeset {
 public:
-    RustTypeset(const Functions& f, xqt_typst_document* document, std::shared_ptr<const Utf8Places> places,
-                fs::path folder, QString current, QString mainName):
+    RustTypeset(const Functions& f, std::shared_ptr<xqt_typst_document> document,
+                std::shared_ptr<const Utf8Places> places, fs::path folder, QString current, QString mainName):
             f(f),
-            document(document),
+            handle(std::move(document)),
+            document(handle.get()),
             places(std::move(places)),
             folder(std::move(folder)),
             current(std::move(current)),
             currentUtf8(this->current.toUtf8()),
             mainName(std::move(mainName)) {}
-    ~RustTypeset() override { f.documentFree(document); }
+    std::shared_ptr<const Typeset> forFile(const QString& file, const QString& text) const override {
+        return std::make_shared<RustTypeset>(f, handle, std::make_shared<const Utf8Places>(text), folder, file,
+                                             mainName);
+    }
 
     std::optional<SourcePlace> sourceAt(int page, QPointF at) const override {
         xqt_typst_place found{};
@@ -120,6 +124,7 @@ public:
 
 private:
     const Functions& f;
+    std::shared_ptr<xqt_typst_document> handle;  ///< (shared by those of the other files)
     xqt_typst_document* document;
     std::shared_ptr<const Utf8Places> places;  ///< of the file asked for
     fs::path folder;
@@ -191,6 +196,11 @@ public:
             to.file = here ? QString() : file.isEmpty() ? mainName : file;
             to.line = static_cast<int>(d.line);
             to.column = static_cast<int>(d.column);
+            to.source = file;
+            if (d.start <= d.end) {
+                to.startByte = static_cast<qint64>(d.start);
+                to.endByte = static_cast<qint64>(d.end);
+            }
             if (here && d.start <= d.end) {
                 to.start = places->positionOf(static_cast<qsizetype>(d.start));
                 to.end = places->positionOf(static_cast<qsizetype>(d.end));
@@ -204,8 +214,10 @@ public:
             out.missingPackages.push_back(QString::fromUtf8(made->missing_packages[i]));
         }
         if (xqt_typst_document* document = f.takeDocument(made)) {
-            out.document = std::make_shared<RustTypeset>(f, document, places, request.file.parent_path(),
-                                                         request.current, mainName);
+            const Functions* fs = &f;
+            out.document = std::make_shared<RustTypeset>(
+                    f, std::shared_ptr<xqt_typst_document>(document, [fs](xqt_typst_document* d) { fs->documentFree(d); }),
+                    places, request.file.parent_path(), request.current, mainName);
         }
         f.resultFree(made);
         return out;

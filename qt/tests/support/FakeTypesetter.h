@@ -92,6 +92,8 @@ public:
                 d.message = error ? QStringLiteral("an error") : QStringLiteral("a warning");
                 d.start = at;
                 d.end = at + word.size();
+                d.startByte = request.text.left(at).toUtf8().size();
+                d.endByte = d.startByte + word.size();
                 d.line = static_cast<int>(request.text.left(at).count(u'\n')) + 1;
                 d.column = static_cast<int>(at - request.text.lastIndexOf(u'\n', at));
                 out.diagnostics.push_back(d);
@@ -148,6 +150,9 @@ private:
         bool exportPdf(std::string& to, QString&) const override {
             to = pdf;
             return true;
+        }
+        std::shared_ptr<const typst::Typeset> forFile(const QString&, const QString&) const override {
+            return std::make_shared<Document>(*this);
         }
     };
     static std::mutex& packageMutex() {

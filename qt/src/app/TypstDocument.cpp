@@ -210,6 +210,18 @@ void TypstDocument::ask() {
     if (!shown || !queue || !shown->textFile()) {
         return;
     }
+    // Another tab makes the pages of this document: it is asked, and its result taken
+    if (TypstDocument* leader = leaderOf ? leaderOf(*this) : nullptr; leader && leader != this) {
+        if (leader->last && !leader->pending() && answered == 0 && adopt(*leader->last)) {
+            return;  // (the pages there are, at once: they have this text, as it was not open before)
+        }
+        if (!leader->begun) {
+            leader->begin();
+        } else if (!leader->pending()) {
+            leader->soon();  // (a change of this text already asked it: TypstControl, `edited`)
+        }
+        return;
+    }
     typst::TypesetQueue::Job job;
     job.document = number;
     job.number = ++asked;
@@ -258,7 +270,43 @@ void TypstDocument::stop() {
     }
 }
 
+bool TypstDocument::adopt(const typst::TypesetQueue::Done& done) {
+    if (!shown) {
+        return false;
+    }
+    typst::TypesetQueue::Done mine = done;
+    mine.document = number;
+    mine.number = ++asked;
+    if (!done.pdf.empty()) {
+        // (each tab removes its PDF when the next one comes: this one gets a copy of its own)
+        std::error_code ec;
+        mine.pdf = shown->nextTypesetPdf();
+        if (!fs::copy_file(done.pdf, mine.pdf, fs::copy_options::overwrite_existing, ec)) {
+            --asked;
+            return false;
+        }
+    }
+    const QString current = currentName();
+    const QString mainName = QString::fromStdString(compiledFile().filename().string());
+    if (done.result.document) {
+        mine.result.document = done.result.document->forFile(current, text);
+    }
+    mine.result.diagnostics = typst::diagnosticsFor(done.result.diagnostics, current, text, mainName);
+    take(mine);
+    return true;
+}
+
+QString TypstDocument::currentName() const {
+    const fs::path own = ownFile();
+    const fs::path compiled = compiledFile();
+    return own == compiled ? QString() : QString::fromStdString(own.lexically_relative(compiled.parent_path()).generic_string());
+}
+
 void TypstDocument::take(const typst::TypesetQueue::Done& done) {
+    if (done.result.status == typst::Status::Ok) {
+        last = done;
+        last->result.pdf.clear();
+    }
     answered = done.number;
     const bool newest = done.number == asked;
     if (newest) {
@@ -596,6 +644,7 @@ void TypstDocument::goToLine(int line) {
         }
         at = end + 1;
     }
+    followSpot = true;  // (the pages go there, also when they are still to come)
     Q_EMIT cursorRequested(static_cast<int>(at));
 }
 
@@ -649,7 +698,11 @@ bool TypstDocument::visible(const typst::PagePlace& place) const {
 void TypstDocument::updateSpot() {
     spotTimer.stop();
     spot = document ? document->pageOf(toShown(cursor)) : std::nullopt;
-    if (std::exchange(followSpot, false) && spot && shown) {
+    if (document && !spot) {
+        followSpot = false;  // (nowhere on the pages: nothing to wait for)
+    }
+    if (followSpot && spot && shown) {
+        followSpot = false;
         // (a picture or a table is bigger than the view may be: its beginning)
         QRectF to = spot->box;
         to.setHeight(std::min(to.height(), 120.0));

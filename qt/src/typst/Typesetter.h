@@ -31,8 +31,37 @@ struct Diagnostic {
     int line = 0;    ///< from 1; 0: it has no place
     int column = 0;  ///< from 1, in characters
     qsizetype start = -1, end = -1;  ///< in the file asked for: the text it is about; -1: elsewhere, or no place
+    /// As the compiler gave it: the file (from the document's folder; "": the document itself) and its bytes there
+    /// (-1: no place), for the same diagnostic in another of the document's files (diagnosticsFor)
+    QString source;
+    qint64 startByte = -1, endByte = -1;
     bool operator==(const Diagnostic&) const = default;
 };
+
+/// `found` as they are for another file of the same document: `current` (from the document's folder, "": the
+/// document itself) with the text `text`; `mainName`: the document's own name ("main.typ").
+inline std::vector<Diagnostic> diagnosticsFor(std::vector<Diagnostic> found, const QString& current,
+                                              const QString& text, const QString& mainName) {
+    const auto position = [&](qint64 wanted) {
+        qint64 byte = 0;
+        qsizetype i = 0;
+        for (; i < text.size() && byte < wanted; ++i) {
+            const char16_t c = text[i].unicode();
+            byte += c < 0x80 ? 1 : c < 0x800 || QChar::isSurrogate(c) ? 2 : 3;
+        }
+        return i;
+    };
+    for (Diagnostic& d: found) {
+        const bool here = d.source == current;
+        d.file = here ? QString() : d.source.isEmpty() ? mainName : d.source;
+        d.start = d.end = -1;
+        if (here && d.startByte >= 0 && d.startByte <= d.endByte) {
+            d.start = position(d.startByte);
+            d.end = position(d.endByte);
+        }
+    }
+    return found;
+}
 
 /// A place in the source, or in a file the document includes.
 struct SourcePlace {
@@ -57,6 +86,9 @@ public:
     virtual std::optional<PagePlace> pageOf(qsizetype position) const = 0;
     /// The PDF to give away, with the structure that screen readers use. False if it cannot be made (`error`).
     virtual bool exportPdf(std::string& pdf, QString& error) const = 0;
+    /// The same document, its places those of another of its files (as Request::current, with its text); nullptr: it
+    /// cannot be had so.
+    virtual std::shared_ptr<const Typeset> forFile(const QString& current, const QString& text) const = 0;
 };
 
 enum class Status {

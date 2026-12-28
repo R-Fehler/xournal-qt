@@ -71,7 +71,11 @@ pages alone. The document is found:
    `#import`, then the one that includes that one, and so on.
 
 Its errors, the cursor's place in the pages and a click on the pages are then this file's. A click on text of another file
-of the document opens that file at its line. **Texts not saved yet win over the disk:** what is typed in one open file is in
+of the document opens that file at its line, and its pages show the place clicked.
+
+**One compile per document:** the document's own tab, if it is open, else the first open file of it, makes the pages; the
+other open files of the same document take them (a copy of the PDF each, and the places and errors as they are in that
+file). Opening a file of a document whose pages are there shows them at once, without making them again. **Texts not saved yet win over the disk:** what is typed in one open file is in
 the pages of the others of the same document, which are made again a moment later.
 
 ## Fonts

@@ -121,6 +121,16 @@ public:
     const std::vector<QString>& readFiles() const { return lastFiles; }
     /// Make the pages again after the usual pause (another file of it changed)
     void soon();
+    /// The tab that makes the pages of this document (TypstControl sets it): this one, or another open file of the same
+    /// document, whose results this one takes (adopt) instead of making them again
+    std::function<TypstDocument*(const TypstDocument& asking)> leaderOf;
+    /// A result of `from` (another open file of the same document): its pages, and the places and errors as they are in
+    /// this file. False: it cannot be taken (its PDF is gone).
+    bool adopt(const typst::TypesetQueue::Done& done);
+    /// The last result with pages that was taken (its PDF is the one shown), if any
+    const std::optional<typst::TypesetQueue::Done>& lastResult() const { return last; }
+    /// From the compiled file's folder ("a/b.typ"); "": it is the compiled file
+    QString currentName() const;
     /// The texts of the other files open in the window (TypstControl sets it): they win over the disk
     std::function<std::vector<std::pair<fs::path, QString>>(const TypstDocument& asking)> openTexts;
     /// The text of a file: of its tab if it is open, else of the disk (TypstControl sets it)
@@ -265,6 +275,7 @@ private:
     QTimer filesChanged;
     fs::path mainFile;
     bool alone = false;  ///< compileAlone()
+    std::optional<typst::TypesetQueue::Done> last;
     std::vector<QString> lastFiles;
     QStringList downloadable, others;
     QStringList dismissed;  ///< the list that "Not now" was said to
