@@ -10,13 +10,13 @@
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 
-#include "audio/OggVorbis.h"
 #include "shell/Library.h"
 #include "shell/LibraryModel.h"
 #include "shell/MemosModel.h"
 #include "shell/SystemApps.h"
 #include "shell/TodoLists.h"
 
+#include "support/Ogg.h"
 #include "support/TestSupport.h"
 
 using namespace xqt;
@@ -50,13 +50,7 @@ protected:
     }
     void TearDown() override { SystemApps::setInstance(nullptr); }
     void memo(const std::string& name, int seconds, const fs::path& folder = {}) {
-        const fs::path dir = root / folder / "Memos";
-        fs::create_directories(dir);
-        audio::VorbisWriter w;
-        ASSERT_TRUE(w.open(dir / (name + ".ogg"), 16000));
-        const std::vector<float> samples(16000 * static_cast<size_t>(seconds), 0.1f);
-        ASSERT_TRUE(w.write(samples.data(), samples.size()));
-        ASSERT_TRUE(w.close());
+        xqt::test::writeOgg(root / folder / "Memos" / (name + ".ogg"), seconds);
     }
     std::vector<std::string> rows() const {
         std::vector<std::string> out;

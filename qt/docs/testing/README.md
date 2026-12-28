@@ -60,8 +60,8 @@ with `XQT_FAST_DEV` that halved the time of a short test.
   condition holds and **fails the test** at the caller's line when it times out (wrap it in `ASSERT_TRUE` to stop
   there); `waitUpTo` is the same without failing, `processEventsFor(ms)` a fixed wait; `readFile`, `writeFile` (makes
   the folders), `gunzip`, `gunzipFile`; `makeTextPdf(path, pageTexts, style)` with `numbered("page", n)`;
-  `fixture(u8"load/strokes.xopp")` / `fixturePath(…)` for upstream's read-only fixtures. The other headers there
-  (`SearchHits.h`, `FailingWrites.h`, `FakeNet.h`, `CitationPdfs.h`, `ArxivSamples.h`) are header-only helpers of
+  `fixture(u8"load/strokes.xopp")` / `fixturePath(…)` for upstream's read-only fixtures. `writeOgg(path, seconds)` makes a
+  recording (`support/Ogg.h`). The other headers there (`SearchHits.h`, `FailingWrites.h`, `FakeNet.h`, `CitationPdfs.h`, `ArxivSamples.h`) are header-only helpers of
   a few binaries. A helper needed by a second file goes there instead of being copied.
 - **The UI fixture** (`qt/tests/ui/UiFixture.h`, `xqt::test::UiFixture`): the real window with the engine the app has
   (`src/app/EngineSetup.h`, shared with `main.cpp`: every image provider, `app`). `SetUp` is `makeController()`, what
@@ -125,11 +125,28 @@ cmake --build /home/user/build-qt68 -j3 --target xqt-ui-tests && ctest --test-di
 | --- | --- |
 | `XQT_BENCH_PDF=<file>`, `XQT_BENCH_SCROLL`, `XQT_BENCH_HYBRID`, `XQT_BENCH_STICKY`, `XQT_BENCH_GEOMETRY` | turn on benchmarks that otherwise skip |
 | `XQT_SHOTS=<dir>` | regenerates the README's pictures from the UI tests (also `XQT_TOOLBAR_SHOTS`, `XQT_STICKY_SHOTS`, `XQT_MATH_SHOTS`) |
+| `XQT_UI_AUDIT=<dir>` | the pictures and a report of the UI's screens at 18 window sizes, below |
 | `XOJ_UPSTREAM_BIN` | upstream's `xournalpp` for the golden tests and `StickyNoteTest` |
 | `XQT_HWR_MODEL`, `XQT_HWR_CTC_MODEL` | run the handwriting tests with a real model folder |
 | `XQT_HWR_ROTATION_BENCH=<dir>` (with `XQT_ONNXRUNTIME`) | the built-in model reading the benchmark's handwriting turned to several angles: a table and the line pictures in `<dir>` (`HwrRotationBenchmark`) |
 | `XQT_PERF=1` | the running app writes a line a second about the canvas work ([performance-logging.md](../development/performance-logging.md)) |
 | `XQT_KEEP`, `XQT_KEEP_PDF=<file>` | keep the PDFs some Markdown tests write, to look at them |
+
+## Looking at the UI
+
+A change of the UI is looked at, not only tested. `AdaptiveAuditTest` walks the app's screens and saves a picture of each
+(about 12 s per size for the library's pages and the document's sidebar):
+
+```sh
+XQT_UI_AUDIT=/tmp/shots XQT_UI_AUDIT_SIZES=1280x800,412x915 XQT_UI_AUDIT_SCREENS=todos,memos,sidebarTabs \
+      build-qt/xqt-ui-tests --gtest_filter='AdaptiveAudit*'
+```
+
+- Without `…_SIZES` and `…_SCREENS` it is every screen at every size (about 20 minutes). The names of the screens are the
+  `wanted("…")` in `qt/tests/ui/AdaptiveAuditTest.cpp`; a new page or panel gets one there. `report.tsv` lists what lies
+  outside the window, what is hidden until scrolled and which buttons are smaller than a finger.
+- Off-screen the software renderer draws no shadow layers: raised and highlighted buttons, the "+" of a phone and the
+  dialogs have no background in the pictures. That is no bug.
 
 ## ThreadSanitizer
 

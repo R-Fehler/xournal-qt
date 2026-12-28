@@ -67,8 +67,6 @@ Block B (`qt/sidebar`), built:
 - [x] The Library tab in a document's sidebar.
 - [x] The quick switcher (Ctrl+P; Print is Ctrl+Shift+P). Left: a user who gave one of these keys to another action has
   it twice until they change one (Settings → Shortcuts marks it).
-- [ ] The manual UI audit (`XQT_UI_AUDIT`, `AdaptiveAuditTest`) crashes when its window closes
-  (`AppController::selectionHasInk`); found on the way, not looked into. It is skipped in normal runs.
 
 - [x] **E `qt/mode-toolsets`**: a set of tools for each mode, read only that changes nothing (the mode switcher is the
   one way back), read only for `.md` and `.txt` (their text selected and copied), a `.md` as its source, smaller bars in
