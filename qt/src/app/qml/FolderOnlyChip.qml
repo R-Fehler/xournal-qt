@@ -1,4 +1,4 @@
-// "Only in <folder>": a page of the library (To-dos, Memos) shows the library's current folder and those below it, or all
+// "Only in <folder>": a page of the library (Tags, To-dos, Memos) shows the library's current folder and those below it, or all
 // of the library. At the top of the library it does nothing.
 import QtQuick
 import QtQuick.Controls

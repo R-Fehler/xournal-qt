@@ -53,21 +53,10 @@ FocusScope {
                 onTextEdited: view.tags.query = text
                 Keys.onEscapePressed: { text = ""; view.tags.query = "" }
             }
-            ToolButton {
-                id: folderOnly
+            FolderOnlyChip {
                 objectName: "tagsFolderOnly"
-                enabled: app.library.folder !== ""
-                checkable: true
-                checked: view.tags.folderOnly
+                on: view.tags.folderOnly
                 onToggled: view.tags.folderOnly = checked
-                text: app.library.folder !== "" ? qsTr("Only in %1").arg(app.library.folder.split("/").pop())
-                                                : qsTr("Only in this folder")
-                font.pixelSize: 13
-                implicitHeight: view.phone ? 44 : 36
-                background: Rectangle {
-                    radius: height / 2
-                    color: folderOnly.checked ? "#d2e3fc" : (folderOnly.pressed ? "#d5d8dc" : "#e8eaed")
-                }
             }
             Item { Layout.fillWidth: true }
             ToolButton {
@@ -154,7 +143,8 @@ FocusScope {
         visible: list.count === 0
         iconName: "xqt-tag"
         textName: "tagsEmpty"
-        text: view.tags.query !== "" || app.library.favouritesOnly || view.tags.folderOnly ? qsTr("No tags match") : qsTr("No tags yet")
+        text: view.tags.query !== "" || app.library.favouritesOnly || (view.tags.folderOnly && app.library.folder !== "")
+              ? qsTr("No tags match") : qsTr("No tags yet")
         hint: view.tags.query !== "" || app.library.favouritesOnly
               ? "" : qsTr("Type #tag in a document's text, a Markdown box or a sticky note (#course/math for a tag inside "
                           + "another), or give a PDF tags with \"Tags…\" in its menu. Keywords of PDFs are tags too.")
