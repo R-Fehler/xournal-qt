@@ -2043,8 +2043,10 @@ private:
     std::unique_ptr<xqt::TodoListsModel> documentTodosView;
     std::unique_ptr<xqt::MemosModel> memosView;
     void makeTodoLists();
-    /// Change a to-do list: one undo step in its tab where it is open (saved when it had no other changes), else its
-    /// file. A message says why it was not done.
+    /// Change a Markdown file of the library that a list or a memo is kept in: one undo step in its tab where it is open
+    /// (saved when it had no other changes), else its file. A message says why it was not done.
+    bool changeLibraryNote(const fs::path& file, const std::function<std::optional<std::string>(const std::string&)>& change);
+    /// The same for a to-do list: undoTodoChange can take it back
     bool changeTodoList(const fs::path& file, const std::function<std::optional<std::string>(const std::string&)>& change);
     /// The last change of a list (undoTodoChange)
     struct TodoChange {

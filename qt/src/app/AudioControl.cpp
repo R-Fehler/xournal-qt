@@ -151,7 +151,7 @@ bool AudioControl::available() const { return audio::available(); }
 bool AudioControl::recording() const { return recorder->isRecording(); }
 bool AudioControl::recordingPaused() const { return recorder->state() == audio::Recorder::State::Paused; }
 bool AudioControl::recordingHere() const { return recording() && recordingFor && recordingFor == current(); }
-QString AudioControl::recordingTitle() const { 
+QString AudioControl::recordingTitle() const {
     return recordingMemo() ? tr("Memo") : recording() && recordingFor ? titleOf(recordingFor) : QString();
 }
 qint64 AudioControl::recordedMs() const { return recorder->positionMs(); }

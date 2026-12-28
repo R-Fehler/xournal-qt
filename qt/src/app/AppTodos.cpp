@@ -67,9 +67,7 @@ void AppController::makeTodoLists() {
     documentTodosView = std::make_unique<TodoListsModel>(library, nullptr, files);
     memosView = std::make_unique<MemosModel>(
             library, TodoListsModel::Files{files.openText, [this](const fs::path& file, const todolists::Change& change) {
-                                               const bool ok = changeTodoList(file, change);
-                                               lastTodoChange.reset();  // (it is no to-do that Undo could take back)
-                                               return ok;
+                                               return changeLibraryNote(file, change);
                                            }});
     connect(todoListsView.get(), &TodoListsModel::changed, documentTodosView.get(), [this] {
         if (documentTodosView->active()) {
@@ -83,26 +81,32 @@ void AppController::makeTodoLists() {
     });
 }
 
-bool AppController::changeTodoList(const fs::path& file,
-                                   const std::function<std::optional<std::string>(const std::string&)>& change) {
+bool AppController::changeTodoList(const fs::path& file, const todolists::Change& change) {
+    TodoChange done{file, {}, {}};
+    const bool ok = changeLibraryNote(file, [&](const std::string& before) {
+        auto after = change(before);
+        done.before = before;
+        done.after = after.value_or(std::string());
+        return after;
+    });
+    if (ok) {
+        lastTodoChange = std::move(done);
+    }
+    return ok;
+}
+
+bool AppController::changeLibraryNote(const fs::path& file, const todolists::Change& change) {
     if (refuseWhileReading()) {
         return false;
     }
     const QString title = tr("Not changed");
-    TodoChange done{file, {}, {}};
-    const auto kept = [&](const std::string& before) {
-        done.before = before;
-        auto after = change(before);
-        done.after = after.value_or(std::string());
-        return after;
-    };
     if (const auto open = appServices->openDocuments().find(file, {.textFiles = true}); !open.empty()) {
         auto [window, s] = open.front();
         if (s->isReadOnly()) {
-            Q_EMIT message(title, tr("%1 is open read-only.").arg(QString::fromStdString(file.filename().string())), false);
+            Q_EMIT message(title, tr("%1 is open read-only.").arg(qstr(file.filename())), false);
             return false;
         }
-        const auto text = kept(s->currentText());
+        const auto text = change(s->currentText());
         if (!text) {
             return false;
         }
@@ -111,26 +115,24 @@ bool AppController::changeTodoList(const fs::path& file,
         if (!wasModified && !s->isSaving()) {
             window->startSave(SaveWay::Save, {}, [](bool) {}, s);
         }
-    } else {
-        std::string error;
-        if (!todolists::changeFile(file, kept, error)) {
-            if (!error.empty()) {
-                Q_EMIT message(title, QString::fromStdString(error), true);
-            }
-            return false;
-        }
-        library->refresh();  // (the index reads it again; a new file is listed)
+        return true;
     }
-    lastTodoChange = std::move(done);
+    std::string error;
+    if (!todolists::changeFile(file, change, error)) {
+        if (!error.empty()) {
+            Q_EMIT message(title, QString::fromStdString(error), true);
+        }
+        return false;
+    }
+    library->refresh();  // (the index reads it again; a new file is listed)
     return true;
 }
 
 bool AppController::undoTodoChange() {
     const auto last = std::exchange(lastTodoChange, std::nullopt);
-    const bool ok = last && changeTodoList(last->file, [&](const std::string& now) {
+    const bool ok = last && changeLibraryNote(last->file, [&](const std::string& now) {
         return now == last->after ? std::optional(last->before) : std::nullopt;
     });
-    lastTodoChange.reset();
     for (TodoListsModel* m: {todoListsView.get(), documentTodosView.get()}) {
         if (m->active()) {
             m->refresh();
