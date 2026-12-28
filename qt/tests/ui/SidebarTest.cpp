@@ -738,6 +738,22 @@ TEST_F(SidebarTest, longNamesInDeepFoldersAreReadable) {
     }
 }
 
+// A tab that comes or goes (the first bookmark, a recording) does not make the other tabs' buttons anew
+TEST_F(SidebarTest, aTabMoreLeavesTheOtherButtonsAsTheyAre) {
+    ASSERT_NO_FATAL_FAILURE(start());
+    ASSERT_NO_FATAL_FAILURE(openDocument());
+    resize(1440, 900);
+    QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+    ASSERT_TRUE(until([&] { return findItem("sidebarContentsButton", true) != nullptr; })) << "it has a bookmark";
+    QQuickItem* pages = findItem("sidebarPagesButton", true);
+    ASSERT_NE(pages, nullptr);
+    controller->toggleBookmark(0);
+    ASSERT_TRUE(until([&] { return findItem("sidebarContentsButton", true) == nullptr; }));
+    controller->toggleBookmark(0);
+    ASSERT_TRUE(until([&] { return findItem("sidebarContentsButton", true) != nullptr; }));
+    EXPECT_EQ(findItem("sidebarPagesButton", true), pages) << "a finger on it goes on pressing it";
+}
+
 // The document sidebar's width: the arrow dragged with a finger, the edge with the mouse; remembered per size class, let
 // go near the width it has by itself it is that one again. A tap on the arrow still closes it, and nothing is drawn
 TEST_F(SidebarTest, theDocumentSidebarsWidthIsDraggedAndRememberedPerClass) {

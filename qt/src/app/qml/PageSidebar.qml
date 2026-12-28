@@ -57,20 +57,24 @@ Rectangle {
     // The modes: an icon each (their words do not fit side by side: 210 px beside the page; in two rows where a
     // finger's targets do not fit in one), the name of the one shown below them. A tip on hover, the name above a
     // finger held on it.
+    // (which of them are shown is not in the list: it would be another one whenever a document gets its first bookmark or
+    // recording, with buttons made anew under the finger)
     readonly property var modes: [
-        { key: "library", text: qsTr("Library"), icon: "xqt-library", shown: true },
-        { key: "pages", text: qsTr("Pages"), icon: "xqt-pages-grid", shown: true },
-        { key: "layers", text: qsTr("Layers"), icon: "xqt-layers", shown: true },
-        // (when the document has a table of contents, or bookmarks)
-        { key: "contents", text: qsTr("Contents"), icon: "xqt-toc", shown: hasContents },
-        { key: "annotations", text: qsTr("Annotations"), icon: "xopp-tool-highlighter", shown: true },
+        { key: "library", text: qsTr("Library"), icon: "xqt-library" },
+        { key: "pages", text: qsTr("Pages"), icon: "xqt-pages-grid" },
+        { key: "layers", text: qsTr("Layers"), icon: "xqt-layers" },
+        { key: "contents", text: qsTr("Contents"), icon: "xqt-toc" },
+        { key: "annotations", text: qsTr("Annotations"), icon: "xopp-tool-highlighter" },
         // (the to-dos linked to it, of the library's lists)
-        { key: "todos", text: qsTr("To-dos"), icon: "xqt-list-todo", shown: app.library.available },
-        // (when the document has recordings)
-        { key: "recordings", text: qsTr("Recordings"), icon: "xqt-volume", shown: hasRecordings },
+        { key: "todos", text: qsTr("To-dos"), icon: "xqt-list-todo" },
+        { key: "recordings", text: qsTr("Recordings"), icon: "xqt-volume" },
         // (the versions a PDF with notes keeps)
-        { key: "history", text: qsTr("Version history"), icon: "xqt-history", shown: true }
+        { key: "history", text: qsTr("Version history"), icon: "xqt-history" }
     ]
+    function offers(key) {
+        return key === "contents" ? hasContents : key === "todos" ? app.library.available
+             : key === "recordings" ? hasRecordings : true
+    }
     Column {
         id: switchRow
         anchors.top: parent.top
@@ -85,7 +89,7 @@ Rectangle {
             readonly property int smallest: win.adaptive.touchProfile ? win.adaptive.minTarget : 30
             readonly property int count: {
                 let n = 0
-                for (const m of sidebar.modes) if (m.shown) ++n
+                for (const m of sidebar.modes) if (sidebar.offers(m.key)) ++n
                 return n
             }
             readonly property int perRow: Math.max(1, Math.min(count, Math.floor(width / smallest)))
@@ -96,7 +100,7 @@ Rectangle {
                     required property var modelData
                     readonly property bool active: sidebar.mode === modelData.key
                     objectName: "sidebar" + modelData.key.charAt(0).toUpperCase() + modelData.key.slice(1) + "Button"
-                    visible: modelData.shown
+                    visible: sidebar.offers(modelData.key)
                     width: Math.floor(switchFlow.width / switchFlow.perRow)
                     height: switchFlow.smallest  // (a finger: bigger)
                     padding: 0
