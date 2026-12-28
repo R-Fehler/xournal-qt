@@ -228,6 +228,21 @@ TEST_F(RecoveryTest, unsavedChangesAreRecoveredAfterACrash) {
                         .empty());
 }
 
+// A window that goes with its tabs still open (no shutdown): its documents are not looked at any more. They were, and the
+// emergency save read documents that were gone.
+TEST_F(RecoveryTest, documentsThatAreGoneAreNotSaved) {
+    const int before = SessionRecovery::registeredCount();
+    {
+        AppController a;
+        a.startSession({});
+        a.newDocument();
+        a.newDocument();
+        EXPECT_EQ(SessionRecovery::registeredCount(), before + 2);
+    }
+    EXPECT_EQ(SessionRecovery::registeredCount(), before);
+    EXPECT_EQ(before, 0) << "of the tests before this one, too";
+}
+
 // PDF files mode (DocumentMode.h): the autosave of a saved PDF with notes is in the app cache, not next to it; after a
 // crash it is offered, recovered as that PDF, and saved into it.
 TEST_F(RecoveryTest, pdfFilesModeAutosavesInTheCacheAndRecovers) {

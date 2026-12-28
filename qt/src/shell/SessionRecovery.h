@@ -82,6 +82,8 @@ public:
     static void installCrashHandlers();
     /// Emergency-save all registered, modified sessions now (also used by the crash handler). Returns the count.
     static int emergencySaveAll();
+    /// The documents emergencySaveAll looks at (for the tests)
+    static int registeredCount();
     static void registerSession(const DocumentSession* session);
     static void unregisterSession(const DocumentSession* session);
 

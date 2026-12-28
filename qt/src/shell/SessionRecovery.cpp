@@ -382,11 +382,20 @@ void SessionRecovery::registerSession(const DocumentSession* session) {
         return;
     }
     for (auto& slot: registry) {
+        if (slot.load() == session) {
+            return;
+        }
         const DocumentSession* expected = nullptr;
-        if (slot.load() == session || slot.compare_exchange_strong(expected, session)) {
+        if (slot.compare_exchange_strong(expected, session)) {
+            // (a window may go with its tabs still open: a pointer to a document that is gone is never read)
+            connect(session, &QObject::destroyed, [session] { unregisterSession(session); });
             return;
         }
     }
+}
+
+int SessionRecovery::registeredCount() {
+    return static_cast<int>(std::count_if(registry.begin(), registry.end(), [](const auto& s) { return s.load() != nullptr; }));
 }
 
 void SessionRecovery::unregisterSession(const DocumentSession* session) {
