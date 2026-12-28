@@ -50,7 +50,9 @@ release, building the `.deb` (block branches may be pushed for their tests).
 
 After moving or renaming a doc, run the link check (`python3 qt/scripts/check-doc-links.py`, [ci.md](ci.md)).
 
-## The review of 2026-10
+## The reviews
 
 A critical review of the whole code base and the refactoring plan in waves:
 [review/2026-10/README.md](../review/2026-10/README.md). Its open waves and later rounds are in TODO.md.
+
+The review after the round of 2027-01, with proposals ordered by value: [review/2026-12/README.md](../review/2026-12/README.md).

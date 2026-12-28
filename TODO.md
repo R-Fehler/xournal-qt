@@ -106,6 +106,10 @@ All four waves are merged (2026-10-07). The architecture overview:
 [qt/docs/architecture/README.md](qt/docs/architecture/README.md), generated from `architecture.yaml` by
 `qt/scripts/architecture/generate.py` (`--check` runs in CI).
 
+- [ ] The proposals of the review of 2026-12, by value ([qt/docs/review/2026-12/README.md](qt/docs/review/2026-12/README.md)):
+  feature objects out of `AppController`, the largest UI test files split, a precompiled header, work on the UI thread.
+  For the author: its points 5 and 7, and whether the library and the document get one sidebar.
+
 ### What the merged blocks left (checked against the code, 2026-10-07)
 - [ ] App: the canvas names with rules of their own still on `app`: `copySelection` (the reference's own copy),
   `pasteElements` (a text file's fixed pages, the reference only when written in), `selectAllOnPage`,
@@ -275,6 +279,10 @@ Remove the different cases to handle, just always on. If power consumption reall
 - [ ] `MainWindowTest.markdownTextBoxesAreSelectedAndMoved` segfaulted once after 0.4 s in a full run (2026-10-09,
   right after merging `qt/js-plugins`, which lets Markdown boxes live in the ink's layer); 45 of 45 runs alone and 16 in
   parallel passed. Watch for it; if it returns, run it under the TSan build.
+- [ ] Only when a suite is run by hand in one process, never with CTest (2026-12-28, each time, also before the review of
+  2026-12): `AdaptiveLayoutTest.sidebarArrowOpensAndCloses` and `sidebarDrawerKeysAndPhoneWidth` (after
+  `newIsTheTabStripsPlusWhereThereIsOne`, the arrow's own tool tip shows already and the test's `click` waits for it to
+  go) and `ToolboxTest.twoTapsOfAFingerOpenTheOptions` (starts with the compass where the setsquare is expected).
 - [x] **`CitationsTest.selectedTextIsSearchedInTheDocumentTheTabsAndTheLibrary`** (stopped the 0.11.1 release): on a
   fast machine (Kubuntu 26.04, Qt 6.10) it failed 3 of 3 alone. The look-up button was clicked while the look-up menu
   still faded out from the entry chosen before, and Qt ignores opening a closing popup. Fixed in the app

@@ -54,7 +54,8 @@ Open work is in [TODO.md](TODO.md), in **blocks**: a branch `qt/<block>` in its 
 usually done by an agent with [the block brief](qt/docs/agents/block-brief.md), merged by the integrator
 (`qt/scripts/agents/merge-block.sh`). Blocks, merging and **where to record what** (TODO, feature doc, ADR, release
 notes, device checklist, history): [workflow.md](qt/docs/development/workflow.md). The refactoring of 2026-10 (a
-refactoring changes structure, not behaviour): [qt/docs/review/2026-10/README.md](qt/docs/review/2026-10/README.md).
+refactoring changes structure, not behaviour): [qt/docs/review/2026-10/README.md](qt/docs/review/2026-10/README.md);
+the cleanup proposals still open: [qt/docs/review/2026-12/README.md](qt/docs/review/2026-12/README.md).
 [VISION.md](VISION.md) holds the author's goals: read it before planning; add nothing the author did not say.
 
 ## Where things are

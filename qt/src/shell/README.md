@@ -10,6 +10,8 @@ review).
 | library jobs | `LibraryShare`, `LibraryUnzip`, `LibraryArchive`, `LibraryMigration` (moving all libraries), `ZipFile`, `ContentFiles` (Android's `content://`) |
 | library list models | `LibraryModel` (the grid and its file operations), `RecentFiles`, `LibraryBookmarks`, `LibraryTags`, `LibraryTodos`, `GridSelection` |
 | pictures: providers, caches, workers | `Thumbnails` (`ThumbnailProvider`), `SessionRegistry` (the open documents they draw from; only `TabManager` registers), `PageSketches` (sketches and stand-ins), `DocumentCovers`, `HitPages`, `MdSnippets`, `AsyncImage` (the shared response, LRU and URL encoding), `ImageMemory` (the limits of all of them), `ImageWorkers` (their threads) |
+| the library's pages and sidebar | `LibraryTreeModel` and `LibraryCounts` (`LibraryTree`), `TodoLists` (the files) and `TodoListsModel`, `MemosModel`, `QuickSwitch` |
+| shared by them | `Paths.h` (a path as Qt's text and back, `isWithin`), `RowListModel` (a list read again and again: only the rows that changed are told) |
 | per-document list models | `PagesModel`, `PageFilterModel`, `OutlineModel`, `LayersModel`, `AnnotationsModel` (+ `Annotations`), `VersionsModel`, `DocumentChapters` |
 | window controllers | `TabManager` (owns each tab's session and view), `CanvasActions` (what acts on one canvas: `app.edit`, `app.reference.edit`), `ReferenceMode`, `VersionCompare`, `PresenterConsole`, `SessionRecovery`, `PageClipboard` |
 | settings-like models | `SettingsModel` (upstream's `settings.xml` keys and the fork's), `ShortcutsModel`, `ToolboxModel` (the rail and the top bar), `ColorPalettes`, `HandwritingSettings`, `ModelDownload`, `Stickers` |

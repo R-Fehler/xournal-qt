@@ -70,6 +70,7 @@ its `xournalQt` part), in a config folder of its own (`~/.config/xournal-qt`).
 | [user/](user/) | guides for users |
 | [release-notes/](release-notes/) | what each release brought; the next one is drafted as work is merged |
 | [review/2026-10/](review/2026-10/README.md) | the critical review of 2026-10 and the refactoring plan in waves |
+| [review/2026-12/](review/2026-12/README.md) | the review after the round of 2027-01: what was cleaned up, and proposals to take up, by value |
 | [history/](history/README.md) | how the project came to be: the turning points and why |
 
 Open work is in [TODO.md](../../TODO.md).
