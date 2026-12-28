@@ -33,7 +33,7 @@ bool MemosModel::Row::operator==(const Row& o) const {
 }
 
 MemosModel::MemosModel(LibraryModel* library, TodoListsModel::Files files, QObject* parent):
-        QAbstractListModel(parent), library(library), access(std::move(files)) {
+        RowListModel(parent), library(library), access(std::move(files)) {
     poll.setInterval(1000);
     connect(&poll, &QTimer::timeout, this, &MemosModel::refresh);
     const auto again = [this] {
@@ -244,22 +244,7 @@ void MemosModel::refresh() {
             std::move(group.begin(), group.end(), std::back_inserter(next));
         }
     }
-    if (next != rows) {
-        // What is the same at the beginning and the end stays (a row being written in keeps its text)
-        const auto same = [](const Row& a, const Row& b) { return a.folder == b.folder && a.file == b.file; };
-        if (next.size() == rows.size() && std::equal(rows.begin(), rows.end(), next.begin(), same)) {
-            for (size_t i = 0; i < rows.size(); ++i) {
-                if (!(rows[i] == next[i])) {
-                    rows[i] = std::move(next[i]);
-                    Q_EMIT dataChanged(index(static_cast<int>(i)), index(static_cast<int>(i)));
-                }
-            }
-        } else {
-            beginResetModel();
-            rows = std::move(next);
-            endResetModel();
-        }
-    }
+    replaceRows(rows, std::move(next), [](const Row& a, const Row& b) { return a.folder == b.folder && a.file == b.file; });
     if (found != memos) {
         memos = found;
         Q_EMIT countChanged();

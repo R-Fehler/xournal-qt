@@ -16,17 +16,18 @@
 #include <set>
 #include <vector>
 
-#include <QAbstractListModel>
 #include <QPointer>
 #include <QTimer>
 
 #include "filesystem.h"
 
+#include "RowListModel.h"
+
 namespace xqt {
 
 class LibraryModel;
 
-class LibraryTreeModel: public QAbstractListModel {  // (not final: QML derives from it)
+class LibraryTreeModel: public RowListModel {  // (not final: QML derives from it)
     Q_OBJECT
     /// The library shown (LibraryModel)
     Q_PROPERTY(QObject* library READ libraryObject WRITE setLibraryObject NOTIFY libraryChanged)
@@ -73,7 +74,6 @@ public:
 
     /// Unfold or fold a folder (relative to the library).
     Q_INVOKABLE void setExpanded(const QString& folder, bool on);
-    Q_INVOKABLE bool isExpanded(const QString& folder) const { return expanded.count(folder) > 0; }
     /// Unfold the folders above `folder` (relative), so that it is in the list.
     Q_INVOKABLE void reveal(const QString& folder);
     /// The row of a folder or a document's main file (absolute path; -1: not listed)

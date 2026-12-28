@@ -92,6 +92,30 @@ TEST_F(MemosModelTest, areListedNewestFirstByFolder) {
     EXPECT_EQ(memos->count(), 2);
 }
 
+// A memo that comes or goes leaves the other rows as they are: one that is named just now keeps its field
+TEST_F(MemosModelTest, theOtherRowsStayWhenOneComesOrGoes) {
+    int resets = 0, changed = 0;
+    std::vector<int> in, out;
+    QObject::connect(memos.get(), &QAbstractItemModel::modelReset, memos.get(), [&] { ++resets; });
+    QObject::connect(memos.get(), &QAbstractItemModel::dataChanged, memos.get(), [&] { ++changed; });
+    QObject::connect(memos.get(), &QAbstractItemModel::rowsInserted, memos.get(),
+                     [&](const QModelIndex&, int a, int b) { in.insert(in.end(), {a, b}); });
+    QObject::connect(memos.get(), &QAbstractItemModel::rowsRemoved, memos.get(),
+                     [&](const QModelIndex&, int a, int b) { out.insert(out.end(), {a, b}); });
+    memo("2026-12-26 12.00", 1);
+    memos->refresh();
+    EXPECT_EQ(rows(), (Rows{"f:Library", "m:2026-12-27 15.40", "m:2026-12-26 12.00", "m:2026-12-26 09.00", "f:Uni",
+                            "m:2026-12-27 10.00"}));
+    EXPECT_EQ(in, (std::vector<int>{2, 2}));
+    fs::remove(root / "Memos" / "2026-12-27 15.40.ogg");
+    memos->refresh();
+    EXPECT_EQ(out, (std::vector<int>{1, 1}));
+    EXPECT_EQ(resets, 0);
+    EXPECT_EQ(changed, 0);
+    memos->refresh();
+    EXPECT_EQ(changed, 0) << "nothing happened";
+}
+
 TEST_F(MemosModelTest, aNewOneIsNamedByItsTime) {
     const QDateTime when(QDate(2026, 12, 27), QTime(15, 40, 12));
     EXPECT_EQ(MemosModel::newFileIn(root / "Uni", when), root / "Uni" / "Memos" / "2026-12-27 15.40.ogg");

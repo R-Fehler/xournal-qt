@@ -18,7 +18,6 @@
 #include <string>
 #include <vector>
 
-#include <QAbstractListModel>
 #include <QPointer>
 #include <QTimer>
 #include <QVariantList>
@@ -26,6 +25,7 @@
 #include "filesystem.h"
 #include "session/FileIo.h"
 
+#include "RowListModel.h"
 #include "TodoLists.h"
 
 namespace xqt {
@@ -33,7 +33,7 @@ namespace xqt {
 class LibraryModel;
 class LibraryTodosModel;
 
-class TodoListsModel final: public QAbstractListModel {
+class TodoListsModel final: public RowListModel {
     Q_OBJECT
     /// To-dos listed (not the other rows)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
@@ -169,7 +169,6 @@ private:
     std::optional<Goal> after(const Row& row) const;
     const Row* at(int row, Row::Kind kind) const;
     bool change(const fs::path& file, const todolists::Change& change);
-    void setRows(std::vector<Row> next);
 
     QPointer<LibraryModel> library;
     QPointer<const LibraryTodosModel> page;

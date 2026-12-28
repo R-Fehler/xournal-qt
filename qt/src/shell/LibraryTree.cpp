@@ -14,7 +14,7 @@ QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
 constexpr int DEEPEST = 32;
 }  // namespace
 
-LibraryTreeModel::LibraryTreeModel(QObject* parent): QAbstractListModel(parent) {}
+LibraryTreeModel::LibraryTreeModel(QObject* parent): RowListModel(parent) {}
 LibraryTreeModel::~LibraryTreeModel() = default;
 
 QObject* LibraryTreeModel::libraryObject() const { return library; }
@@ -199,44 +199,14 @@ void LibraryTreeModel::refresh() {
 }
 
 void LibraryTreeModel::setRows(std::vector<Row> next) {
-    // What stays at the top and at the bottom keeps its place: only the rows between them come and go. (A folder folded
-    // or unfolded is one such block; the view does not jump.)
-    auto same = [](const Row& a, const Row& b) { return a.path == b.path && a.depth == b.depth; };
     const size_t before = rows.size();
-    size_t top = 0;
-    while (top < rows.size() && top < next.size() && same(rows[top], next[top])) {
-        ++top;
-    }
-    size_t bottom = 0;
-    while (bottom < rows.size() - top && bottom < next.size() - top &&
-           same(rows[rows.size() - 1 - bottom], next[next.size() - 1 - bottom])) {
-        ++bottom;
-    }
-    // (the row numbers move below: the mark is taken away first, and set again at the end)
+    // (the row numbers move: the mark is taken away first, and set again at the end)
     if (current >= 0) {
         const QModelIndex was = index(std::exchange(current, -1));
         Q_EMIT dataChanged(was, was, {CurrentRole});
     }
-    using Diff = std::vector<Row>::difference_type;
-    const auto at = static_cast<Diff>(top);
-    if (const size_t gone = rows.size() - top - bottom; gone > 0) {
-        beginRemoveRows({}, static_cast<int>(top), static_cast<int>(top + gone) - 1);
-        rows.erase(rows.begin() + at, rows.begin() + at + static_cast<Diff>(gone));
-        endRemoveRows();
-    }
-    if (const size_t added = next.size() - top - bottom; added > 0) {
-        beginInsertRows({}, static_cast<int>(top), static_cast<int>(top + added) - 1);
-        rows.insert(rows.begin() + at, next.begin() + at, next.begin() + at + static_cast<Diff>(added));
-        endInsertRows();
-    }
-    // (the rows that stayed: folded or unfolded, no longer empty, ...)
-    for (size_t i = 0; i < rows.size(); ++i) {
-        if (!(rows[i] == next[i])) {
-            rows[i] = std::move(next[i]);
-            const QModelIndex m = index(static_cast<int>(i));
-            Q_EMIT dataChanged(m, m);
-        }
-    }
+    // (a folder folded or unfolded is one block of rows; the view does not jump)
+    replaceRows(rows, std::move(next), [](const Row& a, const Row& b) { return a.path == b.path && a.depth == b.depth; });
     if (rows.size() != before) {
         Q_EMIT countChanged();
     }

@@ -35,7 +35,7 @@ bool TodoListsModel::Row::operator==(const Row& o) const {
 }
 
 TodoListsModel::TodoListsModel(LibraryModel* library, const LibraryTodosModel* page, Files files, QObject* parent):
-        QAbstractListModel(parent), library(library), page(page), access(std::move(files)) {
+        RowListModel(parent), library(library), page(page), access(std::move(files)) {
     poll.setInterval(1000);
     connect(&poll, &QTimer::timeout, this, &TodoListsModel::refresh);
     const auto again = [this] {
@@ -247,45 +247,12 @@ void TodoListsModel::refresh() {
             next.push_back({Row::Add, target, 0, {}, {}, {}, {}, {}});
         }
     }
-    setRows(std::move(next));
+    replaceRows(rows, std::move(next), [](const Row& a, const Row& b) { return a.sameAs(b); });
     if (shown != listedCount || all != totalCount || done != doneOnes) {
         listedCount = shown;
         totalCount = all;
         doneOnes = done;
         Q_EMIT countChanged();
-    }
-}
-
-void TodoListsModel::setRows(std::vector<Row> next) {
-    // What is the same at the beginning and at the end stays (a row that is written in keeps its text and the keys)
-    size_t head = 0;
-    while (head < rows.size() && head < next.size() && rows[head].sameAs(next[head])) {
-        ++head;
-    }
-    size_t tail = 0;
-    while (tail < rows.size() - head && tail < next.size() - head &&
-           rows[rows.size() - 1 - tail].sameAs(next[next.size() - 1 - tail])) {
-        ++tail;
-    }
-    const size_t oldEnd = rows.size() - tail;
-    if (head < oldEnd) {
-        beginRemoveRows({}, static_cast<int>(head), static_cast<int>(oldEnd) - 1);
-        rows.erase(rows.begin() + static_cast<std::ptrdiff_t>(head), rows.begin() + static_cast<std::ptrdiff_t>(oldEnd));
-        endRemoveRows();
-    }
-    const size_t newEnd = next.size() - tail;
-    if (head < newEnd) {
-        beginInsertRows({}, static_cast<int>(head), static_cast<int>(newEnd) - 1);
-        rows.insert(rows.begin() + static_cast<std::ptrdiff_t>(head), next.begin() + static_cast<std::ptrdiff_t>(head),
-                    next.begin() + static_cast<std::ptrdiff_t>(newEnd));
-        endInsertRows();
-    }
-    for (size_t i = 0; i < rows.size(); ++i) {
-        const bool other = !(rows[i] == next[i]);
-        rows[i] = std::move(next[i]);  // (also where only its place in the file changed)
-        if (other) {
-            Q_EMIT dataChanged(index(static_cast<int>(i)), index(static_cast<int>(i)));
-        }
     }
 }
 

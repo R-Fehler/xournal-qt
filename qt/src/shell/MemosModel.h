@@ -11,7 +11,6 @@
 #include <map>
 #include <vector>
 
-#include <QAbstractListModel>
 #include <QDateTime>
 #include <QPointer>
 #include <QTimer>
@@ -20,13 +19,14 @@
 #include "filesystem.h"
 #include "session/FileIo.h"
 
+#include "RowListModel.h"
 #include "TodoListsModel.h"
 
 namespace xqt {
 
 class LibraryModel;
 
-class MemosModel final: public QAbstractListModel {
+class MemosModel final: public RowListModel {
     Q_OBJECT
     /// Memos listed (not the folders' rows)
     Q_PROPERTY(int count READ count NOTIFY countChanged)
