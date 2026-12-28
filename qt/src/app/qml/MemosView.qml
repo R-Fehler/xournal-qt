@@ -1,6 +1,6 @@
 // The library's audio memos (home screen, qt/docs/features/audio.md, "Memos"): the recordings of its folders `Memos/`,
 // the newest first, grouped by the folder they are in where there are several. A button records a new one; a memo is
-// played, renamed (a tap on its name), given a short text, linked to documents and deleted.
+// played with a tap on it; its menu renames it, gives it a short text, links it to documents and deletes it.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -23,12 +23,10 @@ FocusScope {
     /// Record a new one, into the folder shown
     function record() { if (app.audio.available && !app.audio.recording) app.audio.startMemo(view.memos.newFile()) }
 
-
     ColumnLayout {
         anchors.fill: parent
-        anchors.leftMargin: 8
-        anchors.rightMargin: 8
-        spacing: 4
+        anchors.margins: 8
+        spacing: 6
         RowLayout {
             Layout.fillWidth: true
             spacing: 6
@@ -40,6 +38,9 @@ FocusScope {
                 Material.foreground: "white"
                 topInset: 0
                 bottomInset: 0
+                verticalPadding: 0  // (else no room is left for the icon)
+                icon.width: 18
+                icon.height: 18
                 implicitHeight: win.adaptive.phoneLayout ? 44 : 36
                 background: Rectangle {
                     radius: height / 2
@@ -83,16 +84,28 @@ FocusScope {
                 sourceComponent: kind === "folder" ? folderRow : memoRow
                 Component {
                     id: folderRow
-                    Label {
+                    RowLayout {
                         objectName: "memoFolder"
-                        topPadding: 14
-                        bottomPadding: 4
-                        leftPadding: 4
-                        text: entry.name
-                        elide: Text.ElideMiddle
-                        font.pixelSize: 15
-                        font.weight: Font.DemiBold
-                        color: "#3c4043"
+                        spacing: 8
+                        Image {
+                            Layout.leftMargin: 6
+                            Layout.topMargin: 14
+                            Layout.bottomMargin: 4
+                            source: app.iconUrl("xqt-folder")
+                            sourceSize.width: 18
+                            sourceSize.height: 18
+                        }
+                        Label {
+                            objectName: "memoFolderName"
+                            Layout.fillWidth: true
+                            Layout.topMargin: 14
+                            Layout.bottomMargin: 4
+                            text: entry.name
+                            elide: Text.ElideMiddle
+                            font.pixelSize: 15
+                            font.weight: Font.DemiBold
+                            color: "#3c4043"
+                        }
                     }
                 }
                 Component {
