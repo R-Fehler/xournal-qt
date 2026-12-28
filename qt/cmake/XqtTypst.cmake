@@ -21,7 +21,9 @@ add_library(xqt-typst STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/SourceEdit.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/SourceEdit.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstFigures.h
-    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstFigures.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstFigures.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TextMap.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TextMap.cpp)
 target_include_directories(xqt-typst PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src" "${CMAKE_CURRENT_LIST_DIR}/../rust/include")
 target_link_libraries(xqt-typst PUBLIC xoj-util Qt6::Core Qt6::Gui)
 set_target_properties(xqt-typst PROPERTIES AUTOMOC ON)
@@ -38,7 +40,8 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/typst/LibraryTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/typst/RustTypesetterTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/typst/QueueTest.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/../tests/typst/SourceTest.cpp)
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/typst/SourceTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/typst/TextMapTest.cpp)
     target_link_libraries(xqt-typst-tests PRIVATE xqt-typst xqt-test-support Qt6::Test GTest::gtest)
     target_compile_definitions(xqt-typst-tests PRIVATE
         XQT_TYPST_DOCUMENTS="${CMAKE_CURRENT_LIST_DIR}/../rust/tests/documents"
