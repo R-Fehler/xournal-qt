@@ -86,6 +86,8 @@ pub struct Request {
     pub utc_offset_minutes: i32,
     /// `None`: as long as it takes.
     pub limit: Option<Duration>,
+    /// Texts of files of the folder that win over what is on the disk (other files open in the app, not yet saved).
+    pub overlays: Vec<(PathBuf, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -453,6 +455,8 @@ pub struct Snapshot {
     asked: Mutex<Vec<PathBuf>>,
     packages: PackageDirs,
     missing: Mutex<Vec<String>>,
+    /// (without symbolic links)
+    overlays: HashMap<PathBuf, String>,
 }
 
 impl Snapshot {
@@ -503,6 +507,15 @@ impl Snapshot {
             return Err(FileError::Other(Some(
                 format!("it is bigger than {} MB", MAX_FILE >> 20).into(),
             )));
+        }
+        if let Some(text) = self.overlays.get(&real) {
+            // (never kept for later: `modified` None is never taken from the cache)
+            return Ok(Cached {
+                modified: None,
+                size: text.len() as u64,
+                bytes: Bytes::from_string(text.clone()),
+                source: None,
+            });
         }
         let (modified, size) = (meta.modified().ok(), meta.len());
         if let Some(known) = self.cache.lock().unwrap().files.get(&real) {
@@ -654,8 +667,9 @@ impl Document {
         places::place_at(&self.pages, &self.world, page, x, y)
     }
     /// Where byte `offset` of the document's source is on the pages (else what is nearest to it).
-    pub fn spot_of(&self, offset: usize) -> Option<Spot> {
-        places::spot_of(&self.index, offset)
+    /// `file`: from the document's folder; `None`: the document itself.
+    pub fn spot_of(&self, file: Option<&str>, offset: usize) -> Option<Spot> {
+        places::spot_of(&self.index, file, offset)
     }
     /// The PDF. `tagged`: with the structure that screen readers use (bigger, slower).
     pub fn pdf(&self, tagged: bool) -> Result<Vec<u8>, String> {
@@ -940,6 +954,11 @@ impl Engine {
             asked: Mutex::default(),
             packages: self.config.packages.clone(),
             missing: Mutex::default(),
+            overlays: request
+                .overlays
+                .iter()
+                .filter_map(|(path, text)| Some((fs::canonicalize(path).ok()?, text.clone())))
+                .collect(),
         }
     }
 

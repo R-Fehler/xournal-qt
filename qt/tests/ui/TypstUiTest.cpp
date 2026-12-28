@@ -674,7 +674,66 @@ TEST_F(TypstRealUiTest, aProjectWithPackages) {
         std::printf("  %s %s:%d %s\n", m["error"].toBool() ? "error" : "warning", qPrintable(m["file"].toString()),
                     m["line"].toInt(), qPrintable(m["message"].toString()));
     }
-    std::printf("pages: %zu\n", pages());
+    std::printf("pages: %zu, a part of: '%s'\n", pages(), qPrintable(document()->mainName()));
+}
+
+TEST_F(TypstUiTest, anIncludedFileShowsThePagesOfItsDocument) {
+    const fs::path folder = file.parent_path() / "thesis";
+    writeFile(folder / "main.typ", "Title page\n#pagebreak()\n#include \"content/one.typ\"\n");
+    writeFile(folder / "content" / "one.typ", "= One\nThe first chapter\n");
+    file = folder / "content" / "one.typ";
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    EXPECT_EQ(document()->mainName(), "../main.typ");
+    ASSERT_TRUE(made(2)) << "the document's two pages, not the chapter's one";
+    ASSERT_TRUE(findItem("typstPartOf", true)) << "it is said";
+    // On its own again
+    click(findItem("typstCompileAlone", true));
+    EXPECT_FALSE(findItem("typstPartOf", true));
+    EXPECT_EQ(document()->mainName(), "");
+    ASSERT_TRUE(made(1));
+}
+
+TEST_F(TypstUiTest, aFileIncludedByNothingIsItsOwnDocument) {
+    writeFile(file.parent_path() / "other.typ", "#include \"elsewhere.typ\"\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    EXPECT_EQ(document()->mainName(), "");
+    ASSERT_TRUE(made(2));
+}
+
+TEST_F(TypstRealUiTest, theplacesOfAnIncludedFileGoBothWays) {
+    const fs::path folder = file.parent_path() / "thesis";
+    writeFile(folder / "main.typ", "#set page(height: 10cm)\nTitle page\n#pagebreak()\n#include \"content/one.typ\"\n");
+    const std::string chapter = "= One\n\nThe first chapter has some words.\n\n#pagebreak()\nAnd a second page of it.\n";
+    writeFile(folder / "content" / "one.typ", chapter);
+    file = folder / "content" / "one.typ";
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_EQ(document()->mainName(), "../main.typ");
+    ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 30000));
+    EXPECT_EQ(pages(), 3u);
+    ViewController& view = controller->tabManager().currentView()->getViewController();
+    for (const auto& [word, page]: {std::pair{QString("words"), 1}, {QString("second"), 2}}) {
+        const int from = static_cast<int>(text().indexOf(word));
+        area()->forceActiveFocus();
+        setCursor(from + 1);
+        wait(100);  // (the spot of the cursor before may be on that page too)
+        ASSERT_TRUE(until([&] { return document()->spotPage() == page && document()->spotCaret() >= 0; }))
+                << word.toStdString() << " " << document()->spotPage();
+        const QRectF box = document()->spotRect();
+        const qreal caret = document()->spotCaret();
+        setCursor(0);
+        wait(100);
+        view.scrollToPageRect(static_cast<size_t>(page), box);
+        nextFrame();
+        clickPage(page, {box.x() + std::max<qreal>(caret, 1), box.center().y()});
+        EXPECT_TRUE(until([&] { return std::abs(cursor() - from) <= word.size(); }))
+                << word.toStdString() << " is at " << from << ", the cursor went to " << cursor();
+    }
+    // An error typed in it is listed at its place, not saved
+    area()->setProperty("text", text() + "#nothing-like-this\n");
+    ASSERT_TRUE(until([&] { return document()->state() == "errors" && !document()->pending(); }, 30000));
+    const QVariantMap e = document()->diagnostics().value(0).toMap();
+    EXPECT_EQ(e["file"].toString(), "") << "in this file";
+    EXPECT_GT(e["line"].toInt(), 5);
 }
 
 TEST_F(TypstRealUiTest, theReportIsShownAndItsPlacesAreFoundBothWays) {

@@ -36,8 +36,10 @@ pub struct Spot {
     pub exact: bool,
 }
 
-/// A piece of the document's source and where it is shown.
+/// A piece of one of the document's sources (its own folder's, not packages') and where it is shown.
 pub struct Entry {
+    /// From the document's folder; `None`: the document itself.
+    file: Option<std::sync::Arc<str>>,
     start: usize,
     end: usize,
     page: usize,
@@ -242,9 +244,29 @@ pub fn place_at(
     })
 }
 
-/// Where the pieces of the document's own source are, for `spot_of`.
+/// Where the pieces of the document's own sources are (the document and the files of its folder that it includes), for
+/// `spot_of`.
 pub fn index(pages: &PagedDocument, world: &Snapshot) -> Vec<Entry> {
-    let source: &Source = world.main_source();
+    use std::collections::HashMap;
+    use typst::syntax::{FileId, VirtualRoot};
+    // (each file's source and name once)
+    let mut sources: HashMap<FileId, Option<(Source, Option<std::sync::Arc<str>>)>> = HashMap::new();
+    let mut source_of = |id: FileId| -> Option<(Source, Option<std::sync::Arc<str>>)> {
+        sources
+            .entry(id)
+            .or_insert_with(|| {
+                if !matches!(id.get().root(), VirtualRoot::Project) {
+                    return None;
+                }
+                let source = if id == world.main_source().id() {
+                    world.main_source().clone()
+                } else {
+                    world.source(id).ok()?
+                };
+                Some((source, world.name_of(id).map(std::sync::Arc::from)))
+            })
+            .clone()
+    };
     let mut all: Vec<Entry> = Vec::new();
     for (number, page) in pages.pages().iter().enumerate() {
         let first = all.len();
@@ -263,6 +285,9 @@ pub fn index(pages: &PagedDocument, world: &Snapshot) -> Vec<Entry> {
                 0.0
             };
             let mut finish = |b: Boxed| {
+                let Some((source, file)) = b.span.id().and_then(&mut source_of) else {
+                    return;
+                };
                 let Some(node) = source.find(b.span) else {
                     return;
                 };
@@ -280,6 +305,7 @@ pub fn index(pages: &PagedDocument, world: &Snapshot) -> Vec<Entry> {
                 };
                 let (min, max) = corners(ts, b.min, b.max);
                 all.push(Entry {
+                    file,
                     start,
                     end,
                     page: number,
@@ -291,7 +317,7 @@ pub fn index(pages: &PagedDocument, world: &Snapshot) -> Vec<Entry> {
                 });
             };
             boxes(item, &mut |b| {
-                if b.span.id() != Some(source.id()) {
+                if b.span.id().is_none() {
                     return;
                 }
                 match &mut run {
@@ -323,7 +349,7 @@ pub fn index(pages: &PagedDocument, world: &Snapshot) -> Vec<Entry> {
     all
 }
 
-pub fn spot_of(index: &[Entry], offset: usize) -> Option<Spot> {
+pub fn spot_of(index: &[Entry], file: Option<&str>, offset: usize) -> Option<Spot> {
     // Written text with the place in it; else what a small piece of the source around the place made (a picture's
     // call, a word of a formula); else what is nearest. Shown several times (a heading in the table of contents or at
     // the top of the pages): the biggest one that is no link, then the first.
@@ -337,7 +363,7 @@ pub fn spot_of(index: &[Entry], offset: usize) -> Option<Spot> {
         (away, e.linked, -e.size)
     };
     let mut best: Option<(&Entry, (usize, bool, f64))> = None;
-    for e in index {
+    for e in index.iter().filter(|e| e.file.as_deref() == file) {
         let c = cost(e);
         if best.as_ref().is_none_or(|(_, b)| c < *b) {
             best = Some((e, c));

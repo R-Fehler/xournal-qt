@@ -66,8 +66,14 @@ private:
 class RustTypeset final: public Typeset {
 public:
     RustTypeset(const Functions& f, xqt_typst_document* document, std::shared_ptr<const Utf8Places> places,
-                fs::path folder):
-            f(f), document(document), places(std::move(places)), folder(std::move(folder)) {}
+                fs::path folder, QString current, QString mainName):
+            f(f),
+            document(document),
+            places(std::move(places)),
+            folder(std::move(folder)),
+            current(std::move(current)),
+            currentUtf8(this->current.toUtf8()),
+            mainName(std::move(mainName)) {}
     ~RustTypeset() override { f.documentFree(document); }
 
     std::optional<SourcePlace> sourceAt(int page, QPointF at) const override {
@@ -75,21 +81,24 @@ public:
         if (page < 0 || !f.placeAt(document, static_cast<uint32_t>(page), at.x(), at.y(), &found)) {
             return std::nullopt;
         }
-        if (!found.file) {
+        const QString file = found.file ? QString::fromUtf8(found.file) : QString();
+        f.stringFree(found.file);
+        if (file == current) {
             return SourcePlace{{}, places->positionOf(static_cast<qsizetype>(found.offset))};
         }
-        SourcePlace out{QString::fromUtf8(found.file), 1};
-        f.stringFree(found.file);
+        SourcePlace out{file.isEmpty() ? mainName : file, 1};
         // (the line is what a user can look for)
-        QFile file(QString::fromStdString((folder / fs::path(out.file.toStdString())).string()));
-        if (file.open(QIODevice::ReadOnly)) {
-            out.position += file.read(static_cast<qint64>(found.offset)).count('\n');
+        QFile there(QString::fromStdString((folder / fs::path(out.file.toStdString())).string()));
+        if (there.open(QIODevice::ReadOnly)) {
+            out.position += there.read(static_cast<qint64>(found.offset)).count('\n');
         }
         return out;
     }
     std::optional<PagePlace> pageOf(qsizetype position) const override {
         xqt_typst_spot spot{};
-        if (!f.spotOf(document, static_cast<uint64_t>(places->byteOf(position)), &spot)) {
+        if (!f.spotOf(document, current.isEmpty() ? nullptr : currentUtf8.constData(),
+                      static_cast<size_t>(currentUtf8.size()), static_cast<uint64_t>(places->byteOf(position)),
+                      &spot)) {
             return std::nullopt;
         }
         return PagePlace{static_cast<int>(spot.page), QRectF(spot.x, spot.y, spot.width, spot.height), spot.caret,
@@ -112,8 +121,11 @@ public:
 private:
     const Functions& f;
     xqt_typst_document* document;
-    std::shared_ptr<const Utf8Places> places;
+    std::shared_ptr<const Utf8Places> places;  ///< of the file asked for
     fs::path folder;
+    QString current;  ///< "": the document itself
+    QByteArray currentUtf8;
+    QString mainName;
 };
 
 Status statusOf(int32_t status) {
@@ -145,14 +157,26 @@ public:
         const std::string path = request.file.string();
         const int offset = QDateTime::currentDateTime().offsetFromUtc() / 60;
         Result out;
-        xqt_typst_result* made = f.compile(engine, text.constData(), static_cast<size_t>(text.size()), path.data(),
-                                           path.size(), offset, static_cast<uint32_t>(std::max(0, request.limitMs)));
+        std::vector<std::pair<std::string, QByteArray>> held;  // (alive during the call)
+        std::vector<xqt_typst_overlay> overlays;
+        held.reserve(request.overlays.size());
+        for (const auto& [file, content]: request.overlays) {
+            held.emplace_back(file.string(), content.toUtf8());
+        }
+        for (const auto& [file, content]: held) {
+            overlays.push_back({file.data(), file.size(), content.constData(), static_cast<size_t>(content.size())});
+        }
+        xqt_typst_result* made =
+                f.compile(engine, text.constData(), static_cast<size_t>(text.size()), path.data(), path.size(),
+                          overlays.data(), overlays.size(), offset, static_cast<uint32_t>(std::max(0, request.limitMs)));
         if (!made) {
             return out;
         }
         out.status = statusOf(made->status);
         out.pdf.assign(reinterpret_cast<const char*>(made->pdf), made->pdf_size);
-        const auto places = std::make_shared<const Utf8Places>(request.text);
+        const bool own = request.current.isEmpty();
+        const auto places = std::make_shared<const Utf8Places>(own ? request.text : request.currentText);
+        const QString mainName = QString::fromStdString(request.file.filename().string());
         for (size_t i = 0; i < made->page_count; ++i) {
             out.pages.push_back({made->pages[i].width, made->pages[i].height, made->pages[i].hash});
         }
@@ -162,10 +186,12 @@ public:
             to.error = d.is_error != 0;
             to.message = QString::fromUtf8(d.message);
             to.hints = QString::fromUtf8(d.hints);
-            to.file = d.file ? QString::fromUtf8(d.file) : QString();
+            const QString file = d.file ? QString::fromUtf8(d.file) : QString();
+            const bool here = file == request.current;  // (in the file asked for)
+            to.file = here ? QString() : file.isEmpty() ? mainName : file;
             to.line = static_cast<int>(d.line);
             to.column = static_cast<int>(d.column);
-            if (!d.file && d.start <= d.end) {
+            if (here && d.start <= d.end) {
                 to.start = places->positionOf(static_cast<qsizetype>(d.start));
                 to.end = places->positionOf(static_cast<qsizetype>(d.end));
             }
@@ -178,7 +204,8 @@ public:
             out.missingPackages.push_back(QString::fromUtf8(made->missing_packages[i]));
         }
         if (xqt_typst_document* document = f.takeDocument(made)) {
-            out.document = std::make_shared<RustTypeset>(f, document, places, request.file.parent_path());
+            out.document = std::make_shared<RustTypeset>(f, document, places, request.file.parent_path(),
+                                                         request.current, mainName);
         }
         f.resultFree(made);
         return out;

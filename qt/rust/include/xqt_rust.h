@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define XQT_RUST_ABI_VERSION 2
+#define XQT_RUST_ABI_VERSION 3
 
 uint32_t xqt_rust_abi_version(void);
 
@@ -95,10 +95,19 @@ void xqt_typst_engine_free(xqt_typst_engine* engine);
 /* From any thread: the running compilation returns within some milliseconds as XQT_TYPST_CANCELLED. */
 void xqt_typst_cancel(const xqt_typst_engine* engine);
 
-/* Compile `source` as the file `path` (absolute; it is not read, only the files of its folder are). Waits for it, at
- * most limit_ms (0: for ever). Free the result with xqt_typst_result_free. */
+/* A text that wins over the file `path` (absolute) of the document's folder: a file open in the app, not yet saved. */
+typedef struct {
+    const char* path;
+    size_t path_size;
+    const char* text;
+    size_t text_size;
+} xqt_typst_overlay;
+
+/* Compile `source` as the file `path` (absolute; it is not read, only the files of its folder are, or their
+ * `overlays`). Waits for it, at most limit_ms (0: for ever). Free the result with xqt_typst_result_free. */
 xqt_typst_result* xqt_typst_compile(const xqt_typst_engine* engine, const char* source, size_t source_size,
-                                    const char* path, size_t path_size, int32_t utc_offset_minutes, uint32_t limit_ms);
+                                    const char* path, size_t path_size, const xqt_typst_overlay* overlays,
+                                    size_t overlay_count, int32_t utc_offset_minutes, uint32_t limit_ms);
 void xqt_typst_result_free(xqt_typst_result* result);
 /* The document of an XQT_TYPST_OK result, once (then NULL); free it with xqt_typst_document_free. */
 xqt_typst_document* xqt_typst_take_document(xqt_typst_result* result);
@@ -106,8 +115,10 @@ void xqt_typst_document_free(xqt_typst_document* document);
 
 /* What of the sources a place of a page (points from the top left) comes from; 0: nothing. */
 int32_t xqt_typst_place_at(const xqt_typst_document* document, uint32_t page, double x, double y, xqt_typst_place* out);
-/* Where a byte of the document's own source is on the pages; 0: nothing is. */
-int32_t xqt_typst_spot_of(const xqt_typst_document* document, uint64_t offset, xqt_typst_spot* out);
+/* Where a byte of a source is on the pages: of `file` (from the document's folder, as in xqt_typst_place; NULL: the
+ * document itself); 0: nothing is. */
+int32_t xqt_typst_spot_of(const xqt_typst_document* document, const char* file, size_t file_size, uint64_t offset,
+                          xqt_typst_spot* out);
 /* The document as PDF, tagged: with the structure that screen readers use. NULL and *error (free it with
  * xqt_rust_string_free) if it fails; free it with xqt_rust_bytes_free. */
 uint8_t* xqt_typst_document_pdf(const xqt_typst_document* document, int32_t tagged, size_t* size, char** error);

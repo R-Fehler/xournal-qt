@@ -171,6 +171,40 @@ Pane {
                 onClicked: panel.beside ? panel.document.showInPages() : panel.showPages()
             }
         }
+        // An included file: the pages are its document's (qt/docs/features/typst.md, "Included files")
+        Rectangle {
+            objectName: "typstPartOf"
+            visible: panel.document !== null && panel.document.mainName !== ""
+            Layout.fillWidth: true
+            Layout.preferredHeight: visible ? 32 : 0
+            color: "#f1f3f4"
+            Hairline { anchors.bottom: parent.bottom; width: parent.width; color: "#e3e5e8" }
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 12
+                anchors.rightMargin: 4
+                spacing: 4
+                Label {
+                    Layout.fillWidth: true
+                    elide: Text.ElideMiddle
+                    font.pixelSize: 12
+                    color: "#5f6368"
+                    textFormat: Text.PlainText
+                    text: panel.document ? qsTr("A part of %1: its pages are shown here").arg(panel.document.mainName) : ""
+                }
+                Button {
+                    objectName: "typstCompileAlone"
+                    flat: true
+                    focusPolicy: Qt.NoFocus
+                    font.pixelSize: 12
+                    text: qsTr("On its own")
+                    ToolTip.visible: hovered
+                    ToolTip.delay: 600
+                    ToolTip.text: qsTr("Make the pages of this file alone")
+                    onClicked: panel.document.compileAlone()
+                }
+            }
+        }
 
         Item {
             Layout.fillWidth: true

@@ -1,6 +1,8 @@
 #include "TypstControl.h"
 
+#include <QFile>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <QTextDocument>
 #include <algorithm>
 
@@ -21,6 +23,12 @@
 #include "CanvasView.h"
 
 namespace xqt {
+
+namespace {
+/// The most of a source that is read (to find what it includes, or a main that is not open).
+constexpr qint64 MAX_SOURCE = 16 << 20;
+}  // namespace
+
 
 namespace {
 typst::Factory& factoryInUse() {
@@ -136,6 +144,39 @@ void TypstControl::tabsChanged() {
                 return v && v->showsPlace(static_cast<size_t>(page), box);
             };
             connect(d.get(), &TypstDocument::undoRedoChanged, this, &TypstControl::undoRedoChanged);
+            d->openTexts = [this](const TypstDocument& asking) {
+                std::vector<std::pair<fs::path, QString>> texts;
+                for (const auto& other: documents->all()) {
+                    if (other.get() != &asking && !other->ownFile().empty()) {
+                        texts.emplace_back(other->ownFile(), other->currentText());
+                    }
+                }
+                return texts;
+            };
+            d->textOfFile = [this](const fs::path& file) {
+                for (const auto& other: documents->all()) {
+                    if (other->ownFile() == file) {
+                        return other->currentText();
+                    }
+                }
+                QFile f(qstr(file));
+                return f.open(QIODevice::ReadOnly) ? QString::fromUtf8(f.read(MAX_SOURCE)) : QString();
+            };
+            // A change of one file of a document: the others open of it make their pages again
+            connect(d.get(), &TypstDocument::edited, this, [this, from = d.get()] {
+                const fs::path changed = from->ownFile();
+                for (const auto& other: documents->all()) {
+                    if (other.get() == from) {
+                        continue;
+                    }
+                    const auto& read = other->readFiles();
+                    if (other->compiledFile() == from->compiledFile() ||
+                        std::find(read.begin(), read.end(), qstr(changed)) != read.end()) {
+                        other->soon();
+                    }
+                }
+            });
+            d->setMain(mainOf(d->ownFile()));
             connect(d.get(), &TypstDocument::placeInOtherFile, this,
                     [this, from = d.get()](const QString& file, int line, bool open) {
                         otherFile(*from, file, line, open);
@@ -158,6 +199,98 @@ void TypstControl::tabsChanged() {
     }
 }
 
+namespace {
+
+/// The .typ files that `file` names in an #include or #import, as they are (absolute, without "..").
+std::vector<fs::path> includedBy(const fs::path& file) {
+    QFile f(qstr(file));
+    if (!f.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    static const QRegularExpression named(QStringLiteral("\\b(?:include|import)\\s+\"([^\"@][^\"]*\\.typ)\""));
+    const QString text = QString::fromUtf8(f.read(MAX_SOURCE));
+    std::vector<fs::path> out;
+    for (auto it = named.globalMatch(text); it.hasNext();) {
+        const QString name = it.next().captured(1);
+        // ("/x.typ" is from the document's folder: this file's, if it is the document)
+        const fs::path p = name.startsWith(u'/') ? file.parent_path() / fs::path(name.mid(1).toStdString())
+                                                 : file.parent_path() / fs::path(name.toStdString());
+        out.push_back(p.lexically_normal());
+    }
+    return out;
+}
+
+/// The .typ files of `folder` (not below), at most `MAX`.
+std::vector<fs::path> sourcesIn(const fs::path& folder) {
+    constexpr size_t MAX = 200;
+    std::vector<fs::path> out;
+    std::error_code ec;
+    for (const auto& entry: fs::directory_iterator(folder, ec)) {
+        if (out.size() >= MAX) {
+            break;
+        }
+        std::error_code e;
+        if (entry.is_regular_file(e) && DocumentFiles::isTypstFile(entry.path())) {
+            out.push_back(entry.path().lexically_normal());
+        }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+}  // namespace
+
+fs::path TypstControl::mainOf(const fs::path& file) const {
+    if (file.empty()) {
+        return {};
+    }
+    const auto within = [](const fs::path& folder, const fs::path& f) {
+        const fs::path rel = f.lexically_relative(folder);
+        return !rel.empty() && *rel.begin() != "..";
+    };
+    // 1. What an open tab's pages read
+    for (const auto& d: documents->all()) {
+        const auto& read = d->readFiles();
+        if (d->ownFile() != file && std::find(read.begin(), read.end(), qstr(file)) != read.end()) {
+            return d->compiledFile();
+        }
+    }
+    // 2. A file in its folder or above that includes it, and then the one that includes that
+    constexpr int LEVELS = 4;
+    fs::path wanted = file, found;
+    std::vector<fs::path> seen{file};
+    for (int chain = 0; chain < 8; ++chain) {
+        fs::path by;
+        fs::path folder = wanted.parent_path();
+        for (int level = 0; level <= LEVELS && by.empty() && !folder.empty(); ++level) {
+            std::vector<fs::path> candidates = sourcesIn(folder);
+            // (a "main.typ" first: it is the document when two include the same file)
+            std::stable_partition(candidates.begin(), candidates.end(),
+                                  [](const fs::path& p) { return p.filename() == "main.typ"; });
+            for (const fs::path& c: candidates) {
+                if (std::find(seen.begin(), seen.end(), c) != seen.end() || !within(c.parent_path(), file)) {
+                    continue;
+                }
+                const auto names = includedBy(c);
+                if (std::find(names.begin(), names.end(), wanted) != names.end()) {
+                    by = c;
+                    break;
+                }
+            }
+            if (folder == folder.parent_path()) {
+                break;
+            }
+            folder = folder.parent_path();
+        }
+        if (by.empty()) {
+            break;
+        }
+        found = by;
+        seen.push_back(by);
+        wanted = by;
+    }
+    return found;
+}
+
 void TypstControl::pageTapped(int page, QPointF at) {
     if (TypstDocument* d = current(); d && sender() == window.view()) {
         d->goToSource(page, at);
@@ -168,7 +301,7 @@ void TypstControl::otherFile(const TypstDocument& from, const QString& file, int
     if (!from.session() || !from.session()->textFile()) {
         return;
     }
-    const fs::path path = from.session()->textFile()->path().parent_path() / fs::path(file.toStdString());
+    const fs::path path = (from.folder() / fs::path(file.toStdString())).lexically_normal();
     if (!open || !DocumentFiles::isTypstFile(path)) {
         Q_EMIT message({}, line > 0 ? tr("This is in %1, line %2").arg(file).arg(line) : tr("This is in %1").arg(file),
                        false);

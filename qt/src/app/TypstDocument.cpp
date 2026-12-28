@@ -182,6 +182,7 @@ void TypstDocument::textChanged() {
         following = false;
     }
     text = now;
+    Q_EMIT edited();
     // The cursor moves with it (told before or after): the pages stay
     typed.start(0);
     if (spotTimer.isActive()) {
@@ -212,10 +213,20 @@ void TypstDocument::ask() {
     typst::TypesetQueue::Job job;
     job.document = number;
     job.number = ++asked;
+    const fs::path own = ownFile();
     job.request.text = text;
-    std::error_code ec;
-    const fs::path file = shown->textFile()->path();
-    job.request.file = fs::absolute(file, ec);
+    job.request.file = own;
+    if (openTexts) {
+        job.request.overlays = openTexts(*this);
+    }
+    if (!mainFile.empty() && mainFile != own) {
+        // (a part of another document: that one is made, with this text in it, and the places are this file's)
+        job.request.file = mainFile;
+        job.request.text = textOfFile ? textOfFile(mainFile) : QString();
+        job.request.current = QString::fromStdString(own.lexically_relative(mainFile.parent_path()).generic_string());
+        job.request.currentText = text;
+        job.request.overlays.emplace_back(own, text);
+    }
     job.pdf = shown->nextTypesetPdf();
     setWorking(true);
     queue->start(std::move(job));
@@ -304,6 +315,46 @@ constexpr int DOWNLOAD_TIMEOUT_MS = 60000;
 }  // namespace
 
 QString TypstDocument::localPackageFolder() const { return typst::localPackageFolder(); }
+
+// --- a part of another document --------------------------------------------------------------------------------------
+
+fs::path TypstDocument::ownFile() const {
+    if (!shown || !shown->textFile()) {
+        return {};
+    }
+    std::error_code ec;
+    return fs::absolute(shown->textFile()->path(), ec).lexically_normal();
+}
+
+QString TypstDocument::mainName() const {
+    if (mainFile.empty()) {
+        return {};
+    }
+    const fs::path own = ownFile();
+    // (as it is seen from this file's folder: "../main.typ" is clearer than an absolute path)
+    return QString::fromStdString(mainFile.lexically_relative(own.parent_path()).generic_string());
+}
+
+void TypstDocument::setMain(const fs::path& main) {
+    const fs::path m = main == ownFile() || alone ? fs::path() : main.lexically_normal();
+    if (m == mainFile) {
+        return;
+    }
+    mainFile = m;
+    Q_EMIT mainChanged();
+    soon();
+}
+
+void TypstDocument::compileAlone() {
+    alone = true;
+    setMain({});
+}
+
+void TypstDocument::soon() {
+    if (begun) {
+        pause.start(pauseMs);
+    }
+}
 QString TypstDocument::downloadedPackageFolder() const { return typst::downloadedPackageFolder(); }
 
 void TypstDocument::setPackageState(const QString& state, const QString& message) {
@@ -570,7 +621,8 @@ bool TypstDocument::goToSource(int page, const QPointF& at) {
         return false;
     }
     if (!place->file.isEmpty()) {
-        Q_EMIT placeInOtherFile(place->file, static_cast<int>(place->position), false);
+        // (it is opened there: the pages of a document lead into all of its files)
+        Q_EMIT placeInOtherFile(place->file, static_cast<int>(place->position), true);
         return true;
     }
     Q_EMIT cursorRequested(static_cast<int>(toNow(place->position)));
@@ -612,6 +664,7 @@ void TypstDocument::updateSpot() {
 // --- the files it reads ----------------------------------------------------------------------------------------------
 
 void TypstDocument::watch(const std::vector<QString>& wanted) {
+    lastFiles = wanted;
     // A file that is not there (yet): its folder tells when it comes
     QStringList paths;
     for (const QString& f: wanted) {

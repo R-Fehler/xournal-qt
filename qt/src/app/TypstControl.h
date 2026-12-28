@@ -95,6 +95,9 @@ Q_SIGNALS:
 
 private:
     void pageTapped(int page, QPointF at);
+    /// The document a file is a part of: one that an open tab's last pages read it for, else one in its folder or
+    /// above that includes it (and the one that includes that, ...). Empty: none.
+    fs::path mainOf(const fs::path& file) const;
     void otherFile(const TypstDocument& from, const QString& file, int line, bool open);
     void exportPdf(const QPointer<TypstDocument>& document, const QUrl& target);
     void write(std::shared_ptr<const typst::Typeset> document, const QString& path);

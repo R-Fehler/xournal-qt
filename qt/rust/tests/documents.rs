@@ -47,6 +47,7 @@ fn compile_with(engine: &Engine, folder: &Path, text: &str) -> Outcome {
         path: folder.join("main.typ"),
         utc_offset_minutes: 0,
         limit: Some(Duration::from_secs(60)),
+        overlays: Vec::new(),
     })
 }
 fn compile(folder: &Path, text: &str) -> Outcome {
@@ -71,6 +72,7 @@ fn report() -> (String, Document) {
         path: documents().join("report.typ"),
         utc_offset_minutes: 0,
         limit: None,
+        overlays: Vec::new(),
     });
     assert_eq!(outcome.status, Status::Ok, "{:?}", outcome.diagnostics);
     (text, outcome.document.unwrap())
@@ -101,7 +103,7 @@ fn an_empty_text_is_one_empty_page() {
     assert_eq!(made.status, Status::Ok);
     let document = made.document.unwrap();
     assert_eq!(document.pages().len(), 1);
-    assert_eq!(document.spot_of(0), None);
+    assert_eq!(document.spot_of(None, 0), None);
     assert_eq!(document.place_at(0, 10.0, 10.0), None);
     assert_eq!(document.place_at(7, 10.0, 10.0), None);
 }
@@ -175,6 +177,7 @@ fn today_is_the_local_date() {
                 path: folder.0.join("main.typ"),
                 utc_offset_minutes: offset,
                 limit: None,
+                overlays: Vec::new(),
             })
             .status
     };
@@ -537,6 +540,7 @@ fn the_time_limit_ends_the_waiting() {
         path: folder.0.join("main.typ"),
         utc_offset_minutes: 0,
         limit: Some(Duration::from_millis(100)),
+        overlays: Vec::new(),
     };
     assert_eq!(engine.compile(request()).status, Status::TimedOut);
     assert!(started.elapsed() < Duration::from_secs(2));
@@ -622,7 +626,7 @@ fn middle(spot: &Spot) -> (f64, f64) {
 fn there_and_back(needle: &str) -> Spot {
     let (text, document) = report();
     let at = text.find(needle).unwrap();
-    let spot = document.spot_of(at + 1).unwrap();
+    let spot = document.spot_of(None, at + 1).unwrap();
     assert!(spot.exact, "{needle}: {spot:?}");
     let (_, y) = middle(&spot);
     let place = document
@@ -671,7 +675,7 @@ fn a_page_further_back() {
 fn a_picture() {
     let (text, document) = report();
     let at = text.find("pictures/tunnel.png").unwrap();
-    let spot = document.spot_of(at).unwrap();
+    let spot = document.spot_of(None, at).unwrap();
     assert!(spot.exact && spot.height > 50.0, "{spot:?}");
     let (x, y) = middle(&spot);
     let place = document.place_at(spot.page, x, y).unwrap();
@@ -683,8 +687,8 @@ fn the_caret_moves_with_the_place() {
     let (text, document) = report();
     let at = text.find("sphere in a stream").unwrap();
     let (a, b) = (
-        document.spot_of(at).unwrap(),
-        document.spot_of(at + 10).unwrap(),
+        document.spot_of(None, at).unwrap(),
+        document.spot_of(None, at + 10).unwrap(),
     );
     assert_eq!(a.y, b.y);
     assert!(b.x + b.caret > a.x + a.caret + 20.0);
@@ -693,10 +697,10 @@ fn the_caret_moves_with_the_place() {
 #[test]
 fn a_place_that_is_not_shown_goes_to_the_nearest() {
     let (text, document) = report();
-    let spot = document.spot_of(text.find("#pagebreak").unwrap()).unwrap();
+    let spot = document.spot_of(None, text.find("#pagebreak").unwrap()).unwrap();
     assert!(!spot.exact);
     assert_eq!(
-        document.spot_of(usize::MAX / 2).map(|s| s.exact),
+        document.spot_of(None, usize::MAX / 2).map(|s| s.exact),
         Some(false)
     );
 }
@@ -724,7 +728,7 @@ fn turned_text_is_found_too() {
     let folder = Folder::new();
     let text = "#set page(width: 200pt, height: 200pt, margin: 20pt)\n#rotate(90deg, reflow: true)[Turned words]";
     let document = compile(&folder.0, text).document.unwrap();
-    let spot = document.spot_of(text.find("words").unwrap()).unwrap();
+    let spot = document.spot_of(None, text.find("words").unwrap()).unwrap();
     assert!(spot.exact && spot.height > spot.width, "{spot:?}");
     let (x, y) = middle(&spot);
     let offset = document.place_at(0, x, y).unwrap().offset;
@@ -785,4 +789,53 @@ fn fonts_of_the_folder_and_of_packages_are_used() {
     assert!(unknown_font(&compile_with(&engine, &other.0, &text)), "not without the package");
     let made = compile_with(&engine_with_packages(&data.0, &cache.0), &other.0, &format!("#import \"@local/kit:0.1.0\": kit\n{text}"));
     assert!(!unknown_font(&made), "{:?}", made.diagnostics);
+}
+
+// --- included files -------------------------------------------------------------------------------------------------
+
+fn compile_over(engine: &Engine, folder: &Path, text: &str, overlays: Vec<(PathBuf, String)>) -> Outcome {
+    engine.compile(Request {
+        text: text.into(),
+        path: folder.join("main.typ"),
+        utc_offset_minutes: 0,
+        limit: Some(Duration::from_secs(60)),
+        overlays,
+    })
+}
+
+#[test]
+fn an_open_text_of_an_included_file_wins_over_the_disk() {
+    let folder = Folder::new();
+    folder.write("chapters/one.typ", "On the disk");
+    let engine = engine();
+    let made = compile_over(&engine, &folder.0, "#include \"chapters/one.typ\"", vec![]);
+    assert_eq!(made.status, Status::Ok);
+    let typed = vec![(folder.0.join("chapters/one.typ"), "Typed and not saved #error-here(".to_string())];
+    let made = compile_over(&engine, &folder.0, "#include \"chapters/one.typ\"", typed);
+    let error = made.diagnostics.iter().find(|d| d.error).expect("the typed text's error");
+    assert_eq!(error.file.as_deref(), Some("chapters/one.typ"));
+    // and the disk again, without it
+    assert_eq!(compile_over(&engine, &folder.0, "#include \"chapters/one.typ\"", vec![]).status, Status::Ok);
+}
+
+#[test]
+fn places_of_an_included_file_go_both_ways() {
+    let folder = Folder::new();
+    let chapter = "= Chapter\n\nFirst words of the chapter.\n";
+    folder.write("chapters/one.typ", chapter);
+    let mut made = compile(&folder.0, "Title page\n#pagebreak()\n#include \"chapters/one.typ\"");
+    assert_eq!(made.status, Status::Ok, "{:?}", made.diagnostics);
+    let document = made.document.take().unwrap();
+    let at = chapter.find("words").unwrap();
+    let spot = document.spot_of(Some("chapters/one.typ"), at + 1).expect("a spot of the chapter");
+    assert_eq!(spot.page, 1);
+    assert!(spot.exact);
+    // and from there back
+    let place = document
+        .place_at(spot.page, spot.x + spot.caret, spot.y + spot.height / 2.0)
+        .unwrap();
+    assert_eq!(place.file.as_deref(), Some("chapters/one.typ"));
+    assert_eq!(place.offset, at + 1);
+    // the document's own text is apart
+    assert_eq!(document.spot_of(None, 2).unwrap().page, 0);
 }

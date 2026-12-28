@@ -62,6 +62,18 @@ Files **of its own folder and below**, nothing else: `../` out of it, a symbolic
 refused with a message at the place. (`/pictures/a.png` is from the document's folder, as in Typst.) A file above 256 MB
 is refused. Packages and fonts: see below.
 
+## Included files
+A file that another one includes (`#include "chapters/one.typ"`, or imports) shows **the pages of the document it is a part
+of**, with its own text in them. A strip above the source says so ("A part of ../main.typ"), and **On its own** makes its
+pages alone. The document is found:
+1. from what the open tabs' last pages read, else
+2. among the `.typ` files of its folder and up to four folders above (a `main.typ` first) that name it in an `#include` or
+   `#import`, then the one that includes that one, and so on.
+
+Its errors, the cursor's place in the pages and a click on the pages are then this file's. A click on text of another file
+of the document opens that file at its line. **Texts not saved yet win over the disk:** what is typed in one open file is in
+the pages of the others of the same document, which are made again a moment later.
+
 ## Fonts
 A document can use, in this order (a font found earlier wins over one of the same name found later):
 1. **Font files of its own folder and below** (`.ttf`, `.otf`, `.ttc`, `.otc`, also in a `fonts/` or `assets/` folder), as in
@@ -147,8 +159,6 @@ screen; 250 ms of it are the pause:
 - No completion while typing, no help on a function under the cursor.
 - No ink or notes on the pages (export the PDF and write on that).
 - A card shows the first lines of the source, not the first page.
-- An included file shows its own pages when it is opened, not those of the document that includes it; unsaved changes of it are
-  not seen by the other.
 - A tab undocked into its own window loses its undo history (the text stays).
 - No "Save as" (as for every text file): rename or copy it in the library.
 - What cannot be caught: a stack overflow in the compiler would end the app (it checks its own depth, and has 64 MB).

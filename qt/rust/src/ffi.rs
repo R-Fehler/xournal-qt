@@ -46,6 +46,14 @@ pub struct CResult {
     missing_packages: *const *const c_char,
     missing_package_count: usize,
 }
+/// A text that wins over a file on the disk.
+#[repr(C)]
+pub struct COverlay {
+    path: *const c_char,
+    path_size: usize,
+    text: *const c_char,
+    text_size: usize,
+}
 #[repr(C)]
 pub struct CPlace {
     file: *const c_char,
@@ -215,6 +223,8 @@ pub unsafe extern "C" fn xqt_typst_compile(
     source_size: usize,
     path: *const c_char,
     path_size: usize,
+    overlays: *const COverlay,
+    overlay_count: usize,
     utc_offset_minutes: i32,
     limit_ms: u32,
 ) -> *mut CResult {
@@ -227,6 +237,19 @@ pub unsafe extern "C" fn xqt_typst_compile(
             path: PathBuf::from(text(path, path_size).as_ref()),
             utc_offset_minutes,
             limit: (limit_ms > 0).then(|| Duration::from_millis(limit_ms.into())),
+            overlays: if overlays.is_null() || overlay_count == 0 {
+                Vec::new()
+            } else {
+                std::slice::from_raw_parts(overlays, overlay_count)
+                    .iter()
+                    .map(|o| {
+                        (
+                            PathBuf::from(text(o.path, o.path_size).as_ref()),
+                            text(o.text, o.text_size).into_owned(),
+                        )
+                    })
+                    .collect()
+            },
         };
         Box::into_raw(hold(engine.compile(request), engine.control())).cast()
     })
@@ -302,6 +325,8 @@ pub unsafe extern "C" fn xqt_typst_place_at(
 #[no_mangle]
 pub unsafe extern "C" fn xqt_typst_spot_of(
     document: *const Document,
+    file: *const c_char,
+    file_size: usize,
     offset: u64,
     out: *mut CSpot,
 ) -> i32 {
@@ -309,7 +334,8 @@ pub unsafe extern "C" fn xqt_typst_spot_of(
         return 0;
     };
     safe(0, || {
-        let Some(s) = document.spot_of(offset as usize) else {
+        let file = (!file.is_null()).then(|| text(file, file_size).into_owned());
+        let Some(s) = document.spot_of(file.as_deref(), offset as usize) else {
             return 0;
         };
         out.write(CSpot {

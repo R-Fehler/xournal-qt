@@ -75,6 +75,9 @@ class TypstDocument final: public QObject {
     Q_PROPERTY(int packagesTotal READ packagesTotal NOTIFY packagesChanged)
     Q_PROPERTY(QString localPackageFolder READ localPackageFolder CONSTANT)
     Q_PROPERTY(QString downloadedPackageFolder READ downloadedPackageFolder CONSTANT)
+    /// The document this file is a part of (it is included there): its pages are made, with this text in them, and the
+    /// places are this file's (qt/docs/features/typst.md, "Included files"). "": it is a document of its own.
+    Q_PROPERTY(QString mainName READ mainName NOTIFY mainChanged)
 
 public:
     TypstDocument(DocumentSession& session, typst::TypesetQueue& queue, QObject* parent);
@@ -102,6 +105,26 @@ public:
     QString packagesMessage() const { return packageMessage; }
     int packagesDone() const { return packageDone; }
     int packagesTotal() const { return packageTotal; }
+    QString mainName() const;
+    /// The tab's file (absolute; empty without one), and the one that is compiled: its main, or itself
+    fs::path ownFile() const;
+    fs::path compiledFile() const { return mainFile.empty() ? ownFile() : mainFile; }
+    /// The compiled file's folder: what the names of other files are from
+    fs::path folder() const { return compiledFile().parent_path(); }
+    /// Compile `main` (absolute, a file whose folder has this one in it) in place of this file; empty: this file.
+    void setMain(const fs::path& main);
+    /// This file alone again, not as a part of its main
+    Q_INVOKABLE void compileAlone();
+    /// The text now (perhaps not saved)
+    const QString& currentText() const { return text; }
+    /// The files of its folder the last compilation read (absolute)
+    const std::vector<QString>& readFiles() const { return lastFiles; }
+    /// Make the pages again after the usual pause (another file of it changed)
+    void soon();
+    /// The texts of the other files open in the window (TypstControl sets it): they win over the disk
+    std::function<std::vector<std::pair<fs::path, QString>>(const TypstDocument& asking)> openTexts;
+    /// The text of a file: of its tab if it is open, else of the disk (TypstControl sets it)
+    std::function<QString(const fs::path& file)> textOfFile;
     QString localPackageFolder() const;
     QString downloadedPackageFolder() const;
     /// The user agreed: download `downloadablePackages` (one after the other), unpack them, make the pages again. Its
@@ -166,6 +189,9 @@ Q_SIGNALS:
     void spotChanged();
     void undoRedoChanged();
     void packagesChanged();
+    void mainChanged();
+    /// The text was changed (the others of the same document make their pages again)
+    void edited();
     /// (only when the lists change: what the user typed beside them stays)
     void packageListChanged();
     /// Its pages are there for the first time
@@ -237,6 +263,9 @@ private:
 
     QFileSystemWatcher files;
     QTimer filesChanged;
+    fs::path mainFile;
+    bool alone = false;  ///< compileAlone()
+    std::vector<QString> lastFiles;
     QStringList downloadable, others;
     QStringList dismissed;  ///< the list that "Not now" was said to
     struct Download {

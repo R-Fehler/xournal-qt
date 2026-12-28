@@ -27,16 +27,16 @@ struct Diagnostic {
     bool error = true;
     QString message;
     QString hints;   ///< what the compiler suggests, a line each
-    QString file;    ///< another file it is in (from the document's folder); "": the document itself, or no place
+    QString file;    ///< another file it is in (from the document's folder); "": the file asked for (Request::current), or no place
     int line = 0;    ///< from 1; 0: it has no place
     int column = 0;  ///< from 1, in characters
-    qsizetype start = -1, end = -1;  ///< in the document itself: the text it is about; -1: elsewhere, or no place
+    qsizetype start = -1, end = -1;  ///< in the file asked for: the text it is about; -1: elsewhere, or no place
     bool operator==(const Diagnostic&) const = default;
 };
 
 /// A place in the source, or in a file the document includes.
 struct SourcePlace {
-    QString file;            ///< from the document's folder; "": the document itself
+    QString file;            ///< from the document's folder; "": the file asked for (Request::current)
     qsizetype position = 0;  ///< (in another file: the line, from 1)
 };
 /// A place on the pages.
@@ -53,7 +53,7 @@ public:
     virtual ~Typeset() = default;
     /// What of the source a place of a page comes from.
     virtual std::optional<SourcePlace> sourceAt(int page, QPointF at) const = 0;
-    /// Where a position of the source is on the pages.
+    /// Where a position of the file asked for (Request::current) is on the pages.
     virtual std::optional<PagePlace> pageOf(qsizetype position) const = 0;
     /// The PDF to give away, with the structure that screen readers use. False if it cannot be made (`error`).
     virtual bool exportPdf(std::string& pdf, QString& error) const = 0;
@@ -87,6 +87,12 @@ struct Request {
     QString text;
     fs::path file;    ///< the document (absolute): its folder is what it may read
     int limitMs = 0;  ///< 0: as long as it takes
+    /// Texts that win over files of the folder (absolute): files open in the window, not yet saved
+    std::vector<std::pair<fs::path, QString>> overlays;
+    /// The file whose places are asked for (an included one, from the document's folder, "a/b.typ"), and its text;
+    /// "": the document itself
+    QString current;
+    QString currentText;
 };
 
 /// Typesets one text after the other, each much like the one before. One thread calls typeset().

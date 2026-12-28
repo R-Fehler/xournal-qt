@@ -55,6 +55,8 @@ extern "C" {
         source_size: usize,
         path: *const u8,
         path_size: usize,
+        overlays: *const c_void,
+        overlay_count: usize,
         utc_offset_minutes: i32,
         limit_ms: u32,
     ) -> *mut Compiled;
@@ -84,6 +86,8 @@ unsafe fn compile(engine: *const c_void, text: &[u8]) -> *mut Compiled {
         text.len(),
         path.as_ptr(),
         path.len(),
+        std::ptr::null(),
+        0,
         0,
         60_000,
     )
@@ -92,7 +96,7 @@ unsafe fn compile(engine: *const c_void, text: &[u8]) -> *mut Compiled {
 #[test]
 fn versions() {
     unsafe {
-        assert_eq!(xqt_rust_abi_version(), 2);
+        assert_eq!(xqt_rust_abi_version(), 3);
         let version = CStr::from_ptr(xqt_typst_version()).to_str().unwrap();
         // (the one that Cargo.toml pins)
         let pinned =
