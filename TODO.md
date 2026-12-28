@@ -282,7 +282,8 @@ Remove the different cases to handle, just always on. If power consumption reall
 - [ ] Only when a suite is run by hand in one process, never with CTest (2026-12-28, each time, also before the review of
   2026-12): `AdaptiveLayoutTest.sidebarArrowOpensAndCloses` and `sidebarDrawerKeysAndPhoneWidth` (after
   `newIsTheTabStripsPlusWhereThereIsOne`, the arrow's own tool tip shows already and the test's `click` waits for it to
-  go) and `ToolboxTest.twoTapsOfAFingerOpenTheOptions` (starts with the compass where the setsquare is expected).
+  go), `ToolboxTest.twoTapsOfAFingerOpenTheOptions` (starts with the compass where the setsquare is expected) and
+  `ReadingTest.eachModeHasItsOwnTools` after `CopyToolsTest` (the copy tool chosen last is kept in the shared config).
 - [x] **`CitationsTest.selectedTextIsSearchedInTheDocumentTheTabsAndTheLibrary`** (stopped the 0.11.1 release): on a
   fast machine (Kubuntu 26.04, Qt 6.10) it failed 3 of 3 alone. The look-up button was clicked while the look-up menu
   still faded out from the entry chosen before, and Qt ignores opening a closing popup. Fixed in the app
