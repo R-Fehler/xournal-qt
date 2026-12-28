@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QFile>
 #include <QTemporaryDir>
@@ -25,6 +26,7 @@
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTest>
 #include <QWheelEvent>
 #include <gtest/gtest.h>
@@ -2528,6 +2530,45 @@ TEST_F(ReadingTest, readOnlyLocksTheDocumentAndTheSwitcherIsTheWayBack) {
     controller->newDocument();
     until([&] { return !readOnly(); });
     EXPECT_FALSE(readOnly()) << "a new document: ink";
+}
+
+// The keys of a selection and of the clipboard as well: what is copied can be taken out, nothing put in or taken away
+TEST_F(ReadingTest, readOnlyTakesNothingFromTheClipboardAndLosesNoSelection) {
+    resize(1280, 800);
+    auto* session = controller->tabManager().currentSession();
+    controller->selectTool("pen");
+    stroke();
+    stroke(QPoint(-120, -80));
+    const size_t before = ink();
+    for (int i = 0; i < 2; ++i) {  // (ink, text, read only)
+        click(find("docModeButton"));
+        wait(100);
+    }
+    until([&] { return readOnly(); });
+    ASSERT_TRUE(readOnly());
+    const auto steps = [&] { return session->getUndoRedoHandler()->undoDescription(); };
+    const auto last = steps();
+    QSignalSpy said(controller.get(), &AppController::refusedWhileReading);
+    auto refused = [&](const char* what, int key, Qt::KeyboardModifiers modifiers) {
+        said.clear();
+        QTest::keyClick(window, static_cast<Qt::Key>(key), modifiers);
+        wait(50);
+        EXPECT_EQ(said.count(), 1) << what << ": said";
+        EXPECT_EQ(steps(), last) << what << " changes nothing";
+    };
+    QGuiApplication::clipboard()->setText("from another application");
+    refused("paste", Qt::Key_V, Qt::ControlModifier);
+    EXPECT_EQ(ink(), before);
+    controller->selectAllOnPage();
+    until([&] { return controller->edit().hasSelection(); });
+    ASSERT_TRUE(controller->edit().hasSelection()) << "(to copy it)";
+    refused("cut", Qt::Key_X, Qt::ControlModifier);
+    refused("group", Qt::Key_G, Qt::ControlModifier);
+    refused("delete", Qt::Key_Delete, Qt::NoModifier);
+    EXPECT_EQ(controller->edit().selectedCount(), 2);
+    EXPECT_FALSE(controller->edit().canGroup());
+    controller->clearSelection();  // (what is selected is off its layer meanwhile)
+    EXPECT_EQ(ink(), before);
 }
 
 // A phone held sideways has no page pill: the switcher is beside the page number in the app bar (qt/mode-toolsets: read

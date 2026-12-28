@@ -264,6 +264,8 @@ void AppController::makeTabs() {
     {
         CanvasActions::Policy policy;
         policy.textCopiedText = tr("Text copied");
+        policy.readingOnly = [this] { return readingMode; };
+        policy.refused = [this] { refuseWhileReading(); };
         edits = std::make_unique<CanvasActions>(std::move(policy));
     }
     current = std::make_unique<CurrentDocument>();
