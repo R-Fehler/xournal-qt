@@ -927,15 +927,15 @@ void LibraryModel::applyShowFilter() {
 QVariantMap LibraryModel::show() const {
     return {{"notes", filter.notes},   {"pdfs", filter.pdfs}, {"onlyPdfsWithNotes", filter.onlyPdfsWithNotes},
             {"onlyTextDocuments", filter.onlyTextDocuments},
-            {"markdown", filter.markdown}, {"images", filter.images}, {"text", filter.text},
+            {"markdown", filter.markdown}, {"typst", filter.typst}, {"images", filter.images}, {"text", filter.text},
             {"other", filter.other}};
 }
 
 void LibraryModel::setShown(const QString& key, bool shown) {
     ShowFilter f = chosen;
-    bool* flags[] = {&f.notes,  &f.pdfs, &f.onlyPdfsWithNotes, &f.onlyTextDocuments, &f.markdown, &f.images,
+    bool* flags[] = {&f.notes,  &f.pdfs, &f.onlyPdfsWithNotes, &f.onlyTextDocuments, &f.markdown, &f.typst, &f.images,
                      &f.text,   &f.other};
-    const char* keys[] = {"notes",  "pdfs", "onlyPdfsWithNotes", "onlyTextDocuments", "markdown", "images",
+    const char* keys[] = {"notes",  "pdfs", "onlyPdfsWithNotes", "onlyTextDocuments", "markdown", "typst", "images",
                           "text",   "other"};
     for (size_t i = 0; i < std::size(keys); ++i) {
         if (key == QLatin1String(keys[i])) {

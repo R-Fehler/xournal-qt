@@ -10,6 +10,7 @@
 #include "hwr/HandwritingSearch.h"
 #include "session/AppContext.h"
 #include "session/DocumentImages.h"
+#include "session/DocumentSession.h"
 #include "session/DocumentTextIndex.h"
 #include "session/HybridPdf.h"
 #include "shell/HandwritingSettings.h"
@@ -49,6 +50,9 @@ AppServices::AppServices() {
     HybridPdf::removeProtectedLeftovers([](int64_t pid) {
         return pid == Util::getPid() || SessionRecovery::processAlive(static_cast<qint64>(pid));
     });
+    DocumentSession::removeTypesetLeftovers([](int64_t pid) {
+        return pid == Util::getPid() || SessionRecovery::processAlive(static_cast<qint64>(pid));
+    });  // (the pages of Typst files, as well)
     palette = std::make_shared<Palette>(app->getResourceDir() / "palettes" / "xournal.gpl");
     try {
         palette->load();

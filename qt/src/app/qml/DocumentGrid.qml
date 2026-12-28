@@ -165,7 +165,7 @@ GridView {
             }
             const parts = []
             if ((home.searching || app.library.flat) && model.location !== "") parts.push(model.location)
-            if (model.kind === "other" || model.kind === "text") parts.push(home.sizeText(model.size))
+            if (model.kind === "other" || model.kind === "text" || model.kind === "typst") parts.push(home.sizeText(model.size))
             if (model.pageCount >= 0) parts.push(home.pagesText(model.pageCount))
             parts.push(home.formatDate(model.modified))
             return parts.join(" · ")

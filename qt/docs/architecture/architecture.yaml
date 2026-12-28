@@ -290,6 +290,9 @@ blocks:
       - name: AudioControl
         path: qt/src/app/AudioControl.h
         what: recording and playing (app.audio)
+      - name: TypstControl
+        path: qt/src/app/TypstControl.h
+        what: Typst files, their pages and places (app.typst)
       - name: TimelineControl
         path: qt/src/app/TimelineControl.h
         what: the replay of how a page was written (app.timeline)
@@ -539,6 +542,30 @@ blocks:
         path: qt/src/hwr/OrtRuntime.h
         what: ONNX Runtime loaded at run time
     docs: [qt/src/hwr/README.md, qt/docs/features/handwriting-search.md]
+  - id: typst
+    name: typst
+    layer: view
+    kind: qt
+    label: Typst text into pages
+    target: xqt-typst
+    paths: [qt/src/typst/]
+    responsibility: >-
+      What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be
+      missing), the worker that makes the pages of the newest text, the source's colours and keys.
+    key:
+      - name: Typesetter
+        path: qt/src/typst/Typesetter.h
+        what: a text in; pages, errors and places out
+      - name: TypesetQueue
+        path: qt/src/typst/TypesetQueue.h
+        what: one worker, the newest text of each document, limits
+      - name: RustTypesetter
+        path: qt/src/typst/RustTypesetter.h
+        what: the adapter to the Rust library's C API
+      - name: SourceEdit
+        path: qt/src/typst/SourceEdit.h
+        what: the keys of an editor for source
+    docs: [qt/src/typst/README.md, qt/docs/features/typst.md, qt/docs/decisions/0009-rust-library.md]
 
   # --- Documents --------------------------------------------------------------------------------------------------
   - id: audio
@@ -1022,7 +1049,7 @@ blocks:
     target: xqt-*-tests
     paths: [qt/tests/]
     responsibility: >-
-      One GoogleTest binary per module and label (unit session canvas markdown audio hwr quick shell ui), shared
+      One GoogleTest binary per module and label (unit session canvas markdown audio hwr typst quick shell ui), shared
       helpers, the UI fixture that drives the real window off-screen, the golden tests.
     key:
       - name: support/TestSupport.h
@@ -1094,6 +1121,26 @@ blocks:
       - name: onnxruntime/
         path: qt/3rdparty/onnxruntime/
         what: ONNX Runtime's C API headers
+  - id: rust
+    name: Rust library
+    layer: around
+    kind: tools
+    label: qt/rust (Typst)
+    paths: [qt/rust/, qt/scripts/rust-build.sh]
+    responsibility: >-
+      The app's one Rust crate, a shared library with a small C API: compiles Typst documents. Built by its own script or
+      CMake target, never needed to build the app (ADR 0009).
+    key:
+      - name: xqt_rust.h
+        path: qt/rust/include/xqt_rust.h
+        what: the C API
+      - name: engine.rs
+        path: qt/rust/src/engine.rs
+        what: a text compiled in its folder, with limits; errors, pages, PDF
+      - name: guard.rs
+        path: qt/rust/src/guard.rs
+        what: stops a document that never ends or wants all the memory
+    docs: [qt/rust/README.md, qt/docs/decisions/0009-rust-library.md]
   - id: linux
     name: Linux
     layer: around
@@ -1399,6 +1446,20 @@ edges:
     to: session
     kind: calls
     what: a tab owns its DocumentSession; SessionRecovery saves every tab
+    hide: true
+  - from: app-controller
+    to: typst
+    kind: links
+    what: "xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)"
+  - from: typst
+    to: core-util
+    kind: links
+    what: "xqt-typst links xoj-util: paths"
+    hide: true
+  - from: typst
+    to: rust
+    kind: calls
+    what: the compiler, through its C API; loaded at run time
     hide: true
   - from: shell-library
     to: hwr
@@ -1888,6 +1949,10 @@ tasks:
   - task: Markdown on the page
     qt: [qt/src/markdown/MdBox.cpp, qt/src/markdown/MdLayout.h, qt/src/canvas/MarkdownEditor.h]
     upstream: [src/core/model/MarkdownText.h, src/core/view/TextView.cpp, src/core/model/Text.cpp]
+  - task: Typst documents
+    qt: [qt/src/app/TypstDocument.h, qt/src/app/qml/TypstPanel.qml, qt/src/typst/Typesetter.h, qt/src/session/TypesetPages.cpp, qt/rust/src/engine.rs]
+    upstream: []
+    note: A change of the C API raises its version on both sides (qt/rust/README.md).
   - task: A new setting
     qt: [qt/src/shell/SettingsModel.cpp, qt/src/app/qml/SettingsPage.qml]
     upstream: [src/core/control/settings/Settings.h]

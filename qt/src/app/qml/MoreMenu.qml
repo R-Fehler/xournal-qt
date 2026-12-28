@@ -47,7 +47,7 @@ Row {
             AdaptiveMenuItem { objectName: "shareItem"; text: qsTr("Share…"); icon.source: app.iconUrl("xqt-share"); onTriggered: shareFlow.shareDialog.openFor("") }
             AdaptiveMenuItem { objectName: "printItem"; text: qsTr("Print…") + win.keyNote("print"); icon.source: app.iconUrl("xopp-document-print"); onTriggered: printDialog.open() }
             // Find and replace: where text can be written (the search itself: View → Search, and the bars)
-            AdaptiveMenuItem { objectName: "replaceItem"; offered: app.canReplace && !win.modes.readOnlyOn; text: qsTr("Find and replace") + win.keyNote("replace"); icon.source: app.iconUrl("xqt-replace"); onTriggered: searchBar.openReplace() }
+            AdaptiveMenuItem { objectName: "replaceItem"; offered: (app.canReplace || typstPanel.replaces) && !win.modes.readOnlyOn; text: qsTr("Find and replace") + win.keyNote("replace"); icon.source: app.iconUrl("xqt-replace"); onTriggered: searchBar.openReplace() }
             MenuSeparator {}
             // The document as a file: new, open, save, its name, other ways of editing it, links, its bookmark
             // and star

@@ -154,7 +154,7 @@ AdaptiveDialog {
                 Layout.leftMargin: 8
                 source: app.iconUrl(row.kind === "library" ? "xqt-library" : row.kind === "folder" ? "xqt-folder"
                                     : row.kind === "md" ? "xqt-markdown" : row.kind === "image" ? "xqt-file-image"
-                                    : row.kind === "text" ? "xqt-file-code" : row.kind === "pdf" ? "xqt-file-text"
+                                    : row.kind === "text" || row.kind === "typst" ? "xqt-file-code" : row.kind === "pdf" ? "xqt-file-text"
                                     : row.kind === "other" ? "xqt-file" : "xqt-notebook-pen")
                 sourceSize.width: 18
                 sourceSize.height: 18

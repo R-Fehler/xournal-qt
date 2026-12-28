@@ -9,7 +9,7 @@ Item {
     anchors.fill: parent
     visible: false
     function openExportDialog() {
-        const suggestion = app.suggestedExportFile().toString()
+        const suggestion = (app.typst.current ? app.typst.suggestedPdf() : app.suggestedExportFile()).toString()
         if (suggestion !== "") {
             exportDialog.currentFolder = suggestion.substring(0, suggestion.lastIndexOf("/"))
             exportDialog.selectedFile = suggestion
@@ -75,6 +75,7 @@ Item {
         fileMode: FileDialog.SaveFile
         defaultSuffix: "pdf"
         nameFilters: [qsTr("PDF (*.pdf)")]
-        onAccepted: app.exportPdf(selectedFile)
+        // (a Typst file: the compiler's own PDF, qt/docs/features/typst.md)
+        onAccepted: app.typst.current ? app.typst.exportPdf(selectedFile) : app.exportPdf(selectedFile)
     }
 }

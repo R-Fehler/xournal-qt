@@ -2,6 +2,7 @@
 #include "AppServices.h"
 #include "CurrentDocument.h"
 #include "AudioControl.h"
+#include "TypstControl.h"
 #include "audio/AudioFiles.h"
 #include "TimelineControl.h"
 #include "PluginControl.h"
@@ -400,6 +401,7 @@ AppController::~AppController() {
     timelineControl.reset();  // (a replay ends: its view shows the whole document again)
     pluginsControl.reset();   // (a plugin's live dialog closes)
     audioControl.reset();  // (a recording ends, and its document is told, before the sessions go)
+    typstControl.reset();  // (the pages being made are given up)
     pages->setSession(nullptr);
     outline->setSession(nullptr);
     annotations->setSession(nullptr);
@@ -632,6 +634,7 @@ void AppController::setReadingMode(bool on) {
     }
     readingMode = on;
     referenceMode->setLocked(on);  // (both sides are read)
+    typstControl->setLocked(on);
     // The tool in hand before comes back with the ink: what was taken to read (the hand, a select tool, the laser)
     // ends with the reading
     if (on) {
@@ -810,6 +813,9 @@ void AppController::currentTabChanged() {
     }
     if (pluginsControl) {
         pluginsControl->currentChanged();  // (a plugin's live dialog on another document closes)
+    }
+    if (typstControl) {
+        typstControl->tabsChanged();
     }
     updatePresentedView();  // (another tab: it presents now)
     if (session() && session()->textFile()) {
@@ -1416,6 +1422,9 @@ bool AppController::canUndo() const {
     if (readingMode) {
         return false;  // (read only: nothing changes, and nothing is taken back)
     }
+    if (const TypstDocument* typst = undoneTypst()) {
+        return typst->canUndo();
+    }
     const MarkdownEditor* editor = undoneMarkdown();
     const DocumentSession* s = undoneSession();
     return (editor && editor->canUndo()) || (s && !s->isReplaying() && s->getUndoRedoHandler()->canUndo());
@@ -1423,6 +1432,9 @@ bool AppController::canUndo() const {
 bool AppController::canRedo() const {
     if (readingMode) {
         return false;
+    }
+    if (const TypstDocument* typst = undoneTypst()) {
+        return typst->canRedo();
     }
     const MarkdownEditor* editor = undoneMarkdown();
     const DocumentSession* s = undoneSession();
@@ -2890,6 +2902,7 @@ QObject* AppController::compareObject() const { return compareMode.get(); }
 QObject* AppController::presenterObject() const { return presenter.get(); }
 QObject* AppController::citationsObject() const { return citations.get(); }
 QObject* AppController::audioObject() const { return audioControl.get(); }
+QObject* AppController::typstObject() const { return typstControl.get(); }
 QObject* AppController::timelineObject() const { return timelineControl.get(); }
 QObject* AppController::pluginsObject() const { return pluginsControl.get(); }
 
@@ -2897,6 +2910,17 @@ void AppController::makeAudioControl() {
     audioControl = std::make_unique<AudioControl>(windowContext());
     timelineControl = std::make_unique<TimelineControl>(windowContext(), audioControl.get());
     pluginsControl = std::make_unique<PluginControl>(windowContext(), *this);
+    typstControl = std::make_unique<TypstControl>(windowContext());
+    connect(typstControl.get(), &TypstControl::undoRedoChanged, this, &AppController::undoRedoChanged);
+    connect(typstControl.get(), &TypstControl::fileRequested, this, [this](const QString& path) { openPath(path); });
+    connect(typstControl.get(), &TypstControl::message, this,
+            [this](const QString& title, const QString& text, bool error) {
+                if (error) {
+                    Q_EMIT message(title, text, true);
+                } else {
+                    Q_EMIT pageActionDone(text, false);
+                }
+            });
 }
 
 bool AppController::openAsReference(const QString& path) {
@@ -4334,6 +4358,10 @@ MarkdownEditor* AppController::undoneMarkdown() const {
     return v ? v->getMarkdownEditor() : nullptr;
 }
 
+TypstDocument* AppController::undoneTypst() const {
+    return typstControl && !editedReference() ? typstControl->current() : nullptr;
+}
+
 DocumentSession* AppController::undoneSession() const {
     return editedReference() ? &editedReference()->getSession() : session();
 }
@@ -4344,6 +4372,10 @@ void AppController::undo() {
     }
     if (pluginsControl && pluginsControl->busy()) {
         return;  // (a plugin's command gathers its steps now: qt/docs/features/plugins.md)
+    }
+    if (TypstDocument* typst = undoneTypst()) {
+        typst->undo();
+        return;
     }
     if (MarkdownEditor* editor = undoneMarkdown(); editor && editor->canUndo()) {
         editor->undo();  // the text being written, step by step as Ctrl+Z (not the whole edit at once)
@@ -4368,6 +4400,10 @@ void AppController::redo() {
         return;
     }
     if (pluginsControl && pluginsControl->busy()) {
+        return;
+    }
+    if (TypstDocument* typst = undoneTypst()) {
+        typst->redo();
         return;
     }
     if (MarkdownEditor* editor = undoneMarkdown(); editor && editor->canRedo()) {

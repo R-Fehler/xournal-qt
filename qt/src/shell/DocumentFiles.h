@@ -36,7 +36,7 @@ struct DocumentItem {
     /// The PDF is a hybrid PDF and the .xopp its export for Xournal++, or the .xopp it was, kept (hybrid-pdf.md): the
     /// PDF is the document. A .xopp changed well after the PDF (edited in Xournal++) is a document of its own instead.
     bool hybrid = false;
-    /// A text or code file, or any other file the library lists (alone), or empty.
+    /// A Typst file, a text or code file, or any other file the library lists (alone), or empty.
     fs::path other;
     /// Conflict copies of its files that sync apps left next to it (SyncConflicts.h; found by scan()): they are shown
     /// on its card, not as documents of their own. Each is the main file of such a copy. Not part of the document
@@ -56,10 +56,10 @@ struct DocumentItem {
     std::string name() const;
     bool valid() const { return !main().empty(); }
     /// What it is, for the library (a filter by kind): a PDF (with or without its .xopp), an image (with or without
-    /// its .xopp), a Markdown file, notes (a .xopp alone), a text or code file, any other file.
-    enum class Kind { Notes, Pdf, Markdown, Image, Text, Other };
+    /// its .xopp), a Markdown file, a Typst file, notes (a .xopp alone), a text or code file, any other file.
+    enum class Kind { Notes, Pdf, Markdown, Image, Typst, Text, Other };
     Kind kind() const;
-    /// "notes", "pdf", "md", "image", "text", "other"
+    /// "notes", "pdf", "md", "image", "typst", "text", "other"
     const char* kindName() const;
     /// `file` is one of its files (the .xopp, the PDF, the Markdown file, the image, the other file).
     bool has(const fs::path& file) const;
@@ -93,6 +93,7 @@ struct ShowFilter {
     bool onlyPdfsWithNotes = false; ///< of the PDFs only those with a .xopp next to them, and hybrid PDFs
     bool onlyTextDocuments = false; ///< of the PDFs only PDF text documents
     bool markdown = true;
+    bool typst = true;              ///< .typ (qt/docs/features/typst.md)
     bool images = true;             ///< alone or with their .xopp
     bool text = false;              ///< text and code files
     bool other = false;             ///< all other files
@@ -113,7 +114,8 @@ struct ShowFilter {
     bool operator==(const ShowFilter& o) const {
         return notes == o.notes && pdfs == o.pdfs && onlyPdfsWithNotes == o.onlyPdfsWithNotes &&
                onlyTextDocuments == o.onlyTextDocuments &&
-               markdown == o.markdown && images == o.images && text == o.text && other == o.other;
+               markdown == o.markdown && typst == o.typst && images == o.images && text == o.text &&
+               other == o.other;
     }
 };
 
@@ -124,7 +126,7 @@ constexpr const char* META_DIR = ".xournal_library";
 
 /// What a listing holds besides the documents (flags).
 enum Include : unsigned {
-    Documents = 0,   ///< notes, PDFs, Markdown files, images
+    Documents = 0,   ///< notes, PDFs, Markdown files, Typst files, images
     TextFiles = 1,   ///< and text and code files
     OtherFiles = 2,  ///< and all other files
     AllFiles = TextFiles | OtherFiles,
@@ -147,6 +149,8 @@ std::vector<fs::path> foldersRecursive(const fs::path& dir);
 DocumentItem itemOf(const fs::path& file, unsigned include = Documents);
 bool isDocumentFile(const fs::path& file);
 bool isMarkdownFile(const fs::path& file);
+/// A Typst file (.typ): a document of its own, and a text file to all that reads or shows one (isTextFile).
+bool isTypstFile(const fs::path& file);
 /// An image the library shows (not a background image stored with a .xopp).
 bool isImageFile(const fs::path& file);
 /// A text or code file (by its extension or name: .txt, .tex, .py, .json, Makefile, ...): shown as plain text.

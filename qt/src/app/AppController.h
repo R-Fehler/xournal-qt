@@ -62,6 +62,8 @@ struct InkStroke;
 namespace xqt {
 class AppServices;
 class AudioControl;
+class TypstControl;
+class TypstDocument;
 class TimelineControl;
 class PluginControl;
 class AppContext;
@@ -348,6 +350,8 @@ class AppController: public QObject {
     Q_PROPERTY(QObject* citations READ citationsObject CONSTANT)
     /// Recording and playing (AudioControl.h, qt/docs/features/audio.md)
     Q_PROPERTY(QObject* audio READ audioObject CONSTANT)
+    /// Typst files: their editor and their pages (TypstControl.h, qt/docs/features/typst.md)
+    Q_PROPERTY(QObject* typst READ typstObject CONSTANT)
     /// The replay of the document's timeline (TimelineControl.h, qt/docs/features/timeline.md)
     Q_PROPERTY(QObject* timeline READ timelineObject CONSTANT)
     /// The plugins in this window: their commands, questions, dialogs and the live dialog (PluginControl.h,
@@ -1055,6 +1059,7 @@ public:
     QObject* presenterObject() const;
     QObject* citationsObject() const;
     QObject* audioObject() const;
+    QObject* typstObject() const;
     QObject* timelineObject() const;
     QObject* pluginsObject() const;
     xqt::PluginControl* pluginControl() const { return pluginsControl.get(); }
@@ -2012,6 +2017,9 @@ private:
     std::unique_ptr<xqt::Citations> citations;
     std::unique_ptr<xqt::AudioControl> audioControl;  ///< (one recording per window; qt/docs/features/audio.md)
     void makeAudioControl();
+    std::unique_ptr<xqt::TypstControl> typstControl;  ///< (qt/docs/features/typst.md; made with the audio's)
+    /// The Typst file whose text undo() and redo() are about (nullptr: another document, or read only)
+    xqt::TypstDocument* undoneTypst() const;
     std::unique_ptr<xqt::TimelineControl> timelineControl;  ///< (qt/docs/features/timeline.md; made with the audio's)
     std::unique_ptr<xqt::PluginControl> pluginsControl;      ///< (qt/docs/features/plugins.md; made with the audio's)
     bool replacePristine = true;  ///< opening a file replaces an untouched new document (not for a reference)

@@ -1,0 +1,136 @@
+# Typst documents
+
+[Typst](https://typst.app) files (`.typ`) are documents of the app: the source is written on the left, its pages are
+seen on the right and follow the text. A first version, **on Linux**, and only where the app finds the Typst library
+([qt/rust/README.md](../../rust/README.md)): the packages do not bring it yet. Without it a `.typ` is still opened,
+written, saved and searched, and the window says that Typst is not available here, and why.
+
+## Files
+- **Opened** as any document: Open, the library, Recent, the command line, "Open with" in a file manager (the
+  package's MIME type `text/x-typst`), dropped on the window. Also by a wiki or Markdown link to it.
+- **A new one**: ＋ in the library → "New Typst document…". It starts empty, in its source.
+- **In the library** each `.typ` is a card (TYP, with its first lines), found by its name and its text. "Show" → Typst (.typ)
+  hides them.
+- **Saved as plain text**, nothing else is ever written: the same bytes for what was not changed, the line ends and a
+  BOM of the file kept, atomically (`TextFile`). Pages, places, errors and the PDF for the screen are the app's own (the
+  PDF is in the app's cache, and gone when the tab closes).
+- **Autosave, recovery after a crash, the question about unsaved changes, a change by another program** (read again
+  if nothing was changed here, else asked) are those of every text file: [md-editor.md](md-editor.md), "Files".
+- **Read only**: the window's read-only mode shows the pages alone. A file that cannot be written, or that is not UTF-8,
+  can be read but not changed, and the window says so.
+
+## Writing
+The source has line numbers, colours for headings, marks, formulas, code, strings, comments, labels and references, the
+line of the cursor tinted, and long lines wrapped.
+- **Keys**: Tab and Shift+Tab indent (the selected lines; two spaces), Enter keeps the indent and goes on with a list's
+  `-`, `+` (an empty item ends the list), Ctrl+B `*…*`, Ctrl+I `_…_`, Ctrl+/ a comment. Undo and redo: the window's keys
+  and buttons, step by step; each open file has its own history until its tab closes.
+- **The row above the text** has the same for a finger, with code (`` `…` ``) and a formula (`$…$`). On a phone it is
+  right above the on-screen keyboard while that is open.
+- **Find and replace** (Ctrl+F, Ctrl+H) work on the source, as for a `.md`: match case, whole words, regular expressions,
+  "Replace all" as one step. The hits are marked in the pages too.
+
+## The pages
+- They are made again **250 ms after the last key**, off the UI thread, always of the newest text. Files the document
+  reads (pictures, `#include`, `.bib`, `.csv`) are watched: saved by another program, the pages follow.
+- **Nothing jumps**: the pages keep their place and zoom. Pages that look the same are not drawn again, the others show
+  their old picture until the new one is there. (More than eight pages coming or going at once: all are drawn again.)
+- **Read only for the pen**: no ink on the pages; text in them can be selected and copied, links in them work.
+- **Errors and warnings** stand below the source, each with its line, and are underlined in the text and marked at the line
+  numbers. A tap goes there; one in an included `.typ` opens that file at its line. With an error the **last good pages stay**,
+  and a note over them says "Older pages".
+- **A text that takes long**: after 1.5 s the window says that it is working, with "Stop"; after 30 s it is given up and
+  "Try again" is offered. A change of the text gives up what has run for more than 4 s. Writing, scrolling and closing the
+  app go on meanwhile.
+
+## Both ways between text and pages
+- **A click or tap on the pages** puts the source's cursor at the text, formula or picture that stands there. (Not one that
+  follows a link, clears a selection, drags or scrolls; a double tap still zooms, a double click still selects the word. The
+  keys stay in the source if they were there; else a tablet's keyboard stays away.) What comes from an included file is named with its line.
+- **The cursor's place** is marked in the pages. Moved with the keys or a click, the pages scroll to it if it is not in
+  view; while typing they stay where they are, and move only if they showed the place and the new pages have taken it out of
+  view.
+- What was typed since the last pages is counted in, both ways.
+
+## Narrow windows
+From 720 px of width on, the source and the pages stand side by side; the edge between them is dragged, and each window
+size keeps its share. Narrower, **one at a time**: "Source" on the pages and "Pages" in the row of the source change
+between them, each at the place of the other. A file with text opens with its pages, an empty one with its source.
+
+## What a document may read
+Files **of its own folder and below**, nothing else: `../` out of it, a symbolic link that leads out, and the network are
+refused with a message at the place. (`/pictures/a.png` is from the document's folder, as in Typst.) A file above 256 MB
+is refused. **Packages** (`#import "@preview/…"`) come from the internet and are not in this version; the message says so
+and suggests a copy of the package's files in the folder. Fonts: those that Typst brings and the machine's.
+
+## Export
+⋮ → Export as PDF writes the document's PDF, tagged for screen readers (suggested next to the source, `report.pdf`), with
+what was typed a moment ago. With errors in the text it is the PDF of the last good text, and that is said.
+
+## How it is built in
+```
+TypstPanel.qml, TypstPages.qml ── app.typst (TypstControl) ── TypstDocument, one per open .typ
+                                                                │ text after a pause      ▲ pages, errors, places
+DocumentSession (the text is the document; TypesetPages.cpp)    ▼                         │
+CanvasView (the PDF's pages, as any PDF's)                  TypesetQueue (one worker) ── Typesetter
+                                                                                          └ RustTypesetter → libxqt_rust.so
+```
+- The text file is `TextFile` with `Kind::Typst`; what is saved, compared and recovered is `DocumentSession::currentText`.
+  `setTypesetPages` exchanges the pages for those of a new PDF without a step to undo and tells the views only which
+  pages look different (Typst's hash of each page).
+- `TypesetQueue`: one thread; a waiting text is replaced by a newer one of the same document. It never waits for the
+  compiler when something closes ([ADR 0005](../decisions/0005-memory-owners.md)).
+- The compiler: [ADR 0009](../decisions/0009-rust-library.md). Typst cannot be interrupted, so a compilation without an end is
+  abandoned with its threads at the lowest priority. The library's allocator stops an engine at **a quarter of the machine's
+  memory, 512 MB to 2 GB**. What Typst remembers between two texts stays until the window closes, less of it as the limit
+  comes near.
+- Places are found through the spans that Typst keeps for each glyph, as its own `typst-ide` does (`qt/rust/src/places.rs`).
+- Tests: `qt/scripts/rust-build.sh --test` (the crate), `xqt-typst-tests` (the module), `TypesetPagesTest` (session),
+  `TypstFilesTest` (shell), `TypstUiTest` and `TypstRealUiTest` (the window; pictures with `XQT_TYPST_SHOTS=<folder>`, times
+  with `XQT_TYPST_BENCH=1`). What needs the library skips without it; the rest runs with a fake compiler.
+
+## Measured
+In the cloud container (4 cores, software renderer, `XQT_TYPST_BENCH=1`, 2026-12-28), from the key to the new pages on the
+screen; 250 ms of it are the pause:
+
+| | 2 pages (the test report) | 102 pages (100 chapters with formulas and tables) |
+| --- | --- | --- |
+| First pages after opening | 0.06 s (0.2 s with the library's start) | 0.44 s |
+| Key to new pages (median, longest of ten) | 0.26 s, 0.28 s | 0.50 s, 0.52 s |
+| ... of it compiling, showing | 6 ms, 10 ms | 0.20 s, 0.04 s |
+| Memory of the whole app | 0.42 GB | 1.13 GB (the same PDF opened as a PDF: 1.2 GB) |
+| ... of it held by the compiler | 30 MB | 0.1 to 0.2 GB |
+
+## Limits of this version
+- Linux only, and the packages do not bring the library.
+- No packages from the internet, no completion while typing, no help on a function under the cursor.
+- No ink or notes on the pages (export the PDF and write on that).
+- A card shows the first lines of the source, not the first page.
+- An included file shows its own pages when it is opened, not those of the document that includes it; unsaved changes of it are
+  not seen by the other.
+- A tab undocked into its own window loses its undo history (the text stays).
+- No "Save as" (as for every text file): rename or copy it in the library.
+- What cannot be caught: a stack overflow in the compiler would end the app (it checks its own depth, and has 64 MB).
+
+## On the device
+- [ ] "Open with" Xournal Qt on a `.typ` in the file manager (with an installed package).
+- [ ] Writing with the on-screen keyboard on a tablet: the row of tools above it, the cursor's line in view, words from the
+      keyboard's own suggestions arrive once.
+- [ ] A tap with a finger and with the pen on the pages puts the cursor there; scrolling and pinching do not.
+- [ ] A laptop on battery: typing in a long document (fans, heat).
+
+## Decisions for the author
+1. **Ship the library in the Linux packages?** 50 MB, 15 MB in the package; it makes the whole package GPL version 3
+   (Typst is Apache-2.0). Then a CI job has to build it. Proposed, not added: a job of its own in `xqt-build.yml`, run when
+   `qt/rust/**` or `qt/src/typst/**` changes, on Ubuntu 22.04 (for its old glibc), Rust pinned: `qt/scripts/rust-build.sh
+   --test`, `qt/scripts/rust-build.sh`, `xqt-typst-tests` and the UI tests `Typst*` with the library, the library kept as an
+   artifact for the packages; cargo's folders cached by `Cargo.lock`.
+2. **In the app or as a program of its own?** Now in the app (the only way on phones). A program of its own could be killed
+   with all its memory, and a crash of it would not take the app along ([ADR 0009](../decisions/0009-rust-library.md)).
+3. **Packages** (`@preview`): never, from a folder that the user fills, or downloaded after asking (the only network access a
+   document would cause).
+4. **The machine's fonts** are offered to documents, as in the `typst` program: a document can then look different on another
+   machine. Or only Typst's own.
+5. **Where the keys are after a click on the pages**: as now (in the source only if they were there), or always in the
+   source.
+6. **The pause of 250 ms**: for short documents 100 ms would do.

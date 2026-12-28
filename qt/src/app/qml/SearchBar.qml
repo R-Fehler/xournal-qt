@@ -33,9 +33,26 @@ Pane {
     property bool replaceOpen: false
     /// Replacing is possible here (Main.qml: not while reading)
     property bool replaceAllowed: true
-    readonly property bool replaceShown: visible && replaceOpen && replaceAllowed && app.canReplace
+    readonly property bool canReplace: app.canReplace || (sourcePanel !== null && sourcePanel.replaces === true)
+    readonly property bool replaceShown: visible && replaceOpen && replaceAllowed && canReplace
     /// The source beside the page (MarkdownPanel) while it is open: Replace works on it
     property var sourcePanel: null
+    /// The search goes through that source (a Typst file's, TypstPanel: `findInSource`), not through the pages; those
+    /// show their own hits meanwhile
+    readonly property bool findsInSource: sourcePanel !== null && sourcePanel.finds === true
+    /// What it found there: how many, and which one the cursor is at (from 0)
+    property var sourceFound: ({ count: 0, index: -1 })
+    onFindsInSourceChanged: if (findsInSource && visible) findSource(false, true)
+    /// The next one from the cursor, or the one before; `stay`: the one at the cursor counts
+    function findSource(backward, stay) {
+        sourceFound = app.searchQuery === "" ? { count: 0, index: -1 }
+                                             : sourcePanel.findInSource(app.searchQuery, backward, stay)
+    }
+    readonly property int hitCount: findsInSource ? sourceFound.count : app.searchHitCount
+    readonly property int hitCurrent: findsInSource ? sourceFound.index + 1 : app.searchCurrent
+    readonly property bool hitsRunning: !findsInSource && app.searchRunning
+    function next() { findsInSource ? findSource(false, false) : app.searchNext() }
+    function previous() { findsInSource ? findSource(true, false) : app.searchPrevious() }
     /// Something to tell (Main.qml: a snackbar); `undo`: it can be undone (Replace all)
     signal notice(string text, bool undo)
 
@@ -92,6 +109,7 @@ Pane {
         if (app.searchQuery === "") return
         if (sourcePanel) {
             const r = sourcePanel.replaceInSource(replaceField.text, false)
+            if (findsInSource) findSource(false, true)
             if (!r || (r.count === 0 && !r.replaced)) notice(qsTr("No match in the source"), false)
             return
         }
@@ -115,6 +133,7 @@ Pane {
     function send(text) {
         sent = text
         app.searchQuery = text
+        if (findsInSource) findSource(false, true)
     }
     // The field follows the current tab's search when it was changed elsewhere (tab switches, search from the tab
     // overview or the library), not the results of its own.
@@ -187,9 +206,9 @@ Pane {
                         typing.stop()
                         bar.send(text)  // first Enter: search now
                     } else if (event.modifiers & Qt.ShiftModifier) {
-                        app.searchPrevious()
+                        bar.previous()
                     } else {
-                        app.searchNext()
+                        bar.next()
                     }
                 }
             }
@@ -197,12 +216,12 @@ Pane {
                 objectName: "searchStatus"
                 Layout.minimumWidth: 76
                 horizontalAlignment: Text.AlignHCenter
-                color: app.searchQuery !== "" && app.searchHitCount === 0 && !app.searchRunning ? "#b3261e" : "#505050"
+                color: app.searchQuery !== "" && bar.hitCount === 0 && !bar.hitsRunning ? "#b3261e" : "#505050"
                 text: bar.waitingForEnter ? qsTr("Enter ↵")
                     : app.searchQuery === "" ? ""
-                    : app.searchHitCount === 0 ? (app.searchRunning ? qsTr("Searching…") : qsTr("No results"))
-                    : (app.searchCurrent > 0 ? app.searchCurrent + " / " : "") + app.searchHitCount
-                      + (app.searchRunning ? "…" : "")
+                    : bar.hitCount === 0 ? (bar.hitsRunning ? qsTr("Searching…") : qsTr("No results"))
+                    : (bar.hitCurrent > 0 ? bar.hitCurrent + " / " : "") + bar.hitCount
+                      + (bar.hitsRunning ? "…" : "")
             }
             // Fuzzy search: an expression that is not valid is searched as plain text, and says why
             Label {
@@ -229,21 +248,21 @@ Pane {
             IconButton {
                 iconName: "xqt-chevron-up"; tip: qsTr("Previous (Shift+Enter)")
                 implicitWidth: 40; implicitHeight: 40
-                enabled: app.searchHitCount > 0
-                onClicked: app.searchPrevious()
+                enabled: bar.hitCount > 0
+                onClicked: bar.previous()
             }
             IconButton {
                 iconName: "xqt-chevron-down"; tip: qsTr("Next (Enter)")
                 implicitWidth: 40; implicitHeight: 40
-                enabled: app.searchHitCount > 0
-                onClicked: app.searchNext()
+                enabled: bar.hitCount > 0
+                onClicked: bar.next()
             }
             // The replace row (where text can be written)
             IconButton {
                 objectName: "replaceToggle"
                 iconName: "xqt-replace"; tip: qsTr("Find and replace") + win.keyNote("replace")
                 label: qsTr("Replace")
-                visible: bar.replaceAllowed && app.canReplace
+                visible: bar.replaceAllowed && bar.canReplace
                 implicitWidth: 40; implicitHeight: 40
                 checked: bar.replaceShown
                 onClicked: bar.replaceOpen ? (bar.replaceOpen = false) : bar.openReplace()

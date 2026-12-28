@@ -167,7 +167,7 @@ Pane {
                 // A text file (.md, .txt): A4 pages, or one continuous page that grows with the text
                 AdaptiveMenuItem {
                     objectName: "textPagesItem"
-                    offered: win.textDoc && app.textEditable
+                    offered: win.textOnPages
                     text: qsTr("Text on pages")
                     checkable: true
                     checked: !app.textContinuous
@@ -175,13 +175,13 @@ Pane {
                 }
                 AdaptiveMenuItem {
                     objectName: "textContinuousItem"
-                    offered: win.textDoc && app.textEditable
+                    offered: win.textOnPages
                     text: qsTr("Text on one continuous page")
                     checkable: true
                     checked: app.textContinuous
                     onTriggered: app.textContinuous = true
                 }
-                MenuSeparator { property bool offered: win.textDoc && app.textEditable; visible: offered; height: offered ? implicitHeight : 0 }
+                MenuSeparator { property bool offered: win.textOnPages; visible: offered; height: offered ? implicitHeight : 0 }
                 AdaptiveMenuItem {
                     objectName: "onePageItem"
                     text: app.horizontalScrolling ? qsTr("Pages in one row") : qsTr("One page per row")

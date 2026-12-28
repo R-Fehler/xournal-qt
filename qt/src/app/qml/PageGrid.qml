@@ -100,7 +100,7 @@ Rectangle {
         // Add pages at the end, and room so the last row is not under the zoom controls
         footer: Column {
             width: grid.width
-            AppendPages { width: parent.width; visible: !pageGrid.reading }
+            AppendPages { width: parent.width; visible: !pageGrid.reading && app.textDocument !== "typst" }
             Item { width: 1; height: 80 }
         }
         ScrollBar.vertical: ScrollBar { minimumSize: 0.05 }

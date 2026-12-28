@@ -14,6 +14,7 @@ is replaced keeps its file and says by which.
 | [0006](0006-background-save.md) | A save writes a copy of the document on a worker; one atomic writer per file |
 | [0007](0007-canvas-tiles.md) | Pages reach the screen as texture tiles of the scene graph, with a budget per frame; looks change on the GPU |
 | [0008](0008-js-plugins.md) | Plugins are JavaScript in a `QJSEngine` of their own; every call is an operation checked against the plugin's permissions; one command, one undo step |
+| [0009](0009-rust-library.md) | What comes from Rust (Typst) is one shared library, opened at run time behind C++ interfaces; the app is built and tested without it |
 
 Decisions recorded in the feature docs (each where it applies):
 

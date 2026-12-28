@@ -1,0 +1,488 @@
+#include "TypstDocument.h"
+
+#include <QFileInfo>
+#include <QQuickItem>
+#include <QTextCursor>
+#include <QTextDocument>
+#include <algorithm>
+#include <atomic>
+
+#include "session/DocumentSession.h"
+#include "session/TextFile.h"
+#include "typst/SourceEdit.h"
+#include "typst/TypstHighlighter.h"
+
+namespace xqt {
+
+namespace {
+int pauseMs = 250;
+constexpr int SLOW_MS = 1500;
+/// Files of the document's folder that are watched for changes: more than a document of this kind uses
+constexpr size_t MAX_WATCHED = 200;
+
+quint64 nextNumber() {
+    static std::atomic<quint64> last{0};
+    return ++last;
+}
+
+struct Difference {
+    qsizetype at = 0, removed = 0, added = 0;
+};
+/// The part in which two texts differ.
+Difference difference(QStringView before, QStringView after) {
+    const qsizetype most = std::min(before.size(), after.size());
+    qsizetype front = 0;
+    while (front < most && before[front] == after[front]) {
+        ++front;
+    }
+    qsizetype back = 0;
+    while (back < most - front && before[before.size() - 1 - back] == after[after.size() - 1 - back]) {
+        ++back;
+    }
+    return {front, before.size() - front - back, after.size() - front - back};
+}
+}  // namespace
+
+void TypstDocument::setPause(int ms) { pauseMs = ms; }
+
+TypstDocument::TypstDocument(DocumentSession& session, typst::TypesetQueue& queue, QObject* parent):
+        QObject(parent),
+        shown(&session),
+        queue(&queue),
+        number(nextNumber()),
+        text(QString::fromStdString(session.currentText())) {
+    pause.setSingleShot(true);
+    connect(&pause, &QTimer::timeout, this, &TypstDocument::ask);
+    slowTimer.setSingleShot(true);
+    slowTimer.setInterval(SLOW_MS);
+    connect(&slowTimer, &QTimer::timeout, this, [this] {
+        slowNow = true;
+        Q_EMIT slowChanged();
+    });
+    spotTimer.setSingleShot(true);
+    spotTimer.setInterval(30);  // (a held arrow key: not a search in the document for each step)
+    connect(&spotTimer, &QTimer::timeout, this, &TypstDocument::updateSpot);
+    typed.setSingleShot(true);
+    filesChanged.setSingleShot(true);
+    filesChanged.setInterval(300);
+    connect(&filesChanged, &QTimer::timeout, this, &TypstDocument::refresh);
+    connect(&files, &QFileSystemWatcher::fileChanged, this, [this] { filesChanged.start(); });
+    connect(&files, &QFileSystemWatcher::directoryChanged, this, [this] { filesChanged.start(); });
+    connect(&session, &DocumentSession::sourceTextChanged, this, &TypstDocument::textChanged);
+    connect(&session, &DocumentSession::filePathChanged, this, [this] {
+        Q_EMIT editableChanged();
+        if (begun) {
+            pause.start(pauseMs);  // (renamed or moved: other files are beside it now)
+        }
+    });
+}
+
+TypstDocument::~TypstDocument() {
+    if (queue) {
+        queue->stop(number);
+    }
+}
+
+DocumentSession* TypstDocument::session() const { return shown; }
+
+bool TypstDocument::editable() const { return shown && shown->isEditableText() && !locked && kept; }
+
+void TypstDocument::setLocked(bool on) {
+    if (locked != on) {
+        locked = on;
+        Q_EMIT editableChanged();
+    }
+}
+
+void TypstDocument::attach(QQuickTextDocument* quick) {
+    if (editor) {
+        disconnect(editor, nullptr, this, nullptr);
+        delete highlighter;
+    }
+    editor = quick ? quick->textDocument() : nullptr;
+    if (!editor) {
+        return;
+    }
+    // Only the lines in view are drawn (Qt's text field does this by itself for a long text it is given as its `text`;
+    // this one comes into its document): else a key in 100 pages takes some 70 ms
+    if (auto* field = qobject_cast<QQuickItem*>(quick->parent())) {
+        field->setFlag(QQuickItem::ItemObservesViewport, true);
+    }
+    following = true;
+    {
+        // (without a step to undo)
+        editor->setUndoRedoEnabled(false);
+        QTextCursor all(editor);
+        all.select(QTextCursor::Document);
+        all.insertText(text);
+        editor->setUndoRedoEnabled(true);
+    }
+    // A text with characters the editor cannot keep as they are (U+2029) is not written to
+    if (const bool as = typst::edit::textOf(*editor) == text; as != kept) {
+        kept = as;
+        Q_EMIT editableChanged();
+    }
+    highlighter = new typst::TypstHighlighter(editor);
+    highlighter->setDiagnostics(found);
+    following = false;
+    connect(editor, &QTextDocument::undoAvailable, this, &TypstDocument::undoRedoChanged);
+    connect(editor, &QTextDocument::redoAvailable, this, &TypstDocument::undoRedoChanged);
+    connect(editor, &QTextDocument::contentsChanged, this, [this] {
+        // (also told when only the colours changed: setSourceText does nothing then)
+        if (!following && kept && shown && editor) {
+            following = true;
+            shown->setSourceText(typst::edit::textOf(*editor).toStdString());
+            following = false;
+        }
+    });
+}
+
+void TypstDocument::undo() {
+    if (canUndo()) {
+        QTextCursor c(editor);
+        editor->undo(&c);
+        typed.stop();
+        Q_EMIT cursorRequested(c.position());
+        setCursor(c.position(), true);
+    }
+}
+
+void TypstDocument::redo() {
+    if (canRedo()) {
+        QTextCursor c(editor);
+        editor->redo(&c);
+        typed.stop();
+        Q_EMIT cursorRequested(c.position());
+        setCursor(c.position(), true);
+    }
+}
+
+void TypstDocument::textChanged() {
+    if (!shown) {
+        return;
+    }
+    const QString now = QString::fromStdString(shown->currentText());
+    const Difference d = difference(text, now);
+    if (d.removed == 0 && d.added == 0) {
+        return;
+    }
+    changes.push_back({asked, d.at, d.removed, d.added});
+    if (editor && !following) {
+        // Changed elsewhere (read again from the file, recovered): one step of the editor's undo history
+        following = true;
+        QTextCursor c(editor);
+        c.setPosition(static_cast<int>(d.at));
+        c.setPosition(static_cast<int>(d.at + d.removed), QTextCursor::KeepAnchor);
+        c.insertText(now.mid(d.at, d.added));
+        following = false;
+    }
+    text = now;
+    // The cursor moves with it (told before or after): the pages stay
+    typed.start(0);
+    if (spotTimer.isActive()) {
+        followSpot = false;
+    }
+    if (begun) {
+        pause.start(pauseMs);
+    }
+}
+
+void TypstDocument::begin() {
+    if (!begun) {
+        begun = true;
+        ask();
+    }
+}
+
+void TypstDocument::refresh() {
+    begun = true;
+    pause.stop();
+    ask();
+}
+
+void TypstDocument::ask() {
+    if (!shown || !queue || !shown->textFile()) {
+        return;
+    }
+    typst::TypesetQueue::Job job;
+    job.document = number;
+    job.number = ++asked;
+    job.request.text = text;
+    std::error_code ec;
+    const fs::path file = shown->textFile()->path();
+    job.request.file = fs::absolute(file, ec);
+    job.pdf = shown->nextTypesetPdf();
+    setWorking(true);
+    queue->start(std::move(job));
+}
+
+void TypstDocument::setWorking(bool on) {
+    if (on && !slowTimer.isActive() && !slowNow) {
+        slowTimer.start();
+    } else if (!on) {
+        slowTimer.stop();
+        if (slowNow) {
+            slowNow = false;
+            Q_EMIT slowChanged();
+        }
+    }
+    if (workingNow != on) {
+        workingNow = on;
+        Q_EMIT workingChanged();
+    }
+}
+
+void TypstDocument::stop() {
+    pause.stop();
+    if (workingNow && queue && !queue->stop(number)) {
+        // (it only waited for another document's: no answer comes)
+        answered = asked;
+        setWorking(false);
+        setResult(QStringLiteral("stopped"), tr("Stopped."), {});
+    }
+}
+
+void TypstDocument::take(const typst::TypesetQueue::Done& done) {
+    answered = done.number;
+    const bool newest = done.number == asked;
+    if (newest) {
+        setWorking(false);
+    } else {
+        slowTimer.start();  // (the next one runs now)
+        if (slowNow) {
+            slowNow = false;
+            Q_EMIT slowChanged();
+        }
+    }
+    const auto& result = done.result;
+    if (!done.why.isEmpty()) {
+        setResult(QStringLiteral("missing"), done.why, {});
+        return;
+    }
+    switch (result.status) {
+        case typst::Status::Ok:
+            show(done);
+            break;
+        case typst::Status::Errors:
+        case typst::Status::Failed:
+            watch(result.files);
+            setResult(QStringLiteral("errors"), {}, result.diagnostics);
+            break;
+        case typst::Status::TimedOut:
+            setResult(QStringLiteral("stopped"),
+                      tr("Stopped: it took longer than %1 seconds.").arg(typst::TypesetQueue::LIMIT_MS / 1000), {});
+            break;
+        case typst::Status::OutOfMemory:
+            setResult(QStringLiteral("stopped"), tr("Stopped: it needs too much memory."), {});
+            break;
+        case typst::Status::Cancelled:
+            if (newest) {
+                setResult(QStringLiteral("stopped"), tr("Stopped."), {});
+            }
+            break;
+    }
+    if (newest && !pause.isActive()) {
+        Q_EMIT settled();
+    }
+}
+
+void TypstDocument::show(const typst::TypesetQueue::Done& done) {
+    if (!shown) {
+        return;
+    }
+    std::vector<DocumentSession::TypesetPage> pages;
+    pages.reserve(done.result.pages.size());
+    for (const typst::Page& p: done.result.pages) {
+        pages.push_back({p.width, p.height, p.hash});
+    }
+    const bool followed = spot && visible(*spot);
+    std::string error;
+    if (!shown->setTypesetPages(done.pdf, pages, error)) {
+        setResult(QStringLiteral("errors"), {},
+                  {{true, tr("The pages cannot be shown: %1").arg(QString::fromStdString(error))}});
+        return;
+    }
+    const bool first = !document;
+    document = done.result.document;
+    shownText = done.number;
+    // (what was changed before this text was asked for is in it)
+    std::erase_if(changes, [&](const Change& c) { return c.before < done.number; });
+    watch(done.result.files);
+    setResult(QStringLiteral("ok"), {}, done.result.diagnostics);
+    if (followed && !followSpot) {
+        // (seen before: the pages only move if the new ones have taken it out of view, not to put it in the middle)
+        const auto now = document->pageOf(toShown(cursor));
+        followSpot = now && !visible(*now);
+    }
+    updateSpot();
+    if (first) {
+        Q_EMIT firstPages();
+    }
+    Q_EMIT pagesUpdated();
+}
+
+void TypstDocument::setResult(const QString& state, const QString& message,
+                              std::vector<typst::Diagnostic> diagnostics) {
+    std::stable_sort(diagnostics.begin(), diagnostics.end(),
+                     [](const typst::Diagnostic& a, const typst::Diagnostic& b) { return a.error && !b.error; });
+    // Their places are in the text that was asked for: where they are now
+    for (typst::Diagnostic& d: diagnostics) {
+        if (d.start < 0 || !d.file.isEmpty()) {
+            continue;
+        }
+        for (const Change& c: changes) {
+            if (c.before < answered) {
+                continue;
+            }
+            for (qsizetype* p: {&d.start, &d.end}) {
+                *p = *p >= c.at + c.removed ? *p + c.added - c.removed : std::min(*p, c.at + c.added);
+            }
+        }
+    }
+    stateName = state;
+    stateMessage = message;
+    staleNow = state != QLatin1String("ok") && document;
+    found = std::move(diagnostics);
+    errors = static_cast<int>(
+            std::count_if(found.begin(), found.end(), [](const typst::Diagnostic& d) { return d.error; }));
+    if (highlighter) {
+        const bool was = std::exchange(following, true);
+        highlighter->setDiagnostics(found);
+        following = was;
+    }
+    Q_EMIT resultChanged();
+}
+
+QVariantList TypstDocument::diagnostics() const {
+    QVariantList list;
+    for (const typst::Diagnostic& d: found) {
+        list.append(QVariantMap{{"error", d.error},
+                                {"message", d.message},
+                                {"hints", d.hints},
+                                {"file", d.file},
+                                {"line", d.line},
+                                {"column", d.column}});
+    }
+    return list;
+}
+
+QHash<int, int> TypstDocument::markedLines() const {
+    return highlighter ? highlighter->markedLines() : QHash<int, int>();
+}
+
+bool TypstDocument::goToDiagnostic(int index) {
+    if (index < 0 || index >= static_cast<int>(found.size())) {
+        return false;
+    }
+    const typst::Diagnostic& d = found[static_cast<size_t>(index)];
+    if (!d.file.isEmpty()) {
+        Q_EMIT placeInOtherFile(d.file, d.line, true);
+        return true;
+    }
+    if (d.start < 0) {
+        return false;
+    }
+    const int at = highlighter ? highlighter->positionOf(index) : -1;
+    Q_EMIT cursorRequested(at >= 0 ? at : static_cast<int>(d.start));
+    return true;
+}
+
+void TypstDocument::goToLine(int line) {
+    qsizetype at = 0;
+    for (int i = 1; i < line; ++i) {
+        const qsizetype end = text.indexOf(u'\n', at);
+        if (end < 0) {
+            break;
+        }
+        at = end + 1;
+    }
+    Q_EMIT cursorRequested(static_cast<int>(at));
+}
+
+// --- places ------------------------------------------------------------------------------
+
+qsizetype TypstDocument::toNow(qsizetype p) const {
+    for (const Change& c: changes) {
+        p = p >= c.at + c.removed ? p + c.added - c.removed : std::min(p, c.at + c.added);
+    }
+    return std::clamp<qsizetype>(p, 0, text.size());
+}
+
+qsizetype TypstDocument::toShown(qsizetype p) const {
+    for (auto c = changes.rbegin(); c != changes.rend(); ++c) {
+        p = p >= c->at + c->added ? p + c->removed - c->added : std::min(p, c->at + c->removed);
+    }
+    return std::max<qsizetype>(p, 0);
+}
+
+bool TypstDocument::goToSource(int page, const QPointF& at) {
+    const auto place = document ? document->sourceAt(page, at) : std::nullopt;
+    if (!place) {
+        return false;
+    }
+    if (!place->file.isEmpty()) {
+        Q_EMIT placeInOtherFile(place->file, static_cast<int>(place->position), false);
+        return true;
+    }
+    Q_EMIT cursorRequested(static_cast<int>(toNow(place->position)));
+    return true;
+}
+
+void TypstDocument::setCursor(int position, bool follow) {
+    cursor = position;
+    // (typing: show() follows if the pages showed the place)
+    followSpot = !typed.isActive() && (followSpot || follow);
+    spotTimer.start();
+}
+
+bool TypstDocument::showInPages() {
+    followSpot = true;
+    updateSpot();
+    return spot.has_value();
+}
+
+bool TypstDocument::visible(const typst::PagePlace& place) const {
+    return placeVisible && placeVisible(place.page, place.box);
+}
+
+void TypstDocument::updateSpot() {
+    spotTimer.stop();
+    spot = document ? document->pageOf(toShown(cursor)) : std::nullopt;
+    if (std::exchange(followSpot, false) && spot && shown) {
+        // (a picture or a table is bigger than the view may be: its beginning)
+        QRectF to = spot->box;
+        to.setHeight(std::min(to.height(), 120.0));
+        if (spot->exact && to.width() > 200) {
+            to = QRectF(to.x() + spot->caret - 40, to.y(), 80, to.height());
+        }
+        Q_EMIT shown->scrollToRectRequested(static_cast<qulonglong>(spot->page), to.adjusted(-10, -20, 10, 20));
+    }
+    Q_EMIT spotChanged();
+}
+
+// --- the files it reads ----------------------------------------------------------------------------------------------
+
+void TypstDocument::watch(const std::vector<QString>& wanted) {
+    // A file that is not there (yet): its folder tells when it comes
+    QStringList paths;
+    for (const QString& f: wanted) {
+        const QFileInfo info(f);
+        const QString path = info.exists() ? f : info.absolutePath();
+        if (!paths.contains(path) && QFileInfo::exists(path) && paths.size() < static_cast<qsizetype>(MAX_WATCHED)) {
+            paths << path;
+        }
+    }
+    const QStringList before = files.files() + files.directories();
+    for (const QString& p: before) {
+        if (!paths.contains(p)) {
+            files.removePath(p);
+        }
+    }
+    for (const QString& p: paths) {
+        if (!before.contains(p)) {
+            files.addPath(p);
+        }
+    }
+}
+
+}  // namespace xqt

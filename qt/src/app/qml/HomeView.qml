@@ -295,7 +295,7 @@ Rectangle {
         property string name: ""
         property string path: ""
         property bool folder: false
-        /// The kind of the row ("notes", "pdf", "md", "image", "text", "other"; a folder: "")
+        /// The kind of the row ("notes", "pdf", "md", "image", "typst", "text", "other"; a folder: "")
         property string kind: ""
         /// What the menu applies to: the row, or all selected items if the row is one of them.
         property var paths: []

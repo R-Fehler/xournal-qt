@@ -227,6 +227,7 @@ One window's QML API, the context property `app`: its tabs, the current document
 | [`AppController`](../../src/app/AppController.h) | the QML API of one window |
 | [`App*.cpp`](../../src/app/AppBookmarks.cpp) | one area each: bookmarks, tags, templates, stickers, snip, text files, … |
 | [`AudioControl`](../../src/app/AudioControl.h) | recording and playing (app.audio) |
+| [`TypstControl`](../../src/app/TypstControl.h) | Typst files, their pages and places (app.typst) |
 | [`TimelineControl`](../../src/app/TimelineControl.h) | the replay of how a page was written (app.timeline) |
 | [`PluginControl`](../../src/app/PluginControl.h) | plugins in the window (app.plugins): commands, the window's operations, dialogs, the live preview |
 | [`WindowContext`](../../src/app/WindowContext.h) | what a window's feature objects get from it (services, tabs, current document) |
@@ -238,6 +239,7 @@ Depends on:
 - [Models and settings](#models-and-settings) (`calls`): the per-document lists and the settings models
 - [audio](#audio) (`calls`): AudioControl records and plays (app.audio)
 - [control](#control) (`calls`): upstream's Settings (the xournalQt part) and the ToolHandler
+- [typst](#typst) (`links`): xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)
 - [plugins](#plugins) (`links`): xqt-shell links xqt-plugins: PluginControl runs a window's plugin commands, AppServices holds the host
 
 Used by:
@@ -402,6 +404,7 @@ A document shown in a view (canvas), the view in the Qt Quick scene graph (quick
 | [quick](#quick) | The bridge between a CanvasView and the Qt Quick scene graph: page tiles as scene graph nodes, an event filter that takes all canvas input, dark pages on the GPU, the window's size class. | `xqt-quick` |
 | [canvas](#canvas) | A DocumentSession shown in a view: the visible pages and their rendering, the input on them (pen, touch, mouse, palm rejection), and the tools and editors that work on a page. | `xqt-canvas` |
 | [hwr](#hwr) | Reads handwriting in the background (ONNX Runtime, loaded at run time) so the search finds it; the ink is never converted. | `xqt-hwr` |
+| [typst](#typst) | What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be missing), the worker that makes the pages of the newest text, the source's colours and keys. | `xqt-typst` |
 
 #### quick
 
@@ -490,6 +493,30 @@ Used by:
 - [AppServices](#appservices) (`calls`): owns the handwriting search
 - [Library](#library) (`links`): xqt-shell links xqt-hwr: LibraryInkJob reads the library's handwriting
 - [CLI](#cli) (`links`): xournal-qt-cli links xqt-hwr: handwriting as text in exports; hwr-lines, hwr-form, hwr-bench
+
+#### typst
+
+What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be missing), the worker that makes the pages of the newest text, the source's colours and keys.
+
+**Where**: [`qt/src/typst/`](../../src/typst/). **Target**: `xqt-typst`. **Kind**: xournal-qt module.
+
+**Docs**: [typst/README.md](../../src/typst/README.md), [typst.md](../features/typst.md), [0009-rust-library.md](../decisions/0009-rust-library.md).
+
+| Key class or file | What |
+| --- | --- |
+| [`Typesetter`](../../src/typst/Typesetter.h) | a text in; pages, errors and places out |
+| [`TypesetQueue`](../../src/typst/TypesetQueue.h) | one worker, the newest text of each document, limits |
+| [`RustTypesetter`](../../src/typst/RustTypesetter.h) | the adapter to the Rust library's C API |
+| [`SourceEdit`](../../src/typst/SourceEdit.h) | the keys of an editor for source |
+
+Depends on:
+
+- [util](#util) (`links`): xqt-typst links xoj-util: paths
+- [Rust library](#rust-library) (`calls`): the compiler, through its C API; loaded at run time
+
+Used by:
+
+- [AppController](#appcontroller) (`links`): xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)
 
 ### Documents, headless
 
@@ -917,6 +944,7 @@ Upstream's utilities: paths (the config folder), colors, rectangles, gzip and zi
 
 Used by:
 
+- [typst](#typst) (`links`): xqt-typst links xoj-util: paths
 - [session](#session) (`seam`): AppContext sets the UI-thread dispatcher (Util::setUiThreadDispatcher)
 - [GTK-free sources](#gtk-free-sources) (`shadows`): compiled into xoj-util in place of upstream's XojMsgBox.cpp and VersionInfo.cpp (DeviceId.cpp into xoj-tools)
 - [model](#model) (`links`): xoj-core links xoj-util
@@ -1007,10 +1035,11 @@ The headless CLI, the tests, the developer tools, the vendored libraries, the pl
 | Block | Responsibility | Target |
 | --- | --- | --- |
 | [CLI](#cli) | Headless export with upstream's flags (PNG, SVG, PDF, the PDF with notes); the golden tests' driver. | `xournal-qt-cli` |
-| [Tests](#tests) | One GoogleTest binary per module and label (unit session canvas markdown audio hwr quick shell ui), shared helpers, the UI fixture that drives the real window off-screen, the golden tests. | `xqt-*-tests` |
+| [Tests](#tests) | One GoogleTest binary per module and label (unit session canvas markdown audio hwr typst quick shell ui), shared helpers, the UI fixture that drives the real window off-screen, the golden tests. | `xqt-*-tests` |
 | [Upstream tests](#upstream-tests) | Upstream's unit tests, run against the Qt-free core, and its fixtures (read only: tests never write into test/files). | `xoj-unit-tests` |
 | [Build and tools](#build-and-tools) | The build (which upstream sources become which library), the environment and CI scripts, the upstream merge and developer tools. |  |
 | [Vendored libraries](#vendored-libraries) | Libraries compiled in: md4c and MicroTeX (Markdown), libogg and libvorbis (audio), ONNX Runtime's C headers (hwr), gemoji. |  |
+| [Rust library](#rust-library) | The app's one Rust crate, a shared library with a small C API: compiles Typst documents. |  |
 | [Linux](#linux) | Desktop files, MIME types and the .deb package; the main platform. |  |
 | [Android](#android) | The APK: the manifest and Java activity, the setup before the core starts, Android's content:// files. |  |
 | [Windows](#windows) | The portable zip: the setup before the core starts, Pango's fonts, the deployment. |  |
@@ -1038,7 +1067,7 @@ Depends on:
 
 #### Tests
 
-One GoogleTest binary per module and label (unit session canvas markdown audio hwr quick shell ui), shared helpers, the UI fixture that drives the real window off-screen, the golden tests.
+One GoogleTest binary per module and label (unit session canvas markdown audio hwr typst quick shell ui), shared helpers, the UI fixture that drives the real window off-screen, the golden tests.
 
 **Where**: [`qt/tests/`](../../tests/). **Target**: `xqt-*-tests`. **Kind**: tests.
 
@@ -1115,6 +1144,24 @@ Used by:
 - [markdown](#markdown) (`links`): md4c, MicroTeX
 - [audio](#audio) (`links`): libogg, libvorbis
 - [hwr](#hwr) (`calls`): ONNX Runtime's C API, loaded at run time
+
+#### Rust library
+
+The app's one Rust crate, a shared library with a small C API: compiles Typst documents. Built by its own script or CMake target, never needed to build the app (ADR 0009).
+
+**Where**: [`qt/rust/`](../../rust/), [`qt/scripts/rust-build.sh`](../../scripts/rust-build.sh). **Kind**: tools.
+
+**Docs**: [rust/README.md](../../rust/README.md), [0009-rust-library.md](../decisions/0009-rust-library.md).
+
+| Key class or file | What |
+| --- | --- |
+| [`xqt_rust.h`](../../rust/include/xqt_rust.h) | the C API |
+| [`engine.rs`](../../rust/src/engine.rs) | a text compiled in its folder, with limits; errors, pages, PDF |
+| [`guard.rs`](../../rust/src/guard.rs) | stops a document that never ends or wants all the memory |
+
+Used by:
+
+- [typst](#typst) (`calls`): the compiler, through its C API; loaded at run time
 
 #### Linux
 
@@ -1333,6 +1380,7 @@ Upstream classes the fork's modules use as they are (`calls`), and the CMake lin
 | From | To | Kind | What |
 | --- | --- | --- | --- |
 | [AppController](#appcontroller) | [control](#control) | `calls` | upstream's Settings (the xournalQt part) and the ToolHandler |
+| [typst](#typst) | [util](#util) | `links` | xqt-typst links xoj-util: paths |
 | [Pictures and caches](#pictures-and-caches) | [view](#view) | `calls` | draws thumbnails and covers with DocumentView (as upstream's PreviewJob) |
 | [Pictures and caches](#pictures-and-caches) | [pdf](#pdf) | `calls` | draws PDF pages for covers and hit pages |
 | [Models and settings](#models-and-settings) | [control](#control) | `calls` | settings.xml through upstream's Settings; layers through LayerController |
@@ -1412,6 +1460,7 @@ Every edge from a frontend block into the core or `qt/compat`, by block.
 | [Pictures and caches](#pictures-and-caches) | [view](#view) (`calls`); [pdf](#pdf) (`calls`) |
 | [Models and settings](#models-and-settings) | [control](#control) (`calls`) |
 | [canvas](#canvas) | [Tools and handlers](#tools-and-handlers) (`links`); [Shadow headers](#shadow-headers) (`shadows`); [undo](#undo) (`calls`); [model](#model) (`calls`); [control](#control) (`calls`) |
+| [typst](#typst) | [util](#util) (`links`) |
 | [audio](#audio) | [model](#model) (`calls`) |
 | [markdown](#markdown) | [model](#model) (`seam`); [view](#view) (`seam`) |
 | [session](#session) | [undo](#undo) (`seam`); [control/xojfile](#controlxojfile) (`calls`); [control/xojfile](#controlxojfile) (`seam`); [undo](#undo) (`calls`); [model](#model) (`calls`); [model](#model) (`seam`); [view](#view) (`seam`); [util](#util) (`seam`); [pdf](#pdf) (`calls`); [control](#control) (`calls`); [Shadow headers](#shadow-headers) (`shadows`) |
@@ -1466,6 +1515,7 @@ The files to start from on each side. A change to an upstream file is a seam: ti
 | Export (PDF, PNG) and the CLI | [`qt/cli/main.cpp`](../../cli/main.cpp)<br>[`qt/src/session/ArchivePdf.h`](../../src/session/ArchivePdf.h) | [`src/core/pdf/base/XojPdfExportFactory.cpp`](../../../src/core/pdf/base/XojPdfExportFactory.cpp)<br>[`src/core/control/jobs/ImageExport.cpp`](../../../src/core/control/jobs/ImageExport.cpp)<br>[`src/core/control/ExportHelper.cpp`](../../../src/core/control/ExportHelper.cpp) |
 | An undoable edit of the fork | [`qt/src/session/PageOrderUndoAction.h`](../../src/session/PageOrderUndoAction.h) | [`src/core/undo/UndoAction.h`](../../../src/core/undo/UndoAction.h)<br>[`src/core/undo/UndoRedoHandler.h`](../../../src/core/undo/UndoRedoHandler.h) |
 | Markdown on the page | [`qt/src/markdown/MdBox.cpp`](../../src/markdown/MdBox.cpp)<br>[`qt/src/markdown/MdLayout.h`](../../src/markdown/MdLayout.h)<br>[`qt/src/canvas/MarkdownEditor.h`](../../src/canvas/MarkdownEditor.h) | [`src/core/model/MarkdownText.h`](../../../src/core/model/MarkdownText.h)<br>[`src/core/view/TextView.cpp`](../../../src/core/view/TextView.cpp)<br>[`src/core/model/Text.cpp`](../../../src/core/model/Text.cpp) |
+| Typst documents<br>*A change of the C API raises its version on both sides (qt/rust/README.md).* | [`qt/src/app/TypstDocument.h`](../../src/app/TypstDocument.h)<br>[`qt/src/app/qml/TypstPanel.qml`](../../src/app/qml/TypstPanel.qml)<br>[`qt/src/typst/Typesetter.h`](../../src/typst/Typesetter.h)<br>[`qt/src/session/TypesetPages.cpp`](../../src/session/TypesetPages.cpp)<br>[`qt/rust/src/engine.rs`](../../rust/src/engine.rs) | – (none) |
 | A new setting<br>*The fork's keys go into the custom part xournalQt of settings.xml; upstream's Settings stays as it is.* | [`qt/src/shell/SettingsModel.cpp`](../../src/shell/SettingsModel.cpp)<br>[`qt/src/app/qml/SettingsPage.qml`](../../src/app/qml/SettingsPage.qml) | [`src/core/control/settings/Settings.h`](../../../src/core/control/settings/Settings.h) |
 | A button, menu entry or shortcut | [`qt/src/app/qml/Toolbox.qml`](../../src/app/qml/Toolbox.qml)<br>[`qt/src/app/qml/WindowShortcuts.qml`](../../src/app/qml/WindowShortcuts.qml)<br>[`qt/src/app/AppController.h`](../../src/app/AppController.h)<br>[`qt/src/shell/CanvasActions.h`](../../src/shell/CanvasActions.h) | – (none) |
 | The library, its index and search | [`qt/src/shell/Library.h`](../../src/shell/Library.h)<br>[`qt/src/shell/LibraryIndex.h`](../../src/shell/LibraryIndex.h)<br>[`qt/src/app/qml/HomeView.qml`](../../src/app/qml/HomeView.qml) | – (none) |
