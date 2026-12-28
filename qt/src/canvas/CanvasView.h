@@ -126,6 +126,8 @@ public:
     /// Scroll so that this place of the text is `below` the top of the view (points).
     void showTextAt(size_t offset, double below);
     QRectF pageViewRect(size_t index) const;
+    /// The middle of a rectangle of a page (page points) is in view.
+    bool showsPlace(size_t page, const QRectF& rect) const;
     /// Page under a view position (nullptr between pages).
     CanvasPage* pageAt(QPointF viewPos) const;
     /// The page nearest to a view position (0 when there is none).
@@ -651,6 +653,8 @@ Q_SIGNALS:
     void edgeTapped(int side);
     /// Reading: a finger's tap in the middle (middleTap; the window's read only in Zen opens its pill)
     void middleTapped(QPointF viewPos, int count);
+    /// The pages of a Typst file were tapped or clicked (no link there): the page and the place on it, in page points
+    void typesetTapped(int page, QPointF at);
     /// Reading only: a stroke was tried with a tool that writes (released at `viewPos`); the window says once that
     /// the page is read only (qt/docs/features/zen.md)
     void writingRefused(QPointF viewPos);

@@ -30,6 +30,7 @@ public:
     enum class Kind {
         Markdown,  ///< .md: rendered as Markdown while it is edited
         Plain,     ///< .txt, or another text file edited as plain text: no rendering
+        Typst,     ///< .typ: written beside its pages, which are the document it makes (qt/docs/features/typst.md)
     };
     /// Where the text of a page begins on its page (PageMargins::FULL, the page's Markdown text; a text file's pages
     /// are A4, PageMargins.h).

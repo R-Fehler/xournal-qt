@@ -352,6 +352,12 @@ DocumentSession::~DocumentSession() {
         std::error_code ec;
         fs::remove_all(DocumentImages::workFolder(doc->getFilepath()), ec);
     }
+    if (isTypst()) {
+        if (const fs::path pdf = doc->getPdfFilepath(); MergedPdf::inCache(pdf)) {
+            std::error_code ec;
+            fs::remove(pdf, ec);  // (made of its text: TypesetPages.cpp)
+        }
+    }
     passwordHolds.clear();  // (the last document of a file: its password is forgotten)
     autosaveTimer.stop();
     layerController->unregisterListener();
@@ -1106,7 +1112,7 @@ fs::path DocumentSession::documentFile() const {
 bool DocumentSession::isReadOnly() const {
     // Also a version of a PDF with notes cut out of its file (VersionCache): it is shown to read and compare, a
     // throwaway copy that nothing should be written into (qt/docs/features/hybrid-pdf.md, "Version history")
-    return replaying || (!shownPath.empty() && shownReadOnly && !hasFilePath()) ||
+    return replaying || isTypst() || (!shownPath.empty() && shownReadOnly && !hasFilePath()) ||
            (hasFilePath() && VersionCache::instance().contains(getFilePath()));
 }
 
@@ -1124,6 +1130,7 @@ void DocumentSession::setTextFile(std::unique_ptr<TextFile> file, bool readOnly)
     shownReadOnly = readOnly || !text;
     textModified = false;
     lastAutosavedText = text ? text->text() : std::string();
+    sourceText = isTypst() ? text->text() : std::string();
     updateModified();
     Q_EMIT filePathChanged();
 }
@@ -1131,6 +1138,9 @@ void DocumentSession::setTextFile(std::unique_ptr<TextFile> file, bool readOnly)
 bool DocumentSession::isEditableText() const { return text && !hasFilePath() && !shownReadOnly; }
 
 std::string DocumentSession::currentText(bool lock) const {
+    if (isTypst()) {
+        return sourceText;
+    }
     // The pages' parts of the page's Markdown text, from the first page on (MarkdownFile.h)
     std::vector<std::string> slices;
     std::shared_lock<Document> guard(*doc, std::defer_lock);

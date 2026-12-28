@@ -330,8 +330,10 @@ public:
     TextFile* textFile() const { return text.get(); }
     /// It is a text file that is edited (not read-only).
     bool isEditableText() const;
-    /// The text the pages hold now (the parts of the page's Markdown text joined). `lock`: under the document's read
-    /// lock (not in a crash handler).
+    /// Its text is written on its pages (a .md, a .txt; not a .typ, whose pages are what it makes).
+    bool isTextOnPages() const { return isEditableText() && !isTypst(); }
+    /// The text now: the pages' (the parts of the page's Markdown text joined), or of a Typst file its source.
+    /// `lock`: under the document's read lock (not in a crash handler).
     std::string currentText(bool lock = true) const;
     /// Where the relative links of its Markdown point, and where its pictures are kept (qt/docs/features/md-images.md);
     /// nullptr: nowhere (a notes document not saved yet).
@@ -353,6 +355,24 @@ public:
     /// Keep the text as it is although the file changed on disk (the next save writes over it): no more questions
     /// about that version.
     void keepTextOverDisk();
+    // --- a Typst file (qt/docs/features/typst.md): its text is written beside the pages, and the pages are the PDF that
+    // came of it (TypesetPages.cpp). Nothing is written on them: they are read-only (isReadOnly), the text is not.
+    bool isTypst() const;
+    /// The source as it is written now: the modified state, saving and the autosave follow it.
+    void setSourceText(std::string source);
+    struct TypesetPage {
+        double width = 0, height = 0;  ///< points
+        quint64 hash = 0;              ///< the same as long as the page looks the same
+    };
+    /// The document's pages are those of `pdf` from now on: pages that look as before keep their pictures, the others
+    /// are drawn again (the old picture stays until then), and the place shown stays. The PDF is `file`
+    /// (nextTypesetPdf()), already written; the one before is removed. False: it cannot be read (`error`), and the pages stay.
+    bool setTypesetPages(const fs::path& file, const std::vector<TypesetPage>& pages, std::string& error);
+    /// Where the next PDF of this document goes: in the app's cache.
+    fs::path nextTypesetPdf();
+    /// Remove what programs that ended without closing their documents left there; how many files.
+    static int removeTypesetLeftovers(const std::function<bool(int64_t)>& alive);
+
     /// The file's new bytes are the text now (after the pages were given its text): not modified.
     void textReloaded(std::string bytes);
     /// A new document made from another file ("Edit as notes" of a .md): saving suggests `file` (e.g. "name.xopp" next
@@ -576,6 +596,8 @@ Q_SIGNALS:
     /// A page change was undone (or redone): its text ("Insert page", ...).
     void pageActionUndone(const QString& text, bool undone);
     void filePathChanged();
+    /// The source of a Typst file changed (setSourceText)
+    void sourceTextChanged();
     /// A Markdown file is shown as its source from now on, or formatted again (isTextSource)
     void textSourceChanged();
     void currentPageChanged(qulonglong page);
@@ -697,6 +719,9 @@ private:
     md::images::RootHandle imageRoot;
     md::images::RootHandle folderImageRoot;  ///< (a PDF with notes: the folder it is in)
     void updateImageRoot();
+    std::string sourceText;                  ///< of a Typst file, as it is written now
+    std::vector<quint64> typesetHashes;      ///< setTypesetPages: of the pages shown
+    unsigned typesetCount = 0;               ///< (names its PDFs)
     bool textModified = false;
     bool textContinuous = false;
     bool textSource = false;

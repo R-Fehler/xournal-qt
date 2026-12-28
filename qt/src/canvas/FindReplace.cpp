@@ -105,7 +105,7 @@ bool begin(DocumentSession& session, MarkdownSession& md, const Target& t) {
 
 std::vector<Target> targets(DocumentSession& session) {
     std::vector<Target> out;
-    if (session.textFile() && !session.isEditableText()) {
+    if (session.textFile() && !session.isTextOnPages()) {
         return out;
     }
     Document* doc = session.getDocument();
@@ -142,7 +142,7 @@ std::vector<Target> targets(DocumentSession& session) {
 
 bool canReplace(DocumentSession& session) {
     if (session.textFile()) {
-        return session.isEditableText();
+        return session.isTextOnPages();
     }
     return !targets(session).empty();
 }

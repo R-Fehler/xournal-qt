@@ -529,8 +529,12 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
 
 bool CanvasInput::readsWithMouse(QPointF viewPos) const {
     const DocumentSession& s = view.getSession();
-    if (!view.isReadingOnly() || s.isReadOnly() || view.replay() || view.textMode()) {
-        return false;  // (a read-only file or the replay: as before)
+    // (the pages of a Typst file are only read, whatever the tool)
+    if (!s.isTypst() && (!view.isReadingOnly() || s.isReadOnly() || view.textMode())) {
+        return false;  // (a read-only file: as before)
+    }
+    if (view.replay()) {
+        return false;
     }
     const ToolType toolType = s.getToolHandler()->getToolType();
     if ((!view.readsTextFile() && (isSelectToolType(toolType) || xoj::tool::isPdfSelectionTool(toolType))) ||
