@@ -594,6 +594,25 @@ TEST_F(TodoListsUiTest, theViewOpensAtItsLists) {
     EXPECT_GE(listRow("shop")->mapToItem(list, QPointF(0, 0)).y(), 0) << "the first to-do is seen";
 }
 
+// A file changed elsewhere (another program, a sync) while a to-do is written in: the field stays at its to-do
+TEST_F(TodoListsUiTest, theFieldStaysAtItsToDo) {
+    showTodos();
+    ASSERT_NE(waitForRow("shop"), nullptr);
+    click(childNamed(waitForRow("sleep"), "listTodoText"));
+    until([&] { return findItem("listTodoField") != nullptr; });
+    ASSERT_NE(findItem("listTodoField"), nullptr);
+    type(" well");
+    const std::string rest = "- [ ] shop\n- [ ] read it [lecture](../lecture.xopp)\n";
+    const std::string lab = "\n## Lab\n\n- [ ] mix\n";
+    writeFile(lists(), "- [ ] first of all\n" + rest + "- [ ] sleep\n" + lab);
+    ASSERT_NE(waitForRow("first of all"), nullptr);
+    QQuickItem* field = findItem("listTodoField");
+    ASSERT_NE(field, nullptr) << "still written in";
+    EXPECT_EQ(field->property("text").toString(), "sleep well");
+    QTest::keyClick(window, Qt::Key_Return);
+    EXPECT_EQ(readFile(lists()), "- [ ] first of all\n" + rest + "- [ ] sleep well\n" + lab);
+}
+
 // Beside a document only the to-dos linked to it; one written there is linked to it and is in the list of all
 TEST_F(TodoListsUiTest, besideADocumentAreItsOwn) {
     ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "lecture.xopp").string())));

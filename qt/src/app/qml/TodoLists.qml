@@ -21,20 +21,23 @@ Item {
     readonly property bool canWrite: !win.modes.readOnlyOn
     implicitHeight: column.implicitHeight
 
-    /// The row being edited (a to-do's text or a list's name; -1: none)
-    property int editing: -1
+    // (the row itself and not its number: rows come and go while it is written in or dragged, e.g. when another program
+    // changes the file)
+    /// The row being edited (a to-do's text or a list's name)
+    property Item editing: null
     property var editor: null  ///< its field
     function edit(row) {
+        const entry = repeater.itemAt(row)
         if (editor) editor.end(true)
-        editing = row
+        editing = entry
     }
     /// (here and not in the field: that is gone once nothing is edited)
-    function endEdit(row, ofList, written) {
+    function endEdit(entry, ofList, written) {
         editor = null
-        editing = -1
-        if (written === "") return
-        if (ofList) rows.renameList(row, written)
-        else rows.setText(row, written)
+        editing = null
+        if (written === "" || !entry || repeater.itemAt(entry.index) !== entry) return  // (its to-do is gone)
+        if (ofList) rows.renameList(entry.index, written)
+        else rows.setText(entry.index, written)
     }
     /// Write a new to-do now (the "+" of the sidebar's section)
     function startNew() {
@@ -58,7 +61,8 @@ Item {
     }
 
     // --- dragging a to-do ---
-    property int dragged: -1
+    property Item dragged: null
+    onDraggedChanged: if (!dragged) dropRow = -1  // (also when its row is gone)
     /// The row it would go before (-1: nowhere)
     property int dropRow: -1
     property real dragY: 0  ///< in the window
@@ -70,18 +74,20 @@ Item {
             const it = repeater.itemAt(i)
             if (it && y < it.y + it.height / 2) { to = i; break }
         }
-        dropRow = to !== dragged && to !== dragged + 1 && rows.canMoveTo(dragged, to) ? to : -1
+        const from = dragged.index
+        dropRow = to !== from && to !== from + 1 && rows.canMoveTo(from, to) ? to : -1
     }
     function endDrag(drop) {
-        const from = dragged, to = dropRow
-        dragged = -1
-        dropRow = -1
-        if (drop && from >= 0 && to >= 0) rows.moveTo(from, to)
+        if (!dragged) return
+        if (drop) dragTo(dragY)  // (rows may have come or gone since it moved)
+        const from = dragged.index, to = dropRow
+        dragged = null
+        if (drop && to >= 0) rows.moveTo(from, to)
     }
     Timer {
         interval: 16
         repeat: true
-        running: lists.dragged >= 0 && lists.flickable !== null
+        running: lists.dragged !== null && lists.flickable !== null
         onTriggered: {
             const f = lists.flickable
             const y = f.mapFromItem(null, 0, lists.dragY).y
@@ -115,7 +121,7 @@ Item {
                 width: column.width
                 visible: lists.canWrite || (kind !== "add" && kind !== "addList")
                 height: visible && item ? item.implicitHeight : 0
-                opacity: lists.dragged === index ? 0.4 : 1
+                opacity: lists.dragged === entry ? 0.4 : 1
                 sourceComponent: kind === "todo" ? todoRow : kind === "list" ? nameRow : kind === "file" ? fileRow : newRow
 
                 // --- a folder's lists (there are several files) ---
@@ -163,7 +169,7 @@ Item {
                             anchors.leftMargin: 10
                             Label {
                                 objectName: "todoListName"
-                                visible: lists.editing !== entry.index
+                                visible: lists.editing !== entry
                                 text: entry.text
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
@@ -173,19 +179,19 @@ Item {
                                 TapHandler { enabled: lists.canWrite && !lists.beside; onTapped: lists.edit(entry.index) }
                             }
                             Loader {
-                                active: lists.editing === entry.index
+                                active: lists.editing === entry
                                 visible: active
                                 Layout.fillWidth: true
                                 sourceComponent: EditField {
                                     objectName: "todoListNameField"
                                     initial: entry.editText
-                                    row: entry.index
+                                    row: entry
                                     ofList: true
                                 }
                             }
                             IconButton {
                                 objectName: "removeTodoList"
-                                visible: entry.empty && lists.canWrite && !lists.beside && lists.editing !== entry.index
+                                visible: entry.empty && lists.canWrite && !lists.beside && lists.editing !== entry
                                 iconName: "xqt-close"
                                 tip: qsTr("Remove this list")
                                 label: tip
@@ -230,7 +236,7 @@ Item {
                             onTapped: function(point) { rowMenu.openFor(entry, row, point.position) }
                         }
                         TapHandler {
-                            enabled: lists.editing !== entry.index
+                            enabled: lists.editing !== entry
                             onTapped: if (lists.canWrite) lists.edit(entry.index)
                             onLongPressed: rowMenu.openFor(entry, row, point.position)
                         }
@@ -256,7 +262,7 @@ Item {
                                 spacing: 2
                                 Label {
                                     objectName: "listTodoText"
-                                    visible: lists.editing !== entry.index
+                                    visible: lists.editing !== entry
                                     Layout.fillWidth: true
                                     text: entry.text
                                     wrapMode: Text.Wrap
@@ -267,20 +273,20 @@ Item {
                                     color: entry.done ? "#80868b" : "#202124"
                                 }
                                 Loader {
-                                    active: lists.editing === entry.index
+                                    active: lists.editing === entry
                                     visible: active
                                     Layout.fillWidth: true
                                     sourceComponent: EditField {
                                         objectName: "listTodoField"
                                         initial: entry.editText
-                                        row: entry.index
+                                        row: entry
                                     }
                                 }
                                 // The documents it is linked to
                                 Flow {
                                     Layout.fillWidth: true
                                     spacing: 4
-                                    visible: lists.editing !== entry.index && chips.count > 0
+                                    visible: lists.editing !== entry && chips.count > 0
                                     Repeater {
                                         id: chips
                                         model: entry.links.filter(function(l) { return !l.here })
@@ -296,7 +302,7 @@ Item {
                             }
                             DueLabel {
                                 objectName: "listTodoDue"
-                                visible: entry.due !== "" && lists.editing !== entry.index
+                                visible: entry.due !== "" && lists.editing !== entry
                                 text: lists.dueText(entry.due)
                                 state: entry.done ? "" : entry.dueState
                             }
@@ -304,7 +310,7 @@ Item {
                             Item {
                                 objectName: "todoGrip"
                                 visible: lists.canWrite
-                                opacity: lists.touch || hover.hovered || lists.dragged === entry.index ? 0.7 : 0
+                                opacity: lists.touch || hover.hovered || lists.dragged === entry ? 0.7 : 0
                                 Layout.preferredWidth: lists.touch ? 40 : 24
                                 Layout.preferredHeight: lists.rowHeight
                                 Image {
@@ -320,10 +326,10 @@ Item {
                                     property real startY: 0
                                     onPressed: function(mouse) { startY = mouse.y }
                                     onPositionChanged: function(mouse) {
-                                        if (lists.dragged < 0) {
+                                        if (!lists.dragged) {
                                             if (Math.abs(mouse.y - startY) < 6) return
                                             if (lists.editor) lists.editor.end(true)
-                                            lists.dragged = entry.index
+                                            lists.dragged = entry
                                         }
                                         lists.dragTo(mapToItem(null, 0, mouse.y).y)
                                     }
@@ -405,7 +411,7 @@ Item {
     // The text of a row while it is edited: Enter or another place keeps it, Esc does not
     component EditField: TextField {
         required property string initial
-        required property int row
+        required property Item row
         property bool ofList: false  ///< a list's name, not a to-do
         property bool ended: false
         text: initial
