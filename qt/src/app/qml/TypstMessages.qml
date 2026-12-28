@@ -1,5 +1,7 @@
 // What the compiler says about a Typst file (qt/docs/features/typst.md, "Errors"): how it went in a line, and the errors
 // and warnings below it. A tap on one goes to its place in the source. Nothing to say: it is not there.
+// Above them, packages that are not on this machine ("Packages"): the list and where they would come from, and nothing
+// is downloaded before "Download".
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -17,8 +19,11 @@ Rectangle {
     readonly property int errors: document ? document.errorCount : 0
     readonly property int warnings: document ? document.warningCount : 0
     readonly property bool bad: state_ === "errors" || state_ === "stopped"
-    visible: document !== null && document !== undefined
+    readonly property string packages_: document ? document.packagesState : ""
+    /// There is a line to say about how it went
+    readonly property bool said: document !== null && document !== undefined
              && (errors + warnings > 0 || state_ === "stopped" || state_ === "missing" || document.slow)
+    visible: said || packages_ !== ""
     /// The list is open (closed by hand: only the line, until it is opened again)
     property bool open: true
     implicitHeight: visible ? column.implicitHeight : 0
@@ -30,7 +35,96 @@ Rectangle {
         id: column
         anchors.fill: parent
         spacing: 0
+        Rectangle {
+            id: packages
+            objectName: "typstPackages"
+            visible: messages.packages_ !== ""
+            Layout.fillWidth: true
+            implicitHeight: packageColumn.implicitHeight + 16
+            color: "#e8f0fe"
+            readonly property var d: messages.document
+            readonly property var downloadable: d ? d.downloadablePackages : []
+            readonly property var others: d ? d.otherPackages : []
+            ColumnLayout {
+                id: packageColumn
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: 8
+                anchors.leftMargin: 12
+                spacing: 4
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 13
+                    font.weight: Font.DemiBold
+                    color: "#174ea6"
+                    text: {
+                        if (messages.packages_ === "downloading")
+                            return qsTr("Downloading packages… %1 of %2").arg(packages.d.packagesDone).arg(packages.downloadable.length)
+                        if (messages.packages_ === "failed") return packages.d.packagesMessage
+                        const n = packages.downloadable.length + packages.others.length
+                        return n === 1 ? qsTr("This document needs a package that is not on this computer.")
+                                       : qsTr("This document needs %1 packages that are not on this computer.").arg(n)
+                    }
+                }
+                Label {
+                    objectName: "typstPackageList"
+                    Layout.fillWidth: true
+                    visible: messages.packages_ !== "downloading"
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.pixelSize: 13
+                    font.family: "monospace"
+                    color: "#3c4043"
+                    text: packages.downloadable.join("\n")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    visible: packages.downloadable.length > 0 && messages.packages_ === "asking"
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.pixelSize: 12
+                    color: "#5f6368"
+                    text: qsTr("From https://packages.typst.org/preview/, Typst's package list, into %1. Packages are code: download only what you expect this document to use.")
+                          .arg(packages.d && packages.d.downloadedPackageFolder !== "" ? packages.d.downloadedPackageFolder : qsTr("Typst's package folder"))
+                }
+                Label {
+                    objectName: "typstOtherPackages"
+                    Layout.fillWidth: true
+                    visible: packages.others.length > 0 && messages.packages_ !== "downloading"
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.pixelSize: 12
+                    color: "#5f6368"
+                    text: qsTr("Not downloadable, put by hand into %1/<namespace>/<name>/<version>:\n%2")
+                          .arg(packages.d ? packages.d.localPackageFolder : "").arg(packages.others.join("\n"))
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+                    visible: messages.packages_ !== "downloading"
+                    spacing: 4
+                    Button {
+                        objectName: "typstPackagesNotNow"
+                        flat: true
+                        focusPolicy: Qt.NoFocus
+                        text: qsTr("Not now")
+                        onClicked: packages.d.dismissPackages()
+                    }
+                    Button {
+                        objectName: "typstPackagesDownload"
+                        visible: packages.downloadable.length > 0
+                        highlighted: true
+                        focusPolicy: Qt.NoFocus
+                        text: messages.packages_ === "failed" ? qsTr("Try again")
+                              : packages.downloadable.length === 1 ? qsTr("Download") : qsTr("Download all %1").arg(packages.downloadable.length)
+                        onClicked: packages.d.downloadPackages()
+                    }
+                }
+            }
+        }
         RowLayout {
+            visible: messages.said
             Layout.fillWidth: true
             Layout.minimumHeight: 40
             Layout.leftMargin: 12

@@ -6,6 +6,8 @@
  *
  * XQT_TYPST_SHOTS=<folder> [with TypstRealUiTest.pictures]: pictures of the window at desktop, tablet and phone sizes
  * XQT_TYPST_BENCH=1 [with TypstRealUiTest.bench]: the time from a key to the new pages, and the memory
+ * XQT_TYPST_PROJECT=<main.typ> [with TypstRealUiTest.aProjectWithPackages]: that document opened, its packages
+ *   downloaded from Typst Universe for real (into TYPST_PACKAGE_CACHE_PATH, if set), and how it went
  *
  * @license GNU GPLv2 or later
  */
@@ -28,9 +30,11 @@
 #include "session/DocumentSession.h"
 #include "session/TextFile.h"
 #include "shell/TabManager.h"
+#include "support/FakeNet.h"
 #include "support/FakeTypesetter.h"
 #include "support/TestSupport.h"
 #include "typst/TypstLibrary.h"
+#include "typst/TypstPackages.h"
 
 #include "AppController.h"
 #include "CanvasView.h"
@@ -219,6 +223,87 @@ TEST_F(TypstUiTest, anErrorIsListedAndATapGoesThere) {
     ASSERT_TRUE(made(1));
     EXPECT_FALSE(findItem("typstPagesNote", true));
     EXPECT_EQ(document()->warningCount(), 1);
+}
+
+TEST_F(TypstUiTest, missingPackagesAreDownloadedOnlyWhenTheUserAgrees) {
+    test::FakeNet net;
+    std::vector<QString> unpacked;
+    net.answer = [](const QUrl& url) { return test::FakeNet::ok("archive of " + url.fileName().toUtf8()); };
+    typst::setPackageInstaller([&](const QString& spec, const QByteArray& archive, QString*) {
+        EXPECT_TRUE(archive.startsWith("archive of "));
+        FakeTypesetter::install(spec);
+        QMetaObject::invokeMethod(qApp, [&unpacked, spec] { unpacked.push_back(spec); });
+        return true;
+    });
+    FakeTypesetter::uninstallAll();
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    area()->setProperty("text",
+                        "#import \"@preview/glossarium:0.5.10\": *\n#import \"@local/kit:0.2.2\": *\n"
+                        "#import \"@preview/unify:0.7.0\": *\nText\n");
+    ASSERT_TRUE(until([&] { return document()->packagesState() == "asking"; }));
+    EXPECT_EQ(document()->downloadablePackages(), (QStringList{"@preview/glossarium:0.5.10", "@preview/unify:0.7.0"}));
+    EXPECT_EQ(document()->otherPackages(), QStringList{"@local/kit:0.2.2"});
+    ASSERT_TRUE(until([&] { return findItem("typstPackagesDownload", true) != nullptr; }));
+    EXPECT_TRUE(findItem("typstPackageList", true)->property("text").toString().contains("@preview/unify:0.7.0"));
+    EXPECT_TRUE(findItem("typstOtherPackages", true)->property("text").toString().contains("@local/kit:0.2.2"));
+    // (typing goes on: still nothing is fetched)
+    area()->setProperty("text", area()->property("text").toString() + "more\n");
+    ASSERT_TRUE(until([&] { return !document()->pending(); }));
+    EXPECT_TRUE(net.calls.empty()) << "nothing before the user agreed";
+
+    click(findItem("typstPackagesDownload", true));
+    ASSERT_TRUE(until([&] { return unpacked.size() == 2 && document()->packagesState() == "asking"; }));
+    ASSERT_EQ(net.calls.size(), 2u);
+    EXPECT_EQ(net.calls[0].url.toString(), "https://packages.typst.org/preview/glossarium-0.5.10.tar.gz");
+    EXPECT_EQ(net.calls[1].url.toString(), "https://packages.typst.org/preview/unify-0.7.0.tar.gz");
+    // the pages were made again: only the one that cannot be downloaded is left
+    EXPECT_TRUE(document()->downloadablePackages().isEmpty());
+    EXPECT_EQ(document()->otherPackages(), QStringList{"@local/kit:0.2.2"});
+    EXPECT_FALSE(findItem("typstPackagesDownload", true));
+    click(findItem("typstPackagesNotNow", true));
+    EXPECT_EQ(document()->packagesState(), "");
+    area()->setProperty("text", area()->property("text").toString() + "and more\n");
+    ASSERT_TRUE(until([&] { return !document()->pending(); }));
+    EXPECT_EQ(document()->packagesState(), "") << "not asked again for the same list";
+
+    FakeTypesetter::install("@local/kit:0.2.2");
+    document()->refresh();
+    ASSERT_TRUE(made(1));
+    EXPECT_FALSE(findItem("typstPackages", true));
+    typst::setPackageInstaller({});
+    FakeTypesetter::uninstallAll();
+}
+
+TEST_F(TypstUiTest, aFailedDownloadSaysWhyAndCanBeTriedAgain) {
+    test::FakeNet net;  // (404 for everything)
+    typst::setPackageInstaller([](const QString& spec, const QByteArray&, QString*) {
+        FakeTypesetter::install(spec);
+        return true;
+    });
+    FakeTypesetter::uninstallAll();
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    area()->setProperty("text", "#import \"@preview/subpar:0.2.2\": *\nText\n");
+    ASSERT_TRUE(until([&] { return document()->packagesState() == "asking"; }));
+    document()->downloadPackages();
+    ASSERT_TRUE(until([&] { return document()->packagesState() == "failed"; }));
+    EXPECT_TRUE(document()->packagesMessage().contains("@preview/subpar:0.2.2"));
+    EXPECT_TRUE(document()->packagesMessage().contains("not found"));
+    net.answer = [](const QUrl&) { return test::FakeNet::ok("archive"); };
+    document()->downloadPackages();
+    ASSERT_TRUE(made(1));
+    EXPECT_EQ(document()->packagesState(), "");
+    typst::setPackageInstaller({});
+    FakeTypesetter::uninstallAll();
+}
+
+TEST(TypstPackages, onlyPlainSpecsOfTypstUniverseHaveAnAddress) {
+    EXPECT_EQ(typst::packageUrl("@preview/cetz:0.4.0").toString(), "https://packages.typst.org/preview/cetz-0.4.0.tar.gz");
+    EXPECT_FALSE(typst::packageUrl("@local/kit:0.2.2").isValid());
+    EXPECT_FALSE(typst::packageUrl("@preview/../x:1.0.0").isValid());
+    EXPECT_FALSE(typst::packageUrl("@preview/cetz:0.4").isValid());
+    EXPECT_FALSE(typst::packageUrl("@preview/cetz:0.4.0?x").isValid());
 }
 
 TEST_F(TypstUiTest, aClickOnThePagesGoesToTheTextAndTheCursorIsShownThere) {
@@ -470,6 +555,38 @@ TEST_F(TypstUiTest, aNewTypstDocumentIsMadeInTheLibrary) {
 }
 
 // --- with the real compiler ------------------------------------------------------------------------------
+
+TEST_F(TypstRealUiTest, aProjectWithPackages) {
+    const QString project = qEnvironmentVariable("XQT_TYPST_PROJECT");
+    if (project.isEmpty()) {
+        GTEST_SKIP() << "XQT_TYPST_PROJECT=<main.typ> (downloads its packages)";
+    }
+    file = fs::path(project.toStdString());
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    const auto settled = [&] { return document()->state() != "waiting" && !document()->pending(); };
+    for (int round = 0; round < 5; ++round) {
+        ASSERT_TRUE(until(settled, 300000));
+        const QStringList wanted = document()->downloadablePackages();
+        std::printf("round %d: %s, %d errors; to download: %s; others: %s\n", round,
+                    qPrintable(document()->state()), document()->errorCount(), qPrintable(wanted.join(", ")),
+                    qPrintable(document()->otherPackages().join(", ")));
+        if (wanted.isEmpty()) {
+            break;
+        }
+        document()->downloadPackages();
+        ASSERT_TRUE(until([&] { return document()->packagesState() != "downloading"; }, 300000));
+        if (document()->packagesState() == "failed") {
+            FAIL() << document()->packagesMessage().toStdString();
+        }
+        ASSERT_TRUE(until([&] { return document()->pending(); }, 5000) || settled());
+    }
+    for (const QVariant& d: document()->diagnostics()) {
+        const QVariantMap m = d.toMap();
+        std::printf("  %s %s:%d %s\n", m["error"].toBool() ? "error" : "warning", qPrintable(m["file"].toString()),
+                    m["line"].toInt(), qPrintable(m["message"].toString()));
+    }
+    std::printf("pages: %zu\n", pages());
+}
 
 TEST_F(TypstRealUiTest, theReportIsShownAndItsPlacesAreFoundBothWays) {
     ASSERT_NO_FATAL_FAILURE(show({1400, 900}));

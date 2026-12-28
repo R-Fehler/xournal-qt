@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::ptr;
 use std::time::Duration;
 
-use crate::engine::{self, Config, Document, Engine, Outcome, Request};
+use crate::engine::{self, Config, Document, Engine, Outcome, PackageDirs, Request};
 use crate::guard::{self, Control};
 
 /// The version of Typst that is pinned in Cargo.toml.
@@ -43,6 +43,8 @@ pub struct CResult {
     diagnostic_count: usize,
     files: *const *const c_char,
     file_count: usize,
+    missing_packages: *const *const c_char,
+    missing_package_count: usize,
 }
 #[repr(C)]
 pub struct CPlace {
@@ -69,6 +71,7 @@ struct Held {
     diagnostics: Vec<CDiagnostic>,
     strings: Vec<CString>,
     files: Vec<*const c_char>,
+    missing: Vec<*const c_char>,
     document: Option<Box<Document>>,
     control: &'static Control,
 }
@@ -104,6 +107,7 @@ fn hold(outcome: Outcome, control: &'static Control) -> Box<Held> {
         .filter_map(|f| f.to_str())
         .map(&mut keep)
         .collect();
+    let missing = outcome.missing_packages.iter().map(|p| keep(p)).collect();
     let pages = outcome
         .document
         .iter()
@@ -125,12 +129,15 @@ fn hold(outcome: Outcome, control: &'static Control) -> Box<Held> {
             diagnostic_count: 0,
             files: ptr::null(),
             file_count: 0,
+            missing_packages: ptr::null(),
+            missing_package_count: 0,
         },
         pdf: outcome.pdf,
         pages,
         diagnostics,
         strings,
         files,
+        missing,
         document: outcome.document.map(Box::new),
         control,
     });
@@ -141,6 +148,8 @@ fn hold(outcome: Outcome, control: &'static Control) -> Box<Held> {
     held.shown.diagnostic_count = held.diagnostics.len();
     held.shown.files = held.files.as_ptr();
     held.shown.file_count = held.files.len();
+    held.shown.missing_packages = held.missing.as_ptr();
+    held.shown.missing_package_count = held.missing.len();
     held
 }
 
@@ -172,6 +181,7 @@ pub extern "C" fn xqt_typst_engine_new(system_fonts: i32, memory_limit: u64) -> 
         system_fonts: system_fonts != 0,
         memory_limit: usize::try_from(memory_limit).unwrap_or(usize::MAX),
         threads: 0,
+        packages: PackageDirs::system(),
     };
     safe(ptr::null_mut(), || {
         Engine::new(config).map_or(ptr::null_mut(), |e| Box::into_raw(Box::new(e)))
@@ -338,6 +348,56 @@ pub unsafe extern "C" fn xqt_typst_document_pdf(
             }
             ptr::null_mut()
         }
+    })
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_install_package(
+    spec: *const c_char,
+    spec_size: usize,
+    archive: *const u8,
+    archive_size: usize,
+    error: *mut *mut c_char,
+) -> i32 {
+    let fail = |message: &str| {
+        if !error.is_null() {
+            error.write(c_string(message).into_raw());
+        }
+        0
+    };
+    if archive.is_null() && archive_size > 0 {
+        return fail("no archive");
+    }
+    let bytes: &[u8] = if archive_size == 0 {
+        &[]
+    } else {
+        std::slice::from_raw_parts(archive, archive_size)
+    };
+    let spec = text(spec, spec_size).into_owned();
+    match catch_unwind(AssertUnwindSafe(|| {
+        engine::install_package(&PackageDirs::system(), &spec, bytes)
+    })) {
+        Ok(Ok(())) => 1,
+        Ok(Err(message)) => fail(&message),
+        Err(_) => fail("the package could not be unpacked"),
+    }
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_package_cache(out: *mut *mut c_char) -> i32 {
+    if out.is_null() {
+        return 0;
+    }
+    safe(0, || match PackageDirs::system().cache.as_ref().and_then(|p| p.to_str()) {
+        Some(path) => {
+            out.write(c_string(path).into_raw());
+            1
+        }
+        None => 0,
     })
 }
 

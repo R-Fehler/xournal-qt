@@ -62,6 +62,18 @@ class TypstDocument final: public QObject {
     Q_PROPERTY(QRectF spotRect READ spotRect NOTIFY spotChanged)
     /// ... and from the box's left to the cursor (-1: the box only, the cursor is not in written text)
     Q_PROPERTY(qreal spotCaret READ spotCaret NOTIFY spotChanged)
+    /// Packages it imports that are not on this machine (qt/docs/features/typst.md, "Packages"): those of Typst
+    /// Universe, which can be downloaded once the user agreed (downloadPackages), and others ("@local/…"), which only
+    /// the user can put into `localPackageFolder`
+    Q_PROPERTY(QStringList downloadablePackages READ downloadablePackages NOTIFY packagesChanged)
+    Q_PROPERTY(QStringList otherPackages READ otherPackages NOTIFY packagesChanged)
+    /// "" (nothing to do, or "Not now"), "asking" (the list is shown), "downloading", "failed" (`packagesMessage`)
+    Q_PROPERTY(QString packagesState READ packagesState NOTIFY packagesChanged)
+    Q_PROPERTY(QString packagesMessage READ packagesMessage NOTIFY packagesChanged)
+    /// Downloads done of all of this round
+    Q_PROPERTY(int packagesDone READ packagesDone NOTIFY packagesChanged)
+    Q_PROPERTY(QString localPackageFolder READ localPackageFolder CONSTANT)
+    Q_PROPERTY(QString downloadedPackageFolder READ downloadedPackageFolder CONSTANT)
 
 public:
     TypstDocument(DocumentSession& session, typst::TypesetQueue& queue, QObject* parent);
@@ -83,6 +95,18 @@ public:
     int spotPage() const { return spot ? spot->page : -1; }
     QRectF spotRect() const { return spot ? spot->box : QRectF(); }
     qreal spotCaret() const { return spot && spot->exact ? spot->caret : -1; }
+    QStringList downloadablePackages() const { return downloadable; }
+    QStringList otherPackages() const { return others; }
+    QString packagesState() const { return packageState; }
+    QString packagesMessage() const { return packageMessage; }
+    int packagesDone() const { return packageDone; }
+    QString localPackageFolder() const;
+    QString downloadedPackageFolder() const;
+    /// The user agreed: download `downloadablePackages` (one after the other), unpack them, make the pages again. Its
+    /// own packages, if they need more, are asked for again.
+    Q_INVOKABLE void downloadPackages();
+    /// "Not now": the list goes, until another is missing.
+    Q_INVOKABLE void dismissPackages();
 
     /// The editor's document from now on: it gets the text, its colours and marks. nullptr: none.
     Q_INVOKABLE void attach(QQuickTextDocument* editor);
@@ -134,6 +158,7 @@ Q_SIGNALS:
     void workingChanged();
     void spotChanged();
     void undoRedoChanged();
+    void packagesChanged();
     /// Its pages are there for the first time
     void firstPages();
     /// New pages were shown
@@ -153,6 +178,9 @@ private:
     void setWorking(bool on);
     void updateSpot();
     void watch(const std::vector<QString>& files);
+    void setMissing(const std::vector<QString>& missing);
+    void downloadNext();
+    void setPackageState(const QString& state, const QString& message = {});
     /// The place is in what the view shows
     bool visible(const typst::PagePlace& place) const;
 
@@ -200,6 +228,11 @@ private:
 
     QFileSystemWatcher files;
     QTimer filesChanged;
+    QStringList downloadable, others;
+    QStringList dismissed;  ///< the list that "Not now" was said to
+    QStringList toDownload;
+    QString packageState, packageMessage;
+    int packageDone = 0;
 };
 
 }  // namespace xqt

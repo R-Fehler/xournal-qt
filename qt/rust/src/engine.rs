@@ -13,6 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use typst::diag::{FileError, FileResult, PackageError, Severity, SourceDiagnostic};
 use typst::foundations::{Bytes, Datetime, Duration as TypstDuration};
+use typst::syntax::package::PackageSpec;
 use typst::syntax::{DiagSpan, FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
@@ -26,6 +27,8 @@ use crate::places::{self, Entry, Place, Spot};
 
 /// A picture or a data file bigger than this is refused.
 const MAX_FILE: u64 = 256 << 20;
+/// A package that unpacks to more than this is refused.
+const MAX_PACKAGE: u64 = 128 << 20;
 /// Deeply nested documents need room; the pages of a stack are only taken when they are used.
 const STACK: usize = 64 << 20;
 
@@ -70,6 +73,8 @@ pub struct Outcome {
     pub pdf: Vec<u8>,
     /// Files of the folder the document read or looked for (absolute): a change of one changes the document.
     pub files: Vec<PathBuf>,
+    /// Packages it imports that are not on this machine ("@preview/name:1.2.3"), sorted, each once.
+    pub missing_packages: Vec<String>,
 }
 
 /// What is compiled.
@@ -83,7 +88,7 @@ pub struct Request {
     pub limit: Option<Duration>,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Config {
     /// Also the fonts installed on the machine, not only those that come with the library.
     pub system_fonts: bool,
@@ -91,6 +96,165 @@ pub struct Config {
     pub memory_limit: usize,
     /// Threads; 0: as many as sensible.
     pub threads: usize,
+    /// Where packages are looked for.
+    pub packages: PackageDirs,
+}
+
+// --- packages -------------------------------------------------------------------------------------------------------
+
+/// Where packages are (qt/docs/features/typst.md, "Packages"): Typst's own folders, as its command line has them, so a
+/// package put there by hand or downloaded by Typst is found too. Nothing is ever downloaded here.
+#[derive(Clone, Debug, Default)]
+pub struct PackageDirs {
+    /// Packages put there by hand (`@local/…` among them): `TYPST_PACKAGE_PATH`, or `~/.local/share/typst/packages`
+    pub data: Option<PathBuf>,
+    /// Downloaded packages: `TYPST_PACKAGE_CACHE_PATH`, or `~/.cache/typst/packages`
+    pub cache: Option<PathBuf>,
+}
+
+impl PackageDirs {
+    pub fn system() -> Self {
+        let env = |key: &str| std::env::var_os(key).filter(|v| !v.is_empty()).map(PathBuf::from);
+        Self {
+            data: env("TYPST_PACKAGE_PATH").or_else(|| dirs::data_dir().map(|d| d.join("typst/packages"))),
+            cache: env("TYPST_PACKAGE_CACHE_PATH").or_else(|| dirs::cache_dir().map(|d| d.join("typst/packages"))),
+        }
+    }
+
+    /// The folder of a package (without symbolic links), if it is here.
+    fn find(&self, spec: &PackageSpec) -> Option<PathBuf> {
+        let sub = format!("{}/{}/{}", spec.namespace, spec.name, spec.version);
+        [&self.data, &self.cache]
+            .into_iter()
+            .flatten()
+            .map(|dir| dir.join(&sub))
+            .find(|dir| dir.is_dir())
+            .and_then(|dir| fs::canonicalize(dir).ok())
+    }
+}
+
+/// The packages that `.typ` files under `folder` import: the text of each `"@namespace/name:1.2.3"` in them. Typst stops
+/// at the first import it cannot resolve, so a compilation names one missing package; this names the others too.
+/// Hidden folders are skipped; at most `MAX_SCANNED` files of at most `MAX_FILE` bytes are read.
+fn imports_under(folder: &Path, found: &mut Vec<PackageSpec>) {
+    const MAX_SCANNED: usize = 4000;
+    let mut todo = vec![folder.to_path_buf()];
+    let mut read = 0;
+    while let Some(dir) = todo.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let hidden = entry.file_name().to_string_lossy().starts_with('.');
+            let Ok(kind) = entry.file_type() else { continue };
+            if kind.is_dir() && !hidden {
+                todo.push(path);
+            } else if kind.is_file() && path.extension().is_some_and(|e| e == "typ") {
+                read += 1;
+                if read > MAX_SCANNED {
+                    return;
+                }
+                if entry.metadata().map_or(true, |m| m.len() > MAX_FILE) {
+                    continue;
+                }
+                if let Ok(text) = fs::read_to_string(&path) {
+                    imports_in(&text, found);
+                }
+            }
+        }
+    }
+}
+
+/// The package specs written in a text as strings (`"@preview/cetz:0.4.0"`).
+fn imports_in(text: &str, found: &mut Vec<PackageSpec>) {
+    for (at, _) in text.match_indices("\"@") {
+        let rest = &text[at + 1..];
+        let Some(end) = rest.find(['"', '\n']) else { continue };
+        // ("@preview/cetz:0.4.0/src/x.typ" is a path into it: the spec is before the slash after the version)
+        let mut spec = &rest[..end];
+        if let Some(colon) = spec.find(':') {
+            if let Some(slash) = spec[colon..].find('/') {
+                spec = &spec[..colon + slash];
+            }
+        }
+        if let Ok(spec) = spec.parse::<PackageSpec>() {
+            if !found.contains(&spec) {
+                found.push(spec);
+            }
+        }
+    }
+}
+
+impl PackageDirs {
+    /// The packages that `text` and the files under `folder` import, and theirs in turn, that are not here.
+    fn missing_under(&self, text: &str, folder: Option<&Path>) -> Vec<String> {
+        let mut specs = Vec::new();
+        imports_in(text, &mut specs);
+        if let Some(folder) = folder {
+            imports_under(folder, &mut specs);
+        }
+        let mut missing = Vec::new();
+        let mut i = 0;
+        while i < specs.len() {
+            match self.find(&specs[i]) {
+                Some(dir) => imports_under(&dir, &mut specs),
+                None => missing.push(specs[i].to_string()),
+            }
+            i += 1;
+        }
+        missing
+    }
+}
+
+/// Wraps a reader so that it fails past `left` bytes (an archive that unpacks to far more than it is).
+struct Limited<R> {
+    inner: R,
+    left: u64,
+}
+impl<R: std::io::Read> std::io::Read for Limited<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        if n as u64 > self.left {
+            return Err(std::io::Error::other(format!(
+                "it unpacks to more than {} MB",
+                MAX_PACKAGE >> 20
+            )));
+        }
+        self.left -= n as u64;
+        Ok(n)
+    }
+}
+
+/// Unpack a package's archive (a `.tar.gz` of Typst Universe, which the app downloaded) into the cache folder, where
+/// the next compilation finds it. Only `@preview` packages; one that is there already is left as it is. Its files
+/// cannot land outside of its folder (the archive's paths are checked), and a half-unpacked one is never seen.
+pub fn install_package(dirs: &PackageDirs, spec: &str, archive: &[u8]) -> Result<(), String> {
+    let spec: PackageSpec = spec.parse().map_err(|e| format!("{spec}: {e}"))?;
+    if spec.namespace != "preview" {
+        return Err(format!("{spec} is no package of Typst Universe"));
+    }
+    let cache = dirs.cache.as_ref().ok_or("there is no folder for downloaded packages")?;
+    let store = typst_kit::packages::FsPackages::new(cache);
+    if store.obtain(&spec).is_some() {
+        return Ok(());
+    }
+    store
+        .store(&spec, |dir| {
+            let mut tar = tar::Archive::new(Limited {
+                inner: flate2::read::GzDecoder::new(archive),
+                left: MAX_PACKAGE,
+            });
+            tar.set_preserve_permissions(false);
+            tar.set_preserve_mtime(false);
+            tar.set_unpack_xattrs(false);
+            tar.set_overwrite(false);
+            tar.unpack(dir)
+                .map_err(|e| PackageError::MalformedArchive(Some(e.to_string().into())))?;
+            if !dir.join("typst.toml").is_file() {
+                return Err(PackageError::MalformedArchive(Some("it has no typst.toml".into())));
+            }
+            Ok(())
+        })
+        .map_err(|e| e.to_string())
 }
 
 // --- fonts ----------------------------------------------------------------------------------------------------------
@@ -147,36 +311,46 @@ pub struct Snapshot {
     sources: Mutex<HashMap<FileId, FileResult<Source>>>,
     data: Mutex<HashMap<FileId, FileResult<Bytes>>>,
     asked: Mutex<Vec<PathBuf>>,
+    packages: PackageDirs,
+    missing: Mutex<Vec<String>>,
 }
 
 impl Snapshot {
     /// The only way to a file. A document reads files of its own folder and the folders in it: a path cannot leave it
     /// (Typst itself refuses `..` above the root, and takes `/x` as `x` in the folder), a symbolic link that leads out
-    /// is refused here, and so is everything that is no plain file (reading a pipe would never end). Packages come
-    /// from the internet, which this library has no way to: they are refused with that reason.
+    /// is refused here, and so is everything that is no plain file (reading a pipe would never end). A package's files
+    /// come from its folder in Typst's package folders (`PackageDirs`), under the same rules; a package that is not
+    /// there is noted as missing (the app offers to download it) and refused.
     fn read(&self, id: FileId) -> FileResult<Cached> {
         if self.control.stopped() {
             return Err(FileError::AccessDenied);
         }
-        let path = match id.get().root() {
-            VirtualRoot::Package(spec) => {
-                return Err(FileError::Package(PackageError::Other(Some(
-                    format!("{spec} would come from the internet, and this app does not download packages").into(),
-                ))));
-            }
-            VirtualRoot::Project => id.get().vpath(),
-        };
+        let path = id.get().vpath();
         let shown = PathBuf::from(path.get_without_slash());
-        let Some(root) = &self.root else {
-            return Err(FileError::NotFound(shown));
+        let (root, in_package) = match id.get().root() {
+            VirtualRoot::Package(spec) => match self.packages.find(spec) {
+                Some(dir) => (dir, true),
+                None => {
+                    self.missing.lock().unwrap().push(spec.to_string());
+                    return Err(FileError::Package(PackageError::NotFound(spec.clone())));
+                }
+            },
+            VirtualRoot::Project => match &self.root {
+                Some(root) => (root.clone(), false),
+                None => return Err(FileError::NotFound(shown)),
+            },
         };
-        let wanted = path.realize(root)?;
-        self.asked.lock().unwrap().push(wanted.clone());
+        let wanted = path.realize(&root)?;
+        if !in_package {
+            self.asked.lock().unwrap().push(wanted.clone());
+        }
         let real = fs::canonicalize(&wanted).map_err(|e| FileError::from_io(e, &shown))?;
-        if !real.starts_with(root) {
-            return Err(FileError::Other(Some(
-                "it is outside of the document's folder".into(),
-            )));
+        if !real.starts_with(&root) {
+            return Err(FileError::Other(Some(if in_package {
+                "it is outside of its package's folder".into()
+            } else {
+                "it is outside of the document's folder".into()
+            })));
         }
         let meta = fs::metadata(&real).map_err(|e| FileError::from_io(e, &shown))?;
         if meta.is_dir() {
@@ -215,11 +389,11 @@ impl Snapshot {
         let text = std::str::from_utf8(&read.bytes)?;
         let source = Source::new(id, text.trim_start_matches('\u{feff}').into());
         read.source = Some(source.clone());
-        if let Some(real) = self
-            .root
-            .as_ref()
-            .and_then(|r| fs::canonicalize(id.get().vpath().realize(r).ok()?).ok())
-        {
+        let root = match id.get().root() {
+            VirtualRoot::Package(spec) => self.packages.find(spec),
+            VirtualRoot::Project => self.root.clone(),
+        };
+        if let Some(real) = root.and_then(|r| fs::canonicalize(id.get().vpath().realize(&r).ok()?).ok()) {
             self.cache.lock().unwrap().files.insert(real, read);
         }
         Ok(source)
@@ -432,12 +606,23 @@ fn compile(world: Arc<Snapshot>) -> Outcome {
         files.sort();
         files.dedup();
         world.data.lock().unwrap().clear(); // (the pictures: the document has what it needs of them)
+        let mut missing_packages = std::mem::take(&mut *world.missing.lock().unwrap());
+        if !missing_packages.is_empty() {
+            missing_packages.extend(
+                world
+                    .packages
+                    .missing_under(world.main.text(), world.root.as_deref()),
+            );
+        }
+        missing_packages.sort();
+        missing_packages.dedup();
         Outcome {
             status,
             diagnostics: found,
             document,
             pdf,
             files,
+            missing_packages,
         }
     };
     let failed = match compiled.output {
@@ -569,6 +754,8 @@ impl Engine {
             sources: Mutex::default(),
             data: Mutex::default(),
             asked: Mutex::default(),
+            packages: self.config.packages.clone(),
+            missing: Mutex::default(),
         }
     }
 
@@ -592,6 +779,7 @@ impl Engine {
             document: None,
             pdf: Vec::new(),
             files: Vec::new(),
+            missing_packages: Vec::new(),
         };
         let mut broken = self.broken.lock().unwrap();
         if let Some(status) = *broken {

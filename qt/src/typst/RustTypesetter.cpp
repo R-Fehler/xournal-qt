@@ -174,6 +174,9 @@ public:
         for (size_t i = 0; i < made->file_count; ++i) {
             out.files.push_back(QString::fromUtf8(made->files[i]));
         }
+        for (size_t i = 0; i < made->missing_package_count; ++i) {
+            out.missingPackages.push_back(QString::fromUtf8(made->missing_packages[i]));
+        }
         if (xqt_typst_document* document = f.takeDocument(made)) {
             out.document = std::make_shared<RustTypeset>(f, document, places, request.file.parent_path());
         }

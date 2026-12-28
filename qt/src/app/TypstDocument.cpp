@@ -1,6 +1,9 @@
 #include "TypstDocument.h"
 
+#include <QCoreApplication>
 #include <QFileInfo>
+#include <QPointer>
+#include <QThreadPool>
 #include <QQuickItem>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -11,6 +14,8 @@
 #include "session/TextFile.h"
 #include "typst/SourceEdit.h"
 #include "typst/TypstHighlighter.h"
+#include "typst/TypstPackages.h"
+#include "shell/NetFetch.h"
 
 namespace xqt {
 
@@ -259,6 +264,10 @@ void TypstDocument::take(const typst::TypesetQueue::Done& done) {
         setResult(QStringLiteral("missing"), done.why, {});
         return;
     }
+    if (newest && (result.status == typst::Status::Ok || result.status == typst::Status::Errors ||
+                   result.status == typst::Status::Failed)) {
+        setMissing(result.missingPackages);
+    }
     switch (result.status) {
         case typst::Status::Ok:
             show(done);
@@ -284,6 +293,107 @@ void TypstDocument::take(const typst::TypesetQueue::Done& done) {
     if (newest && !pause.isActive()) {
         Q_EMIT settled();
     }
+}
+
+// --- packages ---------------------------------------------------------------------------------------------------------
+
+namespace {
+/// An archive bigger than this is no package (the largest of Typst Universe are a few MB).
+constexpr qint64 MAX_ARCHIVE = 64LL << 20;
+constexpr int DOWNLOAD_TIMEOUT_MS = 60000;
+}  // namespace
+
+QString TypstDocument::localPackageFolder() const { return typst::localPackageFolder(); }
+QString TypstDocument::downloadedPackageFolder() const { return typst::downloadedPackageFolder(); }
+
+void TypstDocument::setPackageState(const QString& state, const QString& message) {
+    packageState = state;
+    packageMessage = message;
+    Q_EMIT packagesChanged();
+}
+
+void TypstDocument::setMissing(const std::vector<QString>& missing) {
+    if (packageState == QLatin1String("downloading")) {
+        return;  // (the pages are made again when they are all there)
+    }
+    QStringList d, o;
+    for (const QString& spec: missing) {
+        (typst::packageUrl(spec).isValid() ? d : o) << spec;
+    }
+    if (d == downloadable && o == others) {
+        return;
+    }
+    downloadable = d;
+    others = o;
+    const QStringList all = d + o;
+    if (all.isEmpty()) {
+        dismissed.clear();
+        setPackageState({});
+    } else if (all == dismissed) {
+        setPackageState({});
+    } else {
+        setPackageState(QStringLiteral("asking"));
+    }
+}
+
+void TypstDocument::dismissPackages() {
+    dismissed = downloadable + others;
+    setPackageState({});
+}
+
+void TypstDocument::downloadPackages() {
+    if (downloadable.isEmpty() || packageState == QLatin1String("downloading")) {
+        return;
+    }
+    toDownload = downloadable;
+    packageDone = 0;
+    setPackageState(QStringLiteral("downloading"));
+    downloadNext();
+}
+
+void TypstDocument::downloadNext() {
+    if (toDownload.isEmpty()) {
+        // (the next result says what is still missing: perhaps what these need in turn)
+        downloadable.clear();
+        others.clear();
+        dismissed.clear();
+        setPackageState({});
+        refresh();
+        return;
+    }
+    const QString spec = toDownload.takeFirst();
+    QPointer<TypstDocument> self(this);
+    NetFetch::instance().get(
+            typst::packageUrl(spec), DOWNLOAD_TIMEOUT_MS, MAX_ARCHIVE, [self, spec](const NetFetch::Reply& r) {
+                if (!self) {
+                    return;
+                }
+                if (!r.error.isEmpty()) {
+                    self->toDownload.clear();
+                    self->setPackageState(QStringLiteral("failed"),
+                                          tr("%1 could not be downloaded: %2").arg(spec, r.error));
+                    return;
+                }
+                // (unpacking writes many files: not on the window's thread)
+                QThreadPool::globalInstance()->start([self, spec, body = r.body] {
+                    QString error;
+                    const bool ok = typst::installPackage(spec, body, &error);
+                    QMetaObject::invokeMethod(qApp, [self, spec, ok, error] {
+                        if (!self) {
+                            return;
+                        }
+                        if (!ok) {
+                            self->toDownload.clear();
+                            self->setPackageState(QStringLiteral("failed"),
+                                                  tr("%1 could not be unpacked: %2").arg(spec, error));
+                            return;
+                        }
+                        ++self->packageDone;
+                        Q_EMIT self->packagesChanged();
+                        self->downloadNext();
+                    });
+                });
+            });
 }
 
 void TypstDocument::show(const typst::TypesetQueue::Done& done) {

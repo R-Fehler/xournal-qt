@@ -4,6 +4,7 @@
  *   #error    a syntax error there
  *   #warning  a warning there
  *   #endless  does not end by itself
+ *   "@ns/name:1.0.0"  a package: an error, and missing, unless installed() has it
  * A place on a page is the beginning of its part of the text, and the other way round.
  *
  * @license GNU GPLv2 or later
@@ -11,6 +12,8 @@
 #pragma once
 
 #include <QHash>
+#include <QRegularExpression>
+#include <set>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <atomic>
@@ -40,9 +43,40 @@ public:
         };
     }
 
+    /// The packages that are "on this machine" (any thread).
+    static std::set<QString> installed() {
+        std::lock_guard lock(packageMutex());
+        return packages();
+    }
+    static void install(const QString& spec) {
+        std::lock_guard lock(packageMutex());
+        packages().insert(spec);
+    }
+    static void uninstallAll() {
+        std::lock_guard lock(packageMutex());
+        packages().clear();
+    }
+
     typst::Result typeset(const typst::Request& request) override {
         ++runs;
         typst::Result out;
+        static const QRegularExpression spec(QStringLiteral("\"(@[a-z]+/[a-z0-9-]+:\\d+\\.\\d+\\.\\d+)\""));
+        const std::set<QString> here = installed();
+        for (auto it = spec.globalMatch(request.text); it.hasNext();) {
+            const QString s = it.next().captured(1);
+            if (!here.contains(s) && std::find(out.missingPackages.begin(), out.missingPackages.end(), s) ==
+                                             out.missingPackages.end()) {
+                out.missingPackages.push_back(s);
+            }
+        }
+        if (!out.missingPackages.empty()) {
+            std::sort(out.missingPackages.begin(), out.missingPackages.end());
+            typst::Diagnostic d;
+            d.message = QStringLiteral("package not found: %1").arg(out.missingPackages.front());
+            out.diagnostics.push_back(d);
+            out.status = typst::Status::Errors;
+            return out;
+        }
         if (request.text.contains(QStringLiteral("#endless"))) {
             std::unique_lock lock(mtx);
             const bool ended =
@@ -116,6 +150,14 @@ private:
             return true;
         }
     };
+    static std::mutex& packageMutex() {
+        static std::mutex m;
+        return m;
+    }
+    static std::set<QString>& packages() {
+        static std::set<QString> s;
+        return s;
+    }
     std::mutex mtx;
     std::condition_variable wake;
     bool cancelled = false;

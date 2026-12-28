@@ -60,8 +60,29 @@ between them, each at the place of the other. A file with text opens with its pa
 ## What a document may read
 Files **of its own folder and below**, nothing else: `../` out of it, a symbolic link that leads out, and the network are
 refused with a message at the place. (`/pictures/a.png` is from the document's folder, as in Typst.) A file above 256 MB
-is refused. **Packages** (`#import "@preview/…"`) come from the internet and are not in this version; the message says so
-and suggests a copy of the package's files in the folder. Fonts: those that Typst brings and the machine's.
+is refused. Packages: see below. Fonts: those that Typst brings and the machine's.
+
+## Packages
+A document's `#import "@preview/…"` and `"@local/…"` packages come from **Typst's own package folders**, the same ones the
+`typst` program uses, so a package installed for one is there for the other:
+- **Put there by hand** (`@local/…` among them): `TYPST_PACKAGE_PATH`, or `~/.local/share/typst/packages/<namespace>/<name>/<version>`.
+- **Downloaded:** `TYPST_PACKAGE_CACHE_PATH`, or `~/.cache/typst/packages`.
+
+When packages are missing, a blue box above the errors **lists all of them at once**, not just the first one Typst stopped
+at. It does that by reading the imports of the document, of the `.typ` files in its folder, and of the packages that are
+already there. Nothing is downloaded until the user agrees:
+- **`@preview` packages** (Typst Universe) are named with the address they come from
+  (`https://packages.typst.org/preview/<name>-<version>.tar.gz`) and the folder they go into. **Download all** fetches them one
+  after the other (with a 60-second timeout and a 64 MB limit per archive), unpacks them and makes the pages again. If they
+  need packages of their own, the box asks again for those.
+- **Other namespaces** can't be downloaded: the box says where to put them by hand.
+- **Not now** hides the box until another package is missing. If a download fails, the box says which one and why, and
+  offers **Try again**.
+
+The app downloads (with Qt Network, `NetFetch`, so tests never touch the network). The Rust library only unpacks: it
+accepts `@preview` packages only, refuses archives that unpack to more than 128 MB or have no `typst.toml`, never keeps file
+permissions or extended attributes, and puts a package in place only once it is complete. A package's files may only be
+read from inside its own folder, and changes to them aren't watched as the document's files are.
 
 ## Export
 ⋮ → Export as PDF writes the document's PDF, tagged for screen readers (suggested next to the source, `report.pdf`), with
@@ -103,7 +124,8 @@ screen; 250 ms of it are the pause:
 
 ## Limits of this version
 - Linux only, and the packages do not bring the library.
-- No packages from the internet, no completion while typing, no help on a function under the cursor.
+- No completion while typing, no help on a function under the cursor.
+- Fonts only from Typst and the machine: not from a `fonts/` folder of the document or a package, nor `TYPST_FONT_PATHS`.
 - No ink or notes on the pages (export the PDF and write on that).
 - A card shows the first lines of the source, not the first page.
 - An included file shows its own pages when it is opened, not those of the document that includes it; unsaved changes of it are
@@ -127,8 +149,7 @@ screen; 250 ms of it are the pause:
    artifact for the packages; cargo's folders cached by `Cargo.lock`.
 2. **In the app or as a program of its own?** Now in the app (the only way on phones). A program of its own could be killed
    with all its memory, and a crash of it would not take the app along ([ADR 0009](../decisions/0009-rust-library.md)).
-3. **Packages** (`@preview`): never, from a folder that the user fills, or downloaded after asking (the only network access a
-   document would cause).
+3. **Packages:** decided and built: downloaded after the user agrees to the list (see "Packages").
 4. **The machine's fonts** are offered to documents, as in the `typst` program: a document can then look different on another
    machine. Or only Typst's own.
 5. **Where the keys are after a click on the pages**: as now (in the source only if they were there), or always in the

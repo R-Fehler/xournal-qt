@@ -24,6 +24,9 @@ removable, and more may come from Rust later (`.bib` files, Loro, Harper, ocrs).
 - **What Rust is given to do cannot take the app down or hold it up.** The compiler works on threads of its own. Nobody
   waits for it longer than allowed: work without an end is abandoned with its threads, at the lowest priority. The
   library's allocator counts what an engine takes and stops it at its limit (`src/guard.rs`).
+- **The network stays in the app.** Typst packages (2026-12) are downloaded by the app (Qt Network, after the user agreed
+  to the list); the library only reads Typst's package folders and unpacks an archive it is handed into the folder of
+  downloaded packages (`xqt_typst_install_package`, version 2 of the API). No HTTP or TLS crate is in it.
 - **Built by a script or a CMake target** (`qt/scripts/rust-build.sh`, target `xqt-rust`, not a part of `all`), put
   next to the app of the build folder. Never committed.
 

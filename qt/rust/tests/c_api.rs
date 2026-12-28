@@ -34,6 +34,8 @@ struct Compiled {
     diagnostic_count: usize,
     files: *const *const c_char,
     file_count: usize,
+    missing_packages: *const *const c_char,
+    missing_package_count: usize,
 }
 #[repr(C)]
 struct Place {
@@ -90,7 +92,7 @@ unsafe fn compile(engine: *const c_void, text: &[u8]) -> *mut Compiled {
 #[test]
 fn versions() {
     unsafe {
-        assert_eq!(xqt_rust_abi_version(), 1);
+        assert_eq!(xqt_rust_abi_version(), 2);
         let version = CStr::from_ptr(xqt_typst_version()).to_str().unwrap();
         // (the one that Cargo.toml pins)
         let pinned =

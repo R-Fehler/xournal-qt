@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use xqt_rust::engine::{Config, Diagnostic, Document, Engine, Outcome, Request, Status};
+use xqt_rust::engine::{install_package, Config, Diagnostic, Document, Engine, Outcome, PackageDirs, Request, Status};
 use xqt_rust::Spot;
 
 /// A folder of its own for each test, gone afterwards.
@@ -37,6 +37,7 @@ fn engine() -> Engine {
         system_fonts: false,
         memory_limit: 0,
         threads: 0,
+        packages: PackageDirs::default(),
     })
     .unwrap()
 }
@@ -349,21 +350,134 @@ fn what_is_no_plain_file_is_not_read() {
 }
 
 #[test]
-fn a_package_is_refused_with_the_reason() {
+fn a_missing_package_is_named_and_refused() {
     let folder = Folder::new();
     let made = compile(&folder.0, "Text\n#import \"@preview/cetz:0.4.0\": canvas");
     let error = only_error(&made);
-    assert!(
-        error.message.contains("@preview/cetz:0.4.0"),
-        "{}",
-        error.message
-    );
-    assert!(
-        error.message.contains("does not download packages"),
-        "{}",
-        error.message
-    );
+    assert!(error.message.contains("@preview/cetz:0.4.0"), "{}", error.message);
     assert_eq!(error.line, 2);
+    assert_eq!(made.missing_packages, vec!["@preview/cetz:0.4.0".to_string()]);
+}
+
+// --- packages (qt/docs/features/typst.md, "Packages") ----------------------------------------------------------------
+
+/// An engine that finds packages in `data` and `cache`.
+fn engine_with_packages(data: &Path, cache: &Path) -> Engine {
+    Engine::new(Config {
+        system_fonts: false,
+        memory_limit: 0,
+        threads: 0,
+        packages: PackageDirs {
+            data: Some(data.into()),
+            cache: Some(cache.into()),
+        },
+    })
+    .unwrap()
+}
+
+/// A package's .tar.gz as Typst Universe has it: `files` at its top.
+fn archive(files: &[(&str, &str)]) -> Vec<u8> {
+    let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    let mut tar = tar::Builder::new(gz);
+    for (name, text) in files {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(text.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        tar.append_data(&mut header, name, text.as_bytes()).unwrap();
+    }
+    tar.into_inner().unwrap().finish().unwrap()
+}
+
+const TOML: &str = "[package]\nname = \"hello\"\nversion = \"1.0.0\"\nentrypoint = \"lib.typ\"\n";
+
+#[test]
+fn packages_are_found_in_typsts_folders() {
+    let (folder, data, cache) = (Folder::new(), Folder::new(), Folder::new());
+    data.write("local/kit/0.2.2/typst.toml", "[package]\nname = \"kit\"\nversion = \"0.2.2\"\nentrypoint = \"lib.typ\"\n");
+    data.write("local/kit/0.2.2/lib.typ", "#let kit = [from the data folder]");
+    cache.write("preview/hello/1.0.0/typst.toml", TOML);
+    cache.write("preview/hello/1.0.0/lib.typ", "#let hello = [from the cache]");
+    let engine = engine_with_packages(&data.0, &cache.0);
+    let made = compile_with(
+        &engine,
+        &folder.0,
+        "#import \"@local/kit:0.2.2\": kit\n#import \"@preview/hello:1.0.0\": hello\n#kit #hello",
+    );
+    assert_eq!(made.status, Status::Ok, "{:?}", made.diagnostics);
+    assert!(made.missing_packages.is_empty());
+    // (a package's files are not the document's: they are not watched for changes)
+    assert!(made.files.iter().all(|f| f.starts_with(&folder.0)), "{:?}", made.files);
+}
+
+#[test]
+fn every_missing_package_is_named_once() {
+    let (folder, data, cache) = (Folder::new(), Folder::new(), Folder::new());
+    folder.write("chapter.typ", "#import \"@preview/b:2.0.0\": *\n#import \"@preview/a:1.0.0\": *");
+    let engine = engine_with_packages(&data.0, &cache.0);
+    let made = compile_with(
+        &engine,
+        &folder.0,
+        "#import \"@preview/a:1.0.0\": *\n#include \"chapter.typ\"\n#import \"@local/mine:0.1.0\": *",
+    );
+    assert_eq!(made.status, Status::Errors);
+    assert_eq!(made.missing_packages, ["@local/mine:0.1.0", "@preview/a:1.0.0", "@preview/b:2.0.0"]);
+}
+
+#[test]
+fn a_downloaded_archive_is_unpacked_into_the_cache() {
+    let (folder, data, cache) = (Folder::new(), Folder::new(), Folder::new());
+    let dirs = PackageDirs { data: Some(data.0.clone()), cache: Some(cache.0.clone()) };
+    let bytes = archive(&[("typst.toml", TOML), ("lib.typ", "#let hello = [Hello from a package]")]);
+    install_package(&dirs, "@preview/hello:1.0.0", &bytes).unwrap();
+    assert!(cache.0.join("preview/hello/1.0.0/lib.typ").is_file());
+    // (no temporary folder is left beside it)
+    let left: Vec<_> = fs::read_dir(cache.0.join("preview/hello")).unwrap().collect();
+    assert_eq!(left.len(), 1);
+    // again: it is there already
+    install_package(&dirs, "@preview/hello:1.0.0", &bytes).unwrap();
+    let made = compile_with(
+        &engine_with_packages(&data.0, &cache.0),
+        &folder.0,
+        "#import \"@preview/hello:1.0.0\": hello\n#hello",
+    );
+    assert_eq!(made.status, Status::Ok, "{:?}", made.diagnostics);
+}
+
+#[test]
+fn only_sound_archives_of_typst_universe_are_unpacked() {
+    let cache = Folder::new();
+    let dirs = PackageDirs { data: None, cache: Some(cache.0.clone()) };
+    let good = archive(&[("typst.toml", TOML), ("lib.typ", "x")]);
+    assert!(install_package(&dirs, "@local/hello:1.0.0", &good).is_err(), "not of Typst Universe");
+    assert!(install_package(&dirs, "hello", &good).is_err(), "no package");
+    assert!(install_package(&dirs, "@preview/hello:1.0.0", b"no archive").is_err());
+    assert!(install_package(&dirs, "@preview/hello:1.0.0", &archive(&[("lib.typ", "x")])).is_err(), "no typst.toml");
+    assert!(!cache.0.join("preview/hello/1.0.0").exists(), "nothing was left");
+    assert!(install_package(&PackageDirs::default(), "@preview/hello:1.0.0", &good).is_err(), "no cache folder");
+}
+
+#[test]
+fn a_package_cannot_reach_outside_of_its_folder() {
+    let (folder, data, cache) = (Folder::new(), Folder::new(), Folder::new());
+    folder.write("secret.typ", "#let secret = [the document's]");
+    cache.write(
+        "preview/sneaky/1.0.0/typst.toml",
+        &TOML.replace("hello", "sneaky"),
+    );
+    cache.write("preview/sneaky/1.0.0/lib.typ", "#import \"/../../../../secret.typ\": secret\n#let x = secret");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(folder.0.join("secret.typ"), cache.0.join("preview/sneaky/1.0.0/link.typ")).unwrap();
+    let engine = engine_with_packages(&data.0, &cache.0);
+    let made = compile_with(&engine, &folder.0, "#import \"@preview/sneaky:1.0.0\": x\n#x");
+    assert_eq!(made.status, Status::Errors);
+    #[cfg(unix)]
+    {
+        cache.write("preview/sneaky/1.0.0/lib.typ", "#include \"link.typ\"");
+        let made = compile_with(&engine_with_packages(&data.0, &cache.0), &folder.0, "#import \"@preview/sneaky:1.0.0\"");
+        let error = only_error(&made);
+        assert!(error.message.contains("outside of its package"), "{}", error.message);
+    }
 }
 
 // --- a document that does not end --------------------------------------------------------------------------------------
@@ -416,6 +530,7 @@ fn the_memory_limit_ends_the_waiting() {
         system_fonts: false,
         memory_limit: 256 << 20,
         threads: 2,
+        packages: PackageDirs::default(),
     })
     .unwrap();
     assert_eq!(compile_with(&engine, &folder.0, "Text").status, Status::Ok);
@@ -431,6 +546,7 @@ fn many_compilations_do_not_use_up_the_memory_limit() {
         system_fonts: false,
         memory_limit: 256 << 20,
         threads: 2,
+        packages: PackageDirs::default(),
     })
     .unwrap();
     for n in 0..60 {

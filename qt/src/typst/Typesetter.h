@@ -79,6 +79,7 @@ struct Result {
     std::vector<Page> pages;
     std::vector<Diagnostic> diagnostics;
     std::vector<QString> files;               ///< the other files the document read or looked for (absolute)
+    std::vector<QString> missingPackages;     ///< packages it imports that are not here ("@preview/name:1.2.3")
     std::shared_ptr<const Typeset> document;  ///< (Ok)
 };
 

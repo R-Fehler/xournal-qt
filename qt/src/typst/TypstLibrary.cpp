@@ -89,6 +89,8 @@ std::unique_ptr<Functions> openLibrary(const QStringList& candidates, QString* p
         get(f->placeAt, "xqt_typst_place_at");
         get(f->spotOf, "xqt_typst_spot_of");
         get(f->documentPdf, "xqt_typst_document_pdf");
+        get(f->installPackage, "xqt_typst_install_package");
+        get(f->packageCache, "xqt_typst_package_cache");
         if (!all) {
             reason = tr("The library %1 was built without Typst.").arg(candidate);
             continue;

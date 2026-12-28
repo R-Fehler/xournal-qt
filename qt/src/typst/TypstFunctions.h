@@ -25,6 +25,8 @@ struct Functions {
     decltype(&::xqt_typst_place_at) placeAt = nullptr;
     decltype(&::xqt_typst_spot_of) spotOf = nullptr;
     decltype(&::xqt_typst_document_pdf) documentPdf = nullptr;
+    decltype(&::xqt_typst_install_package) installPackage = nullptr;
+    decltype(&::xqt_typst_package_cache) packageCache = nullptr;
 };
 
 }  // namespace xqt::typst

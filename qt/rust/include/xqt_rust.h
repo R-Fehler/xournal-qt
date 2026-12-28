@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define XQT_RUST_ABI_VERSION 1
+#define XQT_RUST_ABI_VERSION 2
 
 uint32_t xqt_rust_abi_version(void);
 
@@ -65,6 +65,10 @@ typedef struct {
     size_t diagnostic_count;
     const char* const* files; /* absolute: the files the document read or looked for */
     size_t file_count;
+    /* packages it imports that are not on this machine, "@preview/name:1.2.3" (Typst's package folders: see
+     * xqt_typst_package_cache), sorted */
+    const char* const* missing_packages;
+    size_t missing_package_count;
 } xqt_typst_result;
 
 typedef struct {
@@ -107,6 +111,16 @@ int32_t xqt_typst_spot_of(const xqt_typst_document* document, uint64_t offset, x
 /* The document as PDF, tagged: with the structure that screen readers use. NULL and *error (free it with
  * xqt_rust_string_free) if it fails; free it with xqt_rust_bytes_free. */
 uint8_t* xqt_typst_document_pdf(const xqt_typst_document* document, int32_t tagged, size_t* size, char** error);
+
+/* Unpack the archive of a package of Typst Universe (the .tar.gz of packages.typst.org/preview/<name>-<version>.tar.gz,
+ * downloaded by the app) into the folder of downloaded packages, where the next compilation finds it. `spec` is
+ * "@preview/name:1.2.3". This library never downloads. 1: it is there (also if it was already); 0 and *error (free it
+ * with xqt_rust_string_free) if it fails, and nothing was written. */
+int32_t xqt_typst_install_package(const char* spec, size_t spec_size, const uint8_t* archive, size_t archive_size,
+                                  char** error);
+/* The folder of downloaded packages (TYPST_PACKAGE_CACHE_PATH, or the system's cache folder + typst/packages):
+ * 1 and *out (free it with xqt_rust_string_free), or 0 if there is none. */
+int32_t xqt_typst_package_cache(char** out);
 
 #ifdef __cplusplus
 }

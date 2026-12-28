@@ -17,14 +17,19 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = ["typst"]
 # Typst documents (qt/docs/features/typst.md)
-typst = ["dep:typst", "dep:typst-pdf", "dep:typst-layout", "dep:typst-kit"]
+typst = ["dep:typst", "dep:typst-pdf", "dep:typst-layout", "dep:typst-kit", "dep:dirs", "dep:flate2", "dep:tar"]
 
 [dependencies]
 # Pinned exactly: Typst is before 1.0, a new version can change how a document looks
 typst = { version = "=0.15.1", optional = true }
 typst-pdf = { version = "=0.15.1", optional = true }
 typst-layout = { version = "=0.15.1", optional = true }
-typst-kit = { version = "=0.15.1", optional = true, default-features = false, features = ["embedded-fonts", "scan-fonts"] }
+typst-kit = { version = "=0.15.1", optional = true, default-features = false, features = ["embedded-fonts", "scan-fonts", "universe-packages"] }
+# Packages (qt/docs/features/typst.md, "Packages"): Typst's own folders, and the archives the app downloaded unpacked
+# into its cache. No network here: the app downloads, after the user agreed.
+dirs = { version = "6", optional = true }
+flate2 = { version = "1", optional = true }
+tar = { version = "0.4.46", optional = true, default-features = false }
 rayon = "1.11"
 libc = "0.2"
 
