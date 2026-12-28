@@ -270,6 +270,119 @@ void TypstDocument::stop() {
     }
 }
 
+// --- writing help ----------------------------------------------------------------------------------------------------
+
+namespace {
+/// How long one question may take (an answer that comes later is of no use while typing)
+constexpr int HELP_LIMIT_MS = 2000;
+
+QString kindName(typst::Suggestion::Kind k) {
+    switch (k) {
+        case typst::Suggestion::Syntax: return QStringLiteral("syntax");
+        case typst::Suggestion::Function: return QStringLiteral("function");
+        case typst::Suggestion::Type: return QStringLiteral("type");
+        case typst::Suggestion::Parameter: return QStringLiteral("parameter");
+        case typst::Suggestion::Constant: return QStringLiteral("constant");
+        case typst::Suggestion::Path: return QStringLiteral("path");
+        case typst::Suggestion::Package: return QStringLiteral("package");
+        case typst::Suggestion::Label: return QStringLiteral("label");
+        case typst::Suggestion::Font: return QStringLiteral("font");
+        case typst::Suggestion::Symbol: return QStringLiteral("symbol");
+    }
+    return {};
+}
+}  // namespace
+
+template <class Work, class Deliver>
+void TypstDocument::help(quint64 TypstDocument::*counter, Work work, Deliver deliver) {
+    const quint64 number = ++(this->*counter);
+    QPointer<TypstDocument> me(this);
+    QThreadPool::globalInstance()->start([me, number, counter, work = std::move(work), deliver = std::move(deliver)] {
+        auto answer = work();
+        QMetaObject::invokeMethod(
+                QCoreApplication::instance(),
+                [me, number, counter, deliver, answer = std::move(answer)] {
+                    if (me && me->*counter == number) {
+                        deliver(*me, answer);
+                    }
+                },
+                Qt::QueuedConnection);
+    });
+}
+
+void TypstDocument::suggest(int position, bool asked) {
+    if (!document) {
+        Q_EMIT suggested(position, -1, {});
+        return;
+    }
+    // A call whose bracket is not closed yet (it is being written): asked as if it were, for its parameters
+    QString now = text;
+    const qsizetype lineStart = now.lastIndexOf(u'\n', std::max(0, position - 1)) + 1;
+    const QStringView line = QStringView(now).mid(lineStart, std::max<qsizetype>(0, position - lineStart));
+    if (line.count(u'(') > line.count(u')')) {
+        now.insert(std::clamp<qsizetype>(position, 0, now.size()), u')');
+    }
+    help(&TypstDocument::suggestAsked,
+         [doc = document, now = std::move(now), position, asked] {
+             return doc->suggest(now, position, asked, HELP_LIMIT_MS);
+         },
+         [position](TypstDocument& d, const typst::Suggestions& found) {
+             QVariantList items;
+             items.reserve(static_cast<qsizetype>(found.items.size()));
+             for (const typst::Suggestion& s: found.items) {
+                 items.push_back(QVariantMap{{"label", s.label},
+                                             {"apply", s.apply},
+                                             {"detail", s.detail},
+                                             {"kind", kindName(s.kind)}});
+             }
+             Q_EMIT d.suggested(position, static_cast<int>(found.from), items);
+         });
+}
+
+void TypstDocument::stopSuggesting() { ++suggestAsked; }
+
+void TypstDocument::describe(int position) {
+    if (!document) {
+        return;
+    }
+    help(&TypstDocument::describeAsked,
+         [doc = document, now = text, position] { return doc->describe(now, position, HELP_LIMIT_MS); },
+         [position](TypstDocument& d, const std::optional<typst::Description>& found) {
+             Q_EMIT d.described(position, found ? found->text : QString(), found && found->code);
+         });
+}
+
+void TypstDocument::goToDefinition(int position) {
+    if (!document) {
+        Q_EMIT definitionNotFound();
+        return;
+    }
+    help(&TypstDocument::definitionAsked,
+         [doc = document, now = text, position] { return doc->definition(now, position, HELP_LIMIT_MS); },
+         [](TypstDocument& d, const std::optional<typst::Definition>& found) {
+             if (!found) {
+                 Q_EMIT d.definitionNotFound();
+                 return;
+             }
+             if (found->file == d.currentName()) {
+                 if (found->start >= 0) {
+                     Q_EMIT d.selectionRequested(static_cast<int>(found->start), static_cast<int>(found->end));
+                 }
+                 return;
+             }
+             // Another file: its line (from its text as it is open, or on the disk)
+             const QString name = found->file.isEmpty()
+                                          ? QString::fromStdString(d.compiledFile().filename().string())
+                                          : found->file;
+             int line = 0;
+             if (found->startByte >= 0 && d.textOfFile) {
+                 const QByteArray there = d.textOfFile((d.folder() / name.toStdString()).lexically_normal()).toUtf8();
+                 line = 1 + static_cast<int>(there.left(found->startByte).count('\n'));
+             }
+             Q_EMIT d.placeInOtherFile(name, line, true);
+         });
+}
+
 bool TypstDocument::adopt(const typst::TypesetQueue::Done& done) {
     if (!shown) {
         return false;

@@ -142,13 +142,19 @@ Pane {
                 Row {
                     id: toolRow
                     anchors.verticalCenter: parent.verticalCenter
-                    Tool { objectName: "typstIndent"; does: "indent"; iconName: "xqt-indent"; tip: qsTr("Indent (Tab)") }
-                    Tool { objectName: "typstUnindent"; does: "unindent"; iconName: "xqt-outdent"; tip: qsTr("Unindent (Shift+Tab)") }
+                    Tool { objectName: "typstHeading"; does: "heading"; iconName: "xqt-heading-1"; tip: qsTr("Heading: = (again: a level deeper)") }
                     Tool { objectName: "typstStrong"; does: "strong"; iconName: "xqt-bold"; tip: qsTr("Bold: *text* (Ctrl+B)") }
                     Tool { objectName: "typstEmphasis"; does: "emphasis"; iconName: "xqt-italic"; tip: qsTr("Italic: _text_ (Ctrl+I)") }
-                    Tool { objectName: "typstRaw"; does: "raw"; iconName: "xqt-code"; tip: qsTr("Code: `text`") }
+                    Tool { objectName: "typstBullets"; does: "bulletList"; iconName: "xqt-list"; tip: qsTr("List: - item") }
+                    Tool { objectName: "typstNumbers"; does: "numberedList"; iconName: "xqt-list-ordered"; tip: qsTr("Numbered list: + item") }
                     Tool { objectName: "typstFormula"; does: "formula"; iconName: "xqt-sigma"; tip: qsTr("Formula: $x$") }
+                    Tool { objectName: "typstReference"; does: "reference"; iconName: "xqt-book-open"; tip: qsTr("Reference or citation: @ and the labels and keys of the bibliography to choose from") }
+                    Tool { objectName: "typstFigure"; does: "figure"; iconName: "xqt-file-image"; tip: qsTr("Picture as a figure (a copied picture: paste it, Ctrl+V)") }
+                    Tool { objectName: "typstTable"; does: "table"; iconName: "xqt-table"; tip: qsTr("Table") }
+                    Tool { objectName: "typstRaw"; does: "raw"; iconName: "xqt-code"; tip: qsTr("Code: `text`") }
                     Tool { objectName: "typstComment"; does: "comment"; iconName: "xqt-eye-off"; tip: qsTr("Comment: the lines are left out of the pages (Ctrl+/)") }
+                    Tool { objectName: "typstIndent"; does: "indent"; iconName: "xqt-indent"; tip: qsTr("Indent (Tab)") }
+                    Tool { objectName: "typstUnindent"; does: "unindent"; iconName: "xqt-outdent"; tip: qsTr("Unindent (Shift+Tab)") }
                 }
             }
             Button {

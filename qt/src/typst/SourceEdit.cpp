@@ -192,4 +192,103 @@ Selection toggleComment(QTextDocument& document, Selection s) {
     return kept.now();
 }
 
+Selection heading(QTextDocument& document, Selection s) {
+    const std::vector<QTextBlock> lines = linesOf(document, s);
+    static const QRegularExpression mark(QStringLiteral("^(\\s*)(=+) "));
+    // (the level of the first line decides for all)
+    int level = 0;
+    for (const QTextBlock& b: lines) {
+        if (const QRegularExpressionMatch m = mark.match(b.text()); m.hasMatch()) {
+            level = static_cast<int>(m.capturedLength(2));
+            break;
+        }
+    }
+    const int next = level >= 3 ? 0 : level + 1;
+    Kept kept(document, s);
+    QTextCursor c(&document);
+    c.beginEditBlock();
+    for (const QTextBlock& b: lines) {
+        if (b.text().trimmed().isEmpty() && lines.size() > 1) {
+            continue;
+        }
+        const QRegularExpressionMatch m = mark.match(b.text());
+        const int at = b.position() + spacesAt(b.text());
+        c.setPosition(at);
+        if (m.hasMatch()) {
+            c.setPosition(b.position() + static_cast<int>(m.capturedLength(0)), QTextCursor::KeepAnchor);
+        }
+        c.insertText(next == 0 ? QString() : QString(next, u'=') + u' ');
+    }
+    c.endEditBlock();
+    return kept.now();
+}
+
+Selection toggleList(QTextDocument& document, Selection s, const QString& wanted) {
+    const std::vector<QTextBlock> lines = linesOf(document, s);
+    static const QRegularExpression mark(QStringLiteral("^(\\s*)([-+]) "));
+    const bool all =
+            std::all_of(lines.begin(), lines.end(),
+                        [&](const QTextBlock& b) {
+                            const QRegularExpressionMatch m = mark.match(b.text());
+                            return b.text().trimmed().isEmpty() ||
+                                   (m.hasMatch() && m.captured(2) + u' ' == wanted);
+                        }) &&
+            std::any_of(lines.begin(), lines.end(), [](const QTextBlock& b) { return !b.text().trimmed().isEmpty(); });
+    Kept kept(document, s);
+    QTextCursor c(&document);
+    c.beginEditBlock();
+    for (const QTextBlock& b: lines) {
+        if (b.text().trimmed().isEmpty() && lines.size() > 1) {
+            continue;
+        }
+        const QRegularExpressionMatch m = mark.match(b.text());
+        c.setPosition(b.position() + spacesAt(b.text()));
+        if (m.hasMatch()) {
+            c.setPosition(b.position() + static_cast<int>(m.capturedLength(0)), QTextCursor::KeepAnchor);
+        }
+        c.insertText(all ? QString() : wanted);
+    }
+    c.endEditBlock();
+    return kept.now();
+}
+
+Selection insertSnippet(QTextDocument& document, int from, int to, const QString& snippet) {
+    const int size = document.characterCount() - 1;
+    from = std::clamp(from, 0, size);
+    to = std::clamp(to, from, size);
+    // The text without the marks, and where the first place to fill in is
+    const QString indentation(spacesAt(document.findBlock(from).text()), u' ');
+    QString text;
+    int first = -1, firstEnd = -1;
+    for (qsizetype i = 0; i < snippet.size(); ++i) {
+        if (snippet[i] == u'$' && i + 1 < snippet.size() && snippet[i + 1] == u'{') {
+            const qsizetype end = snippet.indexOf(u'}', i + 2);
+            if (end > 0) {
+                const QString name = snippet.mid(i + 2, end - i - 2);
+                if (first < 0) {
+                    first = static_cast<int>(text.size());
+                    firstEnd = first + static_cast<int>(name.size());
+                }
+                text += name;
+                i = end;
+                continue;
+            }
+        }
+        text += snippet[i];
+        if (snippet[i] == u'\n') {
+            text += indentation;
+        }
+    }
+    QTextCursor c(&document);
+    c.beginEditBlock();
+    c.setPosition(from);
+    c.setPosition(to, QTextCursor::KeepAnchor);
+    c.insertText(text);
+    c.endEditBlock();
+    if (first < 0) {
+        return {from + static_cast<int>(text.size()), from + static_cast<int>(text.size())};
+    }
+    return {from + first, from + firstEnd};
+}
+
 }  // namespace xqt::typst::edit

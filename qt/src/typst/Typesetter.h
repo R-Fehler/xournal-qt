@@ -76,6 +76,35 @@ struct PagePlace {
     bool exact = true;  ///< false: what is nearest to the place
 };
 
+/// Something that may be written at the cursor (Typeset::suggest)
+struct Suggestion {
+    enum Kind { Syntax, Function, Type, Parameter, Constant, Path, Package, Label, Font, Symbol };
+    Kind kind = Syntax;
+    QString label;   ///< shown
+    QString apply;   ///< written; `${name}` marks a place to fill in
+    QString detail;  ///< a line about it
+};
+/// They replace the text from `from` to the cursor
+struct Suggestions {
+    qsizetype from = -1;
+    std::vector<Suggestion> items;
+};
+/// What a thing in the text is (Typeset::describe)
+struct Description {
+    QString text;
+    bool code = false;  ///< Typst code (shown as such), else a text
+};
+/// Where something is defined (Typeset::definition)
+struct Definition {
+    /// From the document's folder ("" the document itself), as Diagnostic::source
+    QString file;
+    /// Bytes of its UTF-8; -1, -1: the file as a whole
+    qint64 startByte = -1, endByte = -1;
+    /// The same in the file asked for, when it is there (else -1)
+    qsizetype start = -1, end = -1;
+};
+
+
 /// A document that was made: its places, and its PDF for others. Any thread, one call at a time.
 class Typeset {
 public:
@@ -89,6 +118,25 @@ public:
     /// The same document, its places those of another of its files (as Request::current, with its text); nullptr: it
     /// cannot be had so.
     virtual std::shared_ptr<const Typeset> forFile(const QString& current, const QString& text) const = 0;
+
+    // Writing help (qt/docs/features/typst.md, "Writing help"): about the file asked for as it is *now* (`text`, which
+    // may differ from what was compiled), at `position` in it. Slow on a big document (up to `limitMs`): ask on a
+    // thread of its own. Without it (an older library, the tests' fake): nothing.
+    /// What may be written there; `asked`: Ctrl+Space, not only typed
+    virtual Suggestions suggest(const QString& text, qsizetype position, bool asked, int limitMs) const {
+        (void)text, (void)position, (void)asked, (void)limitMs;
+        return {};
+    }
+    /// What the thing there is
+    virtual std::optional<Description> describe(const QString& text, qsizetype position, int limitMs) const {
+        (void)text, (void)position, (void)limitMs;
+        return std::nullopt;
+    }
+    /// Where the thing there is defined, if in a file of the document
+    virtual std::optional<Definition> definition(const QString& text, qsizetype position, int limitMs) const {
+        (void)text, (void)position, (void)limitMs;
+        return std::nullopt;
+    }
 };
 
 enum class Status {

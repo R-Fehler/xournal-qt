@@ -88,6 +88,9 @@ std::unique_ptr<Functions> openLibrary(const QStringList& candidates, QString* p
         get(f->documentFree, "xqt_typst_document_free");
         get(f->placeAt, "xqt_typst_place_at");
         get(f->spotOf, "xqt_typst_spot_of");
+        get(f->suggest, "xqt_typst_suggest");
+        get(f->describe, "xqt_typst_describe");
+        get(f->definition, "xqt_typst_definition");
         get(f->documentPdf, "xqt_typst_document_pdf");
         get(f->installPackage, "xqt_typst_install_package");
         get(f->packageCache, "xqt_typst_package_cache");

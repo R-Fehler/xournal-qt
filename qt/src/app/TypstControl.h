@@ -70,6 +70,13 @@ public:
     // --- the editor's keys (typst/SourceEdit.h): one undo step each, and the selection after it as {anchor, caret} ---
     /// "indent", "unindent", "newLine", "comment", "strong", "emphasis", "raw", "formula"
     Q_INVOKABLE QVariantMap edit(QQuickTextDocument* editor, int anchor, int caret, const QString& action) const;
+    /// A suggestion (TypstDocument::suggested) in place of the text from `from` to `to`: the selection after it
+    Q_INVOKABLE QVariantMap applySuggestion(QQuickTextDocument* editor, int from, int to, const QString& apply) const;
+    /// A picture as a figure at the cursor of the current file (copied into its document's folder if it is not there):
+    /// the selection after it (its caption), or {} (message says why)
+    Q_INVOKABLE QVariantMap insertFigure(QQuickTextDocument* editor, int anchor, int caret, const QUrl& picture);
+    /// Pasted pictures (a copied picture, or picture files) as figures; {}: the paste has none (it is pasted as text)
+    Q_INVOKABLE QVariantMap pasteFigures(QQuickTextDocument* editor, int anchor, int caret);
     /// Find `query` in the source, from `from` on, or before it. {count, index (from 0, -1: none), anchor, caret}
     Q_INVOKABLE QVariantMap find(QQuickTextDocument* editor, const QString& query, bool caseSensitive, bool wholeWord,
                                  bool regex, int from, bool backward) const;
@@ -98,6 +105,7 @@ private:
     /// The document a file is a part of: one that an open tab's last pages read it for, else one in its folder or
     /// above that includes it (and the one that includes that, ...). Empty: none.
     fs::path mainOf(const fs::path& file) const;
+    static QString onOwnLine(const QTextDocument& d, int at, const QString& snippet);
     /// The open file that makes the pages of `d`'s document: the document's own tab, else the first of its files
     TypstDocument* leaderOf(const TypstDocument& d) const;
     void otherFile(const TypstDocument& from, const QString& file, int line, bool open);

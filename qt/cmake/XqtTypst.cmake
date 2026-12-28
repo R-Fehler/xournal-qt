@@ -19,7 +19,9 @@ add_library(xqt-typst STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstHighlighter.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstHighlighter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/SourceEdit.h
-    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/SourceEdit.cpp)
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/SourceEdit.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstFigures.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstFigures.cpp)
 target_include_directories(xqt-typst PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src" "${CMAKE_CURRENT_LIST_DIR}/../rust/include")
 target_link_libraries(xqt-typst PUBLIC xoj-util Qt6::Core Qt6::Gui)
 set_target_properties(xqt-typst PROPERTIES AUTOMOC ON)

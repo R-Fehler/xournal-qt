@@ -5,6 +5,7 @@ use std::ffi::{c_char, CString};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
 use std::ptr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use crate::engine::{self, ArchiveKind, Config, Document, Engine, Outcome, PackageDirs, Request};
@@ -80,7 +81,7 @@ struct Held {
     strings: Vec<CString>,
     files: Vec<*const c_char>,
     missing: Vec<*const c_char>,
-    document: Option<Box<Document>>,
+    document: Option<Arc<Document>>,
     control: &'static Control,
 }
 
@@ -146,7 +147,7 @@ fn hold(outcome: Outcome, control: &'static Control) -> Box<Held> {
         strings,
         files,
         missing,
-        document: outcome.document.map(Box::new),
+        document: outcome.document.map(Arc::new),
         control,
     });
     held.shown.pdf = held.pdf.as_ptr();
@@ -277,7 +278,7 @@ pub unsafe extern "C" fn xqt_typst_take_document(result: *mut CResult) -> *mut D
     (*result.cast::<Held>())
         .document
         .take()
-        .map_or(ptr::null_mut(), Box::into_raw)
+        .map_or(ptr::null_mut(), |d| Arc::into_raw(d).cast_mut())
 }
 
 /// # Safety
@@ -286,7 +287,7 @@ pub unsafe extern "C" fn xqt_typst_take_document(result: *mut CResult) -> *mut D
 pub unsafe extern "C" fn xqt_typst_document_free(document: *mut Document) {
     if !document.is_null() {
         safe((), || {
-            let document = Box::from_raw(document);
+            let document = Arc::from_raw(document.cast_const());
             guard::give_back(document.control(), document);
         });
     }
@@ -445,4 +446,126 @@ pub unsafe extern "C" fn xqt_rust_string_free(string: *mut c_char) {
     if !string.is_null() {
         drop(CString::from_raw(string));
     }
+}
+
+// --- writing help (src/ide.rs) ---------------------------------------------------------------------------------------
+
+/// The document behind a handle, for a thread of its own (the handle stays the caller's)
+unsafe fn shared(document: *const Document) -> Arc<Document> {
+    Arc::increment_strong_count(document);
+    Arc::from_raw(document)
+}
+
+/// (a field of the answers: without the characters that part them)
+fn field(text: &str) -> String {
+    text.replace(['\u{1e}', '\u{1f}', '\0'], " ")
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_suggest(
+    document: *const Document,
+    file: *const c_char,
+    file_size: usize,
+    source: *const c_char,
+    source_size: usize,
+    cursor: u64,
+    asked: i32,
+    limit_ms: u32,
+    from: *mut u64,
+) -> *mut c_char {
+    if document.is_null() || from.is_null() {
+        return ptr::null_mut();
+    }
+    safe(ptr::null_mut(), || {
+        let file = (!file.is_null()).then(|| text(file, file_size).into_owned());
+        let source = text(source, source_size).into_owned();
+        let document = shared(document);
+        let found = document.ask(Duration::from_millis(limit_ms.into()), move |d| {
+            d.suggest(file.as_deref(), &source, cursor as usize, asked != 0)
+        });
+        let Some(found) = found.filter(|f| !f.items.is_empty()) else {
+            return ptr::null_mut();
+        };
+        from.write(found.from as u64);
+        let lines: Vec<String> = found
+            .items
+            .iter()
+            .map(|s| {
+                format!(
+                    "{}\u{1f}{}\u{1f}{}\u{1f}{}",
+                    s.kind as u8,
+                    field(&s.label),
+                    field(&s.apply),
+                    field(&s.detail)
+                )
+            })
+            .collect();
+        c_string(&lines.join("\u{1e}")).into_raw()
+    })
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_describe(
+    document: *const Document,
+    file: *const c_char,
+    file_size: usize,
+    source: *const c_char,
+    source_size: usize,
+    cursor: u64,
+    limit_ms: u32,
+    code: *mut i32,
+) -> *mut c_char {
+    if document.is_null() || code.is_null() {
+        return ptr::null_mut();
+    }
+    safe(ptr::null_mut(), || {
+        let file = (!file.is_null()).then(|| text(file, file_size).into_owned());
+        let source = text(source, source_size).into_owned();
+        let document = shared(document);
+        let found = document.ask(Duration::from_millis(limit_ms.into()), move |d| {
+            d.describe(file.as_deref(), &source, cursor as usize)
+        });
+        let Some(Some((said, is_code))) = found else {
+            return ptr::null_mut();
+        };
+        code.write(is_code.into());
+        c_string(&said).into_raw()
+    })
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_definition(
+    document: *const Document,
+    file: *const c_char,
+    file_size: usize,
+    source: *const c_char,
+    source_size: usize,
+    cursor: u64,
+    limit_ms: u32,
+    out_file: *mut *mut c_char,
+    start: *mut u64,
+    end: *mut u64,
+) -> i32 {
+    if document.is_null() || out_file.is_null() || start.is_null() || end.is_null() {
+        return 0;
+    }
+    safe(0, || {
+        let file = (!file.is_null()).then(|| text(file, file_size).into_owned());
+        let source = text(source, source_size).into_owned();
+        let document = shared(document);
+        let found = document.ask(Duration::from_millis(limit_ms.into()), move |d| {
+            d.definition(file.as_deref(), &source, cursor as usize)
+        });
+        let Some(Some(at)) = found else { return 0 };
+        out_file.write(at.file.map_or(ptr::null_mut(), |f| c_string(&f).into_raw()));
+        start.write(at.start as u64);
+        end.write(at.end as u64);
+        1
+    })
 }

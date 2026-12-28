@@ -12,7 +12,10 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <QClipboard>
 #include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QImage>
 #include <QInputMethodEvent>
 #include <QQuickTextDocument>
 #include <QSignalSpy>
@@ -965,4 +968,121 @@ TEST_F(TypstRealUiTest, bench) {
         std::printf("%s: memory %ld MB, at most %ld MB\n", name, memory("VmRSS"), memory("VmHWM"));
         closeApp();
     }
+}
+
+// --- writing help, buttons and figures (qt/docs/features/typst.md, "Writing help", "Figures") ------------------------
+
+TEST_F(TypstRealUiTest, suggestionsComeWhileTypingAndOneIsTaken) {
+    writeFile(file, "Some text\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 30000));
+    area()->forceActiveFocus();
+    setCursor(static_cast<int>(text().size()));
+    type("#hea");
+    QQuickItem* list = nullptr;
+    ASSERT_TRUE(until([&] { return (list = findItem("typstSuggestions", true)) != nullptr; }, 10000))
+            << "the suggestions are shown";
+    ASSERT_TRUE(findItem("typstSuggestion0", true));
+    key(Qt::Key_Return);
+    EXPECT_TRUE(text().contains("#heading")) << text().toStdString();
+    EXPECT_FALSE(findItem("typstSuggestions", true)) << "and gone";
+    // Escape closes them, and the keys stay with the text
+    setCursor(static_cast<int>(text().size()));
+    key(Qt::Key_Return);
+    type("#tex");
+    ASSERT_TRUE(until([&] { return findItem("typstSuggestions", true) != nullptr; }, 10000));
+    key(Qt::Key_Escape);
+    EXPECT_FALSE(findItem("typstSuggestions", true));
+    EXPECT_TRUE(text().endsWith("#tex"));
+    // In a call that is still open: its parameters
+    type("t(");
+    ASSERT_TRUE(until([&] { return findItem("typstSuggestions", true) != nullptr; }, 10000)) << "after (";
+    type("fi");
+    key(Qt::Key_Return);
+    EXPECT_TRUE(text().contains("#text(fill: ")) << text().toStdString();
+}
+
+TEST_F(TypstRealUiTest, theReferenceButtonOffersTheKeysOfTheBibliography) {
+    writeFile(file.parent_path() / "refs.bib",
+              "@book{knuth1984, title={The TeXbook}, author={Knuth, Donald}, year={1984}, publisher={Addison-Wesley}}\n");
+    writeFile(file, "= Intro <intro>\nAs said in \n\n#bibliography(\"refs.bib\")\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 30000));
+    area()->forceActiveFocus();
+    setCursor(static_cast<int>(text().indexOf("in ") + 3));
+    click(findItem("typstReference", true));
+    ASSERT_TRUE(until([&] { return findItem("typstSuggestions", true) != nullptr; }, 10000));
+    QStringList labels;
+    for (int i = 0; i < 8; ++i) {
+        if (QQuickItem* row = findItem(QStringLiteral("typstSuggestion%1").arg(i), true)) {
+            labels << row->property("modelData").toMap().value("label").toString();
+        }
+    }
+    EXPECT_TRUE(labels.contains("knuth1984")) << labels.join(", ").toStdString();
+    EXPECT_TRUE(labels.contains("intro")) << labels.join(", ").toStdString();
+    type("knu");
+    key(Qt::Key_Return);
+    EXPECT_TRUE(text().contains("As said in @knuth1984")) << text().toStdString();
+}
+
+TEST_F(TypstRealUiTest, f12GoesToTheDefinitionInAnotherFile) {
+    writeFile(file.parent_path() / "lib.typ", "// Helpers\n\n#let greet(name) = [Hello #name]\n");
+    writeFile(file, "#import \"lib.typ\": greet\n#greet(\"you\")\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 30000));
+    TypstDocument* main = document();
+    area()->forceActiveFocus();
+    setCursor(static_cast<int>(text().lastIndexOf("greet") + 2));
+    key(Qt::Key_F12);
+    ASSERT_TRUE(until([&] { return document() != main && document()->ownFile().filename() == "lib.typ"; }, 10000));
+    EXPECT_TRUE(until([&] { return text().left(cursor()).count(u'\n') == 2; })) << "at its line";
+}
+
+TEST_F(TypstUiTest, theButtonsWriteHeadingsListsAndTables) {
+    writeFile(file, "Intro\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    area()->forceActiveFocus();
+    setCursor(2);
+    click(findItem("typstHeading", true));
+    EXPECT_EQ(text(), "= Intro\n");
+    click(findItem("typstHeading", true));
+    EXPECT_EQ(text(), "== Intro\n");
+    click(findItem("typstBullets", true));
+    EXPECT_EQ(text(), "- == Intro\n") << "(a list item may be anything)";
+    key(Qt::Key_Z, Qt::ControlModifier);
+    setCursor(static_cast<int>(text().size()));
+    click(findItem("typstTable", true));
+    EXPECT_TRUE(text().contains("#table(\n  columns: 2,")) << text().toStdString();
+}
+
+TEST_F(TypstUiTest, aPictureBecomesAFigureKeptInTheDocumentsFolder) {
+    writeFile(file, "Text\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    // A picture from elsewhere: copied into figures/
+    const fs::path elsewhere = fs::path(tmp.path().toStdString()) / "Downloads" / "My Photo.png";
+    fs::create_directories(elsewhere.parent_path());
+    QImage picture(20, 10, QImage::Format_RGB32);
+    picture.fill(Qt::red);
+    ASSERT_TRUE(picture.save(test::qstr(elsewhere)));
+    area()->forceActiveFocus();
+    setCursor(4);
+    typst().insertFigure(area()->property("textDocument").value<QQuickTextDocument*>(), 4, 4,
+                         QUrl::fromLocalFile(test::qstr(elsewhere)));
+    EXPECT_TRUE(fs::exists(file.parent_path() / "figures" / "My Photo.png"));
+    EXPECT_TRUE(text().contains("#figure(\n  image(\"/figures/My Photo.png\", width: 80%),\n  caption: [Caption],\n) <fig:my-photo>"))
+            << text().toStdString();
+    // A copied picture, pasted
+    QGuiApplication::clipboard()->setImage(picture);
+    setCursor(0);
+    key(Qt::Key_V, Qt::ControlModifier);
+    EXPECT_TRUE(text().startsWith("#figure(\n  image(\"/figures/pasted-")) << text().toStdString();
+    bool saved = false;
+    for (const auto& e: fs::directory_iterator(file.parent_path() / "figures")) {
+        saved = saved || e.path().filename().string().starts_with("pasted-");
+    }
+    EXPECT_TRUE(saved);
+    // A copied text is pasted as text
+    QGuiApplication::clipboard()->setText("plain words");
+    key(Qt::Key_V, Qt::ControlModifier);
+    EXPECT_TRUE(text().contains("plain words"));
 }

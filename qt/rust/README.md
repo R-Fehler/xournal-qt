@@ -27,6 +27,7 @@ name where the system looks. `xournal-qt` started from the build folder needs no
 | `src/ffi.rs` | the C API's side in Rust: checks what comes in, catches panics |
 | `src/engine.rs` | compiling a text: the folder it may read, fonts, limits, errors with their places, PDF |
 | `src/places.rs` | from a point of a page to the source and back |
+| `src/ide.rs` | writing help: suggestions, descriptions, definitions (Typst's `typst-ide`) |
 | `src/guard.rs` | what stops a document without an end, or one that wants all the memory |
 | `tests/documents.rs` | documents through the Rust side; `tests/c_api.rs`: through the C API |
 | `tests/documents/` | a report with a bit of everything (the UI tests open it too) |

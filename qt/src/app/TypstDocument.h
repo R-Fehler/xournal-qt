@@ -115,6 +115,18 @@ public:
     void setMain(const fs::path& main);
     /// This file alone again, not as a part of its main
     Q_INVOKABLE void compileAlone();
+
+    // Writing help (qt/docs/features/typst.md, "Writing help"): asked on a thread of its own, about the text as it is
+    // now, over the last pages there are. The answers come as signals; an answer to an older question is dropped.
+    /// What may be written at `position`: suggested. `asked`: Ctrl+Space (also where nothing was typed)
+    Q_INVOKABLE void suggest(int position, bool asked);
+    /// No suggestions wanted any more (the answer that is still to come is dropped)
+    Q_INVOKABLE void stopSuggesting();
+    /// What the thing at `position` is: described
+    Q_INVOKABLE void describe(int position);
+    /// To where the thing at `position` is defined: in this file the cursor goes there (cursorRequested, selected), in
+    /// another the window opens it at its line; nothing: definitionNotFound
+    Q_INVOKABLE void goToDefinition(int position);
     /// The text now (perhaps not saved)
     const QString& currentText() const { return text; }
     /// The files of its folder the last compilation read (absolute)
@@ -210,6 +222,14 @@ Q_SIGNALS:
     void pagesUpdated();
     /// The editor's cursor is to go there (the position in the text)
     void cursorRequested(int position);
+    /// Suggestions for `position` (suggest): they replace the text from `from` to it. Each item: label, apply (`${name}`
+    /// marks places to fill in), detail, kind ("function", "label", ...).
+    void suggested(int position, int from, const QVariantList& items);
+    /// What the thing at `position` is (describe); text "": nothing to say
+    void described(int position, const QString& text, bool code);
+    /// The selection `start` to `end` in this file (goToDefinition)
+    void selectionRequested(int start, int end);
+    void definitionNotFound();
     /// It is in a file that this one includes (from its folder; the line from 1, 0: unknown). `open`: go there.
     void placeInOtherFile(const QString& file, int line, bool open);
     /// The newest text has its answer
@@ -276,6 +296,10 @@ private:
     fs::path mainFile;
     bool alone = false;  ///< compileAlone()
     std::optional<typst::TypesetQueue::Done> last;
+    quint64 suggestAsked = 0, describeAsked = 0, definitionAsked = 0;
+    /// `work` on a thread of its own, its answer to `deliver` here if `number` is still `counter` then
+    template <class Work, class Deliver>
+    void help(quint64 TypstDocument::*counter, Work work, Deliver deliver);
     std::vector<QString> lastFiles;
     QStringList downloadable, others;
     QStringList dismissed;  ///< the list that "Not now" was said to

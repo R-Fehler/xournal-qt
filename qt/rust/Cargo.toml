@@ -17,12 +17,14 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = ["typst"]
 # Typst documents (qt/docs/features/typst.md)
-typst = ["dep:typst", "dep:typst-pdf", "dep:typst-layout", "dep:typst-kit", "dep:dirs", "dep:flate2", "dep:tar", "dep:toml"]
+typst = ["dep:typst", "dep:typst-ide", "dep:typst-pdf", "dep:typst-layout", "dep:typst-kit", "dep:dirs", "dep:flate2", "dep:tar", "dep:toml"]
 
 [dependencies]
 # Pinned exactly: Typst is before 1.0, a new version can change how a document looks
 typst = { version = "=0.15.1", optional = true }
 typst-pdf = { version = "=0.15.1", optional = true }
+# Writing help: completion, descriptions, definitions (src/ide.rs)
+typst-ide = { version = "=0.15.1", optional = true }
 typst-layout = { version = "=0.15.1", optional = true }
 typst-kit = { version = "=0.15.1", optional = true, default-features = false, features = ["embedded-fonts", "scan-fonts", "universe-packages"] }
 # Packages (qt/docs/features/typst.md, "Packages"): Typst's own folders, and the archives the app downloaded unpacked

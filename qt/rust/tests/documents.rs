@@ -839,3 +839,73 @@ fn places_of_an_included_file_go_both_ways() {
     // the document's own text is apart
     assert_eq!(document.spot_of(None, 2).unwrap().page, 0);
 }
+
+// --- writing help ---------------------------------------------------------------------------------------------------
+
+fn made(folder: &Path, text: &str) -> std::sync::Arc<xqt_rust::engine::Document> {
+    let mut made = compile(folder, text);
+    assert_eq!(made.status, Status::Ok, "{:?}", made.diagnostics);
+    std::sync::Arc::new(made.document.take().unwrap())
+}
+
+#[test]
+fn what_may_be_written_is_suggested() {
+    let folder = Folder::new();
+    let document = made(&folder.0, "Some text");
+    // the text as it is now, not as it was compiled
+    let typed = "Some text #hea";
+    let found = document.suggest(None, typed, typed.len(), false);
+    assert_eq!(found.from, typed.len() - 3, "it replaces what was typed of the name");
+    let heading = found.items.iter().find(|s| s.label == "heading").expect("heading");
+    assert_eq!(heading.kind, xqt_rust::ide::Kind::Function);
+    assert!(heading.apply.contains("${"), "a place to fill in: {}", heading.apply);
+    // after an opening bracket the parameters, when asked
+    let call = "#figure()";
+    let found = document.suggest(None, call, call.len() - 1, false);
+    assert!(found.items.iter().any(|s| s.kind == xqt_rust::ide::Kind::Parameter && s.label == "caption"), "{:?}", found.items.iter().map(|s| &s.label).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_keys_of_a_bibliography_and_labels_are_suggested_in_an_included_file_too() {
+    let folder = Folder::new();
+    folder.write(
+        "refs.bib",
+        "@article{knuth1984, title={Literate Programming}, author={Knuth, Donald}, year={1984}, journal={The Computer Journal}}\n",
+    );
+    let chapter = "= Intro <sec:intro>\nAs said in ";
+    folder.write("chapters/one.typ", chapter);
+    let document = made(&folder.0, "#include \"chapters/one.typ\"\n#bibliography(\"refs.bib\")");
+    let typed = format!("{chapter}@");
+    let found = document.suggest(Some("chapters/one.typ"), &typed, typed.len(), false);
+    let labels: Vec<&str> = found.items.iter().filter(|s| s.kind == xqt_rust::ide::Kind::Label).map(|s| s.label.as_str()).collect();
+    assert!(labels.contains(&"knuth1984"), "{labels:?}");
+    assert!(labels.contains(&"sec:intro"), "{labels:?}");
+}
+
+#[test]
+fn a_definition_is_found_in_another_file() {
+    let folder = Folder::new();
+    let library = "#let greet(name) = [Hello #name]\n";
+    folder.write("lib.typ", library);
+    let text = "#import \"lib.typ\": greet\n#greet(\"you\")";
+    let document = made(&folder.0, text);
+    let at = text.rfind("greet").unwrap() + 2;
+    let defined = document.definition(None, text, at).expect("where greet is defined");
+    assert_eq!(defined.file.as_deref(), Some("lib.typ"));
+    assert_eq!(&library[defined.start..defined.end], "greet", "{defined:?}");
+    // and Typst's own functions have no file
+    let text2 = "#heading[x]";
+    assert_eq!(document.definition(None, text2, 3), None);
+}
+
+#[test]
+fn the_thing_under_the_cursor_is_described() {
+    let folder = Folder::new();
+    let text = "#let size = 12pt\n#text(size: size)[x]";
+    let document = made(&folder.0, text);
+    let (said, _) = document.describe(None, text, text.find("text(").unwrap() + 1).expect("text is described");
+    assert!(!said.is_empty());
+    // on a thread of the engine, in time
+    let answer = document.ask(Duration::from_secs(10), |d| d.suggest(None, "#te", 3, true).items.len());
+    assert!(answer.unwrap_or(0) > 0);
+}

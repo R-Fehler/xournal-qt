@@ -1,7 +1,11 @@
 #include "TypstControl.h"
 
+#include <QClipboard>
 #include <QFile>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QTextBlock>
+#include <QGuiApplication>
 #include <QRegularExpression>
 #include <QTextDocument>
 #include <algorithm>
@@ -18,6 +22,7 @@
 #include "shell/TabManager.h"
 #include "typst/RustTypesetter.h"
 #include "typst/SourceEdit.h"
+#include "typst/TypstFigures.h"
 
 #include "AppServices.h"
 #include "CanvasView.h"
@@ -366,7 +371,77 @@ QVariantMap TypstControl::edit(QQuickTextDocument* editor, int anchor, int caret
         now = typst::edit::surround(*d, s, QStringLiteral("`"));
     } else if (action == QLatin1String("formula")) {
         now = typst::edit::surround(*d, s, QStringLiteral("$"));
+    } else if (action == QLatin1String("heading")) {
+        now = typst::edit::heading(*d, s);
+    } else if (action == QLatin1String("bulletList")) {
+        now = typst::edit::toggleList(*d, s, QStringLiteral("- "));
+    } else if (action == QLatin1String("numberedList")) {
+        now = typst::edit::toggleList(*d, s, QStringLiteral("+ "));
+    } else if (action == QLatin1String("table")) {
+        const int at = std::max(s.anchor, s.caret);
+        now = typst::edit::insertSnippet(*d, at, at, onOwnLine(*d, at,
+                QStringLiteral("#table(\n  columns: 2,\n  [${Header}], [Header],\n  [Cell], [Cell],\n)\n")));
+    } else if (action == QLatin1String("reference")) {
+        const int from = std::min(s.anchor, s.caret), to = std::max(s.anchor, s.caret);
+        now = typst::edit::insertSnippet(*d, from, to, QStringLiteral("@"));
     }
+    return {{"anchor", now.anchor}, {"caret", now.caret}};
+}
+
+QString TypstControl::onOwnLine(const QTextDocument& d, int at, const QString& snippet) {
+    // (a block of its own: a line before it if the cursor is not at the start of one)
+    const QTextBlock b = d.findBlock(at);
+    return at > b.position() && !b.text().left(at - b.position()).trimmed().isEmpty() ? u'\n' + snippet : snippet;
+}
+
+QVariantMap TypstControl::applySuggestion(QQuickTextDocument* editor, int from, int to, const QString& apply) const {
+    QTextDocument* d = editor ? editor->textDocument() : nullptr;
+    if (!d || from < 0) {
+        return {};
+    }
+    const typst::edit::Selection now = typst::edit::insertSnippet(*d, from, to, apply);
+    return {{"anchor", now.anchor}, {"caret", now.caret}};
+}
+
+QVariantMap TypstControl::insertFigure(QQuickTextDocument* editor, int anchor, int caret, const QUrl& picture) {
+    QTextDocument* d = editor ? editor->textDocument() : nullptr;
+    TypstDocument* typst = current();
+    if (!d || !typst || typst->folder().empty()) {
+        return {};
+    }
+    QString error;
+    const auto name = typst::figures::keep(typst->folder(), localPathOf(picture).toStdString(), error);
+    if (!name) {
+        Q_EMIT message({}, error, true);
+        return {};
+    }
+    const int at = std::max(anchor, caret);
+    const typst::edit::Selection now =
+            typst::edit::insertSnippet(*d, at, at, onOwnLine(*d, at, typst::figures::figureOf(*name)));
+    return {{"anchor", now.anchor}, {"caret", now.caret}};
+}
+
+QVariantMap TypstControl::pasteFigures(QQuickTextDocument* editor, int anchor, int caret) {
+    QTextDocument* d = editor ? editor->textDocument() : nullptr;
+    TypstDocument* typst = current();
+    if (!d || !typst || typst->folder().empty()) {
+        return {};
+    }
+    QString error;
+    const auto names = typst::figures::pasted(typst->folder(), QGuiApplication::clipboard()->mimeData(), error);
+    if (!names) {
+        Q_EMIT message({}, error, true);
+        return {{"anchor", anchor}, {"caret", caret}};  // (taken: not pasted as text either)
+    }
+    if (names->empty()) {
+        return {};
+    }
+    QString snippet;
+    for (const QString& n: *names) {
+        snippet += typst::figures::figureOf(n);
+    }
+    const int from = std::min(anchor, caret), to = std::max(anchor, caret);
+    const typst::edit::Selection now = typst::edit::insertSnippet(*d, from, to, onOwnLine(*d, from, snippet));
     return {{"anchor", now.anchor}, {"caret", now.caret}};
 }
 

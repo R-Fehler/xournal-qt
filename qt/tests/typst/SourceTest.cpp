@@ -172,6 +172,31 @@ TEST_F(SourceEditTest, commentsAndBack) {
     EXPECT_EQ(shown(edit::toggleComment(doc, set("// one|"))), "one|");
 }
 
+TEST_F(SourceEditTest, headingsGoDeeperAndBackToText) {
+    EXPECT_EQ(shown(edit::heading(doc, set("Intro|"))), "= Intro|");
+    EXPECT_EQ(shown(edit::heading(doc, set("= Intro|"))), "== Intro|");
+    EXPECT_EQ(shown(edit::heading(doc, set("=== Intro|"))), "Intro|");
+}
+
+TEST_F(SourceEditTest, listsAndBack) {
+    EXPECT_EQ(shown(edit::toggleList(doc, set("<one\n\ntwo|"), "- ")), "- <one\n\n- two|");
+    EXPECT_EQ(shown(edit::toggleList(doc, set("<- one\n- two|"), "- ")), "<one\ntwo|");
+    EXPECT_EQ(shown(edit::toggleList(doc, set("- one|"), "+ ")), "+ one|") << "the other kind of list";
+}
+
+TEST_F(SourceEditTest, aSnippetSelectsItsFirstPlaceToFillIn) {
+    set("Text #hea| more");
+    EXPECT_EQ(shown(edit::insertSnippet(doc, 6, 9, "heading[${body}]")), "Text #heading[<body|] more");
+    doc.undo();  // (one step)
+    EXPECT_EQ(doc.toPlainText(), "Text #hea more");
+    set("  x|");
+    EXPECT_EQ(shown(edit::insertSnippet(doc, 3, 3, "#figure(\n  image(\"${}\"),\n)")),
+              "  x#figure(\n    image(\"|\"),\n  )")
+            << "its lines as far in as the line, the cursor where there is nothing to fill in";
+    set("|");
+    EXPECT_EQ(shown(edit::insertSnippet(doc, 0, 0, "@key")), "@key|");
+}
+
 TEST_F(SourceEditTest, theTextKeepsItsNoBreakSpaces) {
     doc.setPlainText(QStringLiteral("a\u00a0b\nc"));
     EXPECT_EQ(edit::textOf(doc), QStringLiteral("a\u00a0b\nc"));

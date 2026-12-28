@@ -80,6 +80,80 @@ public:
                                              mainName);
     }
 
+    Suggestions suggest(const QString& text, qsizetype position, bool asked, int limitMs) const override {
+        Suggestions out;
+        if (!f.suggest) {
+            return out;
+        }
+        const Utf8Places now(text);
+        const QByteArray utf8 = text.toUtf8();
+        uint64_t from = 0;
+        char* found = f.suggest(document, fileArg(), fileSize(), utf8.constData(), static_cast<size_t>(utf8.size()),
+                                static_cast<uint64_t>(now.byteOf(position)), asked ? 1 : 0, limit(limitMs), &from);
+        if (!found) {
+            return out;
+        }
+        const QString all = QString::fromUtf8(found);
+        f.stringFree(found);
+        out.from = now.positionOf(static_cast<qsizetype>(from));
+        for (const QString& record: all.split(QChar(0x1e), Qt::SkipEmptyParts)) {
+            const QStringList fields = record.split(QChar(0x1f));
+            if (fields.size() != 4) {
+                continue;
+            }
+            Suggestion s;
+            s.kind = static_cast<Suggestion::Kind>(std::clamp(fields[0].toInt(), 0, static_cast<int>(Suggestion::Symbol)));
+            s.label = fields[1];
+            s.apply = fields[2];
+            s.detail = fields[3];
+            out.items.push_back(std::move(s));
+        }
+        return out;
+    }
+    std::optional<Description> describe(const QString& text, qsizetype position, int limitMs) const override {
+        if (!f.describe) {
+            return std::nullopt;
+        }
+        const Utf8Places now(text);
+        const QByteArray utf8 = text.toUtf8();
+        int32_t code = 0;
+        char* said = f.describe(document, fileArg(), fileSize(), utf8.constData(), static_cast<size_t>(utf8.size()),
+                                static_cast<uint64_t>(now.byteOf(position)), limit(limitMs), &code);
+        if (!said) {
+            return std::nullopt;
+        }
+        Description d{QString::fromUtf8(said), code != 0};
+        f.stringFree(said);
+        return d;
+    }
+    std::optional<Definition> definition(const QString& text, qsizetype position, int limitMs) const override {
+        if (!f.definition) {
+            return std::nullopt;
+        }
+        const Utf8Places now(text);
+        const QByteArray utf8 = text.toUtf8();
+        char* file = nullptr;
+        uint64_t start = 0, end = 0;
+        if (!f.definition(document, fileArg(), fileSize(), utf8.constData(), static_cast<size_t>(utf8.size()),
+                          static_cast<uint64_t>(now.byteOf(position)), limit(limitMs), &file, &start, &end)) {
+            return std::nullopt;
+        }
+        Definition d;
+        d.file = file ? QString::fromUtf8(file) : QString();
+        if (file) {
+            f.stringFree(file);
+        }
+        if (start != 0 || end != 0) {
+            d.startByte = static_cast<qint64>(start);
+            d.endByte = static_cast<qint64>(end);
+        }
+        if (d.file == current && d.startByte >= 0) {
+            d.start = now.positionOf(d.startByte);
+            d.end = now.positionOf(d.endByte);
+        }
+        return d;
+    }
+
     std::optional<SourcePlace> sourceAt(int page, QPointF at) const override {
         xqt_typst_place found{};
         if (page < 0 || !f.placeAt(document, static_cast<uint32_t>(page), at.x(), at.y(), &found)) {
@@ -127,6 +201,9 @@ private:
     std::shared_ptr<xqt_typst_document> handle;  ///< (shared by those of the other files)
     xqt_typst_document* document;
     std::shared_ptr<const Utf8Places> places;  ///< of the file asked for
+    const char* fileArg() const { return current.isEmpty() ? nullptr : currentUtf8.constData(); }
+    size_t fileSize() const { return static_cast<size_t>(currentUtf8.size()); }
+    static uint32_t limit(int ms) { return static_cast<uint32_t>(std::max(ms, 1)); }
     fs::path folder;
     QString current;  ///< "": the document itself
     QByteArray currentUtf8;

@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define XQT_RUST_ABI_VERSION 3
+#define XQT_RUST_ABI_VERSION 4
 
 uint32_t xqt_rust_abi_version(void);
 
@@ -122,6 +122,27 @@ int32_t xqt_typst_spot_of(const xqt_typst_document* document, const char* file, 
 /* The document as PDF, tagged: with the structure that screen readers use. NULL and *error (free it with
  * xqt_rust_string_free) if it fails; free it with xqt_rust_bytes_free. */
 uint8_t* xqt_typst_document_pdf(const xqt_typst_document* document, int32_t tagged, size_t* size, char** error);
+
+/* Writing help (qt/docs/features/typst.md, "Writing help"), over the document with one of its files as an editor has it
+ * now: `file` (from the document's folder; NULL: the document itself) with the text `source`. Each waits at most
+ * limit_ms for a thread of the engine, under its memory limit; any thread may ask. */
+/* What may be written at byte `cursor` (asked: Ctrl+Space, not only typed). NULL: nothing (or not in time). Else the
+ * suggestions, which replace the text from byte *from to the cursor: one per record (0x1e between them), with four
+ * fields (0x1f between them): the kind (0 syntax, 1 function, 2 type, 3 parameter, 4 constant, 5 path, 6 package,
+ * 7 label or key of a bibliography, 8 font, 9 symbol), what is shown, what is written (`${name}` marks a place to fill
+ * in) and a line about it. Free it with xqt_rust_string_free. */
+char* xqt_typst_suggest(const xqt_typst_document* document, const char* file, size_t file_size, const char* source,
+                        size_t source_size, uint64_t cursor, int32_t asked, uint32_t limit_ms, uint64_t* from);
+/* What the thing at byte `cursor` is; NULL: nothing to say. *code 1: it is Typst code, 0: a text. Free it with
+ * xqt_rust_string_free. */
+char* xqt_typst_describe(const xqt_typst_document* document, const char* file, size_t file_size, const char* source,
+                         size_t source_size, uint64_t cursor, uint32_t limit_ms, int32_t* code);
+/* Where the thing at byte `cursor` is defined; 0: not in a file (Typst's own, or nothing). *file: from the document's
+ * folder (free it with xqt_rust_string_free), NULL: the document itself; *start and *end bytes there (0, 0: the whole
+ * file, as of an #include). */
+int32_t xqt_typst_definition(const xqt_typst_document* document, const char* file, size_t file_size,
+                             const char* source, size_t source_size, uint64_t cursor, uint32_t limit_ms,
+                             char** out_file, uint64_t* start, uint64_t* end);
 
 /* Unpack the archive of a package, downloaded by the app, where the next compilation finds it. `spec` is
  * "@namespace/name:1.2.3", and the archive's typst.toml must name that. `from_repository` 0: a package of Typst Universe

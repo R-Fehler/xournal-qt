@@ -35,5 +35,13 @@ Selection newLine(QTextDocument& document, Selection selection);
 Selection surround(QTextDocument& document, Selection selection, const QString& sign);
 /// The lines as comments ("// "), or no comments any more if all of them are.
 Selection toggleComment(QTextDocument& document, Selection selection);
+/// The lines as headings, one level deeper each time ("= " to "=== "), then plain again.
+Selection heading(QTextDocument& document, Selection selection);
+/// The lines as items of a list with `mark` ("- " or "+ "), or plain again if all of them are.
+Selection toggleList(QTextDocument& document, Selection selection, const QString& mark);
+/// `snippet` in place of the text from `from` to `to`: `${name}` in it marks a place to fill in, written as `name`. The
+/// first such place is selected after it (or the cursor is there if it has no name); without one the cursor is at the
+/// end. Its lines after the first are as far in as the line it goes into.
+Selection insertSnippet(QTextDocument& document, int from, int to, const QString& snippet);
 
 }  // namespace xqt::typst::edit

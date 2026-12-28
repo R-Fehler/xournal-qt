@@ -25,10 +25,43 @@ line of the cursor tinted, and long lines wrapped.
 - **Keys**: Tab and Shift+Tab indent (the selected lines; two spaces), Enter keeps the indent and goes on with a list's
   `-`, `+` (an empty item ends the list), Ctrl+B `*…*`, Ctrl+I `_…_`, Ctrl+/ a comment. Undo and redo: the window's keys
   and buttons, step by step; each open file has its own history until its tab closes.
-- **The row above the text** has the same for a finger, with code (`` `…` ``) and a formula (`$…$`). On a phone it is
-  right above the on-screen keyboard while that is open.
+- **The row above the text** has the same for a finger: a heading (`=`, again: a level deeper, then plain text), bold,
+  italic, a list (`- `) and a numbered list (`+ `) (again: plain lines), a formula (`$…$`), a reference or citation (`@`,
+  with the labels and keys to choose from), a picture as a figure, a table, code (`` `…` ``), a comment and the indent. On
+  a phone it is right above the on-screen keyboard while that is open.
 - **Find and replace** (Ctrl+F, Ctrl+H) work on the source, as for a `.md`: match case, whole words, regular expressions,
   "Replace all" as one step. The hits are marked in the pages too.
+
+## Writing help
+Typst's own `typst-ide` answers, in the app, over the last pages that were made, with the text as it is now (all of it
+takes less than a millisecond in a thesis of 150 pages; each question may take at most 2 s, on a thread of its own).
+- **Suggestions while typing**, after `#` and the name after it, after `@`, after `.` in code and after `(` and `, ` in a
+  call (its parameters, also while its bracket is not closed yet), and with **Ctrl+Space** anywhere. Up and Down choose,
+  Enter or Tab takes one, Escape or a click elsewhere closes them; a tap takes one. A function comes with its brackets and
+  the first place to fill in selected. Those that begin with what was typed come first.
+- **After `@`: the labels of the document and the keys of its bibliography** (`#bibliography("refs.bib")`), also in an
+  included file.
+- **What a thing is**: the mouse resting on it for a moment shows its description (a function's documentation, a value, a
+  label's text).
+- **Where it is defined**: F12 at the cursor or Ctrl+click: in the same file the cursor goes there, in another file of the
+  document that file opens at its line. Typst's own functions have no file ("Defined in Typst itself").
+- (Not yet: finding all uses, renaming, an outline of the headings, formatting. Tinymist, which VS Code uses, has them; it
+  would come as a program of its own that the app talks to, in place of these questions, see "Decisions" 7.)
+
+## Figures
+- **The picture button** asks for a picture (PNG, JPEG, GIF, SVG, WebP, PDF). One from outside the document's folder is
+  copied into its `figures` folder (another name if that one is taken: "-2"); one in the folder stays where it is. Written
+  at the cursor, on a line of its own:
+  ```typst
+  #figure(
+    image("/figures/photo.png", width: 80%),
+    caption: [Caption],
+  ) <fig:photo>
+  ```
+  with "Caption" selected. The path is from the document's folder, so it works in included files too; `@fig:photo`
+  refers to it.
+- **Paste (Ctrl+V)**: a copied picture (a screenshot, from a browser) is saved as `figures/pasted-<date>-<time>.png` and
+  written as a figure; copied picture files are copied as above. A copied text is pasted as text.
 
 ## The pages
 - They are made again **250 ms after the last key**, off the UI thread, always of the newest text. Files the document
@@ -160,7 +193,8 @@ screen; 250 ms of it are the pause:
 
 ## Limits of this version
 - Linux only, and the packages do not bring the library.
-- No completion while typing, no help on a function under the cursor.
+- No finding of all uses, renaming or formatting ("Writing help"). On a phone and a tablet, no description of a thing (it
+  comes with the mouse) and no way to its definition (F12, Ctrl+click).
 - No ink or notes on the pages (export the PDF and write on that).
 - A card shows the first lines of the source, not the first page.
 - A tab undocked into its own window loses its undo history (the text stays).
@@ -188,3 +222,9 @@ screen; 250 ms of it are the pause:
 5. **Where the keys are after a click on the pages**: as now (in the source only if they were there), or always in the
    source.
 6. **The pause of 250 ms**: for short documents 100 ms would do.
+7. **Tinymist later?** The writing help is `typst-ide` in the app: it uses the app's own way to read files and packages
+   (asked before downloading), works on phones, and adds one crate of the same Typst version. Tinymist (the VS Code
+   extension's server) has more (uses, renaming, outline, formatting, more exact suggestions), but it reads files and
+   downloads packages its own way and is a program of its own that talks the language server protocol: a second Typst in
+   the app, not possible on phones. The app's questions (`Typeset::suggest`, `describe`, `definition`) are where a client of
+   it would answer instead; the editor stays as it is. Proposed: only if finding uses and renaming are missed.

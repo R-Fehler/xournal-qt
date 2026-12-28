@@ -565,6 +565,37 @@ impl Snapshot {
     pub fn main_source(&self) -> &Source {
         &self.main
     }
+    /// The files of the document's folder and those in it that a document may name (for the completion of paths)
+    pub(crate) fn project_files(&self) -> Vec<FileId> {
+        const MAX: usize = 2000;
+        let Some(root) = self.root.as_deref() else { return Vec::new() };
+        let mut found = Vec::new();
+        let mut folders = vec![root.to_path_buf()];
+        while let Some(folder) = folders.pop() {
+            let Ok(entries) = fs::read_dir(&folder) else { continue };
+            for entry in entries.flatten() {
+                if found.len() >= MAX {
+                    return found;
+                }
+                let path = entry.path();
+                let name = entry.file_name();
+                if name.to_string_lossy().starts_with('.') {
+                    continue;
+                }
+                let Ok(kind) = entry.file_type() else { continue };
+                if kind.is_dir() {
+                    folders.push(path);
+                } else if kind.is_file() {
+                    let Ok(relative) = path.strip_prefix(root) else { continue };
+                    let Some(relative) = relative.to_str() else { continue };
+                    if let Ok(vpath) = VirtualPath::new(relative.replace('\\', "/")) {
+                        found.push(FileId::new(RootedPath::new(VirtualRoot::Project, vpath)));
+                    }
+                }
+            }
+        }
+        found
+    }
 }
 
 impl World for Snapshot {
@@ -638,6 +669,8 @@ fn civil_from_days(days: i64) -> (i32, u8, u8) {
 pub struct Document {
     pages: PagedDocument,
     world: Arc<Snapshot>,
+    /// The engine's threads, for questions about it (`ask`); they stay with it
+    pool: Arc<ThreadPool>,
     /// Where each piece of the source is on the pages
     index: Vec<Entry>,
 }
@@ -653,6 +686,29 @@ pub struct Page {
 impl Document {
     pub fn control(&self) -> &'static Control {
         self.world.control()
+    }
+    pub(crate) fn world(&self) -> &Snapshot {
+        &self.world
+    }
+    pub(crate) fn paged(&self) -> &PagedDocument {
+        &self.pages
+    }
+    /// `f` on a thread of the engine (under its memory limit), waited for at most `limit`: `None` after that, or when
+    /// the engine is stopped. (A question that does not end is left to end on its own, at the lowest priority.)
+    pub fn ask<T: Send + 'static>(self: &Arc<Self>, limit: Duration, f: impl FnOnce(&Document) -> T + Send + 'static) -> Option<T> {
+        if self.control().stopped() {
+            return None;
+        }
+        let (done, result) = channel();
+        let me = self.clone();
+        self.pool.spawn(move || {
+            let answer = catch_unwind(AssertUnwindSafe(|| f(&me)));
+            let _ = done.send(answer);
+        });
+        match result.recv_timeout(limit) {
+            Ok(Ok(answer)) => Some(answer),
+            _ => None,
+        }
     }
     pub fn pages(&self) -> Vec<Page> {
         let page = |p: &typst_layout::Page| Page {
@@ -751,7 +807,7 @@ fn diagnostic(world: &Snapshot, d: &SourceDiagnostic) -> Diagnostic {
 }
 
 /// Compiles on the calling thread.
-fn compile(world: Arc<Snapshot>) -> Outcome {
+fn compile(world: Arc<Snapshot>, pool: Arc<ThreadPool>) -> Outcome {
     let compiled = typst::compile::<PagedDocument>(&*world);
     let mut diagnostics: Vec<Diagnostic> = Vec::new();
     let outcome = |status, document, pdf, mut found: Vec<Diagnostic>| {
@@ -792,6 +848,7 @@ fn compile(world: Arc<Snapshot>) -> Outcome {
                 let index = places::index(&pages, &world);
                 let document = Document {
                     pages,
+                    pool: pool.clone(),
                     world: world.clone(),
                     index,
                 };
@@ -818,7 +875,7 @@ pub fn abandoned() -> usize {
 pub struct Engine {
     config: Config,
     control: &'static Control,
-    pool: ThreadPool,
+    pool: Arc<ThreadPool>,
     library: Arc<LazyHash<Library>>,
     cache: Arc<Mutex<FileCache>>,
     main: Mutex<Option<Source>>,
@@ -884,7 +941,7 @@ impl Engine {
         Ok(Self {
             config,
             control,
-            pool,
+            pool: Arc::new(pool),
             library: Arc::new(LazyHash::new(Library::default())),
             cache: Arc::default(),
             main: Mutex::new(None),
@@ -1003,9 +1060,10 @@ impl Engine {
         let state = Arc::new(AtomicU8::new(RUNNING));
         let theirs = state.clone();
         let control = self.control;
+        let pool = self.pool.clone();
         self.pool.spawn(move || {
             let outcome = catch_unwind(AssertUnwindSafe(|| {
-                let outcome = compile(world);
+                let outcome = compile(world, pool);
                 // What the last three compilations did not use goes (kept longer it is no faster, and each key in 100
                 // pages leaves 33 MB); more of it when it takes much of what is allowed
                 typst::comemo::evict(if control.fullness() > 0.25 { 1 } else { 3 });
