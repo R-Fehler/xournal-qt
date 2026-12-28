@@ -22,7 +22,7 @@ FocusScope {
     property real bottomSpace: 0
     /// A phone class: the filters scroll sideways in one row, the rows are taller
     readonly property bool phone: win.adaptive.phoneLayout
-    readonly property int rowHeight: phone ? 52 : 44
+    readonly property int rowHeight: phone ? 52 : 40
 
     Binding { target: view.todos; property: "active"; value: view.shown }
     Binding { target: app.todoLists; property: "active"; value: view.shown }
@@ -272,9 +272,11 @@ FocusScope {
                 required property var model
                 objectName: "todoRow"
                 width: list.width
-                implicitHeight: Math.max(view.rowHeight, rowContent.implicitHeight + 8)
-                leftPadding: 4
+                implicitHeight: Math.max(view.rowHeight, rowContent.implicitHeight + 4)
+                leftPadding: 0
                 rightPadding: 8
+                topPadding: 0
+                bottomPadding: 0
                 Accessible.name: model.text
                 onClicked: app.openTodo(model.path, model.rawText, model.occurrence, model.page)
                 onPressAndHold: rowMenu.openMenu()
@@ -306,10 +308,13 @@ FocusScope {
                 }
                 contentItem: RowLayout {
                     id: rowContent
-                    spacing: 6
+                    spacing: 2
                     CheckBox {
                         id: check
                         objectName: "todoCheck"
+                        // (as in the lists above: TodoLists.qml)
+                        Layout.preferredHeight: win.adaptive.touchProfile ? 48 : 36
+                        padding: win.adaptive.touchProfile ? 6 : 2
                         checked: row.model.done
                         enabled: !win.modes.readOnlyOn
                         // (the document is changed; the list follows the index)

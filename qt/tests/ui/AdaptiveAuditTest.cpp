@@ -248,6 +248,10 @@ void AdaptiveAuditTest::walk() {
         if (wanted(name)) {
             QMetaObject::invokeMethod(inLibrarySidebar(section), "clicked");
             shot(name);
+            if (auto* list = findItem("todosList"); list && name == std::string("todos")) {
+                QMetaObject::invokeMethod(list, "positionViewAtEnd");
+                shot("todosInDocuments");
+            }
         }
     }
     if (auto* home = findItem("homeView"); home && wanted("bookmarks")) {
