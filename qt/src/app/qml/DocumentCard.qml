@@ -34,7 +34,7 @@ Item {
     property int itemCount: 0
     property bool hasPdf: false
     property bool hasXopp: false
-    /// "notes", "pdf", "md", "image", "text", "other" (a PDF or an image with its .xopp: "pdf" / "image" and hasXopp)
+    /// "notes", "pdf", "md", "image", "typst", "text", "other" (a PDF or an image with its .xopp: "pdf" / "image" and hasXopp)
     property string kind
     /// A document whose file is a PDF: what the PDF is (the library index knows it): "plain", "notes" (a PDF with
     /// notes), "text" (a PDF text document), "archive", "archive-text"; "" while not known
@@ -49,7 +49,7 @@ Item {
     property string fileIcon
     /// A text or other file: its extension in capitals ("DOCX"; "" without one)
     readonly property string extension: {
-        if (kind !== "other" && kind !== "text") return ""
+        if (kind !== "other" && kind !== "text" && kind !== "typst") return ""
         const dot = name.lastIndexOf(".")
         return dot > 0 && name.length - dot <= 6 ? name.substring(dot + 1).toUpperCase() : ""
     }
@@ -104,7 +104,7 @@ Item {
     signal renameAccepted(string name)
     /// A text or other file: the extension of its name stays as it is when it is renamed in place
     readonly property string nameExtension: {
-        if (isFolder || (kind !== "other" && kind !== "text")) return ""
+        if (isFolder || (kind !== "other" && kind !== "text" && kind !== "typst")) return ""
         const dot = name.lastIndexOf(".")
         return dot > 0 ? name.substring(dot) : ""
     }
@@ -232,6 +232,7 @@ Item {
                     readonly property string label: isPdf ? (card.pdfArchive ? qsTr("PDF/A") : qsTr("PDF"))
                                                     : card.kind === "md" ? qsTr("MD")
                                                     : card.kind === "image" ? qsTr("IMG")
+                                                    : card.kind === "typst" ? qsTr("TYP")
                                                     : card.kind === "text" ? (card.extension !== "" ? card.extension : qsTr("TXT"))
                                                     : card.kind === "other" ? card.extension : ""
                     /// What the badge stands for, in words (its tooltip and accessible name)
@@ -242,6 +243,7 @@ Item {
                                  : card.hasXopp ? qsTr("PDF with notes (its .xopp next to it)") : qsTr("PDF"))
                         : card.kind === "md" ? qsTr("Markdown file")
                         : card.kind === "image" ? (card.hasXopp ? qsTr("Image with notes") : qsTr("Image"))
+                        : card.kind === "typst" ? qsTr("Typst file")
                         : card.kind === "text" ? qsTr("Text file")
                         : label
                     visible: !card.isFolder && label !== ""
@@ -250,6 +252,7 @@ Item {
                     anchors.margins: 6
                     radius: 4
                     color: card.kind === "md" ? "#455a64" : card.kind === "image" ? "#00897b"
+                           : card.kind === "typst" ? "#00838f"
                            : card.kind === "text" ? "#6d4c41" : card.kind === "other" ? "#5f6368"
                            : isPdf && card.pdfText ? "#1565c0" : "#d93025"
                     width: pdfLabel.implicitWidth + 8

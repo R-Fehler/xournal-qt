@@ -147,6 +147,14 @@ Flickable {
                     enabled: app.library.available
                     onTriggered: { libraryDialogs.textFileDialog.extension = app.newTextAsPdf ? ".pdf" : ".md"; libraryDialogs.textFileDialog.open() }
                 }
+                // A Typst document (qt/docs/features/typst.md)
+                AdaptiveMenuItem {
+                    objectName: "newTypstItem"
+                    text: qsTr("New Typst document…")
+                    icon.source: app.iconUrl("xqt-file-code")
+                    enabled: app.library.available
+                    onTriggered: { libraryDialogs.textFileDialog.extension = ".typ"; libraryDialogs.textFileDialog.open() }
+                }
                 AdaptiveMenuItem {
                     objectName: "newTextItem"
                     text: qsTr("New text file…")

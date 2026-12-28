@@ -12,12 +12,11 @@
 #include "session/FileIo.h"
 
 #include "DocumentFiles.h"
+#include "Paths.h"
 
 namespace xqt {
 
 namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-
 const QByteArray MAGIC("XQPK");
 constexpr char COMPRESSED = 1;
 constexpr int HEADER = 6;  // magic, format, flags

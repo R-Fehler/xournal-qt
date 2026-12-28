@@ -246,29 +246,37 @@ TEST(MdHtml, drawnSizesAndColours) {
     EXPECT_NEAR(lay("<span style=\"font-size:300%\">big</span>").height, big.height, 0.5);  // (12 pt text)
     // A subscript is smaller than the text
     EXPECT_LT(itemOf(lay("a<sub>mmmm</sub>"), "ammmm")->width, itemOf(lay("ammmm"), "ammmm")->width - 5);
-    // The same words in another colour are not taken from the cache
+    // The same words in another colour are not taken from the cache. Drawn on white: red ink leaves the red channel
+    // full, also at the edges of letters drawn with sub-pixels (a desktop's font settings), black ink takes it away
     const auto ink = [](const Layout& l) {
-        cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 100, 40);
+        cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 100, 40);
         cairo_t* cr = cairo_create(s);
+        cairo_set_source_rgb(cr, 1, 1, 1);
+        cairo_paint(cr);
         draw(cr, l);
         cairo_destroy(cr);
         cairo_surface_flush(s);
         const unsigned char* d = cairo_image_surface_get_data(s);
+        const int stride = cairo_image_surface_get_stride(s);
         int red = 0;
-        int other = 0;
-        for (int i = 0; i < 100 * 40; ++i) {
-            const unsigned char* p = d + 4 * i;
-            if (p[3] > 200) {
-                (p[2] > 150 && p[1] < 60 ? red : other) += 1;
+        int dark = 0;
+        for (int y = 0; y < 40; ++y) {
+            for (int x = 0; x < 100; ++x) {
+                const unsigned char* p = d + y * stride + 4 * x;  // (blue, green, red)
+                if (p[2] < 200) {
+                    ++dark;
+                } else if (p[1] < 100) {
+                    ++red;
+                }
             }
         }
         cairo_surface_destroy(s);
-        return std::pair{red, other};
+        return std::pair{red, dark};
     };
     const auto red = ink(lay("<span style=\"color:#f00\">word</span>"));
     EXPECT_GT(red.first, 10);
     EXPECT_EQ(red.second, 0);
-    EXPECT_EQ(ink(lay("<span style=\"color:#000\">word</span>")).first, 0);
+    EXPECT_GT(ink(lay("<span style=\"color:#000\">word</span>")).second, 10);
 }
 
 // The block with the cursor shows its source exactly, the text in it formatted

@@ -83,6 +83,16 @@ bool CanvasActions::readingOnly() const {
     return (rules.readingOnly && rules.readingOnly()) || (shown && shown->getSession().isReadOnly());
 }
 
+bool CanvasActions::refuses() const {
+    if (!readingOnly()) {
+        return false;
+    }
+    if (rules.refused) {
+        rules.refused();
+    }
+    return true;
+}
+
 bool CanvasActions::pagesFixed() const {
     const DocumentSession* s = shown ? &shown->getSession() : nullptr;
     return s && s->textFile() && !s->hasFilePath();
@@ -125,8 +135,8 @@ void CanvasActions::setSelectingMore(bool on) {
 int CanvasActions::selectedCount() const { return shown ? shown->selectedCount() : 0; }
 bool CanvasActions::canGroup() const { return shown && !readingOnly() && shown->groupState().canGroup; }
 bool CanvasActions::canUngroup() const { return shown && !readingOnly() && shown->groupState().canUngroup; }
-bool CanvasActions::groupSelection() { return shown && !readingOnly() && shown->groupSelection(); }
-bool CanvasActions::ungroupSelection() { return shown && !readingOnly() && shown->ungroupSelection(); }
+bool CanvasActions::groupSelection() { return shown && !refuses() && shown->groupSelection(); }
+bool CanvasActions::ungroupSelection() { return shown && !refuses() && shown->ungroupSelection(); }
 
 bool CanvasActions::copySelection() {
     if (shown && !shown->hasAnySelection() && shown->hasPdfTextSelection()) {
@@ -136,7 +146,7 @@ bool CanvasActions::copySelection() {
 }
 
 bool CanvasActions::cutSelection() {
-    if (!shown || readingOnly()) {
+    if (!shown || refuses()) {
         return false;
     }
     const bool ok = shown->cutSelection();
@@ -147,15 +157,15 @@ bool CanvasActions::cutSelection() {
 }
 
 void CanvasActions::deleteSelection() {
-    if (shown && !readingOnly()) {
+    if (shown && !refuses()) {
         shown->deleteSelection();
     }
 }
 
-bool CanvasActions::pasteElements() { return shown && !readingOnly() && !pagesFixed() && shown->pasteElements(); }
+bool CanvasActions::pasteElements() { return shown && !pagesFixed() && !refuses() && shown->pasteElements(); }
 
 bool CanvasActions::pasteAt(qreal x, qreal y) {
-    return shown && !readingOnly() && !pagesFixed() &&
+    return shown && !pagesFixed() && !refuses() &&
            shown->pasteElements(shown->getViewController().screenToView(QPointF(x, y)));
 }
 

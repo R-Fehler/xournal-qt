@@ -47,6 +47,7 @@
 #include "shell/OutlineModel.h"
 #include "shell/PageClipboard.h"
 #include "shell/PagesModel.h"
+#include "shell/Paths.h"
 #include "shell/TabManager.h"
 
 #include "AppController.h"
@@ -69,7 +70,6 @@ constexpr double MAX_CLIPBOARD_PIXELS = 32.0 * 1024 * 1024;
 /// The resolution of pages as pictures until one is chosen
 constexpr int DEFAULT_DPI = 300;
 
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
 
 std::string stemOf(const DocumentSession& s) {
     std::string stem = fs::path(s.getDisplayName()).stem().string();

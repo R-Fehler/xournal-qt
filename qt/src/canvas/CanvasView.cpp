@@ -1445,7 +1445,23 @@ bool CanvasView::tapAt(QPointF viewPos) {
             return true;
         }
     }
+    // The pages of a Typst file: the window goes to what made this place. The tap is not taken by it: with a second
+    // one it is a double tap, as on any page.
+    if (session.isTypst() && !isReadingOnly()) {
+        if (const auto idx = layout.pageAt(viewController.viewToContent(viewPos), viewController.zoom())) {
+            const QRectF r = pageViewRect(*idx);
+            Q_EMIT typesetTapped(static_cast<int>(*idx), (viewPos - r.topLeft()) / viewController.zoom());
+        }
+    }
     return false;
+}
+
+bool CanvasView::showsPlace(size_t page, const QRectF& rect) const {
+    if (page >= pages.size()) {
+        return false;
+    }
+    const QPointF at = pageViewRect(page).topLeft() + rect.center() * viewController.zoom();
+    return QRectF(QPointF(0, 0), viewController.viewSize()).contains(at);
 }
 
 std::optional<CanvasView::LinkTarget> CanvasView::textLinkAt(QPointF viewPos) const {
@@ -2407,7 +2423,7 @@ bool CanvasView::markdownBoxAt(CanvasPage& page, double x, double y) const {
     return box && box == md::boxAt(*layer, x, y);
 }
 
-bool CanvasView::textMode() const { return session.isEditableText() && !isReadingOnly(); }
+bool CanvasView::textMode() const { return session.isTextOnPages() && !isReadingOnly(); }
 
 void CanvasView::showTextSource(bool source) {
     // The place kept: what of the text is at the top of the view, and the cursor
@@ -2478,7 +2494,7 @@ void CanvasView::showTextAt(size_t offset, double below) {
     }
 }
 
-bool CanvasView::readsTextFile() const { return session.isEditableText() && isReadingOnly(); }
+bool CanvasView::readsTextFile() const { return session.isTextOnPages() && isReadingOnly(); }
 
 void CanvasView::textPress(CanvasPage& page, double x, double y) {
     if (markdownEditor && (markdownEditor->toggleCheckBox(page, x, y) || markdownEditor->tapAnywhere(page, x, y))) {

@@ -106,8 +106,9 @@ mode switcher is the one way back"). It is the window's mode, for every document
   chapters, layers, tags, a password, other apps' annotations, find and replace, writing in the reference). Saving,
   sharing, exporting, copying and extracting pages stay, and so do bookmarks (the author's list for the reading rail).
 - **What is tried all the same does nothing**: every command that changes the document asks
-  `AppController::refuseWhileReading()` first (plugins: `ops::Operations::readingOnly`; the canvas: `readingOnly`). The keys
-  of the tools that write (P, H, E, T, …), undo, a new page, an image and the others only show the note.
+  `AppController::refuseWhileReading()` first (plugins: `ops::Operations::readingOnly`; the canvas: `readingOnly`;
+  what acts on a selection, a note or the clipboard: `CanvasActions::Policy::readingOnly`). The keys of the tools that write
+  (P, H, E, T, …), undo, paste, cut, delete, a new page, an image and the others only show the note.
 - **The way back** is the mode switcher (Read ends with its own keys and Esc). Choosing a tool does not end read only. The
   tool in hand when it began is back in hand when it ends, whatever was taken to read (`AppController::setReadingMode`).
   A new document and a quick note end it too: they are made to be written in.

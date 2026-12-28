@@ -23,7 +23,8 @@ document: until it has one, the first tap asks.
   new pages (Settings → New pages).
 - **A template that is not there** (renamed, moved, or the document came without its library): a message says so, and
   the tap asks.
-- **Reading only**: nothing is added and nothing asked; a message says why. A text file has no pages to add.
+- **Read only**: nothing is added and nothing asked; the note about the mode switcher says why ([zen.md](zen.md)). A
+  document open for reading only (replaying, a file that can't be written) says so too. A text file has no pages to add.
 
 Not affected: the page menu's "Insert a page after this one" (a page like that one), "Add page" at the end of the page
 list, and the page that comes by itself when writing reaches the end.

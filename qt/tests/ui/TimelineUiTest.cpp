@@ -102,13 +102,8 @@ protected:
     }
     /// Shown: visible all the way up, and of some size
     static bool shown(QQuickItem* item) { return item && item->isVisible() && item->width() > 0 && item->height() > 0; }
-    static QRectF rectOf(QQuickItem* item) { return item->mapRectToScene(QRectF(0, 0, item->width(), item->height())); }
     xqt::SettingsModel* settings() const { return qobject_cast<xqt::SettingsModel*>(controller->settingsModel()); }
-    void resize(int w, int h) {
-        window->resize(w, h);
-        until([&] { return window->width() == w && window->height() == h; });
-        wait(300);  // (the size class, then the plans settle)
-    }
+    void resize(int w, int h) { UiFixture::resize(w, h, 300); }  // (the size class, then the plans settle)
     /// Tools outside the toolbox (qt/docs/features/toolbox.md): undo and redo in the command bar, the phone dock's own
     /// buttons (a text document's). None of it is there beside the toolbox.
     QStringList classicToolsShown() const {
@@ -124,11 +119,6 @@ protected:
     QObject* audio() const { return controller->property("audio").value<QObject*>(); }
     xqt::DocumentSession* current() const { return controller->tabManager().currentSession(); }
     xqt::CanvasView* view() const { return controller->tabManager().currentView(); }
-    QPoint onPage(double x, double y) const {
-        auto* canvas = find<QQuickItem>("canvas");
-        const QPointF at = view()->pageViewRect(0).topLeft() + QPointF(x, y) * view()->getViewController().zoom();
-        return canvas->mapToScene(at).toPoint();
-    }
     void drag(QPointF from, QPointF to) {
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, onPage(from.x(), from.y()));
         for (int k = 1; k <= 12; ++k) {
@@ -472,9 +462,9 @@ TEST_F(TimelineUiTest, thePlayBarSaysWhatItIsAndItsControlsAreSizedForTheInput) 
         ASSERT_TRUE(shown(c)) << name;
         EXPECT_GE(c->width(), 40) << name;
         EXPECT_GE(c->height(), 40) << name;
-        EXPECT_NEAR(rectOf(c).center().y(), rectOf(slider).center().y(), 6) << name << ": one row";
+        EXPECT_NEAR(sceneRect(c).center().y(), sceneRect(slider).center().y(), 6) << name << ": one row";
     }
-    EXPECT_GT(rectOf(slider).width(), 300);
+    EXPECT_GT(sceneRect(slider).width(), 300);
     // The touch profile: 48 px, a larger handle
     settings()->set("touchProfile", "on");
     ASSERT_TRUE(until([&] { return find<QQuickItem>("timelineClose")->width() >= 48; }));
@@ -488,9 +478,9 @@ TEST_F(TimelineUiTest, thePlayBarSaysWhatItIsAndItsControlsAreSizedForTheInput) 
     EXPECT_GE(find<QQuickItem>("timelineHandle")->width(), 24);
     // Inside the page, above its bottom
     auto* canvas = find<QQuickItem>("canvas");
-    EXPECT_LE(rectOf(bar).bottom(), rectOf(canvas).bottom() - 8);
-    EXPECT_GE(rectOf(bar).left(), rectOf(canvas).left());
-    EXPECT_LE(rectOf(bar).right(), rectOf(canvas).right());
+    EXPECT_LE(sceneRect(bar).bottom(), sceneRect(canvas).bottom() - 8);
+    EXPECT_GE(sceneRect(bar).left(), sceneRect(canvas).left());
+    EXPECT_LE(sceneRect(bar).right(), sceneRect(canvas).right());
 }
 
 // The first replay explains itself, once: a card above the bar (what replay is, how it is used), dismissed with
@@ -503,7 +493,7 @@ TEST_F(TimelineUiTest, theFirstReplayShowsAHintOnce) {
     ASSERT_NE(hint, nullptr);
     EXPECT_TRUE(shown(hint)) << "the first replay";
     EXPECT_TRUE(settings()->get("replayHintSeen").toBool()) << "remembered";
-    EXPECT_LE(rectOf(hint).bottom(), rectOf(find<QQuickItem>("timelinePane")).top()) << "above the bar";
+    EXPECT_LE(sceneRect(hint).bottom(), sceneRect(find<QQuickItem>("timelinePane")).top()) << "above the bar";
     click(find<QObject>("timelineHintClose"));
     EXPECT_TRUE(until([&] { return !shown(hint); }));
     click(find<QObject>("timelineClose"));
@@ -552,19 +542,19 @@ protected:
             ASSERT_TRUE(shown(c)) << where << " " << name;
             EXPECT_GE(c->width(), 48) << where << " " << name;
             EXPECT_GE(c->height(), 48) << where << " " << name;
-            EXPECT_GE(rectOf(c).top(), rectOf(slider).bottom() - 1) << where << " " << name << ": the slider's own row";
-            EXPECT_LE(rectOf(c).right(), rectOf(pane).right()) << where << " " << name;
-            EXPECT_LE(rectOf(c).bottom(), rectOf(pane).bottom()) << where << " " << name << ": inside the bar";
+            EXPECT_GE(sceneRect(c).top(), sceneRect(slider).bottom() - 1) << where << " " << name << ": the slider's own row";
+            EXPECT_LE(sceneRect(c).right(), sceneRect(pane).right()) << where << " " << name;
+            EXPECT_LE(sceneRect(c).bottom(), sceneRect(pane).bottom()) << where << " " << name << ": inside the bar";
         }
         EXPECT_GE(slider->height(), 48) << where;
-        EXPECT_GE(rectOf(slider).top(), rectOf(pane).top()) << where << ": inside the bar";
+        EXPECT_GE(sceneRect(slider).top(), sceneRect(pane).top()) << where << ": inside the bar";
         EXPECT_GT(slider->width(), 250) << where;
         EXPECT_FALSE(find<QQuickItem>("timelineTime")->property("truncated").toBool())
                 << where << ": " << find<QQuickItem>("timelineTime")->property("text").toString().toStdString();
         const double safeBottom = window->property("safeBottom").toDouble();
-        EXPECT_LE(rectOf(pane).bottom(), window->height() - safeBottom - 8) << where << ": above the navigation bar";
-        EXPECT_GE(rectOf(pane).left(), 12) << where << ": off the edge (the back gesture)";
-        EXPECT_LE(rectOf(pane).right(), window->width() - 12) << where;
+        EXPECT_LE(sceneRect(pane).bottom(), window->height() - safeBottom - 8) << where << ": above the navigation bar";
+        EXPECT_GE(sceneRect(pane).left(), 12) << where << ": off the edge (the back gesture)";
+        EXPECT_LE(sceneRect(pane).right(), window->width() - 12) << where;
         EXPECT_FALSE(shown(find<QQuickItem>("phoneDock"))) << where << ": the dock is put away";
         EXPECT_FALSE(shown(find<QQuickItem>("viewPill"))) << where;
     }
@@ -577,7 +567,7 @@ protected:
         wait(50);
         const double x0 = canvas->property("contentX").toDouble();
         const double y0 = canvas->property("contentY").toDouble();
-        const QPoint from = rectOf(handle).center().toPoint();
+        const QPoint from = sceneRect(handle).center().toPoint();
         QTest::touchEvent(window, finger).press(1, from);
         for (int k = 1; k <= 10; ++k) {
             wait(16);

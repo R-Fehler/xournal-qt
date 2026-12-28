@@ -1,0 +1,43 @@
+# The app's Rust library (qt/docs/decisions/0009-rust-library.md, qt/rust/README.md): one shared library with a small C
+# API (include/xqt_rust.h), loaded by the app at run time. Without it the app builds, runs and passes its tests; what it
+# brings is then said to be missing. Built by qt/scripts/rust-build.sh, never committed.
+[package]
+name = "xqt-rust"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.92"
+license = "GPL-2.0-or-later"
+publish = false
+
+[lib]
+name = "xqt_rust"
+# (rlib: for the tests in tests/)
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = ["typst"]
+# Typst documents (qt/docs/features/typst.md)
+typst = ["dep:typst", "dep:typst-pdf", "dep:typst-layout", "dep:typst-kit"]
+
+[dependencies]
+# Pinned exactly: Typst is before 1.0, a new version can change how a document looks
+typst = { version = "=0.15.1", optional = true }
+typst-pdf = { version = "=0.15.1", optional = true }
+typst-layout = { version = "=0.15.1", optional = true }
+typst-kit = { version = "=0.15.1", optional = true, default-features = false, features = ["embedded-fonts", "scan-fonts"] }
+rayon = "1.11"
+libc = "0.2"
+
+[profile.release]
+strip = true
+lto = "thin"
+# (unwinding: a panic of a library is caught at the C API instead of taking the app down)
+panic = "unwind"
+
+# The tests run the compiler, which is far too slow without optimisation
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+[profile.dev.package."*"]
+opt-level = 2
+debug = false

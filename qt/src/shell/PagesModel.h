@@ -53,6 +53,8 @@ public:
         /// The page's bookmark as shown ("Page N" for the automatic one); "": not bookmarked
         /// (qt/docs/features/bookmarks.md)
         BookmarkRole,
+        /// The page has a recording (qt/docs/features/audio.md, "In the app")
+        AudioRole,
         /// The page differs from the document it is compared with (VersionCompare: changed, added or removed)
         DiffersRole
     };
@@ -116,6 +118,7 @@ private:
     quint64 sessionId = 0;
     std::vector<QSizeF> sizes;
     std::set<size_t> changed;
+    bool audioChanged = false;  ///< recordings may have come or gone (told with the thumbnails)
     QTimer refreshTimer;
     int current = 0;
     qreal aspect = 1.414;

@@ -185,7 +185,8 @@ TEST_F(StickerFileTest, upstreamLoadsItWithoutAWarning) {
 }
 
 TEST_F(StickerFileTest, thePictureBehindLiesAtTheBottom) {
-    const Rectangle<double> area(90, 190, 200, 140);
+    // (wider than the Markdown box also where a test before this one has set up how Markdown is measured)
+    const Rectangle<double> area(90, 190, 300, 210);
     auto doc = stickers::makeDocument(sample(), Color(0xff, 0xff, 0xff),
                                       stickers::Picture{png(400, 280, 0, 1, 0), area});
     PageRef page = doc->getPage(0);
@@ -196,10 +197,10 @@ TEST_F(StickerFileTest, thePictureBehindLiesAtTheBottom) {
     const Element* image = layers[0]->getElementsView().front();
     ASSERT_EQ(image->getType(), ELEMENT_IMAGE);
     // As large as its area (here larger than the content: the page takes it in), at the margin
-    EXPECT_NEAR(image->getBoundingBox().width, 200, 0.01);
-    EXPECT_NEAR(image->getBoundingBox().height, 140, 0.01);
+    EXPECT_NEAR(image->getBoundingBox().width, 300, 0.01);
+    EXPECT_NEAR(image->getBoundingBox().height, 210, 0.01);
     EXPECT_NEAR(image->getBoundingBox().x, stickers::MARGIN, 0.01);
-    EXPECT_NEAR(page->getWidth(), 200 + 2 * stickers::MARGIN, 0.01);
+    EXPECT_NEAR(page->getWidth(), 300 + 2 * stickers::MARGIN, 0.01);
 
     const fs::path target = file("Picture.xopp");
     ASSERT_TRUE(stickers::write(*doc, target));

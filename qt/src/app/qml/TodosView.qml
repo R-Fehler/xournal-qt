@@ -1,4 +1,5 @@
-// The library's To-dos view (home screen, qt/docs/features/todos.md): the to-dos of all documents of the library (task
+// The library's To-dos view (home screen, qt/docs/features/todos.md): the library's to-do lists to write in
+// (TodoLists.qml), and below them the to-dos of all documents of the library (task
 // lines "- [ ] …" of Markdown boxes, sticky notes, Markdown files, PDF text documents; which of them: Settings →
 // To-dos), grouped by document (or folder, or not at all) with the count per group, sorted by due date, document or
 // last change, filtered by state, due date, a text and the library's current folder. A tap opens the document at the
@@ -21,9 +22,20 @@ FocusScope {
     property real bottomSpace: 0
     /// A phone class: the filters scroll sideways in one row, the rows are taller
     readonly property bool phone: win.adaptive.phoneLayout
-    readonly property int rowHeight: phone ? 52 : 44
+    readonly property int rowHeight: phone ? 52 : 40
 
     Binding { target: view.todos; property: "active"; value: view.shown }
+    Binding { target: app.todoLists; property: "active"; value: view.shown }
+    /// The lists above the documents' to-dos (TodoLists.qml)
+    readonly property var listPart: list.headerItem ? list.headerItem.lists : null
+    /// Write a new to-do (the "+" beside To-dos in the sidebar)
+    function startNew() {
+        view.todos.query = ""
+        view.todos.status = "open"
+        view.todos.due = "any"
+        list.positionViewAtBeginning()
+        if (listPart) listPart.startNew()
+    }
 
     function statusLabel(s) { return s === "done" ? qsTr("Done") : s === "all" ? qsTr("Open and done") : qsTr("Open") }
     function dueLabel(d) {
@@ -32,21 +44,6 @@ FocusScope {
     }
     function groupLabel(g) { return g === "folder" ? qsTr("By folder") : g === "none" ? qsTr("Not grouped") : qsTr("By document") }
     function sortLabel(s) { return s === "document" ? qsTr("Document") : s === "changed" ? qsTr("Last changed") : qsTr("Due date") }
-    /// A due date as the list shows it: "Today", "Tomorrow", the weekday this week, else the date
-    function dueText(due) {
-        if (due === "") return ""
-        const d = new Date(due + "T00:00:00")
-        if (isNaN(d.getTime())) return due
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
-        const days = Math.round((d.getTime() - today.getTime()) / 86400000)
-        if (days === 0) return qsTr("Today")
-        if (days === 1) return qsTr("Tomorrow")
-        if (days === -1) return qsTr("Yesterday")
-        if (days > 1 && days < 7) return d.toLocaleDateString(Qt.locale(), "dddd")
-        return d.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
-    }
-
     // A filter or sort choice: its current value on a button, the choices in its menu
     component Choice: ToolButton {
         id: choice
@@ -130,22 +127,10 @@ FocusScope {
                               { value: "none", text: qsTr("No due date") }]
                     onPicked: function(v) { view.todos.due = v }
                 }
-                ToolButton {
-                    id: folderOnly
+                FolderOnlyChip {
                     objectName: "todosFolderOnly"
-                    // (the library's current folder: where its breadcrumbs are)
-                    enabled: app.library.folder !== ""
-                    checkable: true
-                    checked: view.todos.folderOnly
+                    on: view.todos.folderOnly
                     onToggled: view.todos.folderOnly = checked
-                    text: app.library.folder !== "" ? qsTr("Only in %1").arg(app.library.folder.split("/").pop())
-                                                    : qsTr("Only in this folder")
-                    font.pixelSize: 13
-                    implicitHeight: view.phone ? 44 : 36
-                    background: Rectangle {
-                        radius: height / 2
-                        color: folderOnly.checked ? "#d2e3fc" : (folderOnly.pressed ? "#d5d8dc" : "#e8eaed")
-                    }
                 }
                 Item { Layout.fillWidth: true }
                 Choice {
@@ -181,13 +166,13 @@ FocusScope {
                         AdaptiveMenuItem {
                             objectName: "exportTodosIcsItem"
                             text: qsTr("Export open to-dos for a calendar (.ics)…")
-                            enabled: view.todos.count > 0
+                            enabled: view.todos.count + app.todoLists.count > 0
                             onTriggered: { exportDialog.calendar = true; exportDialog.open() }
                         }
                         AdaptiveMenuItem {
                             objectName: "exportTodosMdItem"
                             text: qsTr("Export open to-dos as Markdown (.md)…")
-                            enabled: view.todos.count > 0
+                            enabled: view.todos.count + app.todoLists.count > 0
                             onTriggered: { exportDialog.calendar = false; exportDialog.open() }
                         }
                     }
@@ -208,6 +193,33 @@ FocusScope {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
             TouchpadMomentum { flickable: list }
+            // The lists above grow while they are read, and a ListView keeps its rows where they are then: at the top it
+            // stays at the top (else the first lists would be out of sight)
+            property bool atTop: true
+            onContentYChanged: atTop = contentY <= originY + 1
+            onOriginYChanged: if (atTop) Qt.callLater(list.positionViewAtBeginning)
+            // The library's own lists, to write in; below them what the documents have
+            header: Column {
+                width: list.width
+                readonly property alias lists: todoLists
+                TodoLists {
+                    id: todoLists
+                    objectName: "todoLists"
+                    width: parent.width
+                    rows: app.todoLists
+                    flickable: list
+                }
+                Label {
+                    objectName: "todosInDocuments"
+                    visible: list.count > 0
+                    topPadding: 18
+                    leftPadding: 4
+                    text: qsTr("In documents")
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                    color: "#3c4043"
+                }
+            }
             section.property: "group"
             section.criteria: ViewSection.FullString
             section.delegate: Item {
@@ -260,9 +272,11 @@ FocusScope {
                 required property var model
                 objectName: "todoRow"
                 width: list.width
-                implicitHeight: Math.max(view.rowHeight, rowContent.implicitHeight + 8)
-                leftPadding: 4
+                implicitHeight: Math.max(view.rowHeight, rowContent.implicitHeight + 4)
+                leftPadding: 0
                 rightPadding: 8
+                topPadding: 0
+                bottomPadding: 0
                 Accessible.name: model.text
                 onClicked: app.openTodo(model.path, model.rawText, model.occurrence, model.page)
                 onPressAndHold: rowMenu.openMenu()
@@ -294,10 +308,13 @@ FocusScope {
                 }
                 contentItem: RowLayout {
                     id: rowContent
-                    spacing: 6
+                    spacing: 2
                     CheckBox {
                         id: check
                         objectName: "todoCheck"
+                        // (as in the lists above: TodoLists.qml)
+                        Layout.preferredHeight: win.adaptive.touchProfile ? 48 : 36
+                        padding: win.adaptive.touchProfile ? 6 : 2
                         checked: row.model.done
                         enabled: !win.modes.readOnlyOn
                         // (the document is changed; the list follows the index)
@@ -352,22 +369,11 @@ FocusScope {
                             elide: Text.ElideMiddle
                         }
                     }
-                    Label {
+                    DueLabel {
                         objectName: "todoDue"
                         visible: row.model.due !== ""
-                        text: view.dueText(row.model.due)
-                        font.pixelSize: 12
-                        leftPadding: 8
-                        rightPadding: 8
-                        topPadding: 2
-                        bottomPadding: 2
-                        readonly property string state: row.model.done ? "" : row.model.dueState
-                        color: state === "overdue" ? "#b3261e" : state === "today" ? "#8a5a00" : "#3c4043"
-                        background: Rectangle {
-                            radius: height / 2
-                            color: parent.state === "overdue" ? "#fce8e6" : parent.state === "today" ? "#fdf1d0"
-                                 : parent.state === "week" ? "#e8f0fe" : "#f1f3f4"
-                        }
+                        due: row.model.due
+                        state: row.model.done ? "" : row.model.dueState
                     }
                 }
             }
@@ -385,36 +391,18 @@ FocusScope {
         onAccepted: app.exportTodos(selectedFile)
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
-        visible: list.count === 0
-        spacing: 10
-        width: Math.min(parent.width - 40, 460)
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            source: app.iconUrl("xqt-list-todo")
-            sourceSize.width: 56; sourceSize.height: 56
-            opacity: 0.5
-        }
-        Label {
-            objectName: "todosEmpty"
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pixelSize: 16
-            color: "#5f6368"
-            text: view.todos.total > 0 ? qsTr("No to-dos match") : qsTr("No to-dos yet")
-        }
-        Label {
-            visible: view.todos.total === 0
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            color: "#80868b"
-            text: view.todos.collectAll
-                  ? qsTr("Check box lines of Markdown (- [ ] …) in notes, sticky notes and Markdown files are listed here.")
-                  : qsTr("Lines like “- [ ] %1 call the lab 📅 2026-10-12” in Markdown boxes, sticky notes and "
-                         + "Markdown files are listed here (Settings → To-dos).").arg(view.todos.marker)
-        }
+    // Nothing listed: what comes here (below the field for the first one)
+    EmptyPage {
+        readonly property bool none: view.todos.total + app.todoLists.total === 0
+        y: Math.max(parent.height / 2 - height / 2, list.y + (list.headerItem ? list.headerItem.height : 0) + 24)
+        visible: list.count === 0 && app.todoLists.count === 0 && y + height < parent.height
+        iconName: "xqt-list-todo"
+        textName: "todosEmpty"
+        text: none ? qsTr("No to-dos yet") : qsTr("No to-dos match")
+        hint: !none ? ""
+              : view.todos.collectAll
+              ? qsTr("Write them here. Check box lines of Markdown (- [ ] …) in notes, sticky notes and Markdown files are listed, too.")
+              : qsTr("Write them here. Lines like “- [ ] %1 call the lab 📅 2026-10-12” in Markdown boxes, sticky notes and "
+                     + "Markdown files are listed, too (Settings → To-dos).").arg(view.todos.marker)
     }
 }

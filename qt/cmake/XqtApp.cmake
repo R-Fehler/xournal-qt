@@ -129,11 +129,19 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryBookmarks.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/Todos.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/Todos.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoLists.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoLists.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoListsModel.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/MemosModel.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/MemosModel.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/TodoListsModel.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTodos.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTodos.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryCounts.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryCounts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTree.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/RowListModel.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/Paths.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTree.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/QuickSwitch.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/QuickSwitch.cpp
@@ -209,6 +217,12 @@ add_library(xqt-shell STATIC
 
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AudioControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AudioControl.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstControl.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstControl.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstDocument.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstDocument.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TimelineControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TimelineControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/PluginControl.h
@@ -228,7 +242,7 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/EngineSetup.cpp)
 target_include_directories(xqt-shell PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../src ${CMAKE_CURRENT_LIST_DIR}/../src/app)
 target_link_libraries(xqt-shell PUBLIC Qt6::Network Qt6::PrintSupport Qt6::Widgets Qt6::Quick xqt-canvas xqt-hwr
-    xqt-plugins)
+    xqt-plugins xqt-typst)
 set_target_properties(xqt-shell PROPERTIES AUTOMOC ON)
 # The color palettes of the color chooser (qt/resources/palettes/README.md): :/xqt-palettes/palettes.json
 qt_add_resources(xqt-shell xqt_palettes PREFIX /xqt-palettes BASE "${CMAKE_CURRENT_LIST_DIR}/../resources/palettes"
@@ -274,6 +288,10 @@ set(XQT_QML_FILES
     src/app/qml/OptionsMark.qml
     src/app/qml/TabDragHint.qml
     src/app/qml/SourceDivider.qml
+    src/app/qml/TypstPanel.qml
+    src/app/qml/TypstEditor.qml
+    src/app/qml/TypstMessages.qml
+    src/app/qml/TypstPages.qml
     src/app/qml/SidebarArrow.qml
     src/app/qml/SidebarEdge.qml
     src/app/qml/SidebarScrim.qml
@@ -365,6 +383,14 @@ set(XQT_QML_FILES
     src/app/qml/DocumentCard.qml
     src/app/qml/BookmarksView.qml
     src/app/qml/TodosView.qml
+    src/app/qml/MemosView.qml
+    src/app/qml/LinkChip.qml
+    src/app/qml/FolderOnlyChip.qml
+    src/app/qml/EmptyPage.qml
+    src/app/qml/InlineField.qml
+    src/app/qml/TodoLists.qml
+    src/app/qml/DocumentTodos.qml
+    src/app/qml/DueLabel.qml
     src/app/qml/TagsView.qml
     src/app/qml/TagsDialog.qml
     src/app/qml/BookmarkDialog.qml
@@ -417,6 +443,9 @@ set(XQT_QML_FILES
     src/app/qml/SelectionPill.qml
     src/app/qml/InkTextToast.qml
     src/app/qml/Popups.js
+    src/app/qml/AudioText.js
+    src/app/qml/AudioMark.qml
+    src/app/qml/RecordingList.qml
     src/app/qml/AddPageMenu.qml
     src/app/qml/AdaptiveMenu.qml
     src/app/qml/AdaptiveMenuItem.qml
@@ -551,10 +580,12 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/QuickNoteTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/StickerToolTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TodosTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/MemosTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TagsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/ToolboxTest.cpp
 
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AudioUiTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TypstUiTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TimelineUiTest.cpp
 
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TemplateToolTest.cpp
@@ -576,7 +607,8 @@ if(XQT_BUILD_TESTS)
         Qt6::Test GTest::gtest)
     target_compile_definitions(xqt-ui-tests PRIVATE XQT_BUILD_RESOURCE_DIR="${XQT_BUILD_RESOURCE_DIR}"
         XQT_QML_SOURCE_DIR="${CMAKE_CURRENT_LIST_DIR}/../src/app/qml"
-        XQT_UI_TEST_QML_CACHE="${CMAKE_BINARY_DIR}/ui-tests-qmlcache")
+        XQT_UI_TEST_QML_CACHE="${CMAKE_BINARY_DIR}/ui-tests-qmlcache"
+        XQT_TYPST_DOCUMENTS="${CMAKE_CURRENT_LIST_DIR}/../rust/tests/documents")
     target_include_directories(xqt-ui-tests PRIVATE "${TEST_CONFIG_DIR}")
     gtest_discover_tests(xqt-ui-tests DISCOVERY_TIMEOUT 30 PROPERTIES LABELS ui
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -613,10 +645,13 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/ColorPalettesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/ToolboxModelTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/RecoveryTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TypstFilesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/ExternalChangesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/SyncConflictsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/FavouritesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TodosTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TodoListsTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/MemosTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TagsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LibraryTreeTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/QuickSwitchTest.cpp

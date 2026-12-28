@@ -32,12 +32,12 @@
 #include "DocumentPlaces.h"
 #include "Library.h"
 #include "LibraryCache.h"
+#include "Paths.h"
 #include "SessionRecovery.h"
 
 namespace xqt::LibraryMigration {
 
 namespace {
-
 const std::string STAGING = ".xqt-moving-";
 constexpr qint64 CHUNK = 1024 * 1024;
 /// Room left free on the new home's storage besides the copies
@@ -46,7 +46,6 @@ constexpr qint64 SPARE_BYTES = 64 * 1024 * 1024;
 std::mutex hookMutex;
 std::function<bool(const fs::path&, const fs::path&)> copyHook;
 
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
 std::string str(const QString& s) { return s.toStdString(); }
 
 bool isStaging(const fs::path& p) { return p.filename().string().rfind(STAGING, 0) == 0; }

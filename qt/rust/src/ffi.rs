@@ -1,0 +1,360 @@
+//! The C API of the Typst compiler (`include/xqt_rust.h` documents it). Plain data only; whatever is returned is freed
+//! by the function named there, and no panic leaves a function.
+
+use std::ffi::{c_char, CString};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
+use std::ptr;
+use std::time::Duration;
+
+use crate::engine::{self, Config, Document, Engine, Outcome, Request};
+use crate::guard::{self, Control};
+
+/// The version of Typst that is pinned in Cargo.toml.
+const TYPST_VERSION: &[u8] = b"0.15.1\0";
+
+#[repr(C)]
+pub struct CPage {
+    width: f64,
+    height: f64,
+    hash: u64,
+}
+#[repr(C)]
+pub struct CDiagnostic {
+    message: *const c_char,
+    hints: *const c_char,
+    /// Null: the document itself, or no place
+    file: *const c_char,
+    /// `start > end`: no place
+    start: u64,
+    end: u64,
+    line: u32,
+    column: u32,
+    is_error: i32,
+}
+#[repr(C)]
+pub struct CResult {
+    status: i32,
+    pdf: *const u8,
+    pdf_size: usize,
+    pages: *const CPage,
+    page_count: usize,
+    diagnostics: *const CDiagnostic,
+    diagnostic_count: usize,
+    files: *const *const c_char,
+    file_count: usize,
+}
+#[repr(C)]
+pub struct CPlace {
+    file: *const c_char,
+    offset: u64,
+}
+#[repr(C)]
+pub struct CSpot {
+    page: u32,
+    exact: i32,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    caret: f64,
+}
+
+/// A result with what its pointers point to. `shown` first: a pointer to the one is a pointer to the other.
+#[repr(C)]
+struct Held {
+    shown: CResult,
+    pdf: Vec<u8>,
+    pages: Vec<CPage>,
+    diagnostics: Vec<CDiagnostic>,
+    strings: Vec<CString>,
+    files: Vec<*const c_char>,
+    document: Option<Box<Document>>,
+    control: &'static Control,
+}
+
+fn c_string(text: &str) -> CString {
+    CString::new(text.replace('\0', "\u{fffd}")).unwrap_or_default()
+}
+
+fn hold(outcome: Outcome, control: &'static Control) -> Box<Held> {
+    let mut strings: Vec<CString> = Vec::new();
+    let mut keep = |text: &str| {
+        strings.push(c_string(text));
+        strings.last().unwrap().as_ptr() // (its bytes stay where they are when the list grows)
+    };
+    let diagnostics = outcome
+        .diagnostics
+        .iter()
+        .map(|d| CDiagnostic {
+            message: keep(&d.message),
+            hints: keep(&d.hints),
+            file: d.file.as_ref().map_or(ptr::null(), |f| keep(f)),
+            start: d.range.map_or(1, |r| r.0 as u64),
+            end: d.range.map_or(0, |r| r.1 as u64),
+            line: d.line as u32,
+            column: d.column as u32,
+            is_error: d.error.into(),
+        })
+        .collect();
+    // (a name that is no UTF-8 cannot be watched for changes: left out)
+    let files = outcome
+        .files
+        .iter()
+        .filter_map(|f| f.to_str())
+        .map(&mut keep)
+        .collect();
+    let pages = outcome
+        .document
+        .iter()
+        .flat_map(|d| d.pages())
+        .map(|p| CPage {
+            width: p.width,
+            height: p.height,
+            hash: p.hash,
+        })
+        .collect();
+    let mut held = Box::new(Held {
+        shown: CResult {
+            status: outcome.status as i32,
+            pdf: ptr::null(),
+            pdf_size: outcome.pdf.len(),
+            pages: ptr::null(),
+            page_count: 0,
+            diagnostics: ptr::null(),
+            diagnostic_count: 0,
+            files: ptr::null(),
+            file_count: 0,
+        },
+        pdf: outcome.pdf,
+        pages,
+        diagnostics,
+        strings,
+        files,
+        document: outcome.document.map(Box::new),
+        control,
+    });
+    held.shown.pdf = held.pdf.as_ptr();
+    held.shown.pages = held.pages.as_ptr();
+    held.shown.page_count = held.pages.len();
+    held.shown.diagnostics = held.diagnostics.as_ptr();
+    held.shown.diagnostic_count = held.diagnostics.len();
+    held.shown.files = held.files.as_ptr();
+    held.shown.file_count = held.files.len();
+    held
+}
+
+/// `f`, or `other` should it panic.
+fn safe<T>(other: T, f: impl FnOnce() -> T) -> T {
+    catch_unwind(AssertUnwindSafe(f)).unwrap_or(other)
+}
+
+unsafe fn text<'a>(data: *const c_char, size: usize) -> std::borrow::Cow<'a, str> {
+    if data.is_null() || size == 0 {
+        return "".into();
+    }
+    String::from_utf8_lossy(std::slice::from_raw_parts(data.cast(), size))
+}
+
+#[no_mangle]
+pub extern "C" fn xqt_typst_version() -> *const c_char {
+    TYPST_VERSION.as_ptr().cast()
+}
+
+#[no_mangle]
+pub extern "C" fn xqt_typst_abandoned() -> usize {
+    engine::abandoned()
+}
+
+#[no_mangle]
+pub extern "C" fn xqt_typst_engine_new(system_fonts: i32, memory_limit: u64) -> *mut Engine {
+    let config = Config {
+        system_fonts: system_fonts != 0,
+        memory_limit: usize::try_from(memory_limit).unwrap_or(usize::MAX),
+        threads: 0,
+    };
+    safe(ptr::null_mut(), || {
+        Engine::new(config).map_or(ptr::null_mut(), |e| Box::into_raw(Box::new(e)))
+    })
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_engine_free(engine: *mut Engine) {
+    if !engine.is_null() {
+        safe((), || drop(Box::from_raw(engine)));
+    }
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_cancel(engine: *const Engine) {
+    if let Some(engine) = engine.as_ref() {
+        safe((), || engine.cancel());
+    }
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_compile(
+    engine: *const Engine,
+    source: *const c_char,
+    source_size: usize,
+    path: *const c_char,
+    path_size: usize,
+    utc_offset_minutes: i32,
+    limit_ms: u32,
+) -> *mut CResult {
+    let Some(engine) = engine.as_ref() else {
+        return ptr::null_mut();
+    };
+    safe(ptr::null_mut(), || {
+        let request = Request {
+            text: text(source, source_size).into_owned(),
+            path: PathBuf::from(text(path, path_size).as_ref()),
+            utc_offset_minutes,
+            limit: (limit_ms > 0).then(|| Duration::from_millis(limit_ms.into())),
+        };
+        Box::into_raw(hold(engine.compile(request), engine.control())).cast()
+    })
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_result_free(result: *mut CResult) {
+    if !result.is_null() {
+        safe((), || {
+            let held = Box::from_raw(result.cast::<Held>());
+            guard::give_back(held.control, held);
+        });
+    }
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_take_document(result: *mut CResult) -> *mut Document {
+    if result.is_null() {
+        return ptr::null_mut();
+    }
+    (*result.cast::<Held>())
+        .document
+        .take()
+        .map_or(ptr::null_mut(), Box::into_raw)
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_document_free(document: *mut Document) {
+    if !document.is_null() {
+        safe((), || {
+            let document = Box::from_raw(document);
+            guard::give_back(document.control(), document);
+        });
+    }
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_place_at(
+    document: *const Document,
+    page: u32,
+    x: f64,
+    y: f64,
+    out: *mut CPlace,
+) -> i32 {
+    let (Some(document), false) = (document.as_ref(), out.is_null()) else {
+        return 0;
+    };
+    safe(0, || {
+        let Some(place) = document.place_at(page as usize, x, y) else {
+            return 0;
+        };
+        let file = place
+            .file
+            .map_or(ptr::null(), |f| c_string(&f).into_raw().cast_const());
+        out.write(CPlace {
+            file,
+            offset: place.offset as u64,
+        });
+        1
+    })
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_spot_of(
+    document: *const Document,
+    offset: u64,
+    out: *mut CSpot,
+) -> i32 {
+    let (Some(document), false) = (document.as_ref(), out.is_null()) else {
+        return 0;
+    };
+    safe(0, || {
+        let Some(s) = document.spot_of(offset as usize) else {
+            return 0;
+        };
+        out.write(CSpot {
+            page: s.page as u32,
+            exact: s.exact.into(),
+            x: s.x,
+            y: s.y,
+            width: s.width,
+            height: s.height,
+            caret: s.caret,
+        });
+        1
+    })
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_typst_document_pdf(
+    document: *const Document,
+    tagged: i32,
+    size: *mut usize,
+    error: *mut *mut c_char,
+) -> *mut u8 {
+    let (Some(document), false) = (document.as_ref(), size.is_null()) else {
+        return ptr::null_mut();
+    };
+    safe(ptr::null_mut(), || match document.pdf(tagged != 0) {
+        Ok(pdf) => {
+            size.write(pdf.len());
+            Box::into_raw(pdf.into_boxed_slice()).cast()
+        }
+        Err(message) => {
+            if !error.is_null() {
+                error.write(c_string(&message).into_raw());
+            }
+            ptr::null_mut()
+        }
+    })
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_rust_bytes_free(data: *mut u8, size: usize) {
+    if !data.is_null() {
+        drop(Box::from_raw(ptr::slice_from_raw_parts_mut(data, size)));
+    }
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
+pub unsafe extern "C" fn xqt_rust_string_free(string: *mut c_char) {
+    if !string.is_null() {
+        drop(CString::from_raw(string));
+    }
+}

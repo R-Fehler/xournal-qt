@@ -65,6 +65,8 @@ public:
         /// Nothing in it may be changed (a reference for reading only): copy, select, look; no cut, paste, delete,
         /// marks or notes. (A read-only document is always for reading only.)
         std::function<bool()> readingOnly;
+        /// Told when a key or button that changes something is refused for that reason (the window says why).
+        std::function<void()> refused;
         /// Chooses a tool (the select tools, before "select all" and an inserted image). Without one: the tool
         /// handler of the view's session.
         std::function<void(ToolType)> selectTool;
@@ -171,6 +173,8 @@ public:
 
     /// Nothing may be changed now (Policy::readingOnly, a read-only document)
     bool readingOnly() const;
+    /// The same, asked by what is about to change something: it is said (Policy::refused)
+    bool refuses() const;
 
 Q_SIGNALS:
     void selectionChanged();

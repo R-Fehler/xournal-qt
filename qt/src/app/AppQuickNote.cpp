@@ -15,14 +15,33 @@
 #include "shell/DocumentFiles.h"
 #include "shell/Library.h"
 #include "shell/LibraryModel.h"
+#include "shell/Paths.h"
 #include "shell/SettingsModel.h"
 #include "shell/TabManager.h"
 
 using namespace xqt;
 
-namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-}  // namespace
+const QStringList& AppController::quickActions() {
+    static const QStringList names{QStringLiteral("quick-note"), QStringLiteral("new-memo"), QStringLiteral("new-todo")};
+    return names;
+}
+
+bool AppController::quickAction(const QString& name) {
+    const auto which = quickActions().indexOf(name);
+    if (which < 0) {
+        return false;
+    }
+    if (which == 0) {
+        return quickNote();
+    }
+    setHomeVisible(true);
+    if (which == 1) {
+        Q_EMIT newMemoRequested();
+    } else {
+        Q_EMIT newTodoRequested();
+    }
+    return true;
+}
 
 bool AppController::quickNote() { return quickNoteAt(QDateTime::currentDateTime()); }
 

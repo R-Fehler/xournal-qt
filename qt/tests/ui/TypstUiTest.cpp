@@ -1,0 +1,656 @@
+/*
+ * xournal-qt: Typst files in the real window (qt/docs/features/typst.md): the source beside its pages, written, found,
+ * replaced, its errors, both ways between text and pages, one at a time on a narrow window, without the compiler.
+ * With a fake compiler (tests/support/FakeTypesetter.h); "TypstRealUiTest" are those with the real one, skipped where
+ * the Rust library is not there (qt/scripts/rust-build.sh builds it).
+ *
+ * XQT_TYPST_SHOTS=<folder> [with TypstRealUiTest.pictures]: pictures of the window at desktop, tablet and phone sizes
+ * XQT_TYPST_BENCH=1 [with TypstRealUiTest.bench]: the time from a key to the new pages, and the memory
+ *
+ * @license GNU GPLv2 or later
+ */
+#include <QElapsedTimer>
+#include <QInputMethodEvent>
+#include <QQuickTextDocument>
+#include <QSignalSpy>
+#include <QTabletEvent>
+#include <QTemporaryDir>
+#include <QTest>
+#include <QTextDocument>
+#include <algorithm>
+#include <cstdio>
+#include <fstream>
+
+#include <gtest/gtest.h>
+
+#include "control/ToolEnums.h"
+#include "model/Document.h"
+#include "session/DocumentSession.h"
+#include "session/TextFile.h"
+#include "shell/TabManager.h"
+#include "support/FakeTypesetter.h"
+#include "support/TestSupport.h"
+#include "typst/TypstLibrary.h"
+
+#include "AppController.h"
+#include "CanvasView.h"
+#include "PenHover.h"
+#include "TypstControl.h"
+#include "UiFixture.h"
+#include "ViewController.h"
+
+using namespace xqt;
+using xqt::test::FakeTypesetter;
+using xqt::test::readFile;
+using xqt::test::writeFile;
+
+namespace {
+class TypstUiTest: public xqt::test::UiFixture {
+protected:
+    void SetUp() override {
+        ASSERT_TRUE(tmp.isValid());
+        TypstControl::setFactory(FakeTypesetter::factory());
+        TypstDocument::setPause(20);
+        file = fs::path(tmp.path().toStdString()) / "Library" / "report.typ";
+        writeFile(file, "First page\nmore of it\n#pagebreak()\nSecond page\n");
+    }
+    void TearDown() override {
+        closeApp();
+        TypstControl::setFactory({});
+        TypstDocument::setPause(250);
+    }
+    void show(QSize size, bool open = true) {
+        makeController();
+        controller->setLibraryRoot(file.parent_path());
+        ASSERT_NO_FATAL_FAILURE(loadWindow({.size = size, .activate = true}));
+        if (open) {
+            ASSERT_TRUE(controller->openPath(test::qstr(file)));
+            ASSERT_TRUE(until([&] { return document() != nullptr; }));
+        }
+    }
+    TypstControl& typst() const { return *qobject_cast<TypstControl*>(controller->typstObject()); }
+    TypstDocument* document() const { return typst().current(); }
+    DocumentSession& session() const { return *controller->tabManager().currentSession(); }
+    size_t pages() const { return session().getDocument()->getPageCount(); }
+    bool made(size_t count) {
+        return until([&] { return document()->state() == "ok" && !document()->pending() && pages() == count; }, 20000);
+    }
+    /// The current file's text field.
+    QQuickItem* area() const { return findItem("typstArea", true); }
+    QString text() const { return area()->property("text").toString(); }
+    int cursor() const { return area()->property("cursorPosition").toInt(); }
+    void setCursor(int at) const { area()->setProperty("cursorPosition", at); }
+    /// Where a place of a page is in the window.
+    QPoint at(int page, QPointF place) const {
+        auto* canvas = window->findChild<QQuickItem*>("canvas");
+        QRectF r;
+        QMetaObject::invokeMethod(canvas, "pageRectToItem", Q_RETURN_ARG(QRectF, r), Q_ARG(int, page),
+                                  Q_ARG(QRectF, QRectF(place, QSizeF(1, 1))));
+        return canvas->mapToScene(r.topLeft()).toPoint();
+    }
+    /// A click that is not the second one of a double click.
+    void clickPage(int page, QPointF place) {
+        wait(600);
+        QTest::mouseClick(window, Qt::LeftButton, {}, at(page, place));
+    }
+    QTemporaryDir tmp;
+    fs::path file;
+};
+
+class TypstRealUiTest: public TypstUiTest {
+protected:
+    void SetUp() override {
+        TypstUiTest::SetUp();
+        QString why;
+        if (!typst::library(&why)) {
+            GTEST_SKIP() << "The Rust library is not here (qt/scripts/rust-build.sh builds it): " << why.toStdString();
+        }
+        TypstControl::setFactory({});
+        const fs::path documents = XQT_TYPST_DOCUMENTS;
+        fs::copy(documents, file.parent_path(), fs::copy_options::recursive | fs::copy_options::overwrite_existing);
+    }
+};
+}  // namespace
+
+TEST_F(TypstUiTest, theSourceStandsBesideItsPages) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    QQuickItem* panel = findItem("typstPanel", true);
+    auto* canvas = find<QQuickItem>("canvas");
+    ASSERT_TRUE(panel && canvas && area());
+    EXPECT_EQ(text(), "First page\nmore of it\n#pagebreak()\nSecond page\n");
+    nextFrame();
+    EXPECT_LE(sceneRect(panel).right(), sceneRect(canvas).left() + 1);
+    EXPECT_GT(panel->width(), 350);
+    EXPECT_GT(canvas->width(), 450);
+    EXPECT_FALSE(findItem("typstShowSource", true));
+    EXPECT_FALSE(findItem("typstMessages", true));
+    // Its edge dragged: the share stays
+    const QPoint edge(static_cast<int>(sceneRect(panel).right()), 500);
+    QTest::mousePress(window, Qt::LeftButton, {}, edge);
+    for (int i = 1; i <= 10; ++i) {
+        QTest::mouseMove(window, edge + QPoint(12 * i, 0), 5);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, {}, edge + QPoint(120, 0));
+    nextFrame();
+    EXPECT_NEAR(sceneRect(panel).right(), edge.x() + 120, 20);
+}
+
+TEST_F(TypstUiTest, typingChangesThePagesAndIsUndoneAndSaved) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    area()->forceActiveFocus();
+    setCursor(5);
+    type("ly");
+    EXPECT_EQ(text().left(12), "Firstly page");
+    EXPECT_TRUE(session().isModified());
+    ASSERT_TRUE(until([&] { return !document()->pending(); }));
+    EXPECT_TRUE(controller->canUndo());
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_TRUE(text().startsWith("First page")) << text().toStdString();
+    EXPECT_FALSE(session().isModified()) << "the text of the file again";
+    controller->redo();  // (the window's button)
+    EXPECT_TRUE(text().startsWith("Firstly page"));
+    ASSERT_TRUE(controller->save());
+    EXPECT_FALSE(session().isModified());
+    EXPECT_EQ(readFile(file), "Firstly page\nmore of it\n#pagebreak()\nSecond page\n");
+    // A page less
+    area()->setProperty("text", "Only this\n");
+    ASSERT_TRUE(made(1));
+}
+
+TEST_F(TypstUiTest, theKeysOfASource) {
+    writeFile(file, "");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    area()->forceActiveFocus();
+    type("- one");
+    key(Qt::Key_Return);
+    type("two");
+    EXPECT_EQ(text(), "- one\n- two");
+    key(Qt::Key_Return);
+    key(Qt::Key_Return);
+    key(Qt::Key_Tab);
+    type("in");
+    EXPECT_EQ(text(), "- one\n- two\n  in");
+    key(Qt::Key_Backtab);
+    EXPECT_EQ(text(), "- one\n- two\nin");
+    key(Qt::Key_Slash, Qt::ControlModifier);
+    EXPECT_EQ(text(), "- one\n- two\n// in");
+    key(Qt::Key_Slash, Qt::ControlModifier);
+    QMetaObject::invokeMethod(area(), "selectAll");
+    key(Qt::Key_B, Qt::ControlModifier);
+    EXPECT_EQ(text(), "*- one\n- two\nin*");
+    // The buttons do the same, and the text keeps the keys
+    click(findItem("typstStrong", true));
+    EXPECT_EQ(text(), "- one\n- two\nin");
+    EXPECT_TRUE(area()->hasActiveFocus());
+}
+
+TEST_F(TypstUiTest, theOnScreenKeyboardsTextIsTaken) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    area()->forceActiveFocus();
+    setCursor(0);
+    QInputMethodEvent preedit("Schön", {});
+    QCoreApplication::sendEvent(area(), &preedit);
+    EXPECT_TRUE(session().currentText().starts_with("First")) << "not yet a part of the text";
+    QInputMethodEvent commit;
+    commit.setCommitString("Schön ");
+    QCoreApplication::sendEvent(area(), &commit);
+    EXPECT_TRUE(session().currentText().starts_with("Schön First"));
+}
+
+TEST_F(TypstUiTest, anErrorIsListedAndATapGoesThere) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    area()->setProperty("text", "First page\nsome #error here\n");
+    ASSERT_TRUE(until([&] { return document()->state() == "errors"; }));
+    EXPECT_EQ(pages(), 2u) << "the last good pages stay";
+    ASSERT_TRUE(until([&] { return findItem("typstDiagnostic0", true) != nullptr; }));
+    EXPECT_TRUE(findItem("typstPagesNote", true)) << "it is said that they are old";
+    EXPECT_TRUE(findItem("typstPagesNoteText", true)->property("text").toString().startsWith("Older pages"));
+    EXPECT_EQ(document()->markedLines(), (QHash<int, int>{{1, 2}}));
+    setCursor(0);
+    nextFrame();
+    click(findItem("typstDiagnostic0", true));
+    EXPECT_EQ(cursor(), 16);
+    EXPECT_TRUE(area()->hasActiveFocus());
+    area()->setProperty("text", "First page\nsome #warning here\n");
+    ASSERT_TRUE(made(1));
+    EXPECT_FALSE(findItem("typstPagesNote", true));
+    EXPECT_EQ(document()->warningCount(), 1);
+}
+
+TEST_F(TypstUiTest, aClickOnThePagesGoesToTheTextAndTheCursorIsShownThere) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    setCursor(3);
+    ASSERT_TRUE(until([&] { return document()->spotPage() == 0; }));
+    ASSERT_TRUE(until([&] { return findItem("typstSpot", true) != nullptr; }));
+    const size_t steps = pages();
+    // The second page
+    controller->tabManager().currentView()->getViewController().scrollToPage(1);
+    nextFrame();
+    clickPage(1, {80, 92});
+    ASSERT_TRUE(until([&] { return cursor() == 34; })) << cursor();
+    ASSERT_TRUE(until([&] { return document()->spotPage() == 1; }));
+    EXPECT_EQ(pages(), steps) << "nothing is drawn on the pages";
+    EXPECT_FALSE(session().isModified());
+    nextFrame();
+    const QRectF spot = sceneRect(findItem("typstSpot", true));
+    EXPECT_TRUE(spot.contains(at(1, {80, 92}))) << spot.x() << " " << spot.y();
+}
+
+// Whatever tool is in hand (it stays from the document before), with the mouse, the pen and a finger
+TEST_F(TypstUiTest, aTapOnThePagesGoesToTheTextWithEveryTool) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    static QPointingDevice pen("test pen", 4711, QInputDevice::DeviceType::Stylus, QPointingDevice::PointerType::Pen,
+                               QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 3);
+    static QPointingDevice* finger = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
+    const auto tablet = [&](QEvent::Type type, QPoint to, Qt::MouseButtons buttons, double pressure) {
+        QTabletEvent e(type, &pen, QPointF(to), window->mapToGlobal(QPointF(to)), pressure, 0.f, 0.f, 0.f, 0.0, 0.f,
+                       Qt::NoModifier, Qt::LeftButton, buttons);
+        QCoreApplication::sendEvent(window, &e);
+    };
+    int page = 0;
+    for (size_t i = 1; i < toolNames.size(); ++i) {
+        const std::string name(toolNames[i]);
+        if (name == "showFloatingToolbox") {
+            continue;  // (no tool to hold)
+        }
+        controller->selectTool(QString::fromStdString(name));
+        for (const char* with: {"mouse", "pen", "finger"}) {
+            // The two pages in turn: never the second tap of a double one
+            page = 1 - page;
+            controller->tabManager().currentView()->getViewController().scrollToPage(static_cast<size_t>(page));
+            nextFrame();
+            const QPoint to = at(page, {80, 92});
+            if (with[0] == 'm') {
+                QTest::mouseClick(window, Qt::LeftButton, {}, to);
+            } else if (with[0] == 'p') {
+                tablet(QEvent::TabletPress, to, Qt::LeftButton, 0.4);
+                tablet(QEvent::TabletRelease, to, Qt::NoButton, 0.0);
+            } else {
+                QTest::touchEvent(window, finger).press(0, to);
+                QTest::touchEvent(window, finger).release(0, to);
+            }
+            EXPECT_TRUE(until([&] { return page == 1 ? cursor() == 34 : cursor() < 22; }, 1000))
+                    << with << " with the tool " << name << ": the cursor is at " << cursor();
+        }
+    }
+    EXPECT_FALSE(session().isModified());
+    PenHover::instance().reset();
+    controller->selectTool("pen");
+}
+
+TEST_F(TypstUiTest, thePagesFollowTheCursorButNotTheTyping) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    ViewController& view = controller->tabManager().currentView()->getViewController();
+    const double top = view.scrollPosition().y();
+    area()->forceActiveFocus();
+    setCursor(40);  // (the second page's text)
+    ASSERT_TRUE(until([&] { return view.scrollPosition().y() > top + 100; })) << "its place comes into view";
+    ASSERT_TRUE(until([&] { return !document()->pending(); }));
+    wait(400);  // (the scrolling there is animated)
+    // Scrolled away by hand: typing leaves the pages there
+    view.scrollToPage(0);
+    const double away = view.scrollPosition().y();
+    const double zoom = view.zoom();
+    type("abc");
+    ASSERT_TRUE(until([&] { return !document()->pending(); }));
+    wait(100);
+    EXPECT_DOUBLE_EQ(view.scrollPosition().y(), away);
+    EXPECT_DOUBLE_EQ(view.zoom(), zoom);
+}
+
+// The place is at the lower edge of the view, just to be seen: the new pages do not move it to the middle
+TEST_F(TypstUiTest, thePagesStayWhereTheyAreWhileThePlaceIsInView) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    CanvasView& canvas = *controller->tabManager().currentView();
+    ViewController& view = canvas.getViewController();
+    area()->forceActiveFocus();
+    setCursor(40);  // (the second page's text)
+    ASSERT_TRUE(until([&] { return document()->spotPage() == 1 && !document()->pending(); }));
+    wait(100);
+    const QRectF spot = document()->spotRect();
+    const double below = canvas.pageViewRect(1).y() + spot.center().y() * view.zoom() - view.viewSize().height() + 15;
+    view.setScrollPosition(view.scrollPosition() + QPointF(0, below));
+    wait(100);
+    ASSERT_TRUE(canvas.showsPlace(1, document()->spotRect()));
+    const double y = view.scrollPosition().y();
+    type("abc");
+    ASSERT_TRUE(until([&] { return !document()->pending(); }));
+    wait(100);
+    ASSERT_TRUE(canvas.showsPlace(1, document()->spotRect()));
+    EXPECT_DOUBLE_EQ(view.scrollPosition().y(), y);
+}
+
+TEST_F(TypstUiTest, findAndReplaceWorkOnTheSource) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    area()->forceActiveFocus();
+    setCursor(0);
+    key(Qt::Key_H, Qt::ControlModifier);
+    QQuickItem* field = findItem("searchField", true);
+    ASSERT_TRUE(field);
+    ASSERT_TRUE(until([&] { return field->hasActiveFocus(); }));
+    type("page");
+    key(Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return area()->property("selectedText").toString() == "page"; }));
+    EXPECT_TRUE(findItem("searchStatus", true)->property("text").toString().endsWith("/ 3"));
+    EXPECT_EQ(area()->property("selectionStart").toInt(), 6);
+    key(Qt::Key_Return);
+    EXPECT_EQ(area()->property("selectionStart").toInt(), 23) << "(#pagebreak)";
+    key(Qt::Key_Return, Qt::ShiftModifier);
+    EXPECT_EQ(area()->property("selectionStart").toInt(), 6);
+    QQuickItem* with = findItem("replaceField", true);
+    ASSERT_TRUE(with);
+    click(findItem("replaceWholeWord", true));
+    with->forceActiveFocus();
+    type("leaf");
+    click(findItem("replaceAllButton", true));
+    EXPECT_EQ(text(), "First leaf\nmore of it\n#pagebreak()\nSecond leaf\n");
+    controller->undo();
+    EXPECT_EQ(text(), "First page\nmore of it\n#pagebreak()\nSecond page\n") << "one step";
+}
+
+TEST_F(TypstUiTest, onAPhoneTheSourceOrThePagesAreShown) {
+    ASSERT_NO_FATAL_FAILURE(show({390, 800}));
+    ASSERT_TRUE(made(2));
+    nextFrame();
+    EXPECT_FALSE(findItem("typstPanel", true)) << "a file with text: its pages";
+    QQuickItem* toSource = findItem("typstShowSource", true);
+    ASSERT_TRUE(toSource);
+    // A tap on the pages says where, "Source" goes there
+    controller->tabManager().currentView()->getViewController().scrollToPage(1);
+    nextFrame();
+    clickPage(1, {80, 92});
+    ASSERT_TRUE(until([&] { return document()->spotPage() == 1; }));
+    click(toSource);
+    ASSERT_TRUE(until([&] { return findItem("typstPanel", true) != nullptr; }));
+    EXPECT_EQ(cursor(), 34);
+    EXPECT_TRUE(area()->hasActiveFocus());
+    auto* panel = findItem("typstPanel", true);
+    EXPECT_NEAR(panel->width(), find<QQuickItem>("canvas")->width(), 1);
+    type("X");
+    EXPECT_TRUE(text().contains("#pagebreak()X"));
+    click(findItem("typstShowPages", true));
+    ASSERT_TRUE(until([&] { return findItem("typstPanel", true) == nullptr; }));
+    ASSERT_TRUE(until([&] { return document()->spotPage() == 1 && !document()->pending(); }));
+}
+
+TEST_F(TypstUiTest, eachFileKeepsItsHistoryAndItsPlace) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    area()->forceActiveFocus();
+    setCursor(5);
+    type("ly");
+    const fs::path second = file.parent_path() / "second.typ";
+    writeFile(second, "Another\n");
+    ASSERT_TRUE(controller->openPath(test::qstr(second)));
+    ASSERT_TRUE(until([&] { return area() && text() == "Another\n"; }));
+    EXPECT_FALSE(controller->canUndo());
+    ASSERT_TRUE(made(1));
+    controller->tabManager().setCurrentIndex(controller->tabManager().indexOfFile(file));
+    ASSERT_TRUE(until([&] { return area() && text().startsWith("Firstly"); }));
+    EXPECT_EQ(cursor(), 7);
+    controller->undo();
+    EXPECT_TRUE(text().startsWith("First page"));
+    // Another kind of document: neither the source nor its marks
+    controller->newDocument();
+    EXPECT_FALSE(findItem("typstPanel", true));
+    EXPECT_FALSE(findItem("typstPages", true));
+}
+
+TEST_F(TypstUiTest, readOnlyShowsThePagesOnly) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    controller->setReadingMode(true);
+    EXPECT_FALSE(document()->editable());
+    EXPECT_FALSE(controller->canUndo());
+    controller->setReadingMode(false);
+    EXPECT_TRUE(document()->editable());
+}
+
+TEST_F(TypstUiTest, withoutTheCompilerTheWindowSaysSo) {
+    TypstControl::setFactory(FakeTypesetter::missing("The library was not found."));
+    for (const QSize size: {QSize(1400, 900), QSize(390, 800)}) {
+        ASSERT_NO_FATAL_FAILURE(show(size));
+        ASSERT_TRUE(until([&] { return document()->state() == "missing"; }));
+        nextFrame();
+        EXPECT_TRUE(findItem("typstMissing", true));
+        if (size.width() < 720) {
+            click(findItem("typstShowSource", true));
+        }
+        ASSERT_TRUE(until([&] { return findItem("typstState", true) != nullptr; }));
+        EXPECT_TRUE(findItem("typstState", true)->property("text").toString().contains("not available"));
+        area()->forceActiveFocus();
+        setCursor(0);
+        type("Z");
+        ASSERT_TRUE(controller->save());
+        EXPECT_TRUE(readFile(file).starts_with("ZF") || readFile(file).starts_with("ZZF"));
+        closeApp();
+    }
+}
+
+TEST_F(TypstUiTest, aTextThatDoesNotEndCanBeStoppedAndTheWindowClosed) {
+    writeFile(file, "#endless\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return findItem("typstStop", true) != nullptr; }));
+    nextFrame();
+    click(findItem("typstStop", true));
+    ASSERT_TRUE(until([&] { return document()->state() == "stopped"; }));
+    ASSERT_TRUE(until([&] { return findItem("typstAgain", true) != nullptr; }));
+    click(findItem("typstAgain", true));
+    ASSERT_TRUE(until([&] { return document()->working(); }));
+    QElapsedTimer time;
+    time.start();
+    closeApp();
+    EXPECT_LT(time.elapsed(), 3000);
+}
+
+TEST_F(TypstUiTest, aNewTypstDocumentIsMadeInTheLibrary) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}, false));
+    ASSERT_TRUE(until([&] { return find("newTypstItem") != nullptr; }));
+    QMetaObject::invokeMethod(find("newTypstItem"), "triggered");
+    QObject* dialog = find("textFileDialog");
+    ASSERT_TRUE(waitOpened(dialog, true));
+    find("textFileName")->setProperty("text", "letter");
+    QMetaObject::invokeMethod(dialog, "accept");
+    ASSERT_TRUE(until([&] { return document() && area(); }));
+    EXPECT_TRUE(fs::exists(file.parent_path() / "letter.typ"));
+    EXPECT_EQ(text(), "");
+    ASSERT_TRUE(made(1));
+    area()->forceActiveFocus();
+    type("Dear");
+    EXPECT_EQ(text(), "Dear");
+}
+
+// --- with the real compiler ------------------------------------------------------------------------------
+
+TEST_F(TypstRealUiTest, theReportIsShownAndItsPlacesAreFoundBothWays) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return !document()->pending(); }, 30000));
+    ASSERT_EQ(document()->state(), "ok")
+            << document()->diagnostics().value(0).toMap()["message"].toString().toStdString();
+    const QString source = text();
+    ViewController& view = controller->tabManager().currentView()->getViewController();
+    int back = 0;
+    // Headings, a paragraph, a formula, a page further back
+    const QStringList words{"Introduction", "measurements", "rho", "Evaluation", "numbered\n"};
+    for (const QString& word: words) {
+        const int from = static_cast<int>(source.lastIndexOf(word));
+        ASSERT_GE(from, 0) << word.toStdString();
+        area()->forceActiveFocus();
+        setCursor(from + 1);
+        ASSERT_TRUE(until([&] { return document()->spotPage() >= 0; })) << word.toStdString();
+        wait(100);
+        const int page = document()->spotPage();
+        const QRectF box = document()->spotRect();
+        const qreal caret = document()->spotCaret();
+        back = std::max(back, page);
+        nextFrame();
+        EXPECT_TRUE(controller->tabManager().currentView()->showsPlace(static_cast<size_t>(page), box))
+                << "the pages follow: " << word.toStdString();
+        // Somewhere else, then a click there
+        setCursor(0);
+        wait(100);
+        view.scrollToPage(static_cast<size_t>(page));
+        view.scrollToPageRect(static_cast<size_t>(page), box);
+        nextFrame();
+        clickPage(page, {box.x() + std::max<qreal>(caret, 1), box.center().y()});
+        EXPECT_TRUE(until([&] { return std::abs(cursor() - from) <= word.size(); }))
+                << word.toStdString() << " is at " << from << ", the cursor went to " << cursor();
+    }
+    EXPECT_GE(back, 1) << "one of them is on a page further back";
+}
+
+TEST_F(TypstRealUiTest, anErrorOfTheCompilerIsAtItsPlace) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "ok"; }, 30000));
+    const size_t before = pages();
+    area()->setProperty("text", text() + "\n#nothing-of-this-name\n");
+    ASSERT_TRUE(until([&] { return document()->state() == "errors"; }, 30000));
+    EXPECT_EQ(pages(), before);
+    ASSERT_TRUE(document()->goToDiagnostic(0));
+    EXPECT_EQ(text().mid(cursor(), 7), "nothing");
+}
+
+TEST_F(TypstRealUiTest, anErrorOfAnIncludedFileOpensIt) {
+    const fs::path chapter = file.parent_path() / "chapter.typ";
+    ASSERT_TRUE(fs::exists(chapter));
+    writeFile(chapter, readFile(chapter) + "\n#not-there\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "errors"; }, 30000));
+    EXPECT_FALSE(document()->hasPages());
+    ASSERT_TRUE(until([&] { return findItem("typstDiagnostic0", true) != nullptr; }));
+    nextFrame();
+    click(findItem("typstDiagnostic0", true));
+    ASSERT_TRUE(until([&] { return session().textFile()->path() == chapter && area(); }));
+    EXPECT_EQ(text().mid(cursor(), 4), "#not");
+    // Put right and saved: the document that includes it is made again
+    controller->tabManager().setCurrentIndex(controller->tabManager().indexOfFile(file));
+    std::string fixed = readFile(chapter);
+    fixed.resize(fixed.size() - std::string("\n#not-there\n").size());
+    writeFile(chapter, fixed);
+    ASSERT_TRUE(until([&] { return document()->state() == "ok" && document()->hasPages(); }, 20000));
+}
+
+TEST_F(TypstRealUiTest, closingDoesNotWaitForARealTextWithoutEnd) {
+    writeFile(file, "#for a in range(1000000) { for b in range(1000000) { let c = a * b } }\n");
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->slow(); }, 10000));
+    // The window goes on meanwhile
+    area()->forceActiveFocus();
+    type("a");
+    EXPECT_TRUE(text().startsWith("a"));
+    QElapsedTimer time;
+    time.start();
+    closeApp();
+    EXPECT_LT(time.elapsed(), 3000);
+}
+
+TEST_F(TypstRealUiTest, pictures) {
+    const QString folder = qEnvironmentVariable("XQT_TYPST_SHOTS");
+    if (folder.isEmpty()) {
+        GTEST_SKIP() << "XQT_TYPST_SHOTS=<folder> saves pictures of the window";
+    }
+    const std::string source = readFile(file);
+    const auto save = [&](const QString& name) {
+        nextFrame();
+        wait(400);  // (the pages drawn at their zoom)
+        EXPECT_TRUE(window->grabWindow().save(folder + "/typst-" + name + ".png"));
+    };
+    for (const auto& [name, size]: {std::pair{QStringLiteral("desktop"), QSize(1400, 900)},
+                                    {QStringLiteral("tablet"), QSize(834, 1112)},
+                                    {QStringLiteral("phone"), QSize(390, 844)}}) {
+        writeFile(file, source);
+        ASSERT_NO_FATAL_FAILURE(show(size));
+        ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 30000));
+        const bool phone = size.width() < 720;
+        document()->setCursor(static_cast<int>(source.rfind("measurements")) + 3, true);
+        QMetaObject::invokeMethod(document(), "cursorRequested",
+                                  Q_ARG(int, static_cast<int>(source.rfind("measurements")) + 3));
+        save(name);
+        if (phone) {
+            click(findItem("typstShowSource", true));
+            save(name + "-source");
+        }
+        area()->forceActiveFocus();
+        setCursor(static_cast<int>(text().indexOf("As @tunnel")));
+        type("#wrong ");
+        ASSERT_TRUE(until([&] { return document()->state() == "errors"; }, 30000));
+        save(name + "-error");
+        if (phone) {
+            click(findItem("typstShowPages", true));
+            save(name + "-error-pages");
+        }
+        closeApp();
+    }
+    TypstControl::setFactory(FakeTypesetter::missing("The Typst library (libxqt_rust.so) was not found."));
+    writeFile(file, source);
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "missing"; }));
+    save("missing");
+}
+
+TEST_F(TypstRealUiTest, bench) {
+    if (qEnvironmentVariableIsEmpty("XQT_TYPST_BENCH")) {
+        GTEST_SKIP() << "XQT_TYPST_BENCH=1 measures";
+    }
+    const auto memory = [](const char* what) {
+        std::ifstream status("/proc/self/status");
+        for (std::string line; std::getline(status, line);) {
+            if (line.starts_with(what)) {
+                return std::stol(line.substr(line.find(':') + 1)) / 1024;
+            }
+        }
+        return 0L;
+    };
+    TypstDocument::setPause(250);  // (as in the app)
+    std::string big = "#set page(numbering: \"1\")\n#set heading(numbering: \"1.1\")\n#outline()\n";
+    for (int i = 1; i <= 100; ++i) {
+        big += "\n= Chapter " + std::to_string(i) + "\n";
+        for (int k = 0; k < 3; ++k) {
+            big += "#lorem(75)\n\n$ sum_(k=0)^n k = (n(n+1))/2 + " + std::to_string(i * k) + " $\n\n";
+        }
+        big += "#table(columns: 3, [a], [b], [c], [1], [2], [" + std::to_string(i) + "])\n#pagebreak(weak: true)\n";
+    }
+    for (const auto& [name, source]: {std::pair{"short", readFile(file)}, {"long", big}}) {
+        writeFile(file, source);
+        ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+        QElapsedTimer time;
+        time.start();
+        ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 60000));
+        std::printf("%s: %zu pages, first shown after %lld ms\n", name, pages(),
+                    static_cast<long long>(time.elapsed()));
+        area()->forceActiveFocus();
+        setCursor(static_cast<int>(text().size() / 2));
+        while (cursor() < text().size() && text().at(cursor()) != u'\n') {
+            setCursor(cursor() + 1);
+        }
+        setCursor(cursor() + 1);
+        std::vector<qint64> ms, keys;
+        for (int i = 0; i < 10; ++i) {
+            QSignalSpy shown(document(), &TypstDocument::pagesUpdated);
+            time.restart();
+            type("x");
+            keys.push_back(time.elapsed());
+            ASSERT_TRUE(until([&] { return shown.count() > 0 || document()->state() == "errors"; }, 60000));
+            ms.push_back(time.elapsed());
+        }
+        std::sort(ms.begin(), ms.end());
+        std::sort(keys.begin(), keys.end());
+        std::printf("%s: key to pages %lld ms (median), %lld ms (longest); the key itself %lld ms, %lld ms\n", name,
+                    static_cast<long long>(ms[5]), static_cast<long long>(ms[9]), static_cast<long long>(keys[5]),
+                    static_cast<long long>(keys[9]));
+        for (const char* what: {"RssAnon", "RssFile"}) {
+            std::printf("%s: %s %ld MB\n", name, what, memory(what));
+        }
+        std::printf("%s: memory %ld MB, at most %ld MB\n", name, memory("VmRSS"), memory("VmHWM"));
+        closeApp();
+    }
+}

@@ -158,9 +158,9 @@ Rectangle {
     /// Its tools by their names, in their order (the text mode's items of the bars, ToolboxModel::formatItemNames): the
     /// rail's buttons take their icon, name, state and action from the bar's (AppButtons.qml), so there is one of each
     readonly property var toolNames: ["mdParagraph", "mdHeading1", "mdHeading2", "mdHeading3", "mdBold", "mdItalic",
-                                      "mdStrike", "mdCode", "mdLink", "mdMath", "mdBulletList", "mdNumberedList",
-                                      "mdTaskList", "mdQuote", "mdCodeBlock", "mdTable", "mdMathBlock", "mdImage",
-                                      "mdRule", "mdPageBreak"]
+                                      "mdStrike", "mdCode", "mdLink", "mdMath", "mdTextStyle", "mdBulletList",
+                                      "mdNumberedList", "mdTaskList", "mdQuote", "mdCodeBlock", "mdTable",
+                                      "mdMathBlock", "mdImage", "mdFootnote", "mdRule", "mdPageBreak"]
     function toolNamed(name) {
         const kids = row.children
         for (let i = 0; i < kids.length; ++i) if (kids[i].objectName === named(name)) return kids[i]
@@ -168,6 +168,16 @@ Rectangle {
     }
     /// The languages of a new code block (the code block's button)
     readonly property alias codeMenu: codeMenu
+    /// The size and the colour of the text: opened beside `button` (a bar at `edge` holds it), or closed again
+    function toggleTextStyle(button, edge) {
+        if (textStyle.opened) {
+            textStyle.close()
+            return
+        }
+        textStyle.owner = button
+        textStyle.edge = edge
+        textStyle.open()
+    }
     /// At the end of the bar, outside what scrolls: a text document's ⋮ and "more tools" (Main.qml puts them here)
     property alias trailing: trailingSlot
     /// At its start, outside what scrolls: a text document's undo and redo with the toolbox (Main.qml puts them here)
@@ -287,6 +297,7 @@ Rectangle {
                 objectName: bar.named("mdTextStyle")
                 text: "A"
                 display: AbstractButton.TextOnly
+                iconName: "xqt-text-style"  // (on the rail and in the catalog)
                 font.bold: true
                 font.pixelSize: 17
                 bottomPadding: 8
@@ -294,7 +305,7 @@ Rectangle {
                 checked: !!bar.format.color || !!bar.format.size
                 tip: qsTr("Size and color of the text")
                 label: qsTr("Size and color")
-                onClicked: textStyle.opened ? textStyle.close() : textStyle.open()
+                onClicked: bar.toggleTextStyle(styleButton, "top")
                 Rectangle {  // (the color at the cursor)
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.bottom: parent.bottom
@@ -308,7 +319,6 @@ Rectangle {
                 MarkdownTextStyle {
                     id: textStyle
                     objectName: bar.named("mdTextStylePopup")
-                    owner: styleButton
                     namePrefix: bar.namePrefix
                     format: bar.format
                     onFormatRequested: function(action, arg) { bar.act(action, arg) }

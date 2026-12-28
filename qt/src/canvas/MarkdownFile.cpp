@@ -208,6 +208,10 @@ void relayout(DocumentSession& session, bool continuous) {
 }
 
 void setText(DocumentSession& session, const std::string& text) {
+    if (session.isTypst()) {
+        session.setSourceText(text);  // (a step of its editor's undo history)
+        return;
+    }
     MarkdownSession md(session);
     md.begin(0, style(session));
     md.update(text);

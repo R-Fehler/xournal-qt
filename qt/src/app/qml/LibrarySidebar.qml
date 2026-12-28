@@ -145,15 +145,19 @@ Rectangle {
                     iconName: "xqt-list-todo"
                     note: counts.openTodos > 0 ? qsTr("%1 open").arg(counts.openTodos) : ""
                     visible: app.library.available
+                    addTip: qsTr("New to-do")
+                    onAdd: { side.showPage(3); side.home.newTodo() }
                 }
-                // The library's folder of audio memos and its sticker collections: there once the folder is
                 SectionRow {
-                    objectName: "memosSectionRow"
-                    folder: "Memos"
+                    objectName: "memosPageButton"
+                    page: 5
                     text: qsTr("Memos")
                     iconName: "xqt-mic"
-                    visible: app.library.available && counts.hasMemos
+                    visible: app.library.available
+                    addTip: app.audio.available ? qsTr("New memo") : ""
+                    onAdd: { side.showPage(5); side.home.newMemo() }
                 }
+                // The library's sticker collections: there once the folder is
                 SectionRow {
                     objectName: "stickersSectionRow"
                     folder: "Stickers"
@@ -233,6 +237,9 @@ Rectangle {
         property string folder: ""
         property string iconName
         property string note
+        /// It has a "+" at its end: what it makes
+        property string addTip: ""
+        signal add()
         readonly property bool active: app.homeVisible && (folder !== "" ? side.home.page === 0 && app.library.folder === folder
                                                                          : side.home.page === page)
         Layout.fillWidth: true
@@ -263,11 +270,27 @@ Rectangle {
             }
             Label {
                 objectName: section.objectName + "Count"
-                Layout.rightMargin: 10
+                Layout.rightMargin: plus.visible ? 0 : 10
                 visible: text !== ""
                 text: section.note
                 font.pixelSize: 12
                 color: "#5f6368"
+            }
+            Loader {
+                id: plus
+                active: section.addTip !== "" && !win.modes.readOnlyOn
+                visible: active
+                sourceComponent: IconButton {
+                    objectName: section.objectName + "Add"
+                    iconName: "xqt-plus"
+                    tip: section.addTip
+                    label: section.addTip
+                    implicitWidth: side.touch ? 44 : 30
+                    implicitHeight: side.touch ? 44 : 30
+                    icon.width: 18
+                    icon.height: 18
+                    onClicked: section.add()
+                }
             }
         }
     }

@@ -74,13 +74,14 @@ Item {
         onAccepted: if (folderField.text.trim() !== "") app.library.createFolder(folderField.text)
     }
 
-    // "New text document" (a PDF text document, ".pdf"), "New Markdown file" / "New text file": its name (made in the
+    // "New text document" (a PDF text document, ".pdf"), "New Markdown file" / "New Typst document" / "New text file": its name (made in the
     // current folder and opened to write in)
     AdaptiveDialog {
         id: textFileDialog
         objectName: "textFileDialog"
         property string extension: ".md"
         title: extension === ".pdf" ? qsTr("New text document") : extension === ".md" ? qsTr("New Markdown file")
+                                       : extension === ".typ" ? qsTr("New Typst document")
                                                                                      : qsTr("New text file")
         preferredWidth: 440
         onAboutToShow: { textFileField.text = ""; textFileField.forceActiveFocus() }

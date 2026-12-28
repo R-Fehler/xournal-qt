@@ -123,21 +123,8 @@ protected:
         ASSERT_EQ(library->searchIndex()->todos().size(), 5u);
     }
 
-    void walk(QQuickItem* i, const std::function<void(QQuickItem*)>& f) const {
-        f(i);
-        for (QQuickItem* c: i->childItems()) {
-            walk(c, f);
-        }
-    }
-    QQuickItem* findItem(const QString& name) const {
-        QQuickItem* found = nullptr;
-        walk(window->contentItem(), [&](QQuickItem* i) {
-            if (!found && i->objectName() == name && i->isVisible()) {
-                found = i;
-            }
-        });
-        return found;
-    }
+    /// (a shown one)
+    QQuickItem* findItem(const QString& name) const { return UiFixture::findItem(name, true); }
     /// The row of the list showing this text (nullptr: none)
     QQuickItem* rowWith(const QString& text) const {
         QQuickItem* found = nullptr;
@@ -152,15 +139,7 @@ protected:
         });
         return found;
     }
-    QQuickItem* childNamed(QQuickItem* in, const QString& name) const {
-        QQuickItem* found = nullptr;
-        walk(in, [&](QQuickItem* c) {
-            if (!found && c->objectName() == name) {
-                found = c;
-            }
-        });
-        return found;
-    }
+    static QQuickItem* childNamed(QQuickItem* in, const QString& name) { return findUnder(in, name); }
     std::vector<std::string> shownTexts() const {
         std::vector<std::string> out;
         for (int i = 0; i < todos->count(); ++i) {
@@ -170,12 +149,6 @@ protected:
     }
     xqt::DocumentSession* current() const { return controller->tabManager().currentSession(); }
     xqt::CanvasView* view() const { return controller->tabManager().currentView(); }
-    /// Window coordinates of a point of page 1 (points)
-    QPoint onPage(double x, double y) const {
-        QQuickItem* canvas = window->findChild<QQuickItem*>("canvas");
-        const QPointF at = view()->pageViewRect(0).topLeft() + QPointF(x, y) * view()->getViewController().zoom();
-        return canvas->mapToScene(at).toPoint();
-    }
     void showTodos() {
         click(inLibrarySidebar("todosPageButton"));
         until([&] { return findItem("todosList") != nullptr; });
@@ -471,4 +444,200 @@ TEST_F(TodosUiTest, toTheCalendarOneWay) {
     EXPECT_EQ(md.find("done one"), std::string::npos) << "open ones only";
     EXPECT_NE(findItem("todosMoreButton"), nullptr);
     xqt::SystemApps::setInstance(nullptr);
+}
+
+// --- the library's to-do lists, and those of a document beside it (TodoLists.h) ---
+
+namespace {
+class TodoListsUiTest: public TodosUiTest {
+protected:
+    void SetUp() override {
+        TodosUiTest::SetUp();
+        if (HasFatalFailure()) {
+            return;
+        }
+        writeFile(lists(), "- [ ] shop\n- [ ] read it [lecture](../lecture.xopp)\n- [ ] sleep\n\n## Lab\n\n- [ ] mix\n");
+        library->refresh();
+    }
+    fs::path lists() const { return root / "To-dos" / "To-dos.md"; }
+    /// The row with this text ("listTodoRow") of the lists shown: the To-dos view's, or those beside the document
+    QQuickItem* listRow(const QString& text) const {
+        QQuickItem* found = nullptr;
+        QQuickItem* lists = findItem(controller->homeVisible() ? "todoLists" : "documentTodoLists");
+        if (!lists) {
+            return nullptr;
+        }
+        walk(lists, [&](QQuickItem* i) {
+            if (!found && i->objectName() == "listTodoRow" && i->isVisible()) {
+                if (auto* label = childNamed(i, "listTodoText"); label && label->property("text").toString() == text) {
+                    found = i;
+                }
+            }
+        });
+        return found;
+    }
+    QQuickItem* waitForRow(const QString& text) {
+        until([&] { return listRow(text) != nullptr; });
+        return listRow(text);
+    }
+    static QPoint middle(QQuickItem* i) { return i->mapToScene(QPointF(i->width() / 2, i->height() / 2)).toPoint(); }
+};
+}  // namespace
+
+// The "+" beside To-dos: write a new one; ticked, edited, dragged to another place, and deleted with a way back. All of
+// it is the text of To-dos/To-dos.md
+TEST_F(TodoListsUiTest, theListsAreWrittenInTheView) {
+    click(inLibrarySidebar("todosPageButtonAdd"));
+    ASSERT_NE(waitForRow("shop"), nullptr);
+    until([&] { return window->activeFocusItem() && window->activeFocusItem()->objectName() == "newTodoField"; });
+    ASSERT_TRUE(window->activeFocusItem());
+    ASSERT_EQ(window->activeFocusItem()->objectName(), "newTodoField");
+    type("call mum");
+    QTest::keyClick(window, Qt::Key_Return);
+    const std::string rest = "\n\n## Lab\n\n- [ ] mix\n";
+    EXPECT_EQ(readFile(lists()), "- [ ] shop\n- [ ] read it [lecture](../lecture.xopp)\n- [ ] sleep\n- [ ] call mum" + rest);
+    ASSERT_NE(waitForRow("call mum"), nullptr);
+    EXPECT_EQ(window->activeFocusItem()->objectName(), "newTodoField") << "ready for the next one";
+
+    // Edited in place: its link stays
+    click(childNamed(waitForRow("read it"), "listTodoText"));
+    until([&] { return findItem("listTodoField") != nullptr; });
+    ASSERT_NE(findItem("listTodoField"), nullptr);
+    EXPECT_EQ(findItem("listTodoField")->property("text").toString(), "read it");
+    type(" all");
+    QTest::keyClick(window, Qt::Key_Return);
+    EXPECT_EQ(readFile(lists()), "- [ ] shop\n- [ ] read it all [lecture](../lecture.xopp)\n- [ ] sleep\n- [ ] call mum" + rest);
+
+    // Dragged by its grip above the first one
+    QQuickItem* row = waitForRow("call mum");
+    ASSERT_NE(row, nullptr);
+    const QPoint from = middle(childNamed(row, "todoGrip"));
+    const QPoint to = listRow("shop")->mapToScene(QPointF(0, 2)).toPoint();
+    QTest::mousePress(window, Qt::LeftButton, {}, from);
+    QTest::mouseMove(window, from - QPoint(0, 10));
+    QTest::mouseMove(window, QPoint(from.x(), to.y()));
+    until([&] { return findItem("todoDropLine") != nullptr; });
+    EXPECT_NE(findItem("todoDropLine"), nullptr) << "a line shows where it goes";
+    QTest::mouseRelease(window, Qt::LeftButton, {}, QPoint(from.x(), to.y()));
+    EXPECT_EQ(readFile(lists()), "- [ ] call mum\n- [ ] shop\n- [ ] read it all [lecture](../lecture.xopp)\n- [ ] sleep" + rest);
+
+    // Ticked: it stays in the list, struck out
+    click(childNamed(waitForRow("shop"), "listTodoCheck"));
+    EXPECT_NE(readFile(lists()).find("- [x] shop"), std::string::npos);
+    EXPECT_NE(waitForRow("shop"), nullptr);
+
+    // Deleted from its menu, and back
+    const std::string before = readFile(lists());
+    row = waitForRow("sleep");
+    ASSERT_NE(row, nullptr);
+    QTest::mouseClick(window, Qt::RightButton, {}, middle(childNamed(row, "listTodoText")));
+    until([&] { return findItem("removeTodoItem") != nullptr; });
+    ASSERT_NE(findItem("removeTodoItem"), nullptr);
+    wait(250);
+    click(findItem("removeTodoItem"));
+    until([&] { return readFile(lists()).find("sleep") == std::string::npos; });
+    EXPECT_EQ(readFile(lists()).find("sleep"), std::string::npos);
+    until([&] { return findItem("snackbarAction") != nullptr; });
+    ASSERT_NE(findItem("snackbarAction"), nullptr);
+    click(findItem("snackbarAction"));
+    EXPECT_EQ(readFile(lists()), before);
+
+    // The documents' to-dos are below, and not mixed with these
+    EXPECT_NE(findItem("todosInDocuments"), nullptr);
+    until([&] { return library->searchIndex()->todos().size() == 10; });
+    EXPECT_EQ(library->searchIndex()->todos().size(), 10u);
+    until([&] { return todos->count() == 3; });
+    EXPECT_EQ(todos->count(), 3);
+}
+
+// The view opens at its top: the lists are above the documents' to-dos and grow while they are read
+TEST_F(TodoListsUiTest, theViewOpensAtItsLists) {
+    std::string many;
+    for (int i = 0; i < 40; ++i) {
+        many += "- [ ] TODO: number " + std::to_string(i) + "\n";
+    }
+    writeFile(root / "many.md", many);
+    library->refresh();
+    until([&] { return library->searchIndex()->todos().size() >= 40; });
+    showTodos();
+    ASSERT_NE(waitForRow("shop"), nullptr);
+    wait(1200);  // (the files are looked at once more)
+    auto* list = findItem("todosList");
+    EXPECT_EQ(list->property("contentY").toReal(), list->property("originY").toReal());
+    EXPECT_GE(listRow("shop")->mapToItem(list, QPointF(0, 0)).y(), 0) << "the first to-do is seen";
+}
+
+// A file changed elsewhere (another program, a sync) while a to-do is written in: the field stays at its to-do
+TEST_F(TodoListsUiTest, theFieldStaysAtItsToDo) {
+    showTodos();
+    ASSERT_NE(waitForRow("shop"), nullptr);
+    click(childNamed(waitForRow("sleep"), "listTodoText"));
+    until([&] { return findItem("listTodoField") != nullptr; });
+    ASSERT_NE(findItem("listTodoField"), nullptr);
+    type(" well");
+    const std::string rest = "- [ ] shop\n- [ ] read it [lecture](../lecture.xopp)\n";
+    const std::string lab = "\n## Lab\n\n- [ ] mix\n";
+    writeFile(lists(), "- [ ] first of all\n" + rest + "- [ ] sleep\n" + lab);
+    ASSERT_NE(waitForRow("first of all"), nullptr);
+    QQuickItem* field = findItem("listTodoField");
+    ASSERT_NE(field, nullptr) << "still written in";
+    EXPECT_EQ(field->property("text").toString(), "sleep well");
+    QTest::keyClick(window, Qt::Key_Return);
+    EXPECT_EQ(readFile(lists()), "- [ ] first of all\n" + rest + "- [ ] sleep well\n" + lab);
+}
+
+// Beside a document only the to-dos linked to it; one written there is linked to it and is in the list of all
+TEST_F(TodoListsUiTest, besideADocumentAreItsOwn) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "lecture.xopp").string())));
+    until([&] { return findItem("sidebarTodosButton") != nullptr; });
+    ASSERT_NE(findItem("sidebarTodosButton"), nullptr) << "the sidebar's tab";
+    wait(300);  // (its buttons take their places)
+    click(findItem("sidebarTodosButton"));
+    ASSERT_NE(waitForRow("read it"), nullptr);
+    EXPECT_EQ(listRow("shop"), nullptr) << "not linked";
+    EXPECT_EQ(findItem("todoLink"), nullptr) << "its own link goes without saying";
+    click(findItem("newTodoField"));
+    type("repeat it");
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_NE(waitForRow("repeat it"), nullptr);
+    EXPECT_NE(readFile(lists()).find("- [ ] sleep\n- [ ] repeat it [lecture](../lecture.xopp)\n\n## Lab"), std::string::npos)
+            << readFile(lists());
+    // In the list of all it has the document as a chip, which opens it
+    controller->setHomeVisible(true);
+    showTodos();
+    QQuickItem* row = waitForRow("repeat it");
+    ASSERT_NE(row, nullptr);
+    ASSERT_NE(childNamed(row, "todoLink"), nullptr);
+    click(childNamed(row, "todoLink"));
+    until([&] { return !controller->homeVisible(); });
+    EXPECT_FALSE(controller->homeVisible());
+}
+
+// Linked to a document chosen in the quick switcher; the lists open in a tab are changed there, as one undo step
+TEST_F(TodoListsUiTest, aToDoIsLinkedToADocument) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString(lists().string())));
+    xqt::DocumentSession* s = current();
+    ASSERT_NE(s, nullptr);
+    controller->setHomeVisible(true);
+    showTodos();
+    QQuickItem* row = waitForRow("shop");
+    ASSERT_NE(row, nullptr);
+    QTest::mouseClick(window, Qt::RightButton, {}, middle(childNamed(row, "listTodoText")));
+    until([&] { return findItem("linkTodoItem") != nullptr; });
+    ASSERT_NE(findItem("linkTodoItem"), nullptr);
+    wait(250);
+    click(findItem("linkTodoItem"));
+    until([&] { return window->activeFocusItem() && window->activeFocusItem()->objectName() == "quickSwitcherField"; });
+    type("plan");
+    until([&] { return findItem("quickSwitcherRow") != nullptr; });
+    until([&] { return childNamed(findItem("quickSwitcherRow"), "quickSwitcherName")->property("text").toString().contains("plan"); });
+    QTest::keyClick(window, Qt::Key_Return);
+    until([&] { return s->currentText().find("- [ ] shop [plan](../Sub/plan.md)\n") == 0; });
+    EXPECT_EQ(s->currentText().find("- [ ] shop [plan](../Sub/plan.md)\n"), 0u) << s->currentText();
+    EXPECT_TRUE(controller->homeVisible()) << "only linked, not opened";
+    until([&] { return readFile(lists()).find("plan.md") != std::string::npos; });
+    EXPECT_NE(readFile(lists()).find("plan.md"), std::string::npos) << "saved: it had no other changes";
+    ASSERT_TRUE(s->getUndoRedoHandler()->canUndo());
+    s->getUndoRedoHandler()->undo();
+    EXPECT_EQ(s->currentText().find("- [ ] shop\n"), 0u);
 }

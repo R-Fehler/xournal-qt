@@ -61,6 +61,7 @@ bool isHidden(const fs::path& p) {
     return n.empty() || n[0] == '.';
 }
 bool isMd(const fs::path& p) { return lower(p.extension().string()) == ".md"; }
+bool isTypst(const fs::path& p) { return lower(p.extension().string()) == ".typ"; }
 /// "name.xopp.bg_1.png": a background image upstream stores with "name.xopp"
 bool isImageAttachment(const fs::path& p) {
     const std::string n = lower(p.filename().string());
@@ -100,8 +101,8 @@ bool isText(const fs::path& p) {
             // text, markup, data
             ".txt", ".text", ".log", ".csv", ".tsv", ".json", ".jsonc", ".xml", ".yaml", ".yml", ".toml", ".ini",
             ".cfg", ".conf", ".org", ".rst", ".adoc", ".asciidoc", ".textile", ".bib", ".srt", ".vtt",
-            // LaTeX
-            ".tex", ".sty", ".cls", ".bst", ".ltx",
+            // Typst, LaTeX
+            ".typ", ".tex", ".sty", ".cls", ".bst", ".ltx",
             // code
             ".py", ".pyw", ".c", ".h", ".cc", ".cpp", ".cxx", ".hh", ".hpp", ".hxx", ".ipp", ".m", ".mm", ".java",
             ".kt", ".kts", ".scala", ".groovy", ".gradle", ".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".rs", ".go",
@@ -587,7 +588,7 @@ std::string DocumentItem::name() const {
 
 DocumentItem::Kind DocumentItem::kind() const {
     if (!other.empty() && xopp.empty() && pdf.empty() && md.empty() && image.empty()) {
-        return isText(other) ? Kind::Text : Kind::Other;
+        return isTypst(other) ? Kind::Typst : isText(other) ? Kind::Text : Kind::Other;
     }
     return !pdf.empty() ? Kind::Pdf : !image.empty() ? Kind::Image : !md.empty() ? Kind::Markdown : Kind::Notes;
 }
@@ -600,6 +601,8 @@ const char* DocumentItem::kindName() const {
             return "image";
         case Kind::Markdown:
             return "md";
+        case Kind::Typst:
+            return "typst";
         case Kind::Text:
             return "text";
         case Kind::Other:
@@ -640,8 +643,11 @@ bool markHybrid(DocumentItem& item) {
 }
 }  // namespace
 
-bool isDocumentFile(const fs::path& file) { return isXopp(file) || isPdf(file) || isMd(file) || isImage(file); }
+bool isDocumentFile(const fs::path& file) {
+    return isXopp(file) || isPdf(file) || isMd(file) || isImage(file) || (isTypst(file) && isText(file));
+}
 bool isMarkdownFile(const fs::path& file) { return isMd(file); }
+bool isTypstFile(const fs::path& file) { return isTypst(file); }
 bool isImageFile(const fs::path& file) { return isImage(file); }
 bool isTextFile(const fs::path& file) { return isText(file); }
 bool isOtherFile(const fs::path& file) {
@@ -767,8 +773,9 @@ Listing scan(const fs::path& dir, unsigned include) {
             mds.push_back(p);
         } else if (isImage(p)) {
             images[p.stem().string()].push_back(p);
-        } else if (include != Documents && (isText(p) ? (include & TextFiles) != 0
-                                                      : (include & OtherFiles) != 0 && isOtherFile(p))) {
+        } else if ((isTypst(p) && isText(p)) ||
+                   (include != Documents && (isText(p) ? (include & TextFiles) != 0
+                                                       : (include & OtherFiles) != 0 && isOtherFile(p)))) {
             if (it->is_regular_file(tec)) {  // (not a socket, a device)
                 others.push_back(p);
             }
@@ -918,7 +925,7 @@ DocumentItem itemOf(const fs::path& file, unsigned include) {
         }
         return item;
     }
-    if (isText(file) ? (include & TextFiles) != 0 : (include & OtherFiles) != 0 && isOtherFile(file)) {
+    if (isText(file) ? isTypst(file) || (include & TextFiles) != 0 : (include & OtherFiles) != 0 && isOtherFile(file)) {
         DocumentItem item;
         item.other = file;
         return item;
@@ -1321,6 +1328,8 @@ bool ShowFilter::shows(const DocumentItem& item, PdfKind pdfKind) const {
                    (!onlyTextDocuments || isTextDocument(pdfKind));
         case DocumentItem::Kind::Markdown:
             return markdown;
+        case DocumentItem::Kind::Typst:
+            return typst;
         case DocumentItem::Kind::Image:
             return images;
         case DocumentItem::Kind::Text:

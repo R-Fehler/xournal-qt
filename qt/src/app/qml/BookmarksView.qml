@@ -169,34 +169,13 @@ FocusScope {
         }
     }
 
-    ColumnLayout {
-        anchors.centerIn: parent
+    EmptyPage {
+        anchors.verticalCenter: parent.verticalCenter
         visible: list.count === 0
-        spacing: 10
-        width: Math.min(parent.width - 40, 460)
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            source: app.iconUrl("xqt-bookmark")
-            sourceSize.width: 56; sourceSize.height: 56
-            opacity: 0.5
-        }
-        Label {
-            objectName: "bookmarksEmpty"
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pixelSize: 16
-            color: "#5f6368"
-            text: app.library.searchQuery !== "" || app.library.favouritesOnly ? qsTr("No bookmarks match")
-                                                                                : qsTr("No bookmarks yet")
-        }
-        Label {
-            visible: app.library.searchQuery === "" && !app.library.favouritesOnly
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            color: "#80868b"
-            text: qsTr("In a document, bookmark a page with its menu (press and hold a page, or its ⋮ in the pages sidebar).")
-        }
+        iconName: "xqt-bookmark"
+        textName: "bookmarksEmpty"
+        text: app.library.searchQuery !== "" || app.library.favouritesOnly ? qsTr("No bookmarks match") : qsTr("No bookmarks yet")
+        hint: app.library.searchQuery !== "" || app.library.favouritesOnly
+              ? "" : qsTr("In a document, bookmark a page with its menu (press and hold a page, or its ⋮ in the pages sidebar).")
     }
 }

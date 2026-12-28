@@ -1,0 +1,105 @@
+/*
+ * xournal-qt: what turns Typst text into pages (qt/docs/features/typst.md). The app only knows this interface: the
+ * compiler behind it is a Rust library that is opened at run time (RustTypesetter.h, TypstLibrary.h) and may be
+ * missing; tests use one of their own.
+ *
+ * Places in the source are positions in the QString that was given (UTF-16, as QTextDocument counts), whatever the
+ * compiler counts in. Places on the pages are PDF points from a page's top left.
+ *
+ * @license GNU GPLv2 or later
+ */
+#pragma once
+
+#include <QRectF>
+#include <QString>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "filesystem.h"
+
+namespace xqt::typst {
+
+/// An error or a warning, and where.
+struct Diagnostic {
+    bool error = true;
+    QString message;
+    QString hints;   ///< what the compiler suggests, a line each
+    QString file;    ///< another file it is in (from the document's folder); "": the document itself, or no place
+    int line = 0;    ///< from 1; 0: it has no place
+    int column = 0;  ///< from 1, in characters
+    qsizetype start = -1, end = -1;  ///< in the document itself: the text it is about; -1: elsewhere, or no place
+    bool operator==(const Diagnostic&) const = default;
+};
+
+/// A place in the source, or in a file the document includes.
+struct SourcePlace {
+    QString file;            ///< from the document's folder; "": the document itself
+    qsizetype position = 0;  ///< (in another file: the line, from 1)
+};
+/// A place on the pages.
+struct PagePlace {
+    int page = 0;       ///< from 0
+    QRectF box;         ///< what stands there
+    double caret = 0;   ///< where in the box the place is, from its left
+    bool exact = true;  ///< false: what is nearest to the place
+};
+
+/// A document that was made: its places, and its PDF for others. Any thread, one call at a time.
+class Typeset {
+public:
+    virtual ~Typeset() = default;
+    /// What of the source a place of a page comes from.
+    virtual std::optional<SourcePlace> sourceAt(int page, QPointF at) const = 0;
+    /// Where a position of the source is on the pages.
+    virtual std::optional<PagePlace> pageOf(qsizetype position) const = 0;
+    /// The PDF to give away, with the structure that screen readers use. False if it cannot be made (`error`).
+    virtual bool exportPdf(std::string& pdf, QString& error) const = 0;
+};
+
+enum class Status {
+    Ok,           ///< the document is there (perhaps with warnings)
+    Errors,       ///< the source has errors
+    TimedOut,     ///< it took longer than allowed
+    Cancelled,    ///< cancel()
+    OutOfMemory,  ///< it wanted more memory than allowed
+    Failed,       ///< the compiler could not do its work (the reason is a Diagnostic without a place)
+};
+
+struct Page {
+    double width = 0, height = 0;
+    quint64 hash = 0;  ///< the same as long as the page looks the same
+};
+
+struct Result {
+    Status status = Status::Failed;
+    std::string pdf;  ///< the pages, for the screen
+    std::vector<Page> pages;
+    std::vector<Diagnostic> diagnostics;
+    std::vector<QString> files;               ///< the other files the document read or looked for (absolute)
+    std::shared_ptr<const Typeset> document;  ///< (Ok)
+};
+
+struct Request {
+    QString text;
+    fs::path file;    ///< the document (absolute): its folder is what it may read
+    int limitMs = 0;  ///< 0: as long as it takes
+};
+
+/// Typesets one text after the other, each much like the one before. One thread calls typeset().
+class Typesetter {
+public:
+    virtual ~Typesetter() = default;
+    /// Waits until it is done, the limit is over, or cancel() was called.
+    virtual Result typeset(const Request& request) = 0;
+    /// Any thread: the running call returns at once as Cancelled, and so do all after it. A typesetter that returned
+    /// Cancelled, TimedOut or OutOfMemory is of no use any more: make another.
+    virtual void cancel() = 0;
+};
+
+/// Makes a typesetter; nullptr and `why` when there is none here.
+using Factory = std::function<std::unique_ptr<Typesetter>(QString* why)>;
+
+}  // namespace xqt::typst

@@ -738,8 +738,10 @@ header (`librarySidebarButton`) opens and closes it.
 - **Recent** with the number of documents, **Tags**, **To-dos** with the number of open ones: their pages (above, [tags.md](tags.md),
   [todos.md](todos.md)). While one is shown the header's switch names it, beside the library's tab, which leads back to
   the documents. The numbers are those of the whole library: the pages' own filters do not change them.
-- **Memos** and **Stickers**: the library's folders of these names ([stickers.md](stickers.md)), each there once the folder
-  is; a tap opens the folder in the grid.
+- **Memos**: the library's recordings ([audio.md](audio.md), "Memos"). To-dos and Memos have a **+** that writes or records
+  a new one at once.
+- **Stickers**: the library's folder of this name ([stickers.md](stickers.md)), there once the folder is; a tap opens it in the
+  grid.
 - **Folders | Files**, the switch above the tree: **Folders** lists the documents the library shows (its "Show" filter);
   **Files** lists every file in the folders, the ones that are not documents greyed a little. The grid, the flat list
   and the search show the same set. The choice is kept per library (`"files"` in `library.json`); the kinds chosen in

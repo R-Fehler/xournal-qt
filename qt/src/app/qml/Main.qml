@@ -112,6 +112,8 @@ ApplicationWindow {
     readonly property bool textDoc: app.textDocument !== ""
     /// A .md that can be shown as its source (qt/docs/features/md-editor.md, "The source")
     readonly property bool sourceOffered: app.textDocument === "markdown" && app.textEditable
+    /// A .md or .txt that is written on its pages (not a Typst file: written beside them)
+    readonly property bool textOnPages: textDoc && app.textEditable && app.textDocument !== "typst"
     /// The cycling buttons' groups (ToolGroups.qml): the fixed tools of the toolbox (select, snip, setsquare, text)
     readonly property ToolGroups toolGroups: ToolGroups {}
     /// A button's tip with the keys of its action as they are set ("Redo (Ctrl+Shift+Z, Ctrl+Y)")
@@ -182,6 +184,9 @@ ApplicationWindow {
             saveFlow.quitting = true
             win.close()
         }
+        // (a launcher's shortcut: at the top of the library, whatever folder was shown)
+        function onNewMemoRequested() { homeView.showFolder(""); homeView.newMemo() }
+        function onNewTodoRequested() { homeView.showFolder(""); homeView.newTodo() }
         function onRaiseRequested() {
             if (win.visibility === Window.Minimized) { app.logWindow("raise from minimized"); win.showNormal() }
             win.raise()
@@ -665,8 +670,31 @@ ApplicationWindow {
         anchors.right: win.layout.sourcePanel && !win.layout.sourceAtBottom ? win.layout.sourcePanel.left
                        : win.layout.dockRail ? phoneDock.left
                        : (win.layout.sideEdge === "right" ? sideTools.left : parent.right)
-        anchors.left: sidebar.visible && win.layout.sidebarDocked ? sidebar.right
+        anchors.left: typstPanel.visible && typstPanel.beside ? typstPanel.right
+                      : sidebar.visible && win.layout.sidebarDocked ? sidebar.right
                       : (win.layout.sideEdge === "left" ? sideTools.right : parent.left)
+    }
+    // A Typst file: its source at the left of the pages, or over them where the window is narrow
+    // (qt/docs/features/typst.md)
+    TypstPages {
+        id: typstPages
+        canvasItem: canvas
+        panel: typstPanel
+        z: 2
+    }
+    TypstPanel {
+        id: typstPanel
+        areaLeft: sidebar.visible && win.layout.sidebarDocked ? sidebar.x + sidebar.width
+                  : win.layout.sideEdge === "left" ? sideTools.x + sideTools.width : 0
+        areaWidth: (win.layout.dockRail ? phoneDock.x : win.layout.sideEdge === "right" ? sideTools.x : parent.width) - areaLeft
+        anchors.top: parent.top
+        anchors.topMargin: win.layout.toolboxTop
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: win.layout.toolboxBottom
+        // (its text and buttons clear of the navigation bar and a cut-out at the window's edges)
+        bottomPadding: win.insets.contentBottomInset
+        leftPadding: x < 0.5 ? win.insets.left : 0
+        rightPadding: x + width >= win.contentItem.width - 0.5 ? win.insets.right : 0
     }
 
     ShownFileNote { id: shownFileNote }
@@ -792,7 +820,10 @@ ApplicationWindow {
         // Find and replace (qt/docs/features/md-editor.md): not while reading; on the source beside the page while it
         // is open
         replaceAllowed: !win.modes.readOnlyOn
-        sourcePanel: markdownPanel.visible ? markdownPanel : null
+        sourcePanel: markdownPanel.visible ? markdownPanel : typstPanel.visible ? typstPanel : null
+        z: typstPanel.covers ? 46 : 0  // (over the source where that covers the pages)
+        // Replacing is about the source of a Typst file: it comes, where only one of them is shown
+        onReplaceOpenChanged: if (replaceOpen && typstPanel.offered && !typstPanel.visible) typstPanel.showSource()
         onNotice: function(text, undo) {
             snackbar.show(text, false, undo ? qsTr("Undo") : "", undo ? function() { app.undo() } : null)
         }
@@ -824,8 +855,9 @@ ApplicationWindow {
         objectName: "openDialog"
         title: qsTr("Open document or PDF")
         currentFolder: app.openFolder()
-        nameFilters: [qsTr("Documents (*.xopp *.xoj *.pdf *.md *.png *.jpg *.jpeg *.webp *.heic *.heif)"),
+        nameFilters: [qsTr("Documents (*.xopp *.xoj *.pdf *.md *.typ *.png *.jpg *.jpeg *.webp *.heic *.heif)"),
                       qsTr("Xournal++ files (*.xopp *.xoj)"), qsTr("PDF files (*.pdf)"), qsTr("Markdown files (*.md)"),
+                      qsTr("Typst files (*.typ)"),
                       qsTr("Images (*.png *.jpg *.jpeg *.webp *.heic *.heif)"),
                       qsTr("Shared folders (*.zip)"), qsTr("All files (*)")]
         fileMode: FileDialog.OpenFiles
@@ -967,18 +999,18 @@ ApplicationWindow {
     }
     // The curtain: its handles, taking it away (below the setsquare's pill when that is out too)
     // A recording runs, a recording plays (qt/docs/features/audio.md): at the top of the canvas, in the middle
-    // (below the toolbox where it floats at the top, in the middle too: full screen, presenting)
+    // (below the toolbox where it floats at the top, in the middle too: full screen, presenting). On the home screen (a
+    // memo) at the bottom
     RecordingPill {
         id: recordingPill
-        anchors.top: canvas.top
-        anchors.horizontalCenter: canvas.horizontalCenter
-        anchors.topMargin: 12 + win.layout.audioPillsTop - canvas.y
+        readonly property real homeBottom: homeView.height - Math.max(win.insets.bottom, win.insets.keyboardHeight) - homeView.fabSpace - 16
+        x: Math.round(app.homeVisible ? (win.width - width) / 2 : canvas.x + (canvas.width - width) / 2)
+        y: app.homeVisible ? homeBottom - height : 12 + win.layout.audioPillsTop
         z: 57
     }
-    PlaybackPill {
-        anchors.top: recordingPill.visible ? recordingPill.bottom : canvas.top
-        anchors.horizontalCenter: canvas.horizontalCenter
-        anchors.topMargin: recordingPill.visible ? 8 : 12 + win.layout.audioPillsTop - canvas.y
+    PlaybackPill {  // (never both: a recording stops what plays)
+        x: Math.round(app.homeVisible ? (win.width - width) / 2 : canvas.x + (canvas.width - width) / 2)
+        y: app.homeVisible ? recordingPill.homeBottom - height : 12 + win.layout.audioPillsTop
         z: 57
     }
     // The microphone refused by the system (macOS, Android): where to allow it

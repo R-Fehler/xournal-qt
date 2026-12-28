@@ -34,6 +34,17 @@ block. This page is what the integrator hands every block agent (point it here i
 - Decide obvious things yourself. If something is genuinely the author's decision, choose the conservative option,
   write it under "Decisions for the author" in your report, and go on.
 
+## Use what there is
+Blocks written side by side each made their own copy of these; look here before writing one:
+- C++: `qt/src/shell/Paths.h` (`qstr`, `toPath`, `isWithin`), `qt/src/shell/RowListModel.h` (a list model read again and
+  again).
+- QML (`qt/src/app/qml`): `EmptyPage` (a page with nothing in it), `InlineField` (text written in its row), `DueLabel`,
+  `FolderOnlyChip`, `IconButton`, `AdaptiveMenu`, `AdaptiveDialog`.
+- Tests: `UiFixture` and `qt/tests/support` ([testing](../testing/README.md)); to look at a page in all sizes, the UI audit
+  ("Looking at the UI" there).
+- A new feature gets an object of its own on `app` (as `app.audio`), not new members of `AppController`: its header
+  rebuilds nearly everything.
+
 ## Building and testing
 - Configure once in your worktree: `cmake -S qt -B build-qt -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
   -DXQT_FAST_DEV=ON` (plus your environment's arguments; in a cloud session `source /opt/xqt-env/cloud-env.env` and

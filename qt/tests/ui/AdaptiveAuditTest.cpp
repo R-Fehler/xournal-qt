@@ -1,11 +1,13 @@
 /*
- * xournal-qt: the UI audit of window sizes (qt/docs/history/README.md). Opt-in, not a test that passes or fails:
+ * xournal-qt: the UI audit of window sizes (qt/docs/testing/README.md, "Looking at the UI"). Opt-in, not a test that
+ * passes or fails:
  *   XQT_UI_AUDIT=<folder> ./xqt-ui-tests --gtest_filter='AdaptiveAudit*'   (about 20 minutes for all sizes)
  *   (XQT_UI_AUDIT_SIZES=412x915,1280x800 limits the sizes, XQT_UI_AUDIT_SCREENS=doc,moreMenu the screens)
- * For each window size it walks the screens (library, document with the page sidebar, the ⋮ menu, tab overview,
- * settings, Markdown with its format bar, the reference split, full-screen and presentation chrome in the window,
- * dialogs), saves a picture of each and writes a line per screen to <folder>/report.tsv: what lies outside the window,
- * which buttons are hidden in a scrolled area, buttons smaller than a finger, and how tall the open menu is.
+ * For each window size it walks the screens (library and its pages, document with the page sidebar and its tabs, the ⋮
+ * menu, tab overview, settings, Markdown with its format bar, the reference split, full-screen and presentation chrome
+ * in the window, dialogs), saves a picture of each and writes a line per screen to <folder>/report.tsv: what lies
+ * outside the window, which buttons are hidden in a scrolled area, buttons smaller than a finger, and how tall the open
+ * menu is.
  *
  * @license GNU GPLv2 or later
  */
@@ -37,8 +39,12 @@
 #include "UiFixture.h"
 #include "LayoutWalk.h"
 #include "config-test.h"
+#include "support/Ogg.h"
+#include "support/TestSupport.h"
 
 namespace fs = std::filesystem;
+using xqt::test::writeFile;
+using xqt::test::writeOgg;
 
 namespace {
 using Size = xqt::uitest::WindowSize;
@@ -46,6 +52,7 @@ using xqt::uitest::labelOf;
 
 class AdaptiveAuditTest: public xqt::test::UiFixture {
 protected:
+    void SetUp() override {}  // (openWindow makes a controller and a window for each size)
     /// A new window of this size, with a library of a few documents (each size starts afresh)
     void openWindow(const Size& s) {
         size = s;
@@ -68,6 +75,7 @@ protected:
             text += "Paragraph " + std::to_string(i) + " about the prediction step of the filter.\n\n";
         }
         std::ofstream(root / "kalman.md") << text;
+        fillTodosAndMemos();
 
         makeController();
         controller->setLibraryRoot(root);
@@ -75,6 +83,24 @@ protected:
         ASSERT_NO_FATAL_FAILURE(loadWindow());
         window->resize(s.w, s.h);  // (before anything is shown: the bindings on the width see the size first)
         wait(300);
+    }
+    /// The library's to-do lists (one linked to talk.xopp), memos in two folders, and a document with recordings
+    void fillTodosAndMemos() {
+        writeFile(root / "To-dos" / "To-dos.md",
+                  "- [ ] buy ink\n- [x] send the slides\n- [ ] solve sheet 3 \U0001F4C5 2026-01-12 [talk](../talk.xopp)\n\n"
+                  "## Physics\n\n- [ ] read the long chapter about Kalman filters again and write the questions down "
+                  "[kalman](../kalman.md) [talk](../talk.xopp)\n  - [ ] the figures\n\n## Empty\n");
+        writeFile(root / "Physics" / "To-dos" / "To-dos.md", "- [ ] book the lab\n");
+        writeFile(root / "tasks.md", "# Tasks #lab\n\n- [ ] todo: call the lab\n- [ ] todo: order the parts #lab/orders\n");
+        writeOgg(root / "Memos" / "2026-12-26 09.00.ogg", 4);
+        writeOgg(root / "Memos" / "An idea about the long derivation in chapter 4.ogg", 2);
+        writeFile(root / "Memos" / "2026-12-26 09.00.md", "about the lab [kalman](../kalman.md) [talk](../talk.xopp)\n");
+        writeOgg(root / "Physics" / "Memos" / "2026-12-25 10.30.ogg", 1);
+        writeOgg(root / "talk.audio" / "2026-10-04_14-03-22.ogg", 3);
+        const std::string page = "<page width=\"595\" height=\"842\" xqt-audio=\"2026-10-04_14-03-22.ogg\">"
+                                 "<background type=\"solid\" color=\"#ffffffff\" style=\"lined\"/><layer/></page>";
+        writeFile(root / "talk.xopp", "<?xml version=\"1.0\"?><xournal creator=\"test\" fileversion=\"4\">" + page + page +
+                                              "</xournal>");
     }
     /// An object of a QML type (for those without an objectName)
     QObject* findType(const char* type) const {
@@ -212,6 +238,34 @@ void AdaptiveAuditTest::walk() {
         QMetaObject::invokeMethod(controller->libraryModel(), "clearSelection");
         wait(200);
     }
+    // The library's sidebar where it is a drawer, and the pages it leads to
+    if (wanted("librarySidebar") && inLibrarySidebar("libraryTree")) {
+        shot("librarySidebar");
+        closePopups();
+    }
+    for (const auto& [name, section]: {std::pair("recent", "recentPageButton"), std::pair("tags", "tagsPageButton"),
+                                       std::pair("todos", "todosPageButton"), std::pair("memos", "memosPageButton")}) {
+        if (wanted(name)) {
+            QMetaObject::invokeMethod(inLibrarySidebar(section), "clicked");
+            shot(name);
+            if (auto* list = findItem("todosList"); list && name == std::string("todos")) {
+                QMetaObject::invokeMethod(list, "positionViewAtEnd");
+                shot("todosInDocuments");
+            }
+        }
+    }
+    if (auto* home = findItem("homeView"); home && wanted("bookmarks")) {
+        home->setProperty("page", 2);
+        shot("bookmarks");
+    }
+    if (auto* home = findItem("homeView")) {
+        home->setProperty("page", 0);
+    }
+    if (wanted("quickSwitcher")) {
+        QTest::keyClick(window, Qt::Key_P, Qt::ControlModifier);
+        shot("quickSwitcher");
+        closePopups();
+    }
     // A folder deep down: the breadcrumbs
     if (wanted("homeDeep")) {
         controller->libraryModel()->setProperty("folder", "Physics/Semester 3 (winter)/Quantum mechanics/Exercise sheets");
@@ -241,6 +295,27 @@ void AdaptiveAuditTest::walk() {
         wait(300);
         shot("docSidebar", toolbarFit());
         QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, false));  // (a binding: shown by its button)
+    }
+    // The sidebar's tabs that list more than its pages
+    if (wanted("sidebarTabs")) {
+        ASSERT_TRUE(controller->openPath(path("talk.xopp")));
+        wait(800);  // (its recordings are looked for a moment later)
+        QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+        wait(300);
+        for (const char* tab: {"Pages", "Library", "Todos", "Recordings", "Annotations", "Layers", "History"}) {
+            if (auto* b = findItem(QString("sidebar%1Button").arg(tab)); b && b->isVisible()) {
+                QMetaObject::invokeMethod(b, "clicked");
+                shot(QString("sidebar%1").arg(tab).toUtf8().constData());
+            }
+        }
+        QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, sidebarDefault));
+        if (QObject* d = find("recordingsDialog")) {
+            QMetaObject::invokeMethod(d, "open");
+            shot("recordingsDialog");
+            closePopups();
+        }
+        ASSERT_TRUE(controller->openPath(path("pages.xopp")));
+        wait(300);
     }
     // The ⋮ menu, opened as a user does: the tool bar scrolled to its end first
     if (wanted("moreMenu")) {

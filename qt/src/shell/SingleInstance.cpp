@@ -71,10 +71,13 @@ bool SingleInstance::listen() {
                 }
                 socket->write("ok");
                 socket->flush();
-                const bool quickNote = paths.removeAll(QLatin1String(QUICK_NOTE)) > 0;
+                const auto isAction = [](const QString& p) { return p.startsWith(QLatin1String(ACTION)); };
+                QStringList actions;
+                std::copy_if(paths.begin(), paths.end(), std::back_inserter(actions), isAction);
+                paths.removeIf(isAction);
                 Q_EMIT filesRequested(paths);
-                if (quickNote) {
-                    Q_EMIT quickNoteRequested();
+                for (const QString& action: actions) {
+                    Q_EMIT actionRequested(action.sliced(QLatin1String(ACTION).size()));
                 }
             });
         }

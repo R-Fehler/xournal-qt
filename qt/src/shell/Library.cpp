@@ -222,6 +222,7 @@ ShowFilter Library::showFilter() const {
     read("onlyPdfsWithNotes", f.onlyPdfsWithNotes);
     read("onlyTextDocuments", f.onlyTextDocuments);
     read("markdown", f.markdown);
+    read("typst", f.typst);
     read("images", f.images);
     read("text", f.text);
     read("other", f.other);
@@ -232,7 +233,7 @@ void Library::setShowFilter(const ShowFilter& f) const {
     changeSettings([&f](QJsonObject& settings) {
         settings["show"] = QJsonObject{{"notes", f.notes},   {"pdfs", f.pdfs}, {"onlyPdfsWithNotes", f.onlyPdfsWithNotes},
                                        {"onlyTextDocuments", f.onlyTextDocuments},
-                                       {"markdown", f.markdown}, {"images", f.images}, {"text", f.text},
+                                       {"markdown", f.markdown}, {"typst", f.typst}, {"images", f.images}, {"text", f.text},
                                        {"other", f.other}};
     });
 }

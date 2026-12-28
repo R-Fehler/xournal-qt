@@ -12,4 +12,10 @@
     <icon name="xournal-qt-application-x-xopp"/>
     <glob pattern="*.xopp"/>
   </mime-type>
+  <!-- Typst files (qt/docs/features/typst.md), as newer versions of shared-mime-info have them -->
+  <mime-type type="text/x-typst">
+    <comment>Typst document</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.typ"/>
+  </mime-type>
 </mime-info>

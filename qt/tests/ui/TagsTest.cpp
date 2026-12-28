@@ -103,21 +103,8 @@ protected:
         ASSERT_EQ(library->searchIndex()->tagged().size(), 3u);
     }
 
-    void walk(QQuickItem* i, const std::function<void(QQuickItem*)>& f) const {
-        f(i);
-        for (QQuickItem* c: i->childItems()) {
-            walk(c, f);
-        }
-    }
-    QQuickItem* findItem(const QString& name) const {
-        QQuickItem* found = nullptr;
-        walk(window->contentItem(), [&](QQuickItem* i) {
-            if (!found && i->objectName() == name && i->isVisible()) {
-                found = i;
-            }
-        });
-        return found;
-    }
+    /// (a shown one)
+    QQuickItem* findItem(const QString& name) const { return UiFixture::findItem(name, true); }
     std::vector<QQuickItem*> findAll(const QString& name, QQuickItem* in = nullptr) const {
         std::vector<QQuickItem*> out;
         walk(in ? in : window->contentItem(), [&](QQuickItem* i) {
@@ -137,15 +124,7 @@ protected:
         });
         return found;
     }
-    QQuickItem* childNamed(QQuickItem* in, const QString& name) const {
-        QQuickItem* found = nullptr;
-        walk(in, [&](QQuickItem* c) {
-            if (!found && c->objectName() == name && c->isVisible()) {
-                found = c;
-            }
-        });
-        return found;
-    }
+    static QQuickItem* childNamed(QQuickItem* in, const QString& name) { return findUnder(in, name, true); }
     std::vector<std::string> rowNames() const {
         std::vector<std::string> out;
         for (int i = 0; i < library->rowCount(); ++i) {

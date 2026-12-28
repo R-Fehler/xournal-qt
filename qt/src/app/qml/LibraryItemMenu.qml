@@ -26,7 +26,7 @@ AdaptiveMenu {
         text: qsTr("Open as reference")
         // Beside the document open now (without one it is simply opened)
         offered: !target.many && !target.folder && app.tabs.count > 0
-                 && ["notes", "pdf", "md", "image", "text"].indexOf(target.kind) >= 0
+                 && ["notes", "pdf", "md", "image", "typst", "text"].indexOf(target.kind) >= 0
         onTriggered: app.openAsReference(target.path)
     }
     AdaptiveMenuItem {
@@ -37,7 +37,7 @@ AdaptiveMenu {
         text: starred ? qsTr("Remove from favourites") : qsTr("Add to favourites")
         icon.source: app.iconUrl(starred ? "xqt-star-filled" : "xqt-star")
         icon.color: "transparent"
-        offered: !target.many && !target.folder && ["notes", "pdf", "md", "image", "text"].indexOf(target.kind) >= 0
+        offered: !target.many && !target.folder && ["notes", "pdf", "md", "image", "typst", "text"].indexOf(target.kind) >= 0
         onTriggered: app.setFavouriteFile(target.path, !starred)
         Connections {
             target: itemMenu
@@ -98,7 +98,7 @@ AdaptiveMenu {
         objectName: "openWithSystemAppItem"
         text: qsTr("Open externally")
         // Markdown, text and other files, images: in the app the system has for them (not notes and PDFs)
-        readonly property string file: !target.many && ["md", "image", "text", "other"].indexOf(target.kind) >= 0
+        readonly property string file: !target.many && ["md", "image", "typst", "text", "other"].indexOf(target.kind) >= 0
                                        ? app.externalFileOf(target.path) : ""
         offered: file !== ""
         onTriggered: app.openWithSystemApp(file)
@@ -120,7 +120,7 @@ AdaptiveMenu {
     AdaptiveMenuItem {
         objectName: "shareCardItem"
         text: qsTr("Share…")
-        offered: !target.many && !target.folder && ["pdf", "notes", "md", "text"].indexOf(target.kind) >= 0
+        offered: !target.many && !target.folder && ["pdf", "notes", "md", "typst", "text"].indexOf(target.kind) >= 0
         onTriggered: home.shareRequested(target.path)
     }
     AdaptiveMenuItem {

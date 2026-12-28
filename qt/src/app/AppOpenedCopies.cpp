@@ -26,6 +26,7 @@
 #include "shell/JsonFile.h"
 #include "shell/Library.h"
 #include "shell/LibraryModel.h"
+#include "shell/Paths.h"
 #include "shell/SettingsModel.h"
 #include "shell/TabManager.h"
 
@@ -37,7 +38,6 @@ using namespace xqt;
 namespace {
 constexpr const char* IMPORTED = "Imported";  // (a fixed name in every language, as Stickers and Templates)
 
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
 
 /// The file a copy was made from, as it was then
 QJsonObject originOf(const QFileInfo& file) {

@@ -100,7 +100,7 @@ Rectangle {
         // Add pages at the end, and room so the last row is not under the zoom controls
         footer: Column {
             width: grid.width
-            AppendPages { width: parent.width; visible: !pageGrid.reading }
+            AppendPages { width: parent.width; visible: !pageGrid.reading && app.textDocument !== "typst" }
             Item { width: 1; height: 80 }
         }
         ScrollBar.vertical: ScrollBar { minimumSize: 0.05 }
@@ -140,6 +140,7 @@ Rectangle {
             required property int searchHitCount
             required property bool selected
             required property string bookmark
+            required property bool audio
             required property bool differs
             width: grid.cellWidth
             height: grid.cellHeight
@@ -214,6 +215,7 @@ Rectangle {
                     source: app.iconUrl("xqt-bookmark-filled")
                     sourceSize: Qt.size(18, 22)
                 }
+                AudioMark { objectName: "gridAudio"; visible: cell.audio }
                 // Keyboard position
                 Rectangle {
                     anchors.fill: parent

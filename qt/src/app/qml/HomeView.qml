@@ -76,7 +76,7 @@ Rectangle {
     /// selection bar's row does not fit
     readonly property bool selectionAtBottom: phoneLayout || selectionBar.selectionFull.implicitWidth + selectionBar.selectionLabel.implicitWidth + 96 > gridWidth
     /// 0: library, 1: recent documents, 2: the library's bookmarks (qt/docs/features/bookmarks.md), 3: its to-dos
-    /// (qt/docs/features/todos.md), 4: its tags (qt/docs/features/tags.md)
+    /// (qt/docs/features/todos.md), 4: its tags (qt/docs/features/tags.md), 5: its audio memos (qt/docs/features/audio.md)
     property int page: app.library.available ? 0 : 1
     /// Changes when a star is set or taken away (the Recent cards ask for theirs)
     property int favouriteRevision: 0
@@ -130,8 +130,18 @@ Rectangle {
     }
     function pagesText(n) { return n < 0 ? "" : (n === 1 ? qsTr("1 page") : qsTr("%1 pages").arg(n)) }
     function focusGrid() {
-        (page === 0 ? libraryPage.libraryGrid : page === 2 ? bookmarksView : page === 3 ? todosView : page === 4 ? tagsView
+        (page === 0 ? libraryPage.libraryGrid : page === 2 ? bookmarksView : page === 3 ? todosView : page === 4 ? tagsView : page === 5 ? memosView
                                                                                                : recentPage.recentGrid).forceActiveFocus()
+    }
+    /// Record a memo, write a new to-do (the "+" of the sidebar: in the folder shown; the launcher's shortcuts: at the
+    /// top of the library)
+    function newMemo() {
+        page = 5
+        memosView.record()
+    }
+    function newTodo() {
+        page = 3
+        todosView.startNew()
     }
     function focusSearch() {
         page = 0
@@ -285,7 +295,7 @@ Rectangle {
         property string name: ""
         property string path: ""
         property bool folder: false
-        /// The kind of the row ("notes", "pdf", "md", "image", "text", "other"; a folder: "")
+        /// The kind of the row ("notes", "pdf", "md", "image", "typst", "text", "other"; a folder: "")
         property string kind: ""
         /// What the menu applies to: the row, or all selected items if the row is one of them.
         property var paths: []
@@ -470,6 +480,13 @@ Rectangle {
                 shown: home.visible && home.page === 4
                 bottomSpace: home.fabSpace
                 onTagChosen: home.page = 0
+            }
+
+            // --- the library's audio memos ---
+            MemosView {
+                id: memosView
+                shown: home.visible && home.page === 5
+                bottomSpace: home.fabSpace
             }
         }
 

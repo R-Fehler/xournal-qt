@@ -16,13 +16,12 @@
 #include "session/DocumentSession.h"
 #include "shell/DocumentFiles.h"
 #include "shell/LibraryModel.h"
+#include "shell/Paths.h"
 #include "shell/TabManager.h"
 
 using namespace xqt;
 
 namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-
 /// What a tab's document is renamed as: its item, and its name split into what is typed and the extension that stays
 /// (a text or other file is known by its whole file name; a document by its name without extension).
 struct TabName {

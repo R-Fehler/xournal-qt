@@ -84,7 +84,7 @@ other set, which fades in (180 ms). What a mode has no use for is not there, rat
 | Mode | The rail at a first start | The top bar at a first start |
 | --- | --- | --- |
 | **ink** | the user's tools, hand, select, snip, mark PDF text (above) | "The top bar", below |
-| **text on the page** | bold, italic, paragraph, headings 1–3, lists (bullets, numbers, check boxes), link, image, table; then strikethrough, code, formula, quote, code block, formula block, rule, page break | ink's, without the ink's tools and the picture put on the page |
+| **text on the page** | bold, italic, size and color, paragraph, headings 1–3, lists (bullets, numbers, check boxes), link, image, table; then strikethrough, code, formula, quote, code block, formula block, footnote, rule, page break | ink's, without the ink's tools and the picture put on the page |
 | **read only** | hand, select PDF text, search, bookmark, present; on a phone also the zoom (elsewhere the view pill has it) | open, save, share, print, Read, replay, full screen, Zen, favourite, settings |
 
 - **Text on the page**: the formatting tools are the format bar's own ([md-editor.md](md-editor.md), "Formatting bar"),

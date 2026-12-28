@@ -10,6 +10,7 @@
 #include "hwr/HandwritingSearch.h"
 #include "session/AppContext.h"
 #include "session/DocumentImages.h"
+#include "session/DocumentSession.h"
 #include "session/DocumentTextIndex.h"
 #include "session/HybridPdf.h"
 #include "shell/HandwritingSettings.h"
@@ -49,6 +50,9 @@ AppServices::AppServices() {
     HybridPdf::removeProtectedLeftovers([](int64_t pid) {
         return pid == Util::getPid() || SessionRecovery::processAlive(static_cast<qint64>(pid));
     });
+    DocumentSession::removeTypesetLeftovers([](int64_t pid) {
+        return pid == Util::getPid() || SessionRecovery::processAlive(static_cast<qint64>(pid));
+    });  // (the pages of Typst files, as well)
     palette = std::make_shared<Palette>(app->getResourceDir() / "palettes" / "xournal.gpl");
     try {
         palette->load();
@@ -83,6 +87,8 @@ AppServices::AppServices() {
     tags = std::make_unique<LibraryTagsModel>(lib.get());
     todos = std::make_unique<LibraryTodosModel>(lib.get());
     todos->setRules(todos::Rules::of(stored));
+    todos->setListsApart(true);   // (the To-dos view has them above it)
+    todos->setFolderOnly(true);   // (in a folder of the library: its to-dos and those below it)
     QObject::connect(context, &AppContext::settingsChanged, todos.get(),
                      [this, context] { todos->setRules(todos::Rules::of(*context->getSettings())); });
     // Open documents take the PDF text the library index read before (their search has all counts at once)

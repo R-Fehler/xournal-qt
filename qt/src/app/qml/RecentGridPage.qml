@@ -16,22 +16,11 @@ Item {
         objectName: "recentGrid"
         recent: true
     }
-    ColumnLayout {
-        anchors.centerIn: parent
+    EmptyPage {
+        anchors.verticalCenter: parent.verticalCenter
         visible: recentGrid.count === 0
-        spacing: 10
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            source: app.iconUrl("xqt-history")
-            sourceSize.width: 56; sourceSize.height: 56
-            opacity: 0.5
-        }
-        Label {
-            Layout.alignment: Qt.AlignHCenter
-            font.pixelSize: 16
-            color: "#5f6368"
-            text: qsTr("Documents you open appear here")
-        }
+        iconName: "xqt-history"
+        text: qsTr("Documents you open appear here")
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
             Button { text: qsTr("New document"); highlighted: true; onClicked: newDocumentDialog.open() }

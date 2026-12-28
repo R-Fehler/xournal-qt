@@ -18,30 +18,15 @@ Item {
     }
 
     // Nothing found, no favourites, no document with the tag (an empty folder has the new tile instead)
-    ColumnLayout {
-        anchors.centerIn: parent
+    EmptyPage {  // (the new tile at the grid's start offers a new document, import and dropping files)
+        anchors.verticalCenter: parent.verticalCenter
         visible: libraryGrid.count === 0 && app.library.available && !libraryGrid.newTileShown
-        spacing: 10
-        width: Math.min(parent.width - 40, 460)
-        Image {
-            Layout.alignment: Qt.AlignHCenter
-            source: app.iconUrl(home.searching ? "xqt-search" : "xqt-library")
-            sourceSize.width: 56; sourceSize.height: 56
-            opacity: 0.5
-        }
-        Label {
-            Layout.fillWidth: true
-            horizontalAlignment: Text.AlignHCenter
-            wrapMode: Text.Wrap
-            font.pixelSize: 16
-            color: "#5f6368"
-            text: home.searching ? (app.library.indexing ? qsTr("Nothing found yet (still indexing)") : qsTr("Nothing found"))
-                  : app.library.favouritesOnly ? qsTr("No favourites yet: tap the star on a document")
-                  : app.library.tagFilter !== "" ? qsTr("No documents tagged #%1 here").arg(app.library.tagFilter)
-                  : app.library.folder !== "" ? qsTr("This folder is empty")
-                  : qsTr("Your library is empty")
-        }
-        // (the new tile at the grid's start offers a new document, import and dropping files)
+        iconName: home.searching ? "xqt-search" : "xqt-library"
+        text: home.searching ? (app.library.indexing ? qsTr("Nothing found yet (still indexing)") : qsTr("Nothing found"))
+              : app.library.favouritesOnly ? qsTr("No favourites yet: tap the star on a document")
+              : app.library.tagFilter !== "" ? qsTr("No documents tagged #%1 here").arg(app.library.tagFilter)
+              : app.library.folder !== "" ? qsTr("This folder is empty")
+              : qsTr("Your library is empty")
     }
 
     // Files dropped from the file manager are copied into the folder (or onto a folder tile).

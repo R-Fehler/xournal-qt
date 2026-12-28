@@ -35,7 +35,7 @@ Item {
         objectName: "importDialog"
         title: qsTr("Import into the library")
         fileMode: FileDialog.OpenFiles
-        nameFilters: [qsTr("Documents (*.xopp *.xoj *.pdf *.md *.png *.jpg *.jpeg *.webp *.heic *.heif)"),
+        nameFilters: [qsTr("Documents (*.xopp *.xoj *.pdf *.md *.typ *.png *.jpg *.jpeg *.webp *.heic *.heif)"),
                       qsTr("All files (*)")]
         onAccepted: {
             const files = selectedFiles, folder = app.library.flat || home.searching ? "" : app.library.folder

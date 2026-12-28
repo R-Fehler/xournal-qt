@@ -61,6 +61,7 @@ AdaptiveMenu {
             font.pixelSize: 13
         }
         ShowToggle { objectName: showMenu.prefix + "Markdown"; key: "markdown"; text: qsTr("Markdown (.md)") }
+        ShowToggle { objectName: showMenu.prefix + "Typst"; key: "typst"; text: qsTr("Typst (.typ)") }
         ShowToggle { objectName: showMenu.prefix + "Images"; key: "images"; text: qsTr("Images") }
         ShowToggle { objectName: showMenu.prefix + "Text"; key: "text"; text: qsTr("Text and code (.txt, .tex, .py, …)") }
         ShowToggle { objectName: showMenu.prefix + "Other"; key: "other"; text: qsTr("All other files") }

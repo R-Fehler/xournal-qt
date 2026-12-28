@@ -484,6 +484,9 @@ std::vector<LinkRewrite::Change> AppController::relinkChange(const DocumentSessi
 int AppController::rewriteOpenDocument(DocumentSession& s, const std::vector<LinkRewrite::Change>& changes) {
     const bool wasModified = s.isModified();
     int count = 0;
+    if (s.isTypst()) {
+        return 0;  // (Markdown's links are not Typst's)
+    }
     if (s.textFile()) {
         std::string text = s.currentText();
         count = LinkRewrite::rewriteMarkdown(text, changes);

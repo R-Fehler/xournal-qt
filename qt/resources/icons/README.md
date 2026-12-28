@@ -73,3 +73,8 @@ adds, qt/docs/features/add-page.md) are drawn in the same style.
 `xqt-pilcrow`, `xqt-heading-1`, `xqt-heading-2`, `xqt-heading-3` and `xqt-zoom` are Lucide's `pilcrow`, `heading-1` to
 `heading-3` and `zoom-in`: the block's kinds on the rail while text is written on the page, and the zoom of a phone's
 reading tools (qt/docs/features/toolbox.md, "A set for each mode").
+
+`xqt-text-style` is Lucide's `baseline`: the size and the colour of a text, on the rail while text is written on the page
+(qt/docs/features/md-editor.md, "Size and colour of a text").
+
+`xqt-grip` is Lucide's `grip-vertical`: the handle a to-do is dragged by to another place (qt/docs/features/todos.md).

@@ -13,6 +13,7 @@
 
 #include "DocumentFiles.h"
 #include "MdTasks.h"
+#include "TodoLists.h"
 
 namespace xqt::todos {
 
@@ -30,8 +31,8 @@ Rules Rules::of(Settings& settings) {
 }
 
 bool listed(const LibraryIndex::Todo& todo, const Rules& rules) {
-    // (an empty marker: every check box, as there is nothing to look for)
-    return todo.stamp || rules.all || rules.marker.isEmpty() || todo.text.contains(rules.marker, Qt::CaseInsensitive);
+    // (an empty marker: every check box, as there is nothing to look for; in the library's to-do lists every line is one)
+    return todo.stamp || rules.all || todolists::isListFile(todo.file) || rules.marker.isEmpty() || todo.text.contains(rules.marker, Qt::CaseInsensitive);
 }
 
 QString shownText(const QString& text, const QString& marker) {

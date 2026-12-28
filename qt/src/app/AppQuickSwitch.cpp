@@ -16,6 +16,7 @@
 #include "shell/DocumentFiles.h"
 #include "shell/Library.h"
 #include "shell/LibraryModel.h"
+#include "shell/Paths.h"
 #include "shell/QuickSwitch.h"
 #include "shell/RecentFiles.h"
 #include "shell/TabManager.h"
@@ -23,7 +24,6 @@
 using namespace xqt;
 
 namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
 struct KnownLibrary {
     fs::path root;
     QString name;

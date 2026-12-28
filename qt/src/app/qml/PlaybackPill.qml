@@ -4,11 +4,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "AudioText.js" as AudioText
 
 Pane {
     id: pill
     objectName: "playbackPill"
-    visible: app.audio.playing && !app.homeVisible && !app.timeline.active  // (the replay has its own bar)
+    visible: app.audio.playing && (memo || !app.homeVisible) && !app.timeline.active  // (the replay has its own bar)
     padding: 2
     leftPadding: 6
     Material.foreground: "#303030"
@@ -19,11 +20,8 @@ Pane {
         border.color: "#40000000"
     }
 
-    function timeText(ms) {
-        const s = Math.max(0, Math.floor(ms / 1000))
-        return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)
-    }
-
+    /// A memo of the library plays: also on the home screen, and there is no writing to replay
+    readonly property bool memo: app.audio.playFile !== ""
     RowLayout {
         spacing: 2
         IconButton {
@@ -79,13 +77,14 @@ Pane {
         }
         Label {
             objectName: "playbackTime"
-            text: pill.timeText(app.audio.playPositionMs) + " / " + pill.timeText(app.audio.playDurationMs)
+            text: AudioText.length(app.audio.playPositionMs) + " / " + AudioText.length(app.audio.playDurationMs)
             font.features: { "tnum": 1 }
             font.pixelSize: 12
         }
         // The writing with it: the document's timeline from this moment (qt/docs/features/timeline.md)
         IconButton {
             objectName: "playbackReplay"
+            visible: !pill.memo
             iconName: "xqt-history"
             implicitWidth: 40
             implicitHeight: 40

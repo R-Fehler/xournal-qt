@@ -51,20 +51,27 @@ Block A (`qt/input-feel`; [scrolling.md](qt/docs/features/scrolling.md), [toolbo
 - [x] One finger scrolls along the axis it started on: canvas, page grid, library. Left: a phone and a tablet.
 - [x] A pen with constant width: "Pressure changes the width" in each pen's editor. Left: nothing.
 
+Block C (`qt/capture`; [todos.md](qt/docs/features/todos.md)):
+- [x] To-do lists to write in, reorder and link to documents, and a document's own ones beside it. Left: the taps and the
+  drag on a tablet and the phone.
+- [x] Audio memos of the library ([audio.md](qt/docs/features/audio.md), "Memos"); "New memo" and "New to-do" in the launcher.
+  Left: the microphone and the shortcuts on the phone.
+
+Block G (`qt/recordings-sidebar`; [audio.md](qt/docs/features/audio.md), "In the app"):
+- [x] A document's recordings in its sidebar, and a speaker mark on pages with one. Left: nothing.
+
 Block B (`qt/sidebar`), built:
-- [x] The library's sidebar in the library tab. Left: Memos opens the folder `Memos` until block C fills it; the swipe
+- [x] The library's sidebar in the library tab. Left: the swipe
   from the left edge against Android's back gesture is for the device pass.
 - [x] Folders | Files, kept per library.
 - [x] The Library tab in a document's sidebar.
 - [x] The quick switcher (Ctrl+P; Print is Ctrl+Shift+P). Left: a user who gave one of these keys to another action has
   it twice until they change one (Settings → Shortcuts marks it).
-- [ ] The manual UI audit (`XQT_UI_AUDIT`, `AdaptiveAuditTest`) crashes when its window closes
-  (`AppController::selectionHasInk`); found on the way, not looked into. It is skipped in normal runs.
 
 - [x] **E `qt/mode-toolsets`**: a set of tools for each mode, read only that changes nothing (the mode switcher is the
   one way back), read only for `.md` and `.txt` (their text selected and copied), a `.md` as its source, smaller bars in
   a small window. Left:
-  text size and colour in the text mode's set (when block D is merged), the look on a real phone (the device lists of
+  the look on a real phone (the device lists of
   [toolbox.md](qt/docs/features/toolbox.md), [zen.md](qt/docs/features/zen.md) and
   [adaptive-layout.md](qt/docs/features/adaptive-layout.md)).
 
@@ -98,6 +105,10 @@ The plan, the five reviews and the reasons: [qt/docs/review/2026-10/README.md](q
 All four waves are merged (2026-10-07). The architecture overview:
 [qt/docs/architecture/README.md](qt/docs/architecture/README.md), generated from `architecture.yaml` by
 `qt/scripts/architecture/generate.py` (`--check` runs in CI).
+
+- [ ] The proposals of the review of 2026-12, by value ([qt/docs/review/2026-12/README.md](qt/docs/review/2026-12/README.md)):
+  feature objects out of `AppController`, the largest UI test files split, a precompiled header, work on the UI thread.
+  For the author: its points 5 and 7, and whether the library and the document get one sidebar.
 
 ### What the merged blocks left (checked against the code, 2026-10-07)
 - [ ] App: the canvas names with rules of their own still on `app`: `copySelection` (the reference's own copy),
@@ -268,6 +279,11 @@ Remove the different cases to handle, just always on. If power consumption reall
 - [ ] `MainWindowTest.markdownTextBoxesAreSelectedAndMoved` segfaulted once after 0.4 s in a full run (2026-10-09,
   right after merging `qt/js-plugins`, which lets Markdown boxes live in the ink's layer); 45 of 45 runs alone and 16 in
   parallel passed. Watch for it; if it returns, run it under the TSan build.
+- [ ] Only when a suite is run by hand in one process, never with CTest (2026-12-28, each time, also before the review of
+  2026-12): `AdaptiveLayoutTest.sidebarArrowOpensAndCloses` and `sidebarDrawerKeysAndPhoneWidth` (after
+  `newIsTheTabStripsPlusWhereThereIsOne`, the arrow's own tool tip shows already and the test's `click` waits for it to
+  go), `ToolboxTest.twoTapsOfAFingerOpenTheOptions` (starts with the compass where the setsquare is expected) and
+  `ReadingTest.eachModeHasItsOwnTools` after `CopyToolsTest` (the copy tool chosen last is kept in the shared config).
 - [x] **`CitationsTest.selectedTextIsSearchedInTheDocumentTheTabsAndTheLibrary`** (stopped the 0.11.1 release): on a
   fast machine (Kubuntu 26.04, Qt 6.10) it failed 3 of 3 alone. The look-up button was clicked while the look-up menu
   still faded out from the entry chosen before, and Qt ignores opening a closing popup. Fixed in the app
@@ -288,6 +304,11 @@ Rerun a failure alone before calling it a flake; harden a test by waiting for th
   `TextPdf.picturesAreCarriedInsideAPdfTextDocument`.
 - [ ] `MainWindowTest.postersAndFlashcardsFromTheDialogs` leaves the shared page template at 300×500, so
   `emojiInTheMarkdownEditorBesideThePage` and `emojiAreInTheExportedPdfInColour` fail after it in the same process.
+- [ ] Two halves of `xqt-ui-tests` beside each other (each one process, 4 CPUs, 2026-12-28, the state before Typst too):
+  `MainWindowTest.labelsInTheMarkdownEditorBesideThePage`, `AdaptiveLayoutTest.sidebarArrowOpensAndCloses` and
+  `AdaptiveLayoutTest.theTabOverviewOpensFromTheTabDotsOnAPhone` fail every time after the tests before them;
+  `MainWindowTest.fastScrollingComposesFewTilesPerFrameAndShowsPreviews` (with `sidebarPagesShowTheirSketch…`) in 2 of 5
+  runs. All pass alone.
 - [ ] `Tabs.closingATabDoesNotWaitForQueuedWork` checks a fixed time limit; make it relative to one render's time.
 - [ ] `StickerFileTest.thePictureBehindLiesAtTheBottom` fails in the full session run, passes alone (test order).
 
@@ -355,7 +376,7 @@ Rerun a failure alone before calling it a flake; harden a test by waiting for th
 - [ ] Zen: the page number opens the page grid rather than "Go to page".
 - [ ] Templates of several pages; previews in the Insert pages / New document dialogs; the sticker picker's search
   by the stickers' text.
-- [ ] Audio: the play tool's fading of ink without a recording, a speaker chip on pages, "Play from here" in the
+- [ ] Audio: the play tool's fading of ink without a recording, a speaker chip on the page itself, "Play from here" in the
   selection pill, a setting for Xournal++'s audio folder.
 - [ ] Audio in the replay, what is left: the device check (real audio on desktop and Android).
 - [ ] Recordings next to the `.xopp` in `name.audio/`, what is left: ink pasted from another document keeps a
@@ -468,6 +489,15 @@ the core part done")
   [qt/research/collaboration.md](qt/research/collaboration.md) (2026-10-05, restored; possibly outdated). Its
   permission-checked operations layer is being built with the plugins (`qt/js-plugins`, ADR 0008), so plugins and
   collaboration share one checked path for changes to a document.
+- [ ] **Typst**, what is left after the first version ([typst.md](qt/docs/features/typst.md); Linux, the library built by
+  hand):
+  - the library in the packages (`.deb`, AppImage) and a CI job that builds and tests it (its proposal is in typst.md,
+    "Decisions for the author"); then Windows, macOS, Android;
+  - `@preview` packages (from the internet, or a folder of them); completion and help while typing;
+  - the first page as a card's cover in the library; notes on the pages; "Save as";
+  - a tab undocked into another window keeps its undo history.
+- [ ] More from Rust, now that it is in the build: the author's shortlist (`.bib` with a references table, Loro, iroh,
+  Harper, ocrs) in [rust-features.md](qt/research/typst/rust-features.md).
 
 - [ ] Forms (only on PDFs that have fields) and a "My signature" stamp; cryptographic signing (backlog).
 - [ ] OCR (Tesseract): photo import with cropping, a text layer in PDFs; never automatic.

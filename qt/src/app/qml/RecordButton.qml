@@ -44,7 +44,7 @@ IconButton {
             objectName: "recordingsItem"
             text: qsTr("Recordings of this document…")
             icon.source: app.iconUrl("xqt-play")
-            onTriggered: recordingsDialog.openList()
+            onTriggered: recordingsDialog.open()
         }
     }
     RecordingsDialog { id: recordingsDialog }

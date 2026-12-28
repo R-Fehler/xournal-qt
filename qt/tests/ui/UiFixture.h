@@ -68,12 +68,20 @@ protected:
     QQuickItem* findInScene(const QString& name, bool shown = false) const;
     /// An item under `root` by its objectName (nullptr for no root).
     static QQuickItem* findUnder(QQuickItem* root, const QString& name, bool shown = false);
+    /// Calls `f` for `root` and every item under it (also those not shown), from the top.
+    static void walk(QQuickItem* root, const std::function<void(QQuickItem*)>& f);
+    /// Where an item is in the window.
+    static QRectF sceneRect(const QQuickItem* item);
+    /// Where a place of page 1 (in the page's points) is in the window.
+    QPoint onPage(double x, double y) const;
     /// An item of the library's sidebar (a section, the libraries' button), on the home screen: the sidebar is opened
     /// first where it is not shown (it closes again by itself where it is a drawer, once something was chosen).
     QQuickItem* inLibrarySidebar(const QString& name);
     /// An entry of a menu by its name (entries made by a Repeater are not found through the objects' parents).
     static QObject* entryOf(QObject* menu, const QString& name);
 
+    /// The window at another size; `settleMs`: the size class and the layout follow.
+    void resize(int w, int h, int settleMs = 150);
     /// A click in the middle of the item (it must be there).
     void click(QQuickItem* item, Qt::KeyboardModifiers m = Qt::NoModifier, Qt::MouseButton button = Qt::LeftButton);
     void key(Qt::Key k, Qt::KeyboardModifiers m = Qt::NoModifier);

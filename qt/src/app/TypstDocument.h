@@ -1,0 +1,205 @@
+/*
+ * xournal-qt: an open Typst file in the window (qt/docs/features/typst.md): its text in the editor and its pages in the
+ * canvas, kept together. TypstControl (`app.typst`) has one for each tab with a .typ; the window's editor of that tab
+ * works on it.
+ *
+ * The text belongs to the document (DocumentSession::currentText); the editor's QTextDocument follows it and the other
+ * way round. A pause after a change, the text goes to the worker (TypesetQueue); its pages come into the document
+ * without a step of its undo history. With an error, the last good pages stay (`stale`).
+ *
+ * Places are asked of the last good result. What was typed since is taken into account, so a click on a page goes to
+ * the right word while the next pages are being made.
+ *
+ * @license GNU GPLv2 or later
+ */
+#pragma once
+
+#include <QElapsedTimer>
+#include <QFileSystemWatcher>
+#include <QObject>
+#include <QPointer>
+#include <QQuickTextDocument>
+#include <QRectF>
+#include <QTimer>
+#include <QVariantList>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include "typst/TypesetQueue.h"
+
+namespace xqt {
+
+class DocumentSession;
+
+namespace typst {
+class TypstHighlighter;
+}
+
+class TypstDocument final: public QObject {
+    Q_OBJECT
+    /// The text can be changed (the file can be written, and the window is not read-only)
+    Q_PROPERTY(bool editable READ editable NOTIFY editableChanged)
+    /// "waiting" (nothing made yet), "ok", "errors" (the pages are those before the error, if any), "stopped" (it took
+    /// too long, too much memory, or was stopped by hand; `message` says which) or "missing" (Typst is not available
+    /// here: `message` says why)
+    Q_PROPERTY(QString state READ state NOTIFY resultChanged)
+    Q_PROPERTY(QString message READ message NOTIFY resultChanged)
+    /// The pages show an older text, as this one has errors or was stopped
+    Q_PROPERTY(bool stale READ stale NOTIFY resultChanged)
+    /// There are pages of this document (else an empty one is shown)
+    Q_PROPERTY(bool hasPages READ hasPages NOTIFY resultChanged)
+    /// It has been working for a while (a sign and a way to stop it are due)
+    Q_PROPERTY(bool slow READ slow NOTIFY slowChanged)
+    Q_PROPERTY(bool working READ working NOTIFY workingChanged)
+    Q_PROPERTY(int errorCount READ errorCount NOTIFY resultChanged)
+    Q_PROPERTY(int warningCount READ warningCount NOTIFY resultChanged)
+    /// {error, message, hints, file, line, column} each, as the compiler gave them, errors first
+    Q_PROPERTY(QVariantList diagnostics READ diagnostics NOTIFY resultChanged)
+    /// Where the editor's cursor is on the pages: the page (from 0; -1: nowhere) and the box there, in page points
+    Q_PROPERTY(int spotPage READ spotPage NOTIFY spotChanged)
+    Q_PROPERTY(QRectF spotRect READ spotRect NOTIFY spotChanged)
+    /// ... and from the box's left to the cursor (-1: the box only, the cursor is not in written text)
+    Q_PROPERTY(qreal spotCaret READ spotCaret NOTIFY spotChanged)
+
+public:
+    TypstDocument(DocumentSession& session, typst::TypesetQueue& queue, QObject* parent);
+    ~TypstDocument() override;
+
+    DocumentSession* session() const;
+    quint64 id() const { return number; }
+
+    bool editable() const;
+    QString state() const { return stateName; }
+    QString message() const { return stateMessage; }
+    bool stale() const { return staleNow; }
+    bool hasPages() const { return document != nullptr; }
+    bool slow() const { return slowNow; }
+    bool working() const { return workingNow; }
+    int errorCount() const { return errors; }
+    int warningCount() const { return static_cast<int>(found.size()) - errors; }
+    QVariantList diagnostics() const;
+    int spotPage() const { return spot ? spot->page : -1; }
+    QRectF spotRect() const { return spot ? spot->box : QRectF(); }
+    qreal spotCaret() const { return spot && spot->exact ? spot->caret : -1; }
+
+    /// The editor's document from now on: it gets the text, its colours and marks. nullptr: none.
+    Q_INVOKABLE void attach(QQuickTextDocument* editor);
+    bool canUndo() const { return editor && editable() && editor->isUndoAvailable(); }
+    bool canRedo() const { return editor && editable() && editor->isRedoAvailable(); }
+    /// A step of the text; the cursor goes there.
+    void undo();
+    void redo();
+    /// The lines (from 0) with an error (2) or a warning (1), for the line numbers. (`resultChanged`, or an edit)
+    QHash<int, int> markedLines() const;
+    /// The cursor is here in the text. `follow`: the pages scroll to it if they do not show it (the cursor was put
+    /// there; while typing they only do if they showed the place before).
+    Q_INVOKABLE void setCursor(int position, bool follow);
+    /// Scroll the pages to the cursor's place. False: it is nowhere on them.
+    Q_INVOKABLE bool showInPages();
+    /// The cursor goes to what stands at a point of a page (cursorRequested), or the window is told that it comes from
+    /// another file (placeInOtherFile). False: nothing there.
+    Q_INVOKABLE bool goToSource(int page, const QPointF& at);
+    /// The cursor goes to error or warning `index` (one in another file: that file is opened there).
+    Q_INVOKABLE bool goToDiagnostic(int index);
+    /// The cursor goes to the start of a line (from 1).
+    void goToLine(int line);
+    /// End the work that runs.
+    Q_INVOKABLE void stop();
+    /// Make the pages now, whether the text changed or not.
+    Q_INVOKABLE void refresh();
+    /// The first time it is shown: the pages are made.
+    void begin();
+    /// The window's read-only switch changed.
+    void setLocked(bool on);
+
+    /// A result of the queue for this document.
+    void take(const typst::TypesetQueue::Done& done);
+    /// The last good result (nullptr: none), and whether it is of the text as it is now.
+    std::shared_ptr<const typst::Typeset> result() const { return document; }
+    /// The pages of the newest text are still to come.
+    bool pending() const { return pause.isActive() || workingNow; }
+
+    /// A box of a page is in what the window shows (TypstControl sets it)
+    std::function<bool(int page, const QRectF& box)> placeVisible;
+
+    /// Milliseconds from a change to its pages: the pause after the last key (tests).
+    static void setPause(int ms);
+
+Q_SIGNALS:
+    void editableChanged();
+    void resultChanged();
+    void slowChanged();
+    void workingChanged();
+    void spotChanged();
+    void undoRedoChanged();
+    /// Its pages are there for the first time
+    void firstPages();
+    /// New pages were shown
+    void pagesUpdated();
+    /// The editor's cursor is to go there (the position in the text)
+    void cursorRequested(int position);
+    /// It is in a file that this one includes (from its folder; the line from 1, 0: unknown). `open`: go there.
+    void placeInOtherFile(const QString& file, int line, bool open);
+    /// The newest text has its answer
+    void settled();
+
+private:
+    void textChanged();
+    void ask();
+    void show(const typst::TypesetQueue::Done& done);
+    void setResult(const QString& state, const QString& message, std::vector<typst::Diagnostic> diagnostics);
+    void setWorking(bool on);
+    void updateSpot();
+    void watch(const std::vector<QString>& files);
+    /// The place is in what the view shows
+    bool visible(const typst::PagePlace& place) const;
+
+    /// A change of the text: `added` characters in place of `removed` ones.
+    struct Change {
+        quint64 before = 0;  ///< the text asked for last when it was made
+        qsizetype at = 0, removed = 0, added = 0;
+    };
+    /// From the text of the last good pages to the text now, and back.
+    qsizetype toNow(qsizetype position) const;
+    qsizetype toShown(qsizetype position) const;
+
+    QPointer<DocumentSession> shown;
+    QPointer<typst::TypesetQueue> queue;
+    const quint64 number;
+    QPointer<QTextDocument> editor;
+    QPointer<typst::TypstHighlighter> highlighter;
+    bool following = false;  ///< (the editor takes the session's text, or gives it)
+    bool begun = false;
+    bool locked = false;
+    bool kept = true;  ///< the editor has the text as it is
+    QString text;      ///< the text now
+
+    QTimer pause;
+    quint64 asked = 0;            ///< the number of the text asked for last
+    quint64 answered = 0;         ///< ... and of the last answer
+    quint64 shownText = 0;        ///< ... and of the pages
+    std::vector<Change> changes;  ///< since the text of the pages
+    std::shared_ptr<const typst::Typeset> document;
+
+    QString stateName = QStringLiteral("waiting");
+    QString stateMessage;
+    bool staleNow = false;
+    bool workingNow = false;
+    bool slowNow = false;
+    QTimer slowTimer;
+    std::vector<typst::Diagnostic> found;
+    int errors = 0;
+
+    int cursor = 0;
+    std::optional<typst::PagePlace> spot;
+    QTimer spotTimer;
+    QTimer typed;  ///< runs until the event that changed the text is over: the cursor moved with it
+    bool followSpot = false;
+
+    QFileSystemWatcher files;
+    QTimer filesChanged;
+};
+
+}  // namespace xqt

@@ -113,6 +113,10 @@ public:
     QDate today() const;
     /// The due state of a date ("YYYY-MM-DD") on this day: "overdue", "today", "week", "later" ("": none)
     static QString dueState(const QString& due, const QDate& today);
+    /// Whether the due-date filter `filter` shows a to-do
+    static bool dueShown(const QString& filter, const QString& due, const QString& dueState, bool done);
+    /// Leave out the to-dos of the library's to-do lists (TodoListsModel shows them, above this list)
+    void setListsApart(bool on) { listsApart = on; }
 
     /// A to-do was ticked or unticked (written, or being written): the view shows it so until the index has it
     void setPending(const QString& path, const QString& rawText, int occurrence, bool done);
@@ -155,6 +159,7 @@ private:
     QString dueFilter = QStringLiteral("any");
     QString text;
     bool inFolder = false;
+    bool listsApart = false;
     todos::Rules rules;
     QDate fixedToday;
     /// Ticked in the view: (file, raw text, occurrence) -> done

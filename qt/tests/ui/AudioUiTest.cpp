@@ -78,11 +78,6 @@ protected:
     QObject* audio() const { return controller->property("audio").value<QObject*>(); }
     xqt::DocumentSession* current() const { return controller->tabManager().currentSession(); }
     xqt::CanvasView* view() const { return controller->tabManager().currentView(); }
-    QPoint onPage(double x, double y) const {
-        auto* canvas = find<QQuickItem>("canvas");
-        const QPointF at = view()->pageViewRect(0).topLeft() + QPointF(x, y) * view()->getViewController().zoom();
-        return canvas->mapToScene(at).toPoint();
-    }
     void drag(QPointF from, QPointF to) {
         QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, onPage(from.x(), from.y()));
         for (int k = 1; k <= 12; ++k) {
@@ -102,21 +97,6 @@ protected:
         return out;
     }
     static void click(QObject* button) { QMetaObject::invokeMethod(button, "clicked"); }
-    /// An item by its name among the visual children (a Repeater's delegates have no QObject parent)
-    static QQuickItem* itemIn(QQuickItem* root, const QString& name) {
-        if (!root) {
-            return nullptr;
-        }
-        if (root->objectName() == name) {
-            return root;
-        }
-        for (QQuickItem* c: root->childItems()) {
-            if (QQuickItem* found = itemIn(c, name)) {
-                return found;
-            }
-        }
-        return nullptr;
-    }
 
     QTemporaryDir tmp;
 };
@@ -291,15 +271,44 @@ TEST_F(AudioUiTest, theListOfRecordings) {
     auto* dialog = find<QObject>("recordingsDialog");
     ASSERT_NE(dialog, nullptr);
     ASSERT_TRUE(until([&] { return dialog->property("visible").toBool(); }));
-    EXPECT_EQ(dialog->property("items").toList().size(), 1);
-    auto* remove = itemIn(dialog->property("contentItem").value<QQuickItem*>(), "recordingRemove0");
+    EXPECT_EQ(find<QObject>("recordingsDialogList")->property("items").toList().size(), 1);
+    auto* remove = findUnder(dialog->property("contentItem").value<QQuickItem*>(), "recordingRemove0");
     ASSERT_NE(remove, nullptr);
     click(remove);
-    EXPECT_TRUE(until([&] { return dialog->property("items").toList().isEmpty(); }));
+    EXPECT_TRUE(until([&] { return find<QObject>("recordingsDialogList")->property("items").toList().isEmpty(); }));
     controller->undo();
     QVariantList list;
     QMetaObject::invokeMethod(audio(), "recordings", Q_RETURN_ARG(QVariantList, list));
     EXPECT_EQ(list.size(), 1) << "undo brings it back";
+}
+
+// The sidebar has a Recordings tab once the document has one: a tap plays it from its start and pauses it, its page goes
+// there; the pages with a recording are marked in the page list and the page grid
+TEST_F(AudioUiTest, theSidebarListsTheRecordings) {
+    controller->newDocument();
+    wait(500);
+    const auto shown = [&](const char* name) { return findItem(name, true); };
+    ASSERT_NE(shown("sidebarPagesButton"), nullptr);
+    EXPECT_EQ(shown("sidebarRecordingsButton"), nullptr) << "nothing to list yet";
+    EXPECT_EQ(shown("sidebarAudio"), nullptr);
+    QMetaObject::invokeMethod(audio(), "startRecording");
+    ASSERT_TRUE(until([&] { return audio()->property("recordedMs").toLongLong() >= 300; }));
+    QMetaObject::invokeMethod(audio(), "stopRecording");
+    ASSERT_TRUE(until([&] { return shown("sidebarAudio") != nullptr; })) << "the page's mark";
+    ASSERT_TRUE(until([&] { return shown("sidebarRecordingsButton") != nullptr; }));
+    nextFrame();
+    click(shown("sidebarRecordingsButton"));
+    ASSERT_TRUE(until([&] { return shown("recordingRow0") != nullptr; }));
+    click(shown("recordingRow0"));
+    ASSERT_TRUE(until([&] { return audio()->property("playing").toBool(); }));
+    click(shown("recordingRow0"));
+    EXPECT_TRUE(until([&] { return audio()->property("playPaused").toBool(); }));
+    click(shown("recordingRemove0"));
+    EXPECT_FALSE(audio()->property("playing").toBool());
+    ASSERT_TRUE(until([&] { return shown("sidebarRecordingsButton") == nullptr; })) << "the last one: no tab";
+    EXPECT_TRUE(until([&] { return shown("sidebarAudio") == nullptr; }));
+    controller->undo();
+    EXPECT_TRUE(until([&] { return shown("sidebarRecordingsButton") != nullptr; }));
 }
 
 // A recording belongs to its tab: in another tab the button does not stop it, the pill says whose it is; closing its
@@ -348,10 +357,10 @@ TEST_F(AudioUiTest, aRefusedMicrophoneSaysWhereToAllowIt) {
     EXPECT_FALSE(record->property("checked").toBool());
     EXPECT_EQ(asked, 0) << "refused once, the system does not ask again: the settings do";
     EXPECT_FALSE(xqt::audio::fake::inputRunning()) << "the microphone was not opened";
-    auto* text = itemIn(dialog->property("contentItem").value<QQuickItem*>(), "microphoneDialogText");
+    auto* text = findUnder(dialog->property("contentItem").value<QQuickItem*>(), "microphoneDialogText");
     ASSERT_NE(text, nullptr);
     EXPECT_TRUE(text->property("text").toString().contains(audio()->property("microphoneSettingsPath").toString()));
-    auto* settings = itemIn(dialog->property("footer").value<QQuickItem*>(), "microphoneSettingsButton");
+    auto* settings = findUnder(dialog->property("footer").value<QQuickItem*>(), "microphoneSettingsButton");
     ASSERT_NE(settings, nullptr);
     EXPECT_TRUE(settings->isVisible()) << "a way to the settings";
     click(settings);
@@ -399,12 +408,12 @@ TEST_F(AudioUiTest, theMicrophoneIsAskedForBeforeTheFirstRecording) {
     auto* dialog = find<QObject>("microphoneDialog");
     ASSERT_NE(dialog, nullptr);
     ASSERT_TRUE(until([&] { return dialog->property("visible").toBool(); }));
-    auto* settings = itemIn(dialog->property("footer").value<QQuickItem*>(), "microphoneSettingsButton");
+    auto* settings = findUnder(dialog->property("footer").value<QQuickItem*>(), "microphoneSettingsButton");
     ASSERT_NE(settings, nullptr);
 #if !defined(Q_OS_MACOS) && !defined(Q_OS_WIN)
     EXPECT_FALSE(settings->isVisible()) << "no settings page to open here";
 #endif
-    auto* close = itemIn(dialog->property("footer").value<QQuickItem*>(), "microphoneCloseButton");
+    auto* close = findUnder(dialog->property("footer").value<QQuickItem*>(), "microphoneCloseButton");
     ASSERT_NE(close, nullptr);
     click(close);
     EXPECT_TRUE(until([&] { return !dialog->property("visible").toBool(); }));
@@ -481,6 +490,6 @@ TEST_F(NoAudioUiTest, nothingOffersRecording) {
     window->resize(412, 915);
     wait(400);
     EXPECT_FALSE(record->isVisible());
-    EXPECT_NE(itemIn(window->contentItem(), "topApp_image"), nullptr);
-    EXPECT_EQ(itemIn(window->contentItem(), "topApp_record"), nullptr);
+    EXPECT_NE(findUnder(window->contentItem(), "topApp_image"), nullptr);
+    EXPECT_EQ(findUnder(window->contentItem(), "topApp_record"), nullptr);
 }

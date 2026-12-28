@@ -195,11 +195,6 @@ protected:
         QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, centerOf(item));
         wait(60);
     }
-    void resize(int w, int h) {
-        window->resize(w, h);
-        until([&] { return window->width() == w && window->height() == h; });
-        wait(150);  // (the bindings and the layout follow)
-    }
     QString sizeClass() const { return adaptive->property("sizeClass").toString(); }
     /// The compact chrome (full screen's: the tab dots, the floating toolbox, the view pill) in the window as it is:
     /// full screen, then the window back at its size.
@@ -421,9 +416,6 @@ protected:
     bool phoneClass() const {
         const QString c = adaptive->property("layoutClass").toString();
         return c == "phonePortrait" || c == "phoneShort" || c == "tiny";
-    }
-    QRectF sceneRect(QQuickItem* item) const {
-        return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
     }
     /// A popup's rectangle in the window (its item: the parent of its content item)
     QRectF popupRect(QObject* popup) const {

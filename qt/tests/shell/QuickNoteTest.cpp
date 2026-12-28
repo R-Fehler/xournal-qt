@@ -137,14 +137,14 @@ TEST_F(QuickNoteTest, theCommandLineRequestReachesTheRunningInstance) {
     SingleInstance primary(key);
     ASSERT_TRUE(primary.listen());
     QSignalSpy files(&primary, &SingleInstance::filesRequested);
-    QSignalSpy quick(&primary, &SingleInstance::quickNoteRequested);
+    QSignalSpy quick(&primary, &SingleInstance::actionRequested);
     QObject::connect(&primary, &SingleInstance::filesRequested, &c, &AppController::openPaths);
-    QObject::connect(&primary, &SingleInstance::quickNoteRequested, &c, &AppController::quickNote);
+    QObject::connect(&primary, &SingleInstance::actionRequested, &c, &AppController::quickAction);
 
     bool handedOver = false;
     std::thread second([&] {
         SingleInstance other(key);
-        handedOver = other.sendToRunningInstance({SingleInstance::QUICK_NOTE}, 3000);
+        handedOver = other.sendToRunningInstance({"--quick-note"}, 3000);
     });
     QElapsedTimer t;
     t.start();
@@ -171,10 +171,10 @@ TEST(SingleInstanceQuickNote, filesAndTheRequestAreTold) {
     QObject::connect(&primary, &SingleInstance::filesRequested, [&](const QStringList& paths) {
         order << "files:" + paths.join(',');
     });
-    QObject::connect(&primary, &SingleInstance::quickNoteRequested, [&] { order << "quick note"; });
+    QObject::connect(&primary, &SingleInstance::actionRequested, [&](const QString& name) { order << name; });
     std::thread second([&] {
         SingleInstance other(key);
-        other.sendToRunningInstance({"/tmp/a.pdf", SingleInstance::QUICK_NOTE}, 3000);
+        other.sendToRunningInstance({"/tmp/a.pdf", "--quick-note"}, 3000);
     });
     QElapsedTimer t;
     t.start();
@@ -182,5 +182,5 @@ TEST(SingleInstanceQuickNote, filesAndTheRequestAreTold) {
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
     }
     second.join();
-    EXPECT_EQ(order, (QStringList{"files:/tmp/a.pdf", "quick note"}));
+    EXPECT_EQ(order, (QStringList{"files:/tmp/a.pdf", "quick-note"}));
 }

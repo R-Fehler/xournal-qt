@@ -24,14 +24,12 @@
 #include "session/FuzzyQuery.h"
 #include "MdSnippets.h"
 #include "DocumentCovers.h"
+#include "Paths.h"
 #include "SystemApps.h"
 
 namespace xqt {
 
 namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-fs::path toPath(const QString& s) { return fs::path(s.toStdString()); }
-
 QDateTime modifiedOf(const DocumentItem& item) {
     QDateTime t;
     for (const fs::path& f: {item.xopp, item.pdf, item.md, item.image, item.other}) {
@@ -42,10 +40,6 @@ QDateTime modifiedOf(const DocumentItem& item) {
     return t;
 }
 /// `file` is in `dir` or one of its subfolders
-bool inside(const fs::path& file, const fs::path& dir) {
-    const fs::path rel = file.parent_path().lexically_normal().lexically_relative(dir.lexically_normal());
-    return !rel.empty() && *rel.begin() != "..";
-}
 bool isOtherKind(const DocumentItem& item) {
     const auto k = item.kind();
     return k == DocumentItem::Kind::Text || k == DocumentItem::Kind::Other;
@@ -79,6 +73,7 @@ LibraryModel::~LibraryModel() {
 void LibraryModel::setLibrary(std::unique_ptr<Library> library) {
     beginResetModel();
     rows.clear();
+    foldersFound.clear();
     idx.reset();
     watcher.reset();
     lib = std::move(library);
@@ -503,11 +498,19 @@ void LibraryModel::refresh() {
     auto all = DocumentFiles::scanRecursive(lib->root(), filter.text ? DocumentFiles::TextFiles : DocumentFiles::Documents);
     idx->update(all);
     QThreadPool::globalInstance()->start([all] { DocumentCovers::prune(all); });
-    auto folders = DocumentFiles::foldersRecursive(lib->root());
-    folders.push_back(lib->root());
-    watchFolders(folders);
+    foldersFound = DocumentFiles::foldersRecursive(lib->root());
+    auto watched = foldersFound;
+    watched.push_back(lib->root());
+    watchFolders(watched);
     rebuild();
     Q_EMIT filesChanged();
+}
+
+std::vector<fs::path> LibraryModel::foldersNamed(const std::string& name) const {
+    std::vector<fs::path> found;
+    std::copy_if(foldersFound.begin(), foldersFound.end(), std::back_inserter(found),
+                 [&](const fs::path& f) { return f.filename() == name; });
+    return found;
 }
 
 void LibraryModel::watchFolders(const std::vector<fs::path>& folders) {
@@ -637,7 +640,7 @@ void LibraryModel::rebuild() {
                 const bool inFolder = !flatView && !onlyFavourites;
                 const fs::path dir = currentDir();
                 for (const auto& item: allShown()) {
-                    if (inFolder && !inside(item.main(), dir)) {
+                    if (inFolder && !isWithin(item.main().parent_path(), dir)) {
                         continue;
                     }
                     docRows.push_back(itemRow(item));
@@ -924,15 +927,15 @@ void LibraryModel::applyShowFilter() {
 QVariantMap LibraryModel::show() const {
     return {{"notes", filter.notes},   {"pdfs", filter.pdfs}, {"onlyPdfsWithNotes", filter.onlyPdfsWithNotes},
             {"onlyTextDocuments", filter.onlyTextDocuments},
-            {"markdown", filter.markdown}, {"images", filter.images}, {"text", filter.text},
+            {"markdown", filter.markdown}, {"typst", filter.typst}, {"images", filter.images}, {"text", filter.text},
             {"other", filter.other}};
 }
 
 void LibraryModel::setShown(const QString& key, bool shown) {
     ShowFilter f = chosen;
-    bool* flags[] = {&f.notes,  &f.pdfs, &f.onlyPdfsWithNotes, &f.onlyTextDocuments, &f.markdown, &f.images,
+    bool* flags[] = {&f.notes,  &f.pdfs, &f.onlyPdfsWithNotes, &f.onlyTextDocuments, &f.markdown, &f.typst, &f.images,
                      &f.text,   &f.other};
-    const char* keys[] = {"notes",  "pdfs", "onlyPdfsWithNotes", "onlyTextDocuments", "markdown", "images",
+    const char* keys[] = {"notes",  "pdfs", "onlyPdfsWithNotes", "onlyTextDocuments", "markdown", "typst", "images",
                           "text",   "other"};
     for (size_t i = 0; i < std::size(keys); ++i) {
         if (key == QLatin1String(keys[i])) {
@@ -1308,6 +1311,13 @@ bool LibraryModel::transferTo(const QStringList& paths, const QString& folder, b
         Q_EMIT error(errors.join('\n'));
     }
     return errors.isEmpty();
+}
+
+bool LibraryModel::renamePath(const QString& path, const QString& name) {
+    const auto result = DocumentFiles::rename(DocumentFiles::itemOf(toPath(path), DocumentFiles::AllFiles),
+                                              name.trimmed().toStdString());
+    applyResult(result);
+    return result.ok;
 }
 
 bool LibraryModel::trashPaths(const QStringList& paths) {

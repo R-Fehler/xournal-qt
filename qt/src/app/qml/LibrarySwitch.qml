@@ -45,11 +45,11 @@ Rectangle {
         PageTab {
             id: sidebarPageTab
             objectName: "sidebarPageTab"
-            visible: home.page === 1 || home.page === 3 || home.page === 4
+            visible: home.page === 1 || home.page >= 3
             pageIndex: home.page
             worded: true
-            label: home.page === 1 ? qsTr("Recent") : home.page === 3 ? qsTr("To-dos") : qsTr("Tags")
-            iconName: home.page === 1 ? "xqt-history" : home.page === 3 ? "xqt-list-todo" : "xqt-tag"
+            label: home.page === 1 ? qsTr("Recent") : home.page === 3 ? qsTr("To-dos") : home.page === 5 ? qsTr("Memos") : qsTr("Tags")
+            iconName: home.page === 1 ? "xqt-history" : home.page === 3 ? "xqt-list-todo" : home.page === 5 ? "xqt-mic" : "xqt-tag"
         }
         // Only the favourites: a filter of the library and of its bookmarks (starred documents of the whole
         // library, combined with Show and the search), not a page of its own, as the chip was. Filled and marked

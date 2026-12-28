@@ -3,4 +3,8 @@
 <resources>
     <string name="xqt_quick_note">Quick note</string>
     <string name="xqt_quick_note_long">New quick note</string>
+    <string name="xqt_new_memo">New memo</string>
+    <string name="xqt_new_memo_long">Record a memo</string>
+    <string name="xqt_new_todo">New to-do</string>
+    <string name="xqt_new_todo_long">Write a new to-do</string>
 </resources>

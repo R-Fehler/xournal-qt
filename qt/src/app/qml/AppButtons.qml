@@ -74,7 +74,19 @@ Item {
             onClicked: {
                 if (!enabled) return
                 if (modelData === "mdCodeBlock") formatBar.codeMenu.openMenu(undefined, this)
+                else if (modelData === "mdTextStyle") formatBar.toggleTextStyle(this, onTopBar ? "top" : toolboxPane.edge)
                 else source.clicked()
+            }
+            /// Its place now (Toolbox.lend puts it into the cell of its bar)
+            readonly property bool onTopBar: parent !== null && parent.objectName.indexOf("topApp_") === 0
+            Rectangle {  // (the color at the cursor, over the line of the icon)
+                visible: modelData === "mdTextStyle" && !!formatBar.format.color
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: 7
+                width: 17
+                height: 3
+                radius: 1
+                color: formatBar.format.color || "transparent"
             }
         }
     }

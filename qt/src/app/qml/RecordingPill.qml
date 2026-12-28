@@ -5,11 +5,12 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import "AudioText.js" as AudioText
 
 Pane {
     id: pill
     objectName: "recordingPill"
-    visible: app.audio.recording && !app.homeVisible
+    visible: app.audio.recording  // (on the home screen, too: the microphone is on)
     padding: 2
     leftPadding: 12
     Material.foreground: "#303030"
@@ -18,13 +19,6 @@ Pane {
         color: "#fff5f5"
         border.width: 1
         border.color: "#d32f2f"
-    }
-
-    function timeText(ms) {
-        const s = Math.floor(ms / 1000)
-        const two = function(n) { return (n < 10 ? "0" : "") + n }
-        return s >= 3600 ? Math.floor(s / 3600) + ":" + two(Math.floor(s / 60) % 60) + ":" + two(s % 60)
-                         : Math.floor(s / 60) + ":" + two(s % 60)
     }
 
     RowLayout {
@@ -47,7 +41,7 @@ Pane {
         }
         Label {
             objectName: "recordingTime"
-            text: pill.timeText(app.audio.recordedMs)
+            text: AudioText.length(app.audio.recordedMs)
             font.features: { "tnum": 1 }
         }
         // The level: the loudest of the last moment
@@ -73,8 +67,8 @@ Pane {
         }
         Label {
             objectName: "recordingElsewhere"
-            visible: !app.audio.recordingHere
-            text: qsTr("for %1").arg(app.audio.recordingTitle)
+            visible: !app.audio.recordingHere || app.homeVisible
+            text: app.audio.recordingMemo ? qsTr("Memo") : qsTr("for %1").arg(app.audio.recordingTitle)
             elide: Text.ElideMiddle
             Layout.maximumWidth: 160
             font.pixelSize: 12

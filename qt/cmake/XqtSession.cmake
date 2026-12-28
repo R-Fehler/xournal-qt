@@ -131,6 +131,7 @@ add_library(xqt-session STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/PenPressure.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TextFile.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TextFile.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/TypesetPages.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TextDocument.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TextDocument.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/DocumentImages.h
@@ -296,6 +297,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/VersionDiffTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/BackgroundSaveTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/TextFileTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/session/TypesetPagesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/DocumentLinkTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/StickyNoteTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/AdoptAnnotationsTest.cpp

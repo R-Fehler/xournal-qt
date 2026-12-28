@@ -352,9 +352,9 @@ QImage render(const DocumentItem& item) {
     if (item.xopp.empty() && !item.image.empty()) {
         return ImageFile::read(item.image, DocumentCovers::WIDTH);  // an image alone: a thumbnail of it
     }
-    if (!item.md.empty() || item.kind() == DocumentItem::Kind::Text) {
+    if (!item.md.empty() || item.kind() == DocumentItem::Kind::Text || item.kind() == DocumentItem::Kind::Typst) {
         // A Markdown file: its title page as it opens (enough of its text for the pages up to it); a text file the
-        // same, as plain text
+        // same, as plain text (a Typst file too: its pages are only made when it is open)
         const size_t title = static_cast<size_t>(std::max(0, titleOf(item)));
         const size_t bytes = std::min(MarkdownFile::MAX_BYTES, (title + 1) * 16384);
         md::images::RootHandle root;  // (its pictures)

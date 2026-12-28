@@ -3,17 +3,25 @@ Type=Application
 Name=Xournal Qt
 GenericName=Handwritten notes and PDF annotation
 Comment=Take handwritten notes and annotate PDFs (Qt version of Xournal++)
-Keywords=tablet;pen;stylus;Wacom;PDF;annotation;markup;notes;handwriting;journal;library;
+Keywords=tablet;pen;stylus;Wacom;PDF;annotation;markup;Typst;notes;handwriting;journal;library;
 Exec=xournal-qt %F
 Icon=xournal-qt
 Terminal=false
 StartupNotify=true
 StartupWMClass=xournal-qt
-MimeType=application/x-xopp;application/x-xojpp;application/pdf;
+MimeType=application/x-xopp;application/x-xojpp;application/pdf;text/x-typst;
 Categories=Office;Qt;
-Actions=QuickNote;
+Actions=QuickNote;NewMemo;NewTodo;
 
 # Quick note (qt/docs/features/quick-note.md): the launcher's and the task manager's right-click menu
 [Desktop Action QuickNote]
 Name=Quick note
 Exec=xournal-qt --quick-note
+
+[Desktop Action NewMemo]
+Name=New memo
+Exec=xournal-qt --new-memo
+
+[Desktop Action NewTodo]
+Name=New to-do
+Exec=xournal-qt --new-todo

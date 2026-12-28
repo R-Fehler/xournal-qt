@@ -193,8 +193,6 @@ TEST_F(LibraryTreeTest, countsTagsAndOpenTodos) {
     page.setRules({true, page.marker()});
     EXPECT_EQ(counts.openTodos(), 3) << "every check box is a to-do by the setting";
     fs::create_directories(root / "Stickers");
-    fs::create_directories(root / "Memos");
     library.refresh();
     EXPECT_TRUE(counts.hasStickers());
-    EXPECT_TRUE(counts.hasMemos());
 }

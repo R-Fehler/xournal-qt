@@ -17,6 +17,7 @@
 #include "AppController.h"
 #include "control/settings/Settings.h"
 #include "model/Document.h"
+#include "model/XojPage.h"
 #include "CanvasView.h"
 #include "session/FileIo.h"
 #include "MarkdownEditor.h"
@@ -33,6 +34,7 @@
 #include "shell/LocalUrl.h"
 #include "shell/RecentFiles.h"
 #include "shell/TabManager.h"
+#include "util/Color.h"
 #include "util/PathUtil.h"
 #include "control/ScrollHandler.h"
 
@@ -75,24 +77,39 @@ void accept(const fs::path& file) {
     fileio::writeFileAtomically(QString::fromStdString(acceptedStore().string()),
                                 QJsonDocument(QJsonArray::fromStringList(list)).toJson(QJsonDocument::Compact));
 }
-/// An "other" text file (code, LaTeX, JSON, ...): not a .md, not a .txt.
+/// An "other" text file (code, LaTeX, JSON, ...): not a .md, not a .typ, not a .txt.
 bool isOtherTextFile(const fs::path& file) {
-    return DocumentFiles::isTextFile(file) && !DocumentFiles::isMarkdownFile(file) && !isPlainTextFile(file);
+    return DocumentFiles::isTextFile(file) && !DocumentFiles::isMarkdownFile(file) &&
+           !DocumentFiles::isTypstFile(file) && !isPlainTextFile(file);
 }
 }  // namespace
 
 std::unique_ptr<DocumentSession> AppController::openTextFile(const fs::path& file, std::string& error) {
     const bool markdown = DocumentFiles::isMarkdownFile(file);
-    if (!markdown && !isPlainTextFile(file) && !(isOtherTextFile(file) && isAccepted(file))) {
+    const bool typst = DocumentFiles::isTypstFile(file);
+    if (!markdown && !typst && !isPlainTextFile(file) && !(isOtherTextFile(file) && isAccepted(file))) {
         return nullptr;  // (another text file: read-only until "Edit anyway")
     }
     auto text = std::make_unique<TextFile>();
-    if (!text->load(file, markdown ? TextFile::Kind::Markdown : TextFile::Kind::Plain, error)) {
+    if (!text->load(file,
+                    markdown ? TextFile::Kind::Markdown
+                    : typst  ? TextFile::Kind::Typst
+                             : TextFile::Kind::Plain,
+                    error)) {
         error = tr("\"%1\" cannot be read.").arg(QString::fromStdString(file.string())).toStdString();
         return nullptr;
     }
     // Edited when it can be written back as it was: UTF-8, not too big, a file we may write
     const bool editable = text->editable() && QFileInfo(QString::fromStdString(file.string())).isWritable();
+    if (typst) {
+        // An empty page until its pages are made (app.typst does it when the tab is shown)
+        auto session = std::make_unique<DocumentSession>(context());
+        const PageRef page = session->getDocument()->getPage(0);
+        page->setBackgroundType(PageType(PageTypeFormat::Plain));
+        page->setBackgroundColor(Colors::white);
+        session->setTextFile(std::move(text), !editable);
+        return session;
+    }
     std::unique_ptr<Document> doc;
     bool continuous = false;
     context().getSettings()->getCustomElement("xournalQt").getBool("textContinuous", continuous);
@@ -158,7 +175,10 @@ bool AppController::editAnyway(bool confirmed) {
 }
 
 bool AppController::textContinuous() const {
-    if (const DocumentSession* s = session(); s && s->isEditableText()) {
+    if (session() && session()->isTypst()) {
+        return false;  // (its pages are as the file says)
+    }
+    if (const DocumentSession* s = session(); s && s->isTextOnPages()) {
         return s->isTextContinuous();  // (the current text document as it is laid out)
     }
     bool on = false;
@@ -174,7 +194,7 @@ void AppController::setTextContinuous(bool on) {
         context().getSettings()->customSettingsChanged();
     }
     // The current text document follows (the others when they are opened again)
-    if (DocumentSession* s = session(); s && s->isEditableText() && s->isTextContinuous() != on) {
+    if (DocumentSession* s = session(); s && s->isTextOnPages() && s->isTextContinuous() != on) {
         MarkdownFile::relayout(*s, on);
     }
     Q_EMIT textLayoutChanged();
@@ -214,7 +234,8 @@ bool AppController::openExternally() {
 }
 
 bool AppController::createTextFile(const QString& name, const QString& extension) {
-    if ((extension != QLatin1String(".md") && extension != QLatin1String(".txt")) || !library->available()) {
+    const bool typst = extension == QLatin1String(".typ");
+    if ((extension != QLatin1String(".md") && extension != QLatin1String(".txt") && !typst) || !library->available()) {
         return false;
     }
     const QString path = library->newTextFilePath(name, extension);
@@ -226,8 +247,8 @@ bool AppController::createTextFile(const QString& name, const QString& extension
     if (!openPath(path)) {
         return false;
     }
-    if (CanvasView* v = canvas()) {
-        v->ensureTextEditor();  // (write at once)
+    if (CanvasView* v = canvas(); v && !typst) {
+        v->ensureTextEditor();  // (write at once; a Typst file in its editor)
     }
     return true;
 }
@@ -401,7 +422,9 @@ QString AppController::textDocument() const {
     if (!s || !s->textFile() || s->hasFilePath()) {
         return {};
     }
-    return s->textFile()->kind() == TextFile::Kind::Markdown ? QStringLiteral("markdown") : QStringLiteral("plain");
+    return s->isTypst()                                        ? QStringLiteral("typst")
+           : s->textFile()->kind() == TextFile::Kind::Markdown ? QStringLiteral("markdown")
+                                                               : QStringLiteral("plain");
 }
 
 bool AppController::textEditable() const { return session() && session()->isEditableText(); }

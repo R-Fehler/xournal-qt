@@ -17,6 +17,7 @@ working directory.
 | `session` | `xqt-session-tests` | `qt/tests/session` | 285 | ~26 s | `DocumentSession`, the PDF formats, file formats |
 | `canvas` | `xqt-canvas-tests` | `qt/tests/canvas` | 302 | ~65 s | views, input replay, editors, tools |
 | `hwr` | `xqt-hwr-tests` | `qt/tests/hwr` | 84 | | layout, recognisers (tiny stand-in models in `qt/tests/hwr/data`), search |
+| `typst` | `xqt-typst-tests` | `qt/tests/typst` | 32 | ~12 s | the compiler's library and its absence, the worker, the source's colours and keys; 9 need the Rust library |
 | `quick` | `xqt-quick-tests` | `qt/tests/quick` | 64 | ~74 s | `DocumentCanvasItem`: rendering, input, fractional scales |
 | `shell` | `xqt-shell-tests` | `qt/tests/shell` | 434 | ~62 s | library, tabs, models, settings, CLI |
 | `ui` | `xqt-ui-tests` | `qt/tests/ui` | 435 | ~1700 s | the real window (`Main.qml` + `AppController`) driven off-screen |
@@ -60,23 +61,25 @@ with `XQT_FAST_DEV` that halved the time of a short test.
   condition holds and **fails the test** at the caller's line when it times out (wrap it in `ASSERT_TRUE` to stop
   there); `waitUpTo` is the same without failing, `processEventsFor(ms)` a fixed wait; `readFile`, `writeFile` (makes
   the folders), `gunzip`, `gunzipFile`; `makeTextPdf(path, pageTexts, style)` with `numbered("page", n)`;
-  `fixture(u8"load/strokes.xopp")` / `fixturePath(…)` for upstream's read-only fixtures. The other headers there
-  (`SearchHits.h`, `FailingWrites.h`, `FakeNet.h`, `CitationPdfs.h`, `ArxivSamples.h`) are header-only helpers of
+  `fixture(u8"load/strokes.xopp")` / `fixturePath(…)` for upstream's read-only fixtures. `writeOgg(path, seconds)` makes a
+  recording (`support/Ogg.h`). The other headers there (`SearchHits.h`, `FailingWrites.h`, `FakeNet.h`, `CitationPdfs.h`, `ArxivSamples.h`) are header-only helpers of
   a few binaries. A helper needed by a second file goes there instead of being copied.
 - **The UI fixture** (`qt/tests/ui/UiFixture.h`, `xqt::test::UiFixture`): the real window with the engine the app has
   (`src/app/EngineSetup.h`, shared with `main.cpp`: every image provider, `app`). `SetUp` is `makeController()`, what
   the test prepares, then `ASSERT_NO_FATAL_FAILURE(loadWindow({.size = …, .activate = …}))`; `TearDown` is
   `closeApp()`. Helpers: `find<T>(name)` (QObject children), `findItem(name)` (the item tree: a Repeater's
   delegates), `findInScene` (also the popups), `entryOf(menu, name)`, `click`, `key`, `type`, `nextFrame`,
-  `scrollIntoView`, `waitOpened(popup, open)`, `until(condition)` (fails on a timeout, `untilMs` by default) and
-  `upTo` (does not), `wait(ms)` (fixed).
+  `scrollIntoView`, `walk`, `sceneRect(item)`, `onPage(x, y)`, `resize(w, h)`, `waitOpened(popup, open)`,
+  `until(condition)` (fails on a timeout, `untilMs` by default) and `upTo` (does not), `wait(ms)` (fixed).
 - **The handwriting search is off in the UI and shell tests** (their `main.cpp`: `HandwritingSearch::setDefaultEnabled(false)`),
   although the app has it on by default: the documents of unrelated tests are not read in the background. A test of
   the search switches it on (`app.handwriting.enabled`, or `HandwritingSearch::setEnabledIn`) and gives it a
   recogniser (`HandwritingSearch::setFactory` with a `FakeRecognizer`); the `hwr` tests see the app's default.
+- **Typst without the Rust library**: a test gives the app a compiler of its own (`TypstControl::setFactory` with
+  `support/FakeTypesetter.h`: a paragraph per page place, `#error`, `#warning`, `#endless`). A test that needs the real one
+  skips where the library is not built (`typst::library()`); `XQT_RUST_LIBRARY=/none` runs any test without it.
+  `qt/scripts/rust-build.sh --test` runs the Rust crate's own tests.
 - **QML items a test needs carry an `objectName`.** Find them by it, never by position or text.
-- **Wait for a state, not for time.** Prefer `QTest::qWaitFor(condition)` (inside `ASSERT_TRUE`) over a fixed
-  `wait(N)`; a fixed wait is either too long or flaky under load.
 - **Canvas tests do not sleep.** The view and its input run on a `ManualClock` (`qt/src/canvas/Clock.h`; give it with
   `view->setClock(clock)` before the `CanvasInput` is made). The fixtures' `processEvents(ms)` move it on with
   `test::passTime` (`qt/tests/canvas/CanvasTime.h`): long presses, flicks, the momentum, the zoom settling and the page
@@ -125,11 +128,28 @@ cmake --build /home/user/build-qt68 -j3 --target xqt-ui-tests && ctest --test-di
 | --- | --- |
 | `XQT_BENCH_PDF=<file>`, `XQT_BENCH_SCROLL`, `XQT_BENCH_HYBRID`, `XQT_BENCH_STICKY`, `XQT_BENCH_GEOMETRY` | turn on benchmarks that otherwise skip |
 | `XQT_SHOTS=<dir>` | regenerates the README's pictures from the UI tests (also `XQT_TOOLBAR_SHOTS`, `XQT_STICKY_SHOTS`, `XQT_MATH_SHOTS`) |
+| `XQT_UI_AUDIT=<dir>` | the pictures and a report of the UI's screens at 18 window sizes, below |
 | `XOJ_UPSTREAM_BIN` | upstream's `xournalpp` for the golden tests and `StickyNoteTest` |
 | `XQT_HWR_MODEL`, `XQT_HWR_CTC_MODEL` | run the handwriting tests with a real model folder |
 | `XQT_HWR_ROTATION_BENCH=<dir>` (with `XQT_ONNXRUNTIME`) | the built-in model reading the benchmark's handwriting turned to several angles: a table and the line pictures in `<dir>` (`HwrRotationBenchmark`) |
 | `XQT_PERF=1` | the running app writes a line a second about the canvas work ([performance-logging.md](../development/performance-logging.md)) |
 | `XQT_KEEP`, `XQT_KEEP_PDF=<file>` | keep the PDFs some Markdown tests write, to look at them |
+
+## Looking at the UI
+
+A change of the UI is looked at, not only tested. `AdaptiveAuditTest` walks the app's screens and saves a picture of each
+(about 12 s per size for the library's pages and the document's sidebar):
+
+```sh
+XQT_UI_AUDIT=/tmp/shots XQT_UI_AUDIT_SIZES=1280x800,412x915 XQT_UI_AUDIT_SCREENS=todos,memos,sidebarTabs \
+      build-qt/xqt-ui-tests --gtest_filter='AdaptiveAudit*'
+```
+
+- Without `…_SIZES` and `…_SCREENS` it is every screen at every size (about 20 minutes). The names of the screens are the
+  `wanted("…")` in `qt/tests/ui/AdaptiveAuditTest.cpp`; a new page or panel gets one there. `report.tsv` lists what lies
+  outside the window, what is hidden until scrolled and which buttons are smaller than a finger.
+- Off-screen the software renderer draws no shadow layers: raised and highlighted buttons, the "+" of a phone and the
+  dialogs have no background in the pictures. That is no bug.
 
 ## ThreadSanitizer
 

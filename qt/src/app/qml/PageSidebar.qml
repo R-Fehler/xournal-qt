@@ -3,7 +3,7 @@
 // empty or the bar's ✕); press and hold, then move, to drag the selected pages to another place; right click or ⋮
 // for the page menu; Ctrl+C/X/V,
 // Delete and Ctrl+Z (the one undo of the document) with the keyboard. While searching, pages with hits are framed and the list can
-// be limited to them. The other modes: the library (LibrarySidebar, the same as in the library tab), the layers, the contents, the document's annotations (AnnotationList) and its version history
+// be limited to them. The other modes: the library (LibrarySidebar, the same as in the library tab), the layers, the contents, the document's annotations (AnnotationList), the to-dos linked to it (DocumentTodos) and its version history
 // (HistoryPanel: the versions a PDF with notes keeps; while it keeps none, what that is and the switch).
 import QtQuick
 import QtQuick.Controls
@@ -16,11 +16,25 @@ import "DevicePixels.js" as DevicePixels
 Rectangle {
     id: sidebar
     color: "#eceef1"
-    /// "library", "pages", "layers", "contents", "annotations" or "history"
+    /// "library", "pages", "layers", "contents", "annotations", "todos", "recordings" or "history"
     property string mode: "pages"
     readonly property bool showContents: mode === "contents"
     /// A table of contents, or bookmarks (listed at the top of it)
     readonly property bool hasContents: app.outline.available || app.bookmarks.length > 0
+    /// Read again a moment after a change (it looks at every page)
+    property bool hasRecordings: false
+    function lookForRecordings() {
+        hasRecordings = app.audio.hasRecordings()
+        if (mode === "recordings" && !hasRecordings) mode = "pages"
+    }
+    onVisibleChanged: if (visible) recordingsTimer.restart()
+    Component.onCompleted: recordingsTimer.restart()
+    Timer { id: recordingsTimer; interval: 400; onTriggered: if (sidebar.visible) sidebar.lookForRecordings() }
+    Connections {
+        target: app
+        function onUndoRedoChanged() { recordingsTimer.restart() }
+        function onTitleChanged() { recordingsTimer.restart() }
+    }
     /// A page, an entry of the contents or an annotation was tapped and is shown now (a drawer closes then)
     signal pagePicked()
     /// The History panel asks for a version's message (-1: "Save with a message…")
@@ -43,16 +57,24 @@ Rectangle {
     // The modes: an icon each (their words do not fit side by side: 210 px beside the page; in two rows where a
     // finger's targets do not fit in one), the name of the one shown below them. A tip on hover, the name above a
     // finger held on it.
+    // (which of them are shown is not in the list: it would be another one whenever a document gets its first bookmark or
+    // recording, with buttons made anew under the finger)
     readonly property var modes: [
-        { key: "library", text: qsTr("Library"), icon: "xqt-library", shown: true },
-        { key: "pages", text: qsTr("Pages"), icon: "xqt-pages-grid", shown: true },
-        { key: "layers", text: qsTr("Layers"), icon: "xqt-layers", shown: true },
-        // (when the document has a table of contents, or bookmarks)
-        { key: "contents", text: qsTr("Contents"), icon: "xqt-toc", shown: hasContents },
-        { key: "annotations", text: qsTr("Annotations"), icon: "xopp-tool-highlighter", shown: true },
+        { key: "library", text: qsTr("Library"), icon: "xqt-library" },
+        { key: "pages", text: qsTr("Pages"), icon: "xqt-pages-grid" },
+        { key: "layers", text: qsTr("Layers"), icon: "xqt-layers" },
+        { key: "contents", text: qsTr("Contents"), icon: "xqt-toc" },
+        { key: "annotations", text: qsTr("Annotations"), icon: "xopp-tool-highlighter" },
+        // (the to-dos linked to it, of the library's lists)
+        { key: "todos", text: qsTr("To-dos"), icon: "xqt-list-todo" },
+        { key: "recordings", text: qsTr("Recordings"), icon: "xqt-volume" },
         // (the versions a PDF with notes keeps)
-        { key: "history", text: qsTr("Version history"), icon: "xqt-history", shown: true }
+        { key: "history", text: qsTr("Version history"), icon: "xqt-history" }
     ]
+    function offers(key) {
+        return key === "contents" ? hasContents : key === "todos" ? app.library.available
+             : key === "recordings" ? hasRecordings : true
+    }
     Column {
         id: switchRow
         anchors.top: parent.top
@@ -64,10 +86,10 @@ Rectangle {
             id: switchFlow
             width: parent.width
             /// The smallest tab, and how many of them go into a row
-            readonly property int smallest: win.adaptive.touchProfile ? win.adaptive.minTarget : 32
+            readonly property int smallest: win.adaptive.touchProfile ? win.adaptive.minTarget : 30
             readonly property int count: {
                 let n = 0
-                for (const m of sidebar.modes) if (m.shown) ++n
+                for (const m of sidebar.modes) if (sidebar.offers(m.key)) ++n
                 return n
             }
             readonly property int perRow: Math.max(1, Math.min(count, Math.floor(width / smallest)))
@@ -78,7 +100,7 @@ Rectangle {
                     required property var modelData
                     readonly property bool active: sidebar.mode === modelData.key
                     objectName: "sidebar" + modelData.key.charAt(0).toUpperCase() + modelData.key.slice(1) + "Button"
-                    visible: modelData.shown
+                    visible: sidebar.offers(modelData.key)
                     width: Math.floor(switchFlow.width / switchFlow.perRow)
                     height: switchFlow.smallest  // (a finger: bigger)
                     padding: 0
@@ -138,46 +160,49 @@ Rectangle {
             onChosen: sidebar.pagePicked()
         }
     }
+    // Where the panels of the modes are, but for the library's (which goes on below the navigation bar) and the pages'
+    Item {
+        id: panels
+        anchors.top: switchRow.bottom
+        anchors.topMargin: 4
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: sidebar.bottomInset
+        anchors.left: parent.left
+        anchors.right: parent.right
+    }
     HistoryPanel {
         objectName: "historyPanel"
         onPicked: sidebar.pagePicked()
         onMessageRequested: function(id) { sidebar.versionMessageRequested(id) }
         visible: sidebar.mode === "history"
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
+    }
+    DocumentTodos {
+        objectName: "documentTodos"
+        visible: sidebar.mode === "todos"
+        anchors.fill: panels
+    }
+    RecordingList {
+        objectName: "recordingList"
+        onPagePicked: sidebar.pagePicked()
+        visible: sidebar.mode === "recordings"
+        anchors.fill: panels
+        anchors.leftMargin: 4
+        anchors.rightMargin: 4
     }
     AnnotationList {
         onPicked: sidebar.pagePicked()
         visible: sidebar.mode === "annotations"
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
     }
     LayerList {
         visible: sidebar.mode === "layers"
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
     }
     OutlineList {
         onPicked: sidebar.pagePicked()
         visible: sidebar.showContents && sidebar.hasContents
-        anchors.top: switchRow.bottom
-        anchors.topMargin: 4
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: sidebar.bottomInset
-        anchors.left: parent.left
-        anchors.right: parent.right
+        anchors.fill: panels
     }
 
     // The selection mode: how many pages are selected, their menu, and the way out
@@ -258,7 +283,7 @@ Rectangle {
         TouchpadMomentum { flickable: list }
         property RaceWatch race: RaceWatch { flickable: list }
         // At the end: add pages
-        footer: AppendPages { width: list.width; visible: !app.homeVisible && !win.modes.readOnlyOn }
+        footer: AppendPages { width: list.width; visible: !app.homeVisible && !win.modes.readOnlyOn && app.textDocument !== "typst" }
 
         Keys.onShortcutOverride: function(event) { event.accepted = pageKeys.isPageKey(event) }
         Keys.onPressed: function(event) {
@@ -280,6 +305,8 @@ Rectangle {
             required property int searchHitCount
             /// Its bookmark as shown ("": none)
             required property string bookmark
+            /// It has a recording
+            required property bool audio
             /// It differs from the version it is compared with (app.compare)
             required property bool differs
             width: list.width
@@ -350,6 +377,7 @@ Rectangle {
                     source: app.iconUrl("xqt-bookmark-filled")
                     sourceSize: Qt.size(16, 20)
                 }
+                AudioMark { objectName: "sidebarAudio"; visible: entry.audio }
                 PageArea {
                     dragOverlay: pageDrag
                     pageIndex: entry.pageIndex

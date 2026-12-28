@@ -18,7 +18,7 @@ AbstractButton {
     width: win.adaptive.touchProfile ? win.adaptive.minTarget : 24
     height: win.adaptive.touchProfile ? 64 : 56
     // (40 % down: clear of the search bar at the top and the pills at the bottom)
-    x: open ? sidebar.x + sidebar.width : Math.max(referenceSplit.x, win.insets.controlsLeft)
+    x: open ? sidebar.x + sidebar.width : Math.max(typstPanel.visible ? typstPanel.x : referenceSplit.x, win.insets.controlsLeft)
     y: referenceSplit.y + Math.round(referenceSplit.height * 0.4 - height / 2)
     focusPolicy: Qt.NoFocus
     hoverEnabled: true

@@ -1,12 +1,53 @@
 # To-dos
 
-A library-wide list of to-dos from the Markdown task lines of the documents,
-grouped and filtered; a check-box stamp for handwritten to-dos; "Add to calendar" as a one-way hand-off. No scripting.
+Lists of to-dos of one's own, to write, reorder and link to documents; below them a library-wide list of the to-dos
+in the documents (their Markdown task lines), grouped and filtered; a check-box stamp for handwritten to-dos; "Add to calendar" as a one-way hand-off. No scripting.
 The author: *"Add a way to sort todos by document source or somehow group them and filter them. … Calendar
 is cool. Maybe add the setting to only query checkboxes with todo: in the markdown line or something like that to not
 flood the todo list with all per default."*
 
-## What a to-do is
+## The lists
+
+The library's own to-do lists are one Markdown file, **`To-dos/To-dos.md`**, at the top of the library and, where
+wanted, in any folder. It is a plain text any editor and Obsidian can change; the app writes only the lines it changes.
+
+```markdown
+- [ ] buy ink
+
+## Physics
+
+- [ ] solve sheet 3 📅 2027-01-12 [sheet 3](../Uni/sheet%203.xopp)
+- [x] read chapter 2
+```
+
+- A **list** is a heading of the file (`## …`); the to-dos before the first one have no name. The order is the file's.
+- **The To-dos view** has them on top, each list with a field for a new to-do at its end (Enter writes it and is ready
+  for the next), then one for a new list. The first to-do makes the file. The **+** beside To-dos in the sidebar goes
+  there and starts writing; so do `--new-todo` and the launcher's shortcut ([quick-note.md](quick-note.md)).
+- A tap on the text edits it in place (Enter or a tap elsewhere keeps it, Escape does not). The check box ticks it; it
+  stays where it is, struck out, until the view is opened again.
+- **Reordered** by the grip at its end (it shows under the mouse, always on a touch screen), also into another list of
+  the same file; without dragging by Alt+Up / Alt+Down and the menu (press and hold, right-click). What is indented
+  below a to-do moves with it.
+- **Linked to documents**: the menu's "Link to a document…" picks one as Ctrl+P does. A link is an ordinary Markdown
+  link at the end of the line, relative to the file, so moving a document in the library rewrites it as any other link
+  ([links.md](links.md)); it shows as a chip that opens the document. A to-do can have several.
+- **Deleted** from the menu; the note at the bottom takes it back.
+- In a folder of the library the view shows the lists of that folder and below, and a new to-do goes to the folder's
+  own list; "Only in <folder>" switches to the whole library. The view's other filters apply, too. The fields for new
+  ones are there while every open to-do is shown.
+- In these files every check box is a to-do, whatever the setting below.
+- **Open in a tab**, the text is changed there, as one undo step, and saved if it had no other changes. Else the file is
+  read and written as one step under its write lock.
+
+### Beside a document
+
+The page sidebar's **To-dos** tab shows only the to-dos linked to the open document. One written there gets the link by
+itself, and is in the To-dos view with all others. It goes to the nearest `To-dos/To-dos.md` in the document's folder or
+above, else the library's. Done ones are behind "Show done ones". The to-dos inside the document's own text are not
+listed there: they are on its pages.
+
+## What a to-do in a document is
 
 A task line of Markdown, anywhere the app has Markdown: a Markdown box of a page, a sticky note's text, a page of a PDF
 text document, a `.md` file.
@@ -45,8 +86,8 @@ there any more, the app says so and the list is made again.
 
 ## The To-dos view
 
-**To-dos** in the library's sidebar, with the number of open ones (`TodosView.qml`,
-`LibraryTodosModel`). It follows the library's "Show" filter and Favourites star, as the Bookmarks view does.
+**To-dos** in the library's sidebar, with the number of open ones: the lists (above), then "In documents"
+(`TodosView.qml`, `LibraryTodosModel`), described here. It follows the library's "Show" filter and Favourites star, as the Bookmarks view does.
 
 - **Grouped** by document (the default: its name, its folder, the count), by folder (the library's top is the
   library's name), or not at all.
@@ -55,7 +96,7 @@ there any more, the app says so and the list is made again.
   order of their first to-do.
 - **Filters**: Open / Done / Open and done; Any due date / Overdue (open ones before today) / Due today / Due this
   week (today until the last day of the locale's week) / No due date; a text (the to-do's text, its document's name or
-  folder); "Only in <folder>": the library's current folder and its subfolders.
+  folder); "Only in <folder>": the library's current folder and its subfolders (on by default).
 - On a phone the filters are one row that scrolls sideways, the rows are 52 px high.
 - A **tap** opens the document at the to-do's page with its line in view (a `.md`: the page its line is laid out
   on). Press and hold / right-click: Open at this line, Mark as done / open, Add to calendar.
@@ -114,14 +155,17 @@ Nothing comes back: no sync, no reminders, no account access (decided by the aut
 | The index | `qt/src/shell/LibraryIndex.h`, `LibraryIndexQueries.cpp` (`Todo`, `todos()`, `todoChanges()`) |
 | The setting, finding a to-do again, writing a closed `.md` | `qt/src/shell/Todos.*` |
 | The view's model | `qt/src/shell/LibraryTodos.*` |
+| The lists' text: read, and each change | `qt/src/shell/TodoLists.*` |
+| Their rows, in the view and beside a document | `qt/src/shell/TodoListsModel.*`, `TodoLists.qml`, `DocumentTodos.qml` |
 | Ticking, opening, the stamp, the calendar (window side) | `qt/src/app/AppTodos.cpp` |
 | The stamp on the canvas | `qt/src/canvas/TodoStamp.*` (`CanvasView::addTodoStamp`, its tap in `tapAt`) |
 | `.ics` and Markdown | `qt/src/shell/TodoCalendar.*`; Android: `XournalActivity.insertCalendarEvent` |
 | The view | `qt/src/app/qml/TodosView.qml` (in `HomeView.qml`) |
-| Tests | `qt/tests/shell/TodosTest.cpp`, `qt/tests/ui/TodosTest.cpp` |
+| Tests | `qt/tests/shell/TodosTest.cpp`, `TodoListsTest.cpp`, `qt/tests/ui/TodosTest.cpp` |
 
 ## Open
 
+- A to-do is dragged within one file only (its lists), not to the lists of another folder.
 - The calendar's Android intent and the `.ics` hand-off on Android (a file in the app's cache: needs Qt's file
   provider) are untested on a device.
 - A stamp's text from handwriting search needs the recogniser; without it the picture alone.
@@ -133,3 +177,5 @@ Nothing comes back: no sync, no reminders, no account access (decided by the aut
 What only a real device, screen or another app can show; walked before a release from the [device checklist](../testing/device-checklist.md).
 
 - [ ] Android: "Add to calendar" for a to-do opens the calendar's new event.
+- [ ] A tablet and the phone: a to-do dragged by its grip with a finger, also past the edge of the list (it scrolls on);
+  the row being written stays above the on-screen keyboard.

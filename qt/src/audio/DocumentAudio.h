@@ -46,6 +46,8 @@ std::string formatMemos(const std::vector<std::string>& names);
 /// The page's voice memos (its recordings' names, in the order they were made).
 std::vector<std::string> memosOf(const XojPage& page);
 
+/// When the recording `name` was started, from its name (invalid: it has another one).
+QDateTime startOf(const std::string& name);
 /// The name a new recording gets: the time `now` as Xournal++ names its recordings ("2026-10-04_14-03-22.ogg"), with
 /// "-2", "-3" … when `taken` says that name is used.
 std::string newRecordingName(const QDateTime& now, const std::function<bool(const std::string&)>& taken = {});
@@ -65,6 +67,8 @@ struct Recording {
     size_t firstTs = 0;             ///< the earliest and latest moments of its elements (0: none)
     size_t lastTs = 0;
 };
+/// The page has a recording: a voice memo, or ink or a text tied to one.
+bool hasAudio(const XojPage& page);
 /// Every recording the document refers to, by name.
 std::vector<Recording> recordingsOf(const Document& doc);
 

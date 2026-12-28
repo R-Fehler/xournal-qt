@@ -128,12 +128,6 @@ protected:
         QMetaObject::invokeMethod(controller->settingsModel(), "set", Q_ARG(QString, "touchProfile"),
                                   Q_ARG(QVariant, on ? "on" : "off"));
     }
-    void resize(int w, int h) {
-        window->resize(w, h);
-        until([&] { return window->width() == w && window->height() == h; });
-        wait(150);  // (the bindings and the layout follow)
-    }
-    static QRectF sceneRect(QQuickItem* i) { return i->mapRectToScene(QRectF(0, 0, i->width(), i->height())); }
 
     /// A finger from the left edge to `to`, at rest before it is lifted (no fling)
     void swipeIn(int to) {
@@ -742,6 +736,22 @@ TEST_F(SidebarTest, longNamesInDeepFoldersAreReadable) {
         QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, false));
         QMetaObject::invokeMethod(controller->settingsModel(), "resetLayoutChoices");
     }
+}
+
+// A tab that comes or goes (the first bookmark, a recording) does not make the other tabs' buttons anew
+TEST_F(SidebarTest, aTabMoreLeavesTheOtherButtonsAsTheyAre) {
+    ASSERT_NO_FATAL_FAILURE(start());
+    ASSERT_NO_FATAL_FAILURE(openDocument());
+    resize(1440, 900);
+    QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+    ASSERT_TRUE(until([&] { return findItem("sidebarContentsButton", true) != nullptr; })) << "it has a bookmark";
+    QQuickItem* pages = findItem("sidebarPagesButton", true);
+    ASSERT_NE(pages, nullptr);
+    controller->toggleBookmark(0);
+    ASSERT_TRUE(until([&] { return findItem("sidebarContentsButton", true) == nullptr; }));
+    controller->toggleBookmark(0);
+    ASSERT_TRUE(until([&] { return findItem("sidebarContentsButton", true) != nullptr; }));
+    EXPECT_EQ(findItem("sidebarPagesButton", true), pages) << "a finger on it goes on pressing it";
 }
 
 // The document sidebar's width: the arrow dragged with a finger, the edge with the mouse; remembered per size class, let

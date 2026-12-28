@@ -62,6 +62,8 @@ struct InkStroke;
 namespace xqt {
 class AppServices;
 class AudioControl;
+class TypstControl;
+class TypstDocument;
 class TimelineControl;
 class PluginControl;
 class AppContext;
@@ -76,6 +78,8 @@ class LibraryShare;
 class LibraryUnzip;
 class LibraryBookmarksModel;
 class LibraryTodosModel;
+class TodoListsModel;
+class MemosModel;
 class LibraryTagsModel;
 class LibraryMove;
 namespace LibraryMigration {
@@ -346,6 +350,8 @@ class AppController: public QObject {
     Q_PROPERTY(QObject* citations READ citationsObject CONSTANT)
     /// Recording and playing (AudioControl.h, qt/docs/features/audio.md)
     Q_PROPERTY(QObject* audio READ audioObject CONSTANT)
+    /// Typst files: their editor and their pages (TypstControl.h, qt/docs/features/typst.md)
+    Q_PROPERTY(QObject* typst READ typstObject CONSTANT)
     /// The replay of the document's timeline (TimelineControl.h, qt/docs/features/timeline.md)
     Q_PROPERTY(QObject* timeline READ timelineObject CONSTANT)
     /// The plugins in this window: their commands, questions, dialogs and the live dialog (PluginControl.h,
@@ -682,6 +688,10 @@ public:
     Q_INVOKABLE bool quickNote();
     /// The same at a given time (tests).
     bool quickNoteAt(const QDateTime& when);
+    /// What a launcher's shortcut or another start of the app asks for: QUICK_ACTIONS ("quick-note", "new-memo": starts
+    /// recording a memo, "new-todo": the To-dos view with the cursor in a new one). False: none of these.
+    bool quickAction(const QString& name);
+    static const QStringList& quickActions();
     /// The library's folder of quick notes (a fixed English name, as "Stickers")
     static constexpr const char* QUICK_NOTE_FOLDER = "Inbox";
     /// "New Markdown file" / "New text file": an empty "name.md" / "name.txt" (`extension`: ".md" or ".txt") in the
@@ -895,6 +905,19 @@ public:
     /// The library's To-dos view (LibraryTodosModel)
     Q_PROPERTY(QObject* libraryTodos READ libraryTodosModel CONSTANT)
     QObject* libraryTodosModel() const;
+    /// The library's to-do lists as rows to write in (TodoListsModel): every one of the library, for the To-dos view,
+    /// and only the to-dos linked to the current document, for the sidebar beside it
+    Q_PROPERTY(QObject* todoLists READ todoListsModel CONSTANT)
+    Q_PROPERTY(QObject* documentTodos READ documentTodosModel CONSTANT)
+    QObject* todoListsModel() const;
+    QObject* documentTodosModel() const;
+    /// The library's audio memos (MemosModel)
+    Q_PROPERTY(QObject* memos READ memosModel CONSTANT)
+    QObject* memosModel() const;
+    /// Takes the last change of a to-do list back, if nothing changed the file since
+    Q_INVOKABLE bool undoTodoChange();
+    /// Follow a link written in this file (a chip of a to-do): a document in a tab, a web address in the browser
+    Q_INVOKABLE void openLinkOf(const QString& file, const QString& uri);
     /// Tick or untick a to-do of the To-dos view (its text as written and its occurrence, LibraryIndex::Todo): in its
     /// document where it is open (one undo step there; saved when it had no other changes), else in its file in the
     /// background (a Markdown file through its text; a .xopp or a PDF with notes loaded, changed and saved as the app
@@ -1036,6 +1059,7 @@ public:
     QObject* presenterObject() const;
     QObject* citationsObject() const;
     QObject* audioObject() const;
+    QObject* typstObject() const;
     QObject* timelineObject() const;
     QObject* pluginsObject() const;
     xqt::PluginControl* pluginControl() const { return pluginsControl.get(); }
@@ -1681,6 +1705,9 @@ Q_SIGNALS:
     void librariesHomeChanged();
     /// The window should come to the front (e.g. another instance handed over files).
     void raiseRequested();
+    /// quickAction: the home screen starts a memo or a to-do at the top of the library
+    void newMemoRequested();
+    void newTodoRequested();
     void recoveryChanged();
     void openQuestionChanged();
     void documentModeChanged();
@@ -1990,6 +2017,9 @@ private:
     std::unique_ptr<xqt::Citations> citations;
     std::unique_ptr<xqt::AudioControl> audioControl;  ///< (one recording per window; qt/docs/features/audio.md)
     void makeAudioControl();
+    std::unique_ptr<xqt::TypstControl> typstControl;  ///< (qt/docs/features/typst.md; made with the audio's)
+    /// The Typst file whose text undo() and redo() are about (nullptr: another document, or read only)
+    xqt::TypstDocument* undoneTypst() const;
     std::unique_ptr<xqt::TimelineControl> timelineControl;  ///< (qt/docs/features/timeline.md; made with the audio's)
     std::unique_ptr<xqt::PluginControl> pluginsControl;      ///< (qt/docs/features/plugins.md; made with the audio's)
     bool replacePristine = true;  ///< opening a file replaces an untouched new document (not for a reference)
@@ -2017,6 +2047,21 @@ private:
     xqt::LibraryBookmarksModel* libraryBookmarks = nullptr;
     xqt::LibraryTagsModel* libraryTags = nullptr;
     xqt::LibraryTodosModel* libraryTodos = nullptr;
+    std::unique_ptr<xqt::TodoListsModel> todoListsView;
+    std::unique_ptr<xqt::TodoListsModel> documentTodosView;
+    std::unique_ptr<xqt::MemosModel> memosView;
+    void makeTodoLists();
+    /// Change a Markdown file of the library that a list or a memo is kept in: one undo step in its tab where it is open
+    /// (saved when it had no other changes), else its file. A message says why it was not done.
+    bool changeLibraryNote(const fs::path& file, const std::function<std::optional<std::string>(const std::string&)>& change);
+    /// The same for a to-do list: undoTodoChange can take it back
+    bool changeTodoList(const fs::path& file, const std::function<std::optional<std::string>(const std::string&)>& change);
+    /// The last change of a list (undoTodoChange)
+    struct TodoChange {
+        fs::path file;
+        std::string before, after;
+    };
+    std::optional<TodoChange> lastTodoChange;
     /// Documents that are not open, loaded to tick a to-do in them and saved (gone once saved)
     std::vector<std::unique_ptr<xqt::DocumentSession>> todoSaves;
     /// Set a to-do in an open document: one undo step (false: it is not there)
