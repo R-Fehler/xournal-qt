@@ -13,6 +13,7 @@
 #include <QInputMethodEvent>
 #include <QQuickTextDocument>
 #include <QSignalSpy>
+#include <QTabletEvent>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextDocument>
@@ -22,6 +23,7 @@
 
 #include <gtest/gtest.h>
 
+#include "control/ToolEnums.h"
 #include "model/Document.h"
 #include "session/DocumentSession.h"
 #include "session/TextFile.h"
@@ -32,6 +34,7 @@
 
 #include "AppController.h"
 #include "CanvasView.h"
+#include "PenHover.h"
 #include "TypstControl.h"
 #include "UiFixture.h"
 #include "ViewController.h"
@@ -236,6 +239,49 @@ TEST_F(TypstUiTest, aClickOnThePagesGoesToTheTextAndTheCursorIsShownThere) {
     nextFrame();
     const QRectF spot = sceneRect(findItem("typstSpot", true));
     EXPECT_TRUE(spot.contains(at(1, {80, 92}))) << spot.x() << " " << spot.y();
+}
+
+// Whatever tool is in hand (it stays from the document before), with the mouse, the pen and a finger
+TEST_F(TypstUiTest, aTapOnThePagesGoesToTheTextWithEveryTool) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    static QPointingDevice pen("test pen", 4711, QInputDevice::DeviceType::Stylus, QPointingDevice::PointerType::Pen,
+                               QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 3);
+    static QPointingDevice* finger = QTest::createTouchDevice(QInputDevice::DeviceType::TouchScreen);
+    const auto tablet = [&](QEvent::Type type, QPoint to, Qt::MouseButtons buttons, double pressure) {
+        QTabletEvent e(type, &pen, QPointF(to), window->mapToGlobal(QPointF(to)), pressure, 0.f, 0.f, 0.f, 0.0, 0.f,
+                       Qt::NoModifier, Qt::LeftButton, buttons);
+        QCoreApplication::sendEvent(window, &e);
+    };
+    int page = 0;
+    for (size_t i = 1; i < toolNames.size(); ++i) {
+        const std::string name(toolNames[i]);
+        if (name == "showFloatingToolbox") {
+            continue;  // (no tool to hold)
+        }
+        controller->selectTool(QString::fromStdString(name));
+        for (const char* with: {"mouse", "pen", "finger"}) {
+            // The two pages in turn: never the second tap of a double one
+            page = 1 - page;
+            controller->tabManager().currentView()->getViewController().scrollToPage(static_cast<size_t>(page));
+            nextFrame();
+            const QPoint to = at(page, {80, 92});
+            if (with[0] == 'm') {
+                QTest::mouseClick(window, Qt::LeftButton, {}, to);
+            } else if (with[0] == 'p') {
+                tablet(QEvent::TabletPress, to, Qt::LeftButton, 0.4);
+                tablet(QEvent::TabletRelease, to, Qt::NoButton, 0.0);
+            } else {
+                QTest::touchEvent(window, finger).press(0, to);
+                QTest::touchEvent(window, finger).release(0, to);
+            }
+            EXPECT_TRUE(until([&] { return page == 1 ? cursor() == 34 : cursor() < 22; }, 1000))
+                    << with << " with the tool " << name << ": the cursor is at " << cursor();
+        }
+    }
+    EXPECT_FALSE(session().isModified());
+    PenHover::instance().reset();
+    controller->selectTool("pen");
 }
 
 TEST_F(TypstUiTest, thePagesFollowTheCursorButNotTheTyping) {

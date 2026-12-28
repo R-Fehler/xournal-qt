@@ -1184,7 +1184,10 @@ bool CanvasInput::actionEnd(const Event& event) {
     const bool tapTool = tt == TOOL_HAND || tt == TOOL_SELECT_RECT || tt == TOOL_SELECT_REGION ||
                          tt == TOOL_SELECT_MULTILAYER_RECT || tt == TOOL_SELECT_MULTILAYER_REGION ||
                          tt == TOOL_SELECT_OBJECT || tt == TOOL_SELECT_PDF_TEXT_LINEAR ||
-                         tt == TOOL_SELECT_PDF_TEXT_RECT;
+                         tt == TOOL_SELECT_PDF_TEXT_RECT ||
+                         // (a Typst file's pages: the laser points while it is moved, a click goes to the text)
+                         (view.getSession().isTypst() &&
+                          (tt == TOOL_LASER_POINTER_PEN || tt == TOOL_LASER_POINTER_HIGHLIGHTER));
     if (tapTool && !toggle && !view.hasAnySelection() && isClick(event) && !view.tapAt(event.viewPos)) {
         view.edgeTap(event.viewPos);  // (reading: the edges turn the pages)
     }

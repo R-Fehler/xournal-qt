@@ -44,7 +44,7 @@ line of the cursor tinted, and long lines wrapped.
   app go on meanwhile.
 
 ## Both ways between text and pages
-- **A click or tap on the pages** puts the source's cursor at the text, formula or picture that stands there. (Not one that
+- **A click or tap on the pages**, with the mouse, the pen or a finger and whatever tool is in hand, puts the source's cursor at the text, formula or picture that stands there. (Not one that
   follows a link, clears a selection, drags or scrolls; a double tap still zooms, a double click still selects the word. The
   keys stay in the source if they were there; else a tablet's keyboard stays away.) What comes from an included file is named with its line.
 - **The cursor's place** is marked in the pages. Moved with the keys or a click, the pages scroll to it if it is not in
@@ -98,7 +98,7 @@ screen; 250 ms of it are the pause:
 | First pages after opening | 0.06 s (0.2 s with the library's start) | 0.44 s |
 | Key to new pages (median, longest of ten) | 0.26 s, 0.28 s | 0.50 s, 0.52 s |
 | ... of it compiling, showing | 6 ms, 10 ms | 0.20 s, 0.04 s |
-| Memory of the whole app | 0.42 GB | 1.13 GB (the same PDF opened as a PDF: 1.2 GB) |
+| Memory of the whole app | 0.43 GB | 0.96 to 1.13 GB (the same PDF opened as a PDF: 1.2 GB) |
 | ... of it held by the compiler | 30 MB | 0.1 to 0.2 GB |
 
 ## Limits of this version
