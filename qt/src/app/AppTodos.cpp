@@ -17,22 +17,23 @@
 #include "control/ScrollHandler.h"
 #include "control/ToolHandler.h"
 #include "model/Document.h"
-#include "session/FileIo.h"
 #include "model/Layer.h"
 #include "model/Text.h"
 #include "model/XojPage.h"
 #include "session/AppContext.h"
 #include "session/DocumentLink.h"
 #include "session/DocumentSession.h"
+#include "session/FileIo.h"
 #include "session/TextFile.h"
 #include "shell/DocumentFiles.h"
 #include "shell/LibraryIndex.h"
 #include "shell/LibraryModel.h"
 #include "shell/LibraryTodos.h"
+#include "shell/MemosModel.h"
+#include "shell/Paths.h"
 #include "shell/SystemApps.h"
 #include "shell/TabManager.h"
 #include "shell/TodoCalendar.h"
-#include "shell/MemosModel.h"
 #include "shell/TodoLists.h"
 #include "shell/TodoListsModel.h"
 #include "shell/Todos.h"
@@ -46,10 +47,6 @@
 #include "TodoStamp.h"
 
 using namespace xqt;
-
-namespace {
-fs::path pathOf(const QString& s) { return fs::path(s.toStdString()); }
-}  // namespace
 
 QObject* AppController::libraryTodosModel() const { return libraryTodos; }
 
@@ -144,7 +141,7 @@ bool AppController::undoTodoChange() {
 
 void AppController::openLinkOf(const QString& file, const QString& uri) {
     if (links::isDocumentLink(uri)) {
-        followDocumentLinkFrom(uri, QStringLiteral("tab"), pathOf(file));
+        followDocumentLinkFrom(uri, QStringLiteral("tab"), toPath(file));
     } else {
         openLink(uri);
     }
@@ -199,7 +196,7 @@ bool AppController::setTodoDone(const QString& path, const QString& rawText, int
     if (refuseWhileReading()) {
         return false;
     }
-    const fs::path file = pathOf(path);
+    const fs::path file = toPath(path);
     const QString title = tr("To-do not changed");
     // Open in a tab: there, one undo step
     if (const auto open = appServices->openDocuments().find(file, {.textFiles = true}); !open.empty()) {

@@ -15,12 +15,9 @@
 
 #include "DocumentPlaces.h"
 #include "DocumentCovers.h"
+#include "Paths.h"
 
 namespace xqt {
-
-namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-}  // namespace
 
 RecentFiles::RecentFiles(fs::path file, QObject* parent): QAbstractListModel(parent), storeFile(std::move(file)) {
     refresh();

@@ -16,6 +16,7 @@
 
 #include "FileStamps.h"
 #include "LibraryIndex.h"
+#include "Paths.h"
 #include "session/Vocabulary.h"
 
 namespace xqt {
@@ -79,8 +80,6 @@ struct LibraryIndex::EntryWords {
 
 /// Helpers of the index's source files (they were one file before).
 namespace library_index {
-inline QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-inline fs::path toPath(const QString& s) { return fs::path(s.toStdString()); }
 /// The stamp of the file an entry reads itself (its "xopp" stamp): the .xopp, a Markdown file, a lone image; a lone
 /// PDF has none (its PDF stamp).
 QString ownStamp(const DocumentItem& item);

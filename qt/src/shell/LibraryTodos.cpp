@@ -10,19 +10,10 @@
 #include "DocumentPlaces.h"
 #include "HitPages.h"
 #include "LibraryModel.h"
+#include "Paths.h"
 #include "TodoLists.h"
 
 namespace xqt {
-
-namespace {
-fs::path toPath(const QString& s) { return fs::path(s.toStdString()); }
-
-/// `file` is in `dir` or a folder of it
-bool within(const fs::path& file, const fs::path& dir) {
-    const fs::path rel = file.lexically_normal().lexically_relative(dir.lexically_normal());
-    return !rel.empty() && *rel.begin() != "..";
-}
-}  // namespace
 
 LibraryTodosModel::LibraryTodosModel(LibraryModel* library, QObject* parent):
         QAbstractListModel(parent), library(library) {
@@ -284,7 +275,7 @@ void LibraryTodosModel::refresh() {
             if (!dueShown(dueFilter, t.due, ds, t.done)) {
                 continue;
             }
-            if (inFolder && !within(t.file, folderDir)) {
+            if (inFolder && !isWithin(t.file, folderDir)) {
                 continue;
             }
             Row r;

@@ -22,13 +22,12 @@
 #include "shell/DocumentPlaces.h"
 #include "shell/LibraryBookmarks.h"
 #include "shell/LibraryModel.h"
+#include "shell/Paths.h"
 #include "shell/TabManager.h"
 
 using namespace xqt;
 
 namespace {
-fs::path pathOf(const QString& s) { return fs::path(s.toStdString()); }
-
 /// The file a document's star is kept for (empty: it has none yet).
 fs::path starFileOf(const DocumentSession* s) {
     const fs::path file = s ? s->documentFile() : fs::path();
@@ -198,12 +197,12 @@ void AppController::setFavourite(bool on) {
 }
 
 bool AppController::isFavouriteFile(const QString& path) const {
-    return !path.isEmpty() && DocumentPlaces::favourite(DocumentPlaces::keyOf(pathOf(path)));
+    return !path.isEmpty() && DocumentPlaces::favourite(DocumentPlaces::keyOf(toPath(path)));
 }
 
 void AppController::setFavouriteFile(const QString& path, bool on) {
     if (!path.isEmpty()) {
-        library->setFavourite(QString::fromStdString(DocumentPlaces::keyOf(pathOf(path)).string()), on);
+        library->setFavourite(QString::fromStdString(DocumentPlaces::keyOf(toPath(path)).string()), on);
     }
 }
 

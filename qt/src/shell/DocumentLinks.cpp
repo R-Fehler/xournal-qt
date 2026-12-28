@@ -23,12 +23,11 @@
 #include "session/TextFile.h"
 #include "session/PageBookmarks.h"
 #include "MdReferences.h"
+#include "Paths.h"
 
 namespace xqt::DocumentLinks {
 
 namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-
 bool fileExists(const fs::path& p) {
     std::error_code ec;
     return !p.empty() && fs::exists(p, ec);

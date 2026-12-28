@@ -5,11 +5,11 @@
 
 #include "DocumentFiles.h"
 #include "LibraryModel.h"
+#include "Paths.h"
 
 namespace xqt {
 
 namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
 /// A loop of symbolic links would be unfolded for ever (as in DocumentFiles::scanRecursive)
 constexpr int DEEPEST = 32;
 }  // namespace

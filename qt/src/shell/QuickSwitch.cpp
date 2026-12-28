@@ -9,11 +9,11 @@
 
 #include "DocumentFiles.h"
 #include "LibraryIndex.h"
+#include "Paths.h"
 
 namespace xqt {
 
 namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
 QString folded(const QString& s) { return LibraryIndex::simplified(s).toCaseFolded(); }
 /// A loop of symbolic links (as in DocumentFiles::scanRecursive)
 constexpr int DEEPEST = 32;

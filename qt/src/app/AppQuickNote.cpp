@@ -15,14 +15,11 @@
 #include "shell/DocumentFiles.h"
 #include "shell/Library.h"
 #include "shell/LibraryModel.h"
+#include "shell/Paths.h"
 #include "shell/SettingsModel.h"
 #include "shell/TabManager.h"
 
 using namespace xqt;
-
-namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-}  // namespace
 
 const QStringList& AppController::quickActions() {
     static const QStringList names{QStringLiteral("quick-note"), QStringLiteral("new-memo"), QStringLiteral("new-todo")};

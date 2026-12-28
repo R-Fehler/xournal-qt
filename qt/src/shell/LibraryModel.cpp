@@ -24,14 +24,12 @@
 #include "session/FuzzyQuery.h"
 #include "MdSnippets.h"
 #include "DocumentCovers.h"
+#include "Paths.h"
 #include "SystemApps.h"
 
 namespace xqt {
 
 namespace {
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-fs::path toPath(const QString& s) { return fs::path(s.toStdString()); }
-
 QDateTime modifiedOf(const DocumentItem& item) {
     QDateTime t;
     for (const fs::path& f: {item.xopp, item.pdf, item.md, item.image, item.other}) {
@@ -42,10 +40,6 @@ QDateTime modifiedOf(const DocumentItem& item) {
     return t;
 }
 /// `file` is in `dir` or one of its subfolders
-bool inside(const fs::path& file, const fs::path& dir) {
-    const fs::path rel = file.parent_path().lexically_normal().lexically_relative(dir.lexically_normal());
-    return !rel.empty() && *rel.begin() != "..";
-}
 bool isOtherKind(const DocumentItem& item) {
     const auto k = item.kind();
     return k == DocumentItem::Kind::Text || k == DocumentItem::Kind::Other;
@@ -646,7 +640,7 @@ void LibraryModel::rebuild() {
                 const bool inFolder = !flatView && !onlyFavourites;
                 const fs::path dir = currentDir();
                 for (const auto& item: allShown()) {
-                    if (inFolder && !inside(item.main(), dir)) {
+                    if (inFolder && !isWithin(item.main().parent_path(), dir)) {
                         continue;
                     }
                     docRows.push_back(itemRow(item));

@@ -10,19 +10,9 @@
 #include "LibraryModel.h"
 #include "LibraryTodos.h"
 #include "MdTasks.h"
+#include "Paths.h"
 
 namespace xqt {
-
-namespace {
-fs::path toPath(const QString& s) { return fs::path(s.toStdString()); }
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-
-/// `file` is in `dir` or a folder of it
-bool within(const fs::path& file, const fs::path& dir) {
-    const fs::path rel = file.lexically_relative(dir);
-    return !rel.empty() && *rel.begin() != "..";
-}
-}  // namespace
 
 bool TodoListsModel::Row::sameAs(const Row& o) const {
     return kind == o.kind && file == o.file && list == o.list &&
@@ -98,7 +88,7 @@ void TodoListsModel::setShowDone(bool on) {
 fs::path TodoListsModel::fileFor(const fs::path& doc) const {
     const fs::path root = library->library()->root();
     std::error_code ec;
-    for (fs::path dir = doc.parent_path(); dir != root && within(dir, root); dir = dir.parent_path()) {
+    for (fs::path dir = doc.parent_path(); dir != root && isWithin(dir, root); dir = dir.parent_path()) {
         if (const fs::path file = todolists::fileIn(dir); fs::exists(file, ec)) {
             return file;
         }
@@ -124,7 +114,7 @@ std::vector<fs::path> TodoListsModel::files(fs::path& target) const {
     std::error_code ec;
     for (const fs::path& dir: library->foldersNamed(todolists::FOLDER)) {
         const fs::path file = dir / todolists::FILE_NAME;
-        if (file != target && within(file, scope) && fs::exists(file, ec)) {
+        if (file != target && isWithin(file, scope) && fs::exists(file, ec)) {
             found.push_back(file);
         }
     }

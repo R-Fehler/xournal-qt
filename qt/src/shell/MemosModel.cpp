@@ -10,6 +10,7 @@
 #include "DocumentFiles.h"
 #include "Library.h"
 #include "LibraryModel.h"
+#include "Paths.h"
 
 namespace xqt {
 
@@ -17,12 +18,6 @@ namespace {
 constexpr const char* EXTENSION = ".ogg";
 const QString NAME_FORMAT = QStringLiteral("yyyy-MM-dd HH.mm");
 
-fs::path toPath(const QString& s) { return fs::path(s.toStdString()); }
-QString qstr(const fs::path& p) { return QString::fromStdString(p.string()); }
-bool within(const fs::path& dir, const fs::path& parent) {
-    const fs::path rel = dir.lexically_relative(parent);
-    return !rel.empty() && *rel.begin() != "..";
-}
 }  // namespace
 
 bool MemosModel::Row::operator==(const Row& o) const {
@@ -192,7 +187,7 @@ void MemosModel::refresh() {
         const fs::path in = onlyFolder ? scope() : root;
         std::vector<fs::path> folders;
         for (const fs::path& dir: library->foldersNamed(FOLDER)) {
-            if (within(dir, in)) {
+            if (isWithin(dir, in)) {
                 folders.push_back(dir);
             }
         }

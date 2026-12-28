@@ -141,6 +141,7 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryCounts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTree.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/RowListModel.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/Paths.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryTree.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/QuickSwitch.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/QuickSwitch.cpp
