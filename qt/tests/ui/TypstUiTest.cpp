@@ -7,7 +7,8 @@
  * XQT_TYPST_SHOTS=<folder> [with TypstRealUiTest.pictures]: pictures of the window at desktop, tablet and phone sizes
  * XQT_TYPST_BENCH=1 [with TypstRealUiTest.bench]: the time from a key to the new pages, and the memory
  * XQT_TYPST_PROJECT=<main.typ> [with TypstRealUiTest.aProjectWithPackages]: that document opened, its packages
- *   downloaded from Typst Universe for real (into TYPST_PACKAGE_CACHE_PATH, if set), and how it went
+ *   downloaded from Typst Universe for real (into TYPST_PACKAGE_CACHE_PATH, if set), and how it went;
+ *   XQT_TYPST_REPOSITORIES="@local/name:1.0.0=https://github.com/owner/name ..." also those from their repositories
  *
  * @license GNU GPLv2 or later
  */
@@ -55,6 +56,9 @@ protected:
         ASSERT_TRUE(tmp.isValid());
         TypstControl::setFactory(FakeTypesetter::factory());
         TypstDocument::setPause(20);
+        // (packages are only ever looked for and remembered in the test's folder)
+        packagePath = qgetenv("TYPST_PACKAGE_PATH");
+        qputenv("TYPST_PACKAGE_PATH", (tmp.path() + "/packages").toUtf8());
         file = fs::path(tmp.path().toStdString()) / "Library" / "report.typ";
         writeFile(file, "First page\nmore of it\n#pagebreak()\nSecond page\n");
     }
@@ -62,7 +66,13 @@ protected:
         closeApp();
         TypstControl::setFactory({});
         TypstDocument::setPause(250);
+        if (packagePath.isEmpty()) {
+            qunsetenv("TYPST_PACKAGE_PATH");
+        } else {
+            qputenv("TYPST_PACKAGE_PATH", packagePath);
+        }
     }
+    QByteArray packagePath;
     void show(QSize size, bool open = true) {
         makeController();
         controller->setLibraryRoot(file.parent_path());
@@ -229,7 +239,7 @@ TEST_F(TypstUiTest, missingPackagesAreDownloadedOnlyWhenTheUserAgrees) {
     test::FakeNet net;
     std::vector<QString> unpacked;
     net.answer = [](const QUrl& url) { return test::FakeNet::ok("archive of " + url.fileName().toUtf8()); };
-    typst::setPackageInstaller([&](const QString& spec, const QByteArray& archive, QString*) {
+    typst::setPackageInstaller([&](const QString& spec, const QByteArray& archive, bool, QString*) {
         EXPECT_TRUE(archive.startsWith("archive of "));
         FakeTypesetter::install(spec);
         QMetaObject::invokeMethod(qApp, [&unpacked, spec] { unpacked.push_back(spec); });
@@ -246,7 +256,8 @@ TEST_F(TypstUiTest, missingPackagesAreDownloadedOnlyWhenTheUserAgrees) {
     EXPECT_EQ(document()->otherPackages(), QStringList{"@local/kit:0.2.2"});
     ASSERT_TRUE(until([&] { return findItem("typstPackagesDownload", true) != nullptr; }));
     EXPECT_TRUE(findItem("typstPackageList", true)->property("text").toString().contains("@preview/unify:0.7.0"));
-    EXPECT_TRUE(findItem("typstOtherPackages", true)->property("text").toString().contains("@local/kit:0.2.2"));
+    EXPECT_TRUE(findItem("typstOtherPackages", true));
+    EXPECT_TRUE(findItem("typstPackageRepository0", true)) << "a field for its repository";
     // (typing goes on: still nothing is fetched)
     area()->setProperty("text", area()->property("text").toString() + "more\n");
     ASSERT_TRUE(until([&] { return !document()->pending(); }));
@@ -277,7 +288,7 @@ TEST_F(TypstUiTest, missingPackagesAreDownloadedOnlyWhenTheUserAgrees) {
 
 TEST_F(TypstUiTest, aFailedDownloadSaysWhyAndCanBeTriedAgain) {
     test::FakeNet net;  // (404 for everything)
-    typst::setPackageInstaller([](const QString& spec, const QByteArray&, QString*) {
+    typst::setPackageInstaller([](const QString& spec, const QByteArray&, bool, QString*) {
         FakeTypesetter::install(spec);
         return true;
     });
@@ -296,6 +307,71 @@ TEST_F(TypstUiTest, aFailedDownloadSaysWhyAndCanBeTriedAgain) {
     EXPECT_EQ(document()->packagesState(), "");
     typst::setPackageInstaller({});
     FakeTypesetter::uninstallAll();
+}
+
+TEST_F(TypstUiTest, aLocalPackageComesFromTheTagOfARepositoryAndItsAddressIsKept) {
+    test::FakeNet net;
+    net.answer = [](const QUrl& url) {
+        // (the repository's tag is "0.2.2", not "v0.2.2")
+        return url.path().endsWith("/0.2.2.tar.gz") ? test::FakeNet::ok("archive") : test::FakeNet::Reply{url, 404, {}, "not found"};
+    };
+    std::vector<bool> fromRepository;
+    typst::setPackageInstaller([&](const QString& spec, const QByteArray&, bool repo, QString*) {
+        FakeTypesetter::install(spec);
+        QMetaObject::invokeMethod(qApp, [&fromRepository, repo] { fromRepository.push_back(repo); });
+        return true;
+    });
+    FakeTypesetter::uninstallAll();
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    area()->setProperty("text", "#import \"@local/kinetic-kit:0.2.2\": *\nText\n");
+    ASSERT_TRUE(until([&] { return findItem("typstPackageRepository0", true) != nullptr; }));
+    EXPECT_FALSE(findItem("typstPackagesDownload", true)) << "nothing of Typst Universe";
+    EXPECT_EQ(findItem("typstPackageRepository0", true)->property("text").toString(), "");
+    EXPECT_FALSE(document()->downloadFromRepository("@local/kinetic-kit:0.2.2", "not an address"));
+    EXPECT_EQ(document()->packagesState(), "failed");
+    EXPECT_TRUE(net.calls.empty());
+
+    findItem("typstPackageRepository0", true)->setProperty("text", "github.com/ll-nick/kinetic-kit.git");
+    nextFrame();  // (the message above it changed: the box is laid out anew)
+    click(findItem("typstPackageGet0", true));
+    ASSERT_TRUE(made(1)) << document()->packagesState().toStdString() << ": " << document()->packagesMessage().toStdString()
+                         << ", calls " << net.calls.size() << ", state " << document()->state().toStdString();
+    ASSERT_EQ(net.calls.size(), 2u);
+    EXPECT_EQ(net.calls[0].url.toString(), "https://github.com/ll-nick/kinetic-kit/archive/refs/tags/v0.2.2.tar.gz");
+    EXPECT_EQ(net.calls[1].url.toString(), "https://github.com/ll-nick/kinetic-kit/archive/refs/tags/0.2.2.tar.gz");
+    EXPECT_EQ(fromRepository, std::vector<bool>{true});
+    // the next version: offered from there
+    EXPECT_EQ(document()->rememberedRepository("@local/kinetic-kit:0.3.0"), "github.com/ll-nick/kinetic-kit.git");
+    area()->setProperty("text", "#import \"@local/kinetic-kit:0.3.0\": *\nText\n");
+    ASSERT_TRUE(until([&] { return findItem("typstPackageRepository0", true) != nullptr; }));
+    EXPECT_EQ(findItem("typstPackageRepository0", true)->property("text").toString(), "github.com/ll-nick/kinetic-kit.git");
+    EXPECT_EQ(net.calls.size(), 2u) << "still nothing without Get";
+    typst::setPackageInstaller({});
+    FakeTypesetter::uninstallAll();
+}
+
+TEST(TypstPackages, theArchivesOfARepositorysTag) {
+    using typst::repositoryArchives;
+    const auto strings = [](const QList<QUrl>& urls) {
+        QStringList out;
+        for (const QUrl& u: urls) out << u.toString();
+        return out;
+    };
+    EXPECT_EQ(strings(repositoryArchives("https://github.com/o/kit/", "@local/kit:1.2.3")),
+              (QStringList{"https://github.com/o/kit/archive/refs/tags/v1.2.3.tar.gz",
+                           "https://github.com/o/kit/archive/refs/tags/1.2.3.tar.gz"}));
+    EXPECT_EQ(strings(repositoryArchives("gitlab.example.org/group/sub/kit.git", "@local/kit:1.2.3")).first(),
+              "https://gitlab.example.org/group/sub/kit/-/archive/v1.2.3/kit-v1.2.3.tar.gz");
+    EXPECT_EQ(strings(repositoryArchives("codeberg.org/o/kit", "@mine/kit:1.2.3")).first(),
+              "https://codeberg.org/o/kit/archive/v1.2.3.tar.gz");
+    for (const char* bad: {"http://github.com/o/kit", "https://user:pw@github.com/o/kit", "https://github.com/kit",
+                           "https://github.com/o/kit?x=1", "https://github.com/o/../kit", "https://github.com:8443/o/kit",
+                           "file:///home/o/kit", ""}) {
+        EXPECT_TRUE(repositoryArchives(bad, "@local/kit:1.2.3").isEmpty()) << bad;
+    }
+    EXPECT_TRUE(repositoryArchives("https://github.com/o/kit", "@preview/kit:1.2.3").isEmpty()) << "Typst Universe's";
+    EXPECT_TRUE(repositoryArchives("https://github.com/o/kit", "@local/kit:1.2").isEmpty());
 }
 
 TEST(TypstPackages, onlyPlainSpecsOfTypstUniverseHaveAnAddress) {
@@ -562,6 +638,9 @@ TEST_F(TypstRealUiTest, aProjectWithPackages) {
         GTEST_SKIP() << "XQT_TYPST_PROJECT=<main.typ> (downloads its packages)";
     }
     file = fs::path(project.toStdString());
+    if (!packagePath.isEmpty()) {
+        qputenv("TYPST_PACKAGE_PATH", packagePath);  // (the caller's)
+    }
     ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
     const auto settled = [&] { return document()->state() != "waiting" && !document()->pending(); };
     for (int round = 0; round < 5; ++round) {
@@ -570,10 +649,20 @@ TEST_F(TypstRealUiTest, aProjectWithPackages) {
         std::printf("round %d: %s, %d errors; to download: %s; others: %s\n", round,
                     qPrintable(document()->state()), document()->errorCount(), qPrintable(wanted.join(", ")),
                     qPrintable(document()->otherPackages().join(", ")));
-        if (wanted.isEmpty()) {
-            break;
+        QString from, spec;
+        for (const QString& pair: qEnvironmentVariable("XQT_TYPST_REPOSITORIES").split(u' ', Qt::SkipEmptyParts)) {
+            if (document()->otherPackages().contains(pair.section(u'=', 0, 0))) {
+                spec = pair.section(u'=', 0, 0);
+                from = pair.section(u'=', 1);
+            }
         }
-        document()->downloadPackages();
+        if (!from.isEmpty()) {
+            ASSERT_TRUE(document()->downloadFromRepository(spec, from));
+        } else if (wanted.isEmpty()) {
+            break;
+        } else {
+            document()->downloadPackages();
+        }
         ASSERT_TRUE(until([&] { return document()->packagesState() != "downloading"; }, 300000));
         if (document()->packagesState() == "failed") {
             FAIL() << document()->packagesMessage().toStdString();

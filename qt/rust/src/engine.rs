@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use rayon::{ThreadPool, ThreadPoolBuilder};
 use typst::diag::{FileError, FileResult, PackageError, Severity, SourceDiagnostic};
 use typst::foundations::{Bytes, Datetime, Duration as TypstDuration};
-use typst::syntax::package::PackageSpec;
+use typst::syntax::package::{PackageManifest, PackageSpec};
 use typst::syntax::{DiagSpan, FileId, RootedPath, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
@@ -135,8 +135,11 @@ impl PackageDirs {
 
 /// The packages that `.typ` files under `folder` import: the text of each `"@namespace/name:1.2.3"` in them. Typst stops
 /// at the first import it cannot resolve, so a compilation names one missing package; this names the others too.
-/// Hidden folders are skipped; at most `MAX_SCANNED` files of at most `MAX_FILE` bytes are read.
-fn imports_under(folder: &Path, found: &mut Vec<PackageSpec>) {
+/// Hidden folders are skipped, and in a package (`package`) those that are not part of what it gives (its docs, tests,
+/// examples and the template of `typst init`, which import packages of their own); at most `MAX_SCANNED` files of at
+/// most `MAX_FILE` bytes are read.
+fn imports_under(folder: &Path, package: bool, found: &mut Vec<PackageSpec>) {
+    const NOT_OF_A_PACKAGE: [&str; 7] = ["docs", "doc", "tests", "test", "examples", "example", "template"];
     const MAX_SCANNED: usize = 4000;
     let mut todo = vec![folder.to_path_buf()];
     let mut read = 0;
@@ -144,9 +147,11 @@ fn imports_under(folder: &Path, found: &mut Vec<PackageSpec>) {
         let Ok(entries) = fs::read_dir(&dir) else { continue };
         for entry in entries.flatten() {
             let path = entry.path();
-            let hidden = entry.file_name().to_string_lossy().starts_with('.');
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            let skipped = name.starts_with('.') || (package && dir == folder && NOT_OF_A_PACKAGE.contains(&&*name));
             let Ok(kind) = entry.file_type() else { continue };
-            if kind.is_dir() && !hidden {
+            if kind.is_dir() && !skipped {
                 todo.push(path);
             } else if kind.is_file() && path.extension().is_some_and(|e| e == "typ") {
                 read += 1;
@@ -190,13 +195,13 @@ impl PackageDirs {
         let mut specs = Vec::new();
         imports_in(text, &mut specs);
         if let Some(folder) = folder {
-            imports_under(folder, &mut specs);
+            imports_under(folder, false, &mut specs);
         }
         let mut missing = Vec::new();
         let mut i = 0;
         while i < specs.len() {
             match self.find(&specs[i]) {
-                Some(dir) => imports_under(&dir, &mut specs),
+                Some(dir) => imports_under(&dir, true, &mut specs),
                 None => missing.push(specs[i].to_string()),
             }
             i += 1;
@@ -224,19 +229,35 @@ impl<R: std::io::Read> std::io::Read for Limited<R> {
     }
 }
 
-/// Unpack a package's archive (a `.tar.gz` of Typst Universe, which the app downloaded) into the cache folder, where
-/// the next compilation finds it. Only `@preview` packages; one that is there already is left as it is. Its files
-/// cannot land outside of its folder (the archive's paths are checked), and a half-unpacked one is never seen.
-pub fn install_package(dirs: &PackageDirs, spec: &str, archive: &[u8]) -> Result<(), String> {
+/// Where a package's archive comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArchiveKind {
+    /// Typst Universe (`@preview`): its files at the top; into the folder of downloaded packages.
+    Universe,
+    /// A tag of a Git repository, as GitHub or GitLab give it (any namespace but `@preview`): its files in one folder at
+    /// the top; into the folder of packages put there by hand, where the `typst` program looks for them too.
+    Repository,
+}
+
+/// Unpack a package's archive (which the app downloaded) where the next compilation finds it. Its `typst.toml` must name
+/// the package and version that were asked for. One that is there already is left as it is. Its files cannot land
+/// outside of its folder (the archive's paths are checked), and a half-unpacked one is never seen.
+pub fn install_package(dirs: &PackageDirs, spec: &str, archive: &[u8], kind: ArchiveKind) -> Result<(), String> {
     let spec: PackageSpec = spec.parse().map_err(|e| format!("{spec}: {e}"))?;
-    if spec.namespace != "preview" {
-        return Err(format!("{spec} is no package of Typst Universe"));
-    }
-    let cache = dirs.cache.as_ref().ok_or("there is no folder for downloaded packages")?;
-    let store = typst_kit::packages::FsPackages::new(cache);
+    let folder = match kind {
+        ArchiveKind::Universe if spec.namespace == "preview" => dirs.cache.as_ref(),
+        ArchiveKind::Universe => return Err(format!("{spec} is no package of Typst Universe")),
+        ArchiveKind::Repository if spec.namespace == "preview" => {
+            return Err(format!("{spec} comes from Typst Universe, not from a repository"))
+        }
+        ArchiveKind::Repository => dirs.data.as_ref(),
+    };
+    let folder = folder.ok_or("there is no folder for packages")?;
+    let store = typst_kit::packages::FsPackages::new(folder);
     if store.obtain(&spec).is_some() {
         return Ok(());
     }
+    let malformed = |why: String| PackageError::MalformedArchive(Some(why.into()));
     store
         .store(&spec, |dir| {
             let mut tar = tar::Archive::new(Limited {
@@ -247,14 +268,34 @@ pub fn install_package(dirs: &PackageDirs, spec: &str, archive: &[u8]) -> Result
             tar.set_preserve_mtime(false);
             tar.set_unpack_xattrs(false);
             tar.set_overwrite(false);
-            tar.unpack(dir)
-                .map_err(|e| PackageError::MalformedArchive(Some(e.to_string().into())))?;
-            if !dir.join("typst.toml").is_file() {
-                return Err(PackageError::MalformedArchive(Some("it has no typst.toml".into())));
+            tar.unpack(dir).map_err(|e| malformed(e.to_string()))?;
+            if kind == ArchiveKind::Repository {
+                lift_single_folder(dir).map_err(|e| malformed(e.to_string()))?;
             }
+            let manifest = fs::read_to_string(dir.join("typst.toml"))
+                .map_err(|_| malformed("it has no typst.toml".into()))?;
+            let manifest: PackageManifest =
+                toml::from_str(&manifest).map_err(|e| malformed(format!("its typst.toml: {}", e.message())))?;
+            manifest.validate(&spec).map_err(|e| malformed(e.to_string()))?;
             Ok(())
         })
         .map_err(|e| e.to_string())
+}
+
+/// An archive of a repository has its files in one folder (`kinetic-kit-0.2.2/`): they go up into `dir`.
+fn lift_single_folder(dir: &Path) -> std::io::Result<()> {
+    let entries: Vec<_> = fs::read_dir(dir)?.collect::<Result<_, _>>()?;
+    let [only] = entries.as_slice() else { return Ok(()) };
+    if !only.file_type()?.is_dir() || dir.join("typst.toml").exists() {
+        return Ok(());
+    }
+    let top = dir.join(".xqt-top");
+    fs::rename(only.path(), &top)?;
+    for entry in fs::read_dir(&top)? {
+        let entry = entry?;
+        fs::rename(entry.path(), dir.join(entry.file_name()))?;
+    }
+    fs::remove_dir(top)
 }
 
 // --- fonts ----------------------------------------------------------------------------------------------------------

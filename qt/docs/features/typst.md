@@ -70,18 +70,27 @@ A document's `#import "@preview/…"` and `"@local/…"` packages come from **Ty
 
 When packages are missing, a blue box above the errors **lists all of them at once**, not just the first one Typst stopped
 at. It does that by reading the imports of the document, of the `.typ` files in its folder, and of the packages that are
-already there. Nothing is downloaded until the user agrees:
+already there (but not their `docs/`, `tests/`, `examples/` and `template/`, which aren't what they give). Nothing is
+downloaded until the user agrees:
 - **`@preview` packages** (Typst Universe) are named with the address they come from
   (`https://packages.typst.org/preview/<name>-<version>.tar.gz`) and the folder they go into. **Download all** fetches them one
   after the other (with a 60-second timeout and a 64 MB limit per archive), unpacks them and makes the pages again. If they
   need packages of their own, the box asks again for those.
-- **Other namespaces** can't be downloaded: the box says where to put them by hand.
+- **Other namespaces** (`@local/…`, such as a template that is only on GitHub) can come from a **tag of a public Git
+  repository**: the box has a field for the repository's address (`https://github.com/owner/name`, also without
+  `https://` or with `.git`) and **Get**. The app downloads the tag's archive, trying `v1.2.3` first and then `1.2.3`,
+  in the form GitHub, GitLab (any host with "gitlab" in its name) or Gitea/Codeberg give it. It goes into the folder of
+  packages put there by hand, where the `typst` program finds it too. The address is kept beside the package
+  (`<namespace>/<name>/.xqt-repository`), so the field is filled in for its next version; it is still only fetched
+  after **Get**. Private repositories (which need a login) aren't supported: put those in place by hand, as the box says.
 - **Not now** hides the box until another package is missing. If a download fails, the box says which one and why, and
   offers **Try again**.
 
 The app downloads (with Qt Network, `NetFetch`, so tests never touch the network). The Rust library only unpacks: it
-accepts `@preview` packages only, refuses archives that unpack to more than 128 MB or have no `typst.toml`, never keeps file
-permissions or extended attributes, and puts a package in place only once it is complete. A package's files may only be
+puts a Universe archive only into the folder of downloaded packages and a repository's only into the folder of packages put
+there by hand (never `@preview` from a repository), lifts a repository archive's one top folder, checks that `typst.toml`
+names the package and version asked for, refuses archives that unpack to more than 128 MB, never keeps file permissions or
+extended attributes, and puts a package in place only once it is complete. A package's files may only be
 read from inside its own folder, and changes to them aren't watched as the document's files are.
 
 ## Export

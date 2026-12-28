@@ -3022,6 +3022,7 @@ dependencies = [
  "libc",
  "rayon",
  "tar",
+ "toml",
  "typst",
  "typst-kit",
  "typst-layout",

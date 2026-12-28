@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::ptr;
 use std::time::Duration;
 
-use crate::engine::{self, Config, Document, Engine, Outcome, PackageDirs, Request};
+use crate::engine::{self, ArchiveKind, Config, Document, Engine, Outcome, PackageDirs, Request};
 use crate::guard::{self, Control};
 
 /// The version of Typst that is pinned in Cargo.toml.
@@ -359,6 +359,7 @@ pub unsafe extern "C" fn xqt_typst_install_package(
     spec_size: usize,
     archive: *const u8,
     archive_size: usize,
+    from_repository: i32,
     error: *mut *mut c_char,
 ) -> i32 {
     let fail = |message: &str| {
@@ -377,7 +378,8 @@ pub unsafe extern "C" fn xqt_typst_install_package(
     };
     let spec = text(spec, spec_size).into_owned();
     match catch_unwind(AssertUnwindSafe(|| {
-        engine::install_package(&PackageDirs::system(), &spec, bytes)
+        let kind = if from_repository != 0 { ArchiveKind::Repository } else { ArchiveKind::Universe };
+        engine::install_package(&PackageDirs::system(), &spec, bytes, kind)
     })) {
         Ok(Ok(())) => 1,
         Ok(Err(message)) => fail(&message),

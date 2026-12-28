@@ -65,13 +65,14 @@ class TypstDocument final: public QObject {
     /// Packages it imports that are not on this machine (qt/docs/features/typst.md, "Packages"): those of Typst
     /// Universe, which can be downloaded once the user agreed (downloadPackages), and others ("@local/…"), which only
     /// the user can put into `localPackageFolder`
-    Q_PROPERTY(QStringList downloadablePackages READ downloadablePackages NOTIFY packagesChanged)
-    Q_PROPERTY(QStringList otherPackages READ otherPackages NOTIFY packagesChanged)
+    Q_PROPERTY(QStringList downloadablePackages READ downloadablePackages NOTIFY packageListChanged)
+    Q_PROPERTY(QStringList otherPackages READ otherPackages NOTIFY packageListChanged)
     /// "" (nothing to do, or "Not now"), "asking" (the list is shown), "downloading", "failed" (`packagesMessage`)
     Q_PROPERTY(QString packagesState READ packagesState NOTIFY packagesChanged)
     Q_PROPERTY(QString packagesMessage READ packagesMessage NOTIFY packagesChanged)
-    /// Downloads done of all of this round
+    /// Downloads done, and of how many, of this round
     Q_PROPERTY(int packagesDone READ packagesDone NOTIFY packagesChanged)
+    Q_PROPERTY(int packagesTotal READ packagesTotal NOTIFY packagesChanged)
     Q_PROPERTY(QString localPackageFolder READ localPackageFolder CONSTANT)
     Q_PROPERTY(QString downloadedPackageFolder READ downloadedPackageFolder CONSTANT)
 
@@ -100,6 +101,7 @@ public:
     QString packagesState() const { return packageState; }
     QString packagesMessage() const { return packageMessage; }
     int packagesDone() const { return packageDone; }
+    int packagesTotal() const { return packageTotal; }
     QString localPackageFolder() const;
     QString downloadedPackageFolder() const;
     /// The user agreed: download `downloadablePackages` (one after the other), unpack them, make the pages again. Its
@@ -107,6 +109,11 @@ public:
     Q_INVOKABLE void downloadPackages();
     /// "Not now": the list goes, until another is missing.
     Q_INVOKABLE void dismissPackages();
+    /// One of `otherPackages` from a tag of a public Git repository the user named (typst::repositoryArchives); false:
+    /// that is no repository's address. The address is kept for the package's next versions.
+    Q_INVOKABLE bool downloadFromRepository(const QString& spec, const QString& repository);
+    /// Where a package of `otherPackages` came from before ("": nowhere known)
+    Q_INVOKABLE QString rememberedRepository(const QString& spec) const;
 
     /// The editor's document from now on: it gets the text, its colours and marks. nullptr: none.
     Q_INVOKABLE void attach(QQuickTextDocument* editor);
@@ -159,6 +166,8 @@ Q_SIGNALS:
     void spotChanged();
     void undoRedoChanged();
     void packagesChanged();
+    /// (only when the lists change: what the user typed beside them stays)
+    void packageListChanged();
     /// Its pages are there for the first time
     void firstPages();
     /// New pages were shown
@@ -230,9 +239,14 @@ private:
     QTimer filesChanged;
     QStringList downloadable, others;
     QStringList dismissed;  ///< the list that "Not now" was said to
-    QStringList toDownload;
+    struct Download {
+        QString spec;
+        QList<QUrl> urls;    ///< tried in this order
+        QString repository;  ///< "": of Typst Universe
+    };
+    std::vector<Download> downloads;  ///< still to do
     QString packageState, packageMessage;
-    int packageDone = 0;
+    int packageDone = 0, packageTotal = 0;
 };
 
 }  // namespace xqt

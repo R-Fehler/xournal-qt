@@ -61,7 +61,7 @@ Rectangle {
                     color: "#174ea6"
                     text: {
                         if (messages.packages_ === "downloading")
-                            return qsTr("Downloading packages… %1 of %2").arg(packages.d.packagesDone).arg(packages.downloadable.length)
+                            return qsTr("Downloading packages… %1 of %2").arg(packages.d.packagesDone).arg(packages.d.packagesTotal)
                         if (messages.packages_ === "failed") return packages.d.packagesMessage
                         const n = packages.downloadable.length + packages.others.length
                         return n === 1 ? qsTr("This document needs a package that is not on this computer.")
@@ -89,16 +89,63 @@ Rectangle {
                     text: qsTr("From https://packages.typst.org/preview/, Typst's package list, into %1. Packages are code: download only what you expect this document to use.")
                           .arg(packages.d && packages.d.downloadedPackageFolder !== "" ? packages.d.downloadedPackageFolder : qsTr("Typst's package folder"))
                 }
+                // Others ("@local/…"): from a tag of a Git repository, or by hand
                 Label {
                     objectName: "typstOtherPackages"
                     Layout.fillWidth: true
+                    Layout.topMargin: packages.downloadable.length > 0 ? 6 : 0
                     visible: packages.others.length > 0 && messages.packages_ !== "downloading"
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
                     font.pixelSize: 12
                     color: "#5f6368"
-                    text: qsTr("Not downloadable, put by hand into %1/<namespace>/<name>/<version>:\n%2")
-                          .arg(packages.d ? packages.d.localPackageFolder : "").arg(packages.others.join("\n"))
+                    text: qsTr("Not in Typst's package list. If it is in a public Git repository with a tag for its version (v1.2.3 or 1.2.3), give its address. Or put it by hand into %1/<namespace>/<name>/<version>.")
+                          .arg(packages.d ? packages.d.localPackageFolder : "")
+                }
+                Repeater {
+                    model: packages.others
+                    ColumnLayout {
+                        id: other
+                        required property string modelData
+                        required property int index
+                        visible: messages.packages_ !== "downloading"
+                        Layout.fillWidth: true
+                        spacing: 2
+                        function get() {
+                            if (repository.text.trim() !== "")
+                                packages.d.downloadFromRepository(modelData, repository.text)
+                        }
+                        Label {
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            font.pixelSize: 13
+                            font.family: "monospace"
+                            color: "#3c4043"
+                            text: other.modelData
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 4
+                            TextField {
+                                id: repository
+                                objectName: "typstPackageRepository" + other.index
+                                Layout.fillWidth: true
+                                font.pixelSize: 13
+                                placeholderText: "https://github.com/owner/name"
+                                inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
+                                selectByMouse: true
+                                text: packages.d ? packages.d.rememberedRepository(other.modelData) : ""
+                                onAccepted: other.get()
+                            }
+                            Button {
+                                objectName: "typstPackageGet" + other.index
+                                enabled: repository.text.trim() !== ""
+                                focusPolicy: Qt.NoFocus
+                                text: qsTr("Get")
+                                onClicked: other.get()
+                            }
+                        }
+                    }
                 }
                 RowLayout {
                     Layout.alignment: Qt.AlignRight

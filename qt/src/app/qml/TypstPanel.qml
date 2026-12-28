@@ -184,7 +184,9 @@ Pane {
 
         TypstMessages {
             Layout.fillWidth: true
-            Layout.maximumHeight: Math.max(44, Math.round(panel.height * 0.35))
+            // (more while packages are asked for: their list and buttons are not to be cut off)
+            Layout.maximumHeight: Math.max(44, Math.round(panel.height
+                                  * (panel.document && panel.document.packagesState !== "" ? 0.6 : 0.35)))
             Layout.preferredHeight: implicitHeight
             document: panel.document
             onChosen: function(index) {

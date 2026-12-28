@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use xqt_rust::engine::{install_package, Config, Diagnostic, Document, Engine, Outcome, PackageDirs, Request, Status};
+use xqt_rust::engine::{install_package, ArchiveKind, Config, Diagnostic, Document, Engine, Outcome, PackageDirs, Request, Status};
 use xqt_rust::Spot;
 
 /// A folder of its own for each test, gone afterwards.
@@ -425,17 +425,30 @@ fn every_missing_package_is_named_once() {
 }
 
 #[test]
+fn what_a_package_needs_is_named_but_not_what_its_docs_and_tests_need() {
+    let (folder, data, cache) = (Folder::new(), Folder::new(), Folder::new());
+    data.write("local/kit/0.2.2/typst.toml", "[package]\nname = \"kit\"\nversion = \"0.2.2\"\nentrypoint = \"lib.typ\"\n");
+    data.write("local/kit/0.2.2/lib.typ", "#import \"src/x.typ\": *");
+    data.write("local/kit/0.2.2/src/x.typ", "#import \"@preview/needed:1.0.0\": *");
+    data.write("local/kit/0.2.2/docs/manual.typ", "#import \"@preview/tidy:0.4.3\": *");
+    data.write("local/kit/0.2.2/tests/a/test.typ", "#import \"@preview/kit:0.2.2\": *");
+    data.write("local/kit/0.2.2/template/main.typ", "#import \"@preview/kit:0.2.2\": *");
+    let made = compile_with(&engine_with_packages(&data.0, &cache.0), &folder.0, "#import \"@local/kit:0.2.2\": *");
+    assert_eq!(made.missing_packages, ["@preview/needed:1.0.0"]);
+}
+
+#[test]
 fn a_downloaded_archive_is_unpacked_into_the_cache() {
     let (folder, data, cache) = (Folder::new(), Folder::new(), Folder::new());
     let dirs = PackageDirs { data: Some(data.0.clone()), cache: Some(cache.0.clone()) };
     let bytes = archive(&[("typst.toml", TOML), ("lib.typ", "#let hello = [Hello from a package]")]);
-    install_package(&dirs, "@preview/hello:1.0.0", &bytes).unwrap();
+    install_package(&dirs, "@preview/hello:1.0.0", &bytes, ArchiveKind::Universe).unwrap();
     assert!(cache.0.join("preview/hello/1.0.0/lib.typ").is_file());
     // (no temporary folder is left beside it)
     let left: Vec<_> = fs::read_dir(cache.0.join("preview/hello")).unwrap().collect();
     assert_eq!(left.len(), 1);
     // again: it is there already
-    install_package(&dirs, "@preview/hello:1.0.0", &bytes).unwrap();
+    install_package(&dirs, "@preview/hello:1.0.0", &bytes, ArchiveKind::Universe).unwrap();
     let made = compile_with(
         &engine_with_packages(&data.0, &cache.0),
         &folder.0,
@@ -449,12 +462,40 @@ fn only_sound_archives_of_typst_universe_are_unpacked() {
     let cache = Folder::new();
     let dirs = PackageDirs { data: None, cache: Some(cache.0.clone()) };
     let good = archive(&[("typst.toml", TOML), ("lib.typ", "x")]);
-    assert!(install_package(&dirs, "@local/hello:1.0.0", &good).is_err(), "not of Typst Universe");
-    assert!(install_package(&dirs, "hello", &good).is_err(), "no package");
-    assert!(install_package(&dirs, "@preview/hello:1.0.0", b"no archive").is_err());
-    assert!(install_package(&dirs, "@preview/hello:1.0.0", &archive(&[("lib.typ", "x")])).is_err(), "no typst.toml");
+    assert!(install_package(&dirs, "@local/hello:1.0.0", &good, ArchiveKind::Universe).is_err(), "not of Typst Universe");
+    assert!(install_package(&dirs, "hello", &good, ArchiveKind::Universe).is_err(), "no package");
+    assert!(install_package(&dirs, "@preview/hello:1.0.0", b"no archive", ArchiveKind::Universe).is_err());
+    assert!(install_package(&dirs, "@preview/hello:1.0.0", &archive(&[("lib.typ", "x")]), ArchiveKind::Universe).is_err(), "no typst.toml");
     assert!(!cache.0.join("preview/hello/1.0.0").exists(), "nothing was left");
-    assert!(install_package(&PackageDirs::default(), "@preview/hello:1.0.0", &good).is_err(), "no cache folder");
+    assert!(install_package(&PackageDirs::default(), "@preview/hello:1.0.0", &good, ArchiveKind::Universe).is_err(), "no cache folder");
+}
+
+#[test]
+fn a_tag_of_a_repository_goes_where_local_packages_are() {
+    let (folder, data, cache) = (Folder::new(), Folder::new(), Folder::new());
+    let dirs = PackageDirs { data: Some(data.0.clone()), cache: Some(cache.0.clone()) };
+    let toml = "[package]\nname = \"kit\"\nversion = \"0.2.2\"\nentrypoint = \"lib.typ\"\n";
+    let bytes = archive(&[
+        ("kit-0.2.2/typst.toml", toml),
+        ("kit-0.2.2/lib.typ", "#import \"src/a.typ\": a"),
+        ("kit-0.2.2/src/a.typ", "#let a = [from a repository]"),
+    ]);
+    assert!(install_package(&dirs, "@preview/kit:0.2.2", &bytes, ArchiveKind::Repository).is_err());
+    install_package(&dirs, "@local/kit:0.2.2", &bytes, ArchiveKind::Repository).unwrap();
+    assert!(data.0.join("local/kit/0.2.2/src/a.typ").is_file());
+    assert!(!data.0.join("local/kit/0.2.2/.xqt-top").exists());
+    let made = compile_with(&engine_with_packages(&data.0, &cache.0), &folder.0, "#import \"@local/kit:0.2.2\": a\n#a");
+    assert_eq!(made.status, Status::Ok, "{:?}", made.diagnostics);
+}
+
+#[test]
+fn an_archive_must_be_of_the_package_asked_for() {
+    let data = Folder::new();
+    let dirs = PackageDirs { data: Some(data.0.clone()), cache: None };
+    let other = archive(&[("x/typst.toml", "[package]\nname = \"kit\"\nversion = \"0.2.1\"\nentrypoint = \"lib.typ\"\n"), ("x/lib.typ", "")]);
+    let error = install_package(&dirs, "@local/kit:0.2.2", &other, ArchiveKind::Repository).unwrap_err();
+    assert!(error.contains("0.2.1") || error.contains("version"), "{error}");
+    assert!(!data.0.join("local/kit/0.2.2").exists());
 }
 
 #[test]

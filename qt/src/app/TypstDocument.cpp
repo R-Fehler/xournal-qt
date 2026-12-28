@@ -325,6 +325,7 @@ void TypstDocument::setMissing(const std::vector<QString>& missing) {
     }
     downloadable = d;
     others = o;
+    Q_EMIT packageListChanged();
     const QStringList all = d + o;
     if (all.isEmpty()) {
         dismissed.clear();
@@ -345,55 +346,93 @@ void TypstDocument::downloadPackages() {
     if (downloadable.isEmpty() || packageState == QLatin1String("downloading")) {
         return;
     }
-    toDownload = downloadable;
+    downloads.clear();
+    for (const QString& spec: downloadable) {
+        downloads.push_back({spec, {typst::packageUrl(spec)}, {}});
+    }
     packageDone = 0;
+    packageTotal = static_cast<int>(downloads.size());
     setPackageState(QStringLiteral("downloading"));
     downloadNext();
 }
 
+bool TypstDocument::downloadFromRepository(const QString& spec, const QString& repository) {
+    if (packageState == QLatin1String("downloading") || !others.contains(spec)) {
+        return false;
+    }
+    const QList<QUrl> urls = typst::repositoryArchives(repository, spec);
+    if (urls.isEmpty()) {
+        setPackageState(QStringLiteral("failed"),
+                        tr("%1 is not the address of a repository (like https://github.com/owner/name).").arg(repository));
+        return false;
+    }
+    downloads = {{spec, urls, repository.trimmed()}};
+    packageDone = 0;
+    packageTotal = 1;
+    setPackageState(QStringLiteral("downloading"));
+    downloadNext();
+    return true;
+}
+
+QString TypstDocument::rememberedRepository(const QString& spec) const { return typst::rememberedRepository(spec); }
+
 void TypstDocument::downloadNext() {
-    if (toDownload.isEmpty()) {
+    if (downloads.empty()) {
         // (the next result says what is still missing: perhaps what these need in turn)
         downloadable.clear();
         others.clear();
         dismissed.clear();
+        Q_EMIT packageListChanged();
         setPackageState({});
         refresh();
         return;
     }
-    const QString spec = toDownload.takeFirst();
+    Download& job = downloads.front();
+    const QUrl url = job.urls.takeFirst();
     QPointer<TypstDocument> self(this);
-    NetFetch::instance().get(
-            typst::packageUrl(spec), DOWNLOAD_TIMEOUT_MS, MAX_ARCHIVE, [self, spec](const NetFetch::Reply& r) {
+    const auto failed = [self](const QString& message) {
+        self->downloads.clear();
+        self->setPackageState(QStringLiteral("failed"), message);
+    };
+    NetFetch::instance().get(url, DOWNLOAD_TIMEOUT_MS, MAX_ARCHIVE, [self, failed](const NetFetch::Reply& r) {
+        if (!self || self->downloads.empty()) {
+            return;
+        }
+        const Download job = self->downloads.front();
+        if (!r.error.isEmpty()) {
+            if (r.status == 404 && !job.urls.isEmpty()) {
+                self->downloadNext();  // (the tag has the other form)
+                return;
+            }
+            failed(job.repository.isEmpty() ? tr("%1 could not be downloaded: %2").arg(job.spec, r.error)
+                                            : tr("%1 could not be downloaded from %2: %3")
+                                                      .arg(job.spec, r.url.toString(), r.error));
+            return;
+        }
+        // (unpacking writes many files: not on the window's thread)
+        QThreadPool::globalInstance()->start([self, failed, job, body = r.body] {
+            QString error;
+            const bool ok = typst::installPackage(job.spec, body, !job.repository.isEmpty(), &error);
+            QMetaObject::invokeMethod(qApp, [self, failed, job, ok, error] {
                 if (!self) {
                     return;
                 }
-                if (!r.error.isEmpty()) {
-                    self->toDownload.clear();
-                    self->setPackageState(QStringLiteral("failed"),
-                                          tr("%1 could not be downloaded: %2").arg(spec, r.error));
+                if (!ok) {
+                    failed(tr("%1 could not be unpacked: %2").arg(job.spec, error));
                     return;
                 }
-                // (unpacking writes many files: not on the window's thread)
-                QThreadPool::globalInstance()->start([self, spec, body = r.body] {
-                    QString error;
-                    const bool ok = typst::installPackage(spec, body, &error);
-                    QMetaObject::invokeMethod(qApp, [self, spec, ok, error] {
-                        if (!self) {
-                            return;
-                        }
-                        if (!ok) {
-                            self->toDownload.clear();
-                            self->setPackageState(QStringLiteral("failed"),
-                                                  tr("%1 could not be unpacked: %2").arg(spec, error));
-                            return;
-                        }
-                        ++self->packageDone;
-                        Q_EMIT self->packagesChanged();
-                        self->downloadNext();
-                    });
-                });
+                if (!job.repository.isEmpty()) {
+                    typst::rememberRepository(job.spec, job.repository);
+                }
+                if (!self->downloads.empty()) {
+                    self->downloads.erase(self->downloads.begin());
+                }
+                ++self->packageDone;
+                Q_EMIT self->packagesChanged();
+                self->downloadNext();
             });
+        });
+    });
 }
 
 void TypstDocument::show(const typst::TypesetQueue::Done& done) {

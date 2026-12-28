@@ -17,7 +17,7 @@ crate-type = ["cdylib", "rlib"]
 [features]
 default = ["typst"]
 # Typst documents (qt/docs/features/typst.md)
-typst = ["dep:typst", "dep:typst-pdf", "dep:typst-layout", "dep:typst-kit", "dep:dirs", "dep:flate2", "dep:tar"]
+typst = ["dep:typst", "dep:typst-pdf", "dep:typst-layout", "dep:typst-kit", "dep:dirs", "dep:flate2", "dep:tar", "dep:toml"]
 
 [dependencies]
 # Pinned exactly: Typst is before 1.0, a new version can change how a document looks
@@ -30,6 +30,7 @@ typst-kit = { version = "=0.15.1", optional = true, default-features = false, fe
 dirs = { version = "6", optional = true }
 flate2 = { version = "1", optional = true }
 tar = { version = "0.4.46", optional = true, default-features = false }
+toml = { version = "0.8", optional = true }
 rayon = "1.11"
 libc = "0.2"
 
