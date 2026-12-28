@@ -193,6 +193,11 @@ FocusScope {
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
             TouchpadMomentum { flickable: list }
+            // The lists above grow while they are read, and a ListView keeps its rows where they are then: at the top it
+            // stays at the top (else the first lists would be out of sight)
+            property bool atTop: true
+            onContentYChanged: atTop = contentY <= originY + 1
+            onOriginYChanged: if (atTop) Qt.callLater(list.positionViewAtBeginning)
             // The library's own lists, to write in; below them what the documents have
             header: Column {
                 width: list.width

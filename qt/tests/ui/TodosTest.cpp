@@ -577,6 +577,23 @@ TEST_F(TodoListsUiTest, theListsAreWrittenInTheView) {
     EXPECT_EQ(todos->count(), 3);
 }
 
+// The view opens at its top: the lists are above the documents' to-dos and grow while they are read
+TEST_F(TodoListsUiTest, theViewOpensAtItsLists) {
+    std::string many;
+    for (int i = 0; i < 40; ++i) {
+        many += "- [ ] TODO: number " + std::to_string(i) + "\n";
+    }
+    writeFile(root / "many.md", many);
+    library->refresh();
+    until([&] { return library->searchIndex()->todos().size() >= 40; });
+    showTodos();
+    ASSERT_NE(waitForRow("shop"), nullptr);
+    wait(1200);  // (the files are looked at once more)
+    auto* list = findItem("todosList");
+    EXPECT_EQ(list->property("contentY").toReal(), list->property("originY").toReal());
+    EXPECT_GE(listRow("shop")->mapToItem(list, QPointF(0, 0)).y(), 0) << "the first to-do is seen";
+}
+
 // Beside a document only the to-dos linked to it; one written there is linked to it and is in the list of all
 TEST_F(TodoListsUiTest, besideADocumentAreItsOwn) {
     ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "lecture.xopp").string())));
