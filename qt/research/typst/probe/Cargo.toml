@@ -1,0 +1,22 @@
+# Experiment (qt/research/typst/README.md): the Typst compiler as a shared library with a C function. Not part of the
+# app's build.
+[package]
+name = "probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+typst = "=0.15.1"
+typst-pdf = "=0.15.1"
+typst-layout = "=0.15.1"
+typst-assets = { version = "=0.15.1", features = ["fonts"] }
+
+[profile.release]
+strip = true
+lto = "thin"
+# (unwinding, so that a wrapper can catch a panic of the compiler instead of taking the app down)
+panic = "unwind"
