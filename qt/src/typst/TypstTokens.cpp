@@ -17,7 +17,7 @@ constexpr char EXPRESSION = 'E';  ///< #name: what follows without a space
 constexpr char FORMULA = '$';
 constexpr char COMMENT = '*';
 constexpr char STRING = '"';
-constexpr char RAW = 'a';  ///< 'a' + the number of backticks (3 and more)
+constexpr char RAW = 'a';  ///< 'a' + the number of backticks (3 to 20)
 
 constexpr std::array<std::u16string_view, 22> KEYWORDS{
         u"let",    u"set",   u"show",     u"import",  u"include", u"if", u"else", u"for",  u"while", u"in",   u"as",
@@ -70,7 +70,8 @@ private:
 
     void step() {
         const char m = mode();
-        if (m >= RAW + 3) {
+        // (a raw block of 3 to 20 backticks; "{" lies above them)
+        if (m >= RAW + 3 && m <= RAW + 20) {
             return raw(m - RAW);
         }
         switch (m) {

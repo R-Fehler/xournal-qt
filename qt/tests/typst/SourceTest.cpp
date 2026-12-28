@@ -70,6 +70,30 @@ TEST(TypstTokens, whatLastsOverLines) {
     EXPECT_EQ(kindAt("#table(\n  columns: 2,\n)\nafter", "after"), "-");
 }
 
+TEST(TypstTokens, aFunctionWithContentInsideCodeEndsWhereItEnds) {
+    // (the end of a show rule's content block inside a function's body inside a call's arguments)
+    const QString text = "#show: style.with(\n"
+                         "    breakable: false,\n"
+                         "    caption-style: it => {\n"
+                         "        // Bold the caption\n"
+                         "        show figure.caption: cap => [\n"
+                         "            #strong[#cap.supplement #cap.counter.display(cap.numbering):] #cap.body\n"
+                         "        ]\n"
+                         "        it\n"
+                         "    },\n"
+                         ")\n"
+                         "\n"
+                         "#show: thesis.with(\n"
+                         "    author: \"Nick\",\n"
+                         ")\n"
+                         "= A heading\n";
+    EXPECT_EQ(kindAt(text, "false"), "keyword");
+    EXPECT_EQ(kindAt(text, "Bold"), "comment");
+    EXPECT_EQ(kindAt(text, "strong["), "function");
+    EXPECT_EQ(kindAt(text, "Nick"), "string");
+    EXPECT_EQ(kindAt(text, "A heading"), "heading");
+}
+
 TEST(TypstHighlighter, theMarksStayWithTheirText) {
     QTextDocument doc;
     doc.setPlainText("one\ntwo wrong\nthree");
