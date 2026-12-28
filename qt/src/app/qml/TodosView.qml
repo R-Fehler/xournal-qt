@@ -367,7 +367,7 @@ FocusScope {
                     DueLabel {
                         objectName: "todoDue"
                         visible: row.model.due !== ""
-                        text: view.listPart ? view.listPart.dueText(row.model.due) : ""
+                        due: row.model.due
                         state: row.model.done ? "" : row.model.dueState
                     }
                 }

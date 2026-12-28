@@ -44,18 +44,6 @@ Item {
         const entry = repeater.itemAt(rows.firstAddRow())
         if (entry && entry.item) entry.item.write()
     }
-    function dueText(due) {
-        const d = new Date(due + "T00:00:00")
-        if (isNaN(d.getTime())) return due
-        const today = new Date()
-        today.setHours(0, 0, 0, 0)
-        const days = Math.round((d.getTime() - today.getTime()) / 86400000)
-        if (days === 0) return qsTr("Today")
-        if (days === 1) return qsTr("Tomorrow")
-        if (days === -1) return qsTr("Yesterday")
-        if (days > 1 && days < 7) return d.toLocaleDateString(Qt.locale(), "dddd")
-        return d.toLocaleDateString(Qt.locale(), Locale.ShortFormat)
-    }
     function removeTodo(row) {
         if (rows.remove(row)) snackbar.show(qsTr("To-do deleted"), false, qsTr("Undo"), function() { app.undoTodoChange() })
     }
@@ -303,7 +291,7 @@ Item {
                             DueLabel {
                                 objectName: "listTodoDue"
                                 visible: entry.due !== "" && lists.editing !== entry
-                                text: lists.dueText(entry.due)
+                                due: entry.due
                                 state: entry.done ? "" : entry.dueState
                             }
                             // The grip: a drag moves the to-do
