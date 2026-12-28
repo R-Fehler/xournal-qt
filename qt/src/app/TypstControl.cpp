@@ -163,6 +163,11 @@ TypstDocument* TypstControl::current() const {
     }
     TypstDocument* part = nullptr;
     for (const auto& d: documents->all()) {
+        if (d->compiledFile() == main && !reviewedFile.empty() && d->ownFile() == reviewedFile) {
+            return d.get();  // (a tap on the frozen pages led into it)
+        }
+    }
+    for (const auto& d: documents->all()) {
         if (d->compiledFile() == main) {
             if (d->ownFile() == main) {
                 return d.get();
@@ -473,7 +478,19 @@ void TypstControl::otherFile(const TypstDocument& from, const QString& file, int
                        false);
         return;
     }
+    // Review: the file goes into the source panel beside the frozen pages; the window stays on them
+    const fs::path copy = reviewing() ? currentCopy() : fs::path();
+    if (!copy.empty()) {
+        reviewedFile = path;
+    }
     Q_EMIT fileRequested(qstr(path));
+    if (!copy.empty()) {
+        const int nowCopy = window.tabs.indexOfFile(copy);
+        if (nowCopy >= 0 && nowCopy != window.tabs.currentIndex()) {
+            window.tabs.setCurrentIndex(nowCopy);
+        }
+        tabsChanged();  // (the panel's file, now)
+    }
     TypstDocument* there = current();
     if (there && there != &from && line > 0) {
         there->goToLine(line);

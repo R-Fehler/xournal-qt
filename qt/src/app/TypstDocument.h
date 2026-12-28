@@ -206,6 +206,8 @@ public:
     /// nullptr: the pages now again
     void setFrozen(std::shared_ptr<Frozen> frozen);
     bool isFrozen() const { return frozenPages != nullptr; }
+    /// ... and the places of its pages are known (till then a tap on them goes by the pages now)
+    bool frozenReady() const { return frozenPages && frozenPages->pages; }
 
     /// A result of the queue for this document.
     void take(const typst::TypesetQueue::Done& done);

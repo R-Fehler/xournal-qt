@@ -170,6 +170,9 @@ private:
     std::unique_ptr<TypstDocuments> documents;
     QPointer<TypstDocument> shown;
     fs::path shownCopy;
+    /// Review: the file of the document in the source panel beside the frozen pages (one of its files open in a tab;
+    /// empty: its main)
+    fs::path reviewedFile;
     bool lockedNow = false;
 };
 

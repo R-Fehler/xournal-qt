@@ -779,7 +779,7 @@ qsizetype TypstDocument::toShown(qsizetype p) const {
 }
 
 bool TypstDocument::goToSource(int page, const QPointF& at) {
-    if (frozenPages) {
+    if (frozenReady()) {
         return frozenSource(page, at);
     }
     const auto place = document ? document->sourceAt(page, at) : std::nullopt;

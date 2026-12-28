@@ -80,7 +80,9 @@ Review → Read only → Write.
   files and the bibliography, in `<copy>.source/` next to it), whose pages are made once more when it is opened. The
   cursor's place is marked on the frozen pages, and a tap on them (with the hand, or Ctrl + click; the pen writes) goes
   to the source; between the texts then and now places are found line by line (`typst/TextMap.h`: lines that stayed,
-  the same beginning or end of a changed line). Also in a chapter (`#include`d file) and from one file to another.
+  the same beginning or end of a changed line). Also in a chapter (`#include`d file) and from one file to another: a tap
+  on a chapter's text puts that chapter into the source panel, beside the frozen pages (its tab opens behind them). Till
+  the copy's texts are made (a moment after it is opened) a tap goes by the pages now.
 - **Ctrl+S** saves the notes on the copy and the source.
 - **Frozen | Now**: the snowflake in the view pill switches straight between the frozen pages and the pages now (Review
   and Write), as long as there is a copy (`typstFrozenButton`).

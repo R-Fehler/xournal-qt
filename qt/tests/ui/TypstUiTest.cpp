@@ -826,6 +826,37 @@ TEST_F(TypstRealUiTest, aClickOnTheTextOfAnIncludedFileOpensItThere) {
     })) << "and the pages show it";
 }
 
+TEST_F(TypstRealUiTest, inReviewATapOnTheTextOfAnIncludedFileOpensItBesideTheFrozenPages) {
+    Bin bin;
+    xqt::SystemApps::setInstance(&bin);
+    const fs::path folder = file.parent_path() / "thesis";
+    const std::string chapter = "= One\n\nThe first chapter.\n\n#pagebreak()\nAnd a second page of it.\n";
+    writeFile(folder / "main.typ", "#set page(height: 10cm)\nTitle page\n#pagebreak()\n#include \"content/one.typ\"\n");
+    writeFile(folder / "content" / "one.typ", chapter);
+    file = folder / "main.typ";
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 30000));
+    TypstDocument* main = document();
+    const auto there = main->result()->forFile("content/one.typ", QString::fromStdString(chapter))
+                               ->pageOf(static_cast<qsizetype>(chapter.find("second") + 1));
+    ASSERT_TRUE(there && there->page == 2);
+    ASSERT_TRUE(typst().enterReview());
+    ASSERT_TRUE(until([&] { return main->isFrozen(); }, 30000));
+    const QString copy = typst().reviewPath();
+    ASSERT_TRUE(until([&] { return main->frozenReady(); }, 30000));
+    // A tap on the chapter's text on the frozen pages
+    ASSERT_TRUE(main->goToSource(2, there->box.center()));
+    ASSERT_TRUE(until([&] { return document() != main && document()->ownFile().filename() == "one.typ"; }, 30000))
+            << "the chapter in the source panel";
+    EXPECT_TRUE(typst().reviewing()) << "still the frozen pages";
+    EXPECT_EQ(typst().reviewPath(), copy);
+    EXPECT_TRUE(document()->isFrozen());
+    EXPECT_TRUE(until([&] { return document()->spotPage() == 2; })) << "the cursor at that line, on the frozen pages";
+    EXPECT_TRUE(text().contains("second page")) << "its text";
+    closeApp();
+    xqt::SystemApps::setInstance(nullptr);
+}
+
 TEST_F(TypstRealUiTest, theReportIsShownAndItsPlacesAreFoundBothWays) {
     ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
     ASSERT_TRUE(until([&] { return !document()->pending(); }, 30000));
@@ -1260,7 +1291,7 @@ TEST_F(TypstUiTest, reviewFreezesThePagesWhileTheSourceChangesAndIsResolved) {
     QQuickItem* frozenButton = findItem("typstFrozenButton", true);
     ASSERT_NE(frozenButton, nullptr);
     EXPECT_TRUE(frozenButton->property("checked").toBool());
-    ASSERT_TRUE(until([&] { return source->isFrozen(); }));
+    ASSERT_TRUE(until([&] { return source->frozenReady(); }));
     // The source changes: a page in front of it. The frozen pages stay; their places are found in the text now.
     area()->setProperty("text", "A new beginning\n#pagebreak()\nFirst page\nmore of it\n#pagebreak()\nSecond page\n");
     EXPECT_EQ(controller->tabManager().currentSession()->getDocument()->getPageCount(), 2u) << "frozen";
