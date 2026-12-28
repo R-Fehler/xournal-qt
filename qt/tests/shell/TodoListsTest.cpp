@@ -224,6 +224,28 @@ TEST_F(TodoListsModelTest, besideADocumentOnlyTheLinkedOnes) {
     EXPECT_EQ(beside->count(), 3);
 }
 
+// Of a to-do linked to two documents, beside each the other one is shown: which one that is follows the document
+TEST_F(TodoListsModelTest, aLinkLeadsHereBesideItsDocument) {
+    writeFile(todolists::fileIn(root), "- [ ] compare [lecture](../lecture.md) [sheet](../Uni/sheet.md)\n");
+    fs::remove(todolists::fileIn(root / "Uni"));
+    library->refresh();
+    const auto here = [&](QAbstractItemModel& m) {
+        std::vector<bool> out;
+        for (const QVariant& l: m.data(m.index(0, 0), TodoListsModel::LinksRole).toList()) {
+            out.push_back(l.toMap()["here"].toBool());
+        }
+        return out;
+    };
+    beside->setLinkedTo(QString::fromStdString((root / "lecture.md").string()));
+    ASSERT_EQ(rowsOf(*beside), (Rows{"todo:compare", "add"}));
+    EXPECT_EQ(here(*beside), (std::vector<bool>{true, false}));
+    int told = 0;
+    QObject::connect(beside.get(), &QAbstractItemModel::dataChanged, beside.get(), [&] { ++told; });
+    beside->setLinkedTo(QString::fromStdString((root / "Uni" / "sheet.md").string()));
+    EXPECT_EQ(here(*beside), (std::vector<bool>{false, true}));
+    EXPECT_EQ(told, 1) << "the view shows the other document's name";
+}
+
 TEST_F(TodoListsModelTest, theFirstToDoMakesTheFile) {
     writeFile(root / "New" / "n.md", "x\n");
     library->refresh();

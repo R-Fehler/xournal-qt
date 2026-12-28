@@ -31,7 +31,7 @@ bool TodoListsModel::Row::sameAs(const Row& o) const {
 
 bool TodoListsModel::Row::operator==(const Row& o) const {
     return sameAs(o) && text == o.text && task.done == o.task.done && task.depth == o.task.depth &&
-           dueState == o.dueState && empty == o.empty;
+           dueState == o.dueState && empty == o.empty && links == o.links;
 }
 
 TodoListsModel::TodoListsModel(LibraryModel* library, const LibraryTodosModel* page, Files files, QObject* parent):

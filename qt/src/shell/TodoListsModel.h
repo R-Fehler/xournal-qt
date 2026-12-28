@@ -142,6 +142,7 @@ private:
         struct Link {
             QString title, target;
             bool here = false;
+            bool operator==(const Link&) const = default;
         };
         std::vector<Link> links;
         bool empty = false;
