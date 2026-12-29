@@ -56,6 +56,8 @@ jobs:
             mingw-w64-ucrt-x86_64-poppler
             mingw-w64-ucrt-x86_64-qpdf
             mingw-w64-ucrt-x86_64-libxml2
+            mingw-w64-ucrt-x86_64-gmp
+            mingw-w64-ucrt-x86_64-mpfr
             mingw-w64-ucrt-x86_64-libzip
             mingw-w64-ucrt-x86_64-zlib
             mingw-w64-ucrt-x86_64-qt6-base

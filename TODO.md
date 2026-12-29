@@ -32,6 +32,20 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
   upstream's own binary (needs GTK's development packages).
 - [ ] Android: the top bar's blank area at its end (postponed: the author needs the phone).
 
+## The calculator and calculating notes (the author, 2026-12-29)
+
+[calculator.md](qt/docs/features/calculator.md); merged on 2026-12-29.
+
+- [ ] A grid to type into, once for three things: statistics (mean, deviation, regression), value tables of f(x), matrices and
+  vectors (results drawn as a matrix).
+- [ ] Forms for distributions (normal, binomial, t, χ²) and for systems of equations. A Plot key to the function plotter.
+- [ ] **`calc` cells in Markdown** (`qt/calc-cells`): a code block whose lines are calculated by the calculator's engine, with
+  units and vectors, values going on from cell to cell. The output is plain Markdown below the block, so the file makes sense
+  without xournal-qt; only what the app wrote (an invisible marker) is ever replaced. Always from top to bottom, by itself.
+  Also in Markdown boxes on a page, where the output is page content.
+- [ ] Then **`js` cells**: only on Run, with the plugins' limits (no files, no network, 2 s). A plot is a picture beside the file
+  and an ordinary image line.
+
 ## The round of 2027-01 (picked by the author on 2026-12-27)
 
 The blocks, the agreed design and what needs the laptop with the phone: [the handoff](qt/docs/agents/handoff-2027-01.md).

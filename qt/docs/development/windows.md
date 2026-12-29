@@ -264,7 +264,7 @@ The unit tests are not built on Windows yet: they use POSIX headers and `/proc` 
 The same steps work in an MSYS2 UCRT64 shell (install MSYS2 from msys2.org, open "MSYS2 UCRT64"):
 
 ```sh
-pacman -S --needed mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,ccache,glib2,cairo,pango,gdk-pixbuf2,poppler,qpdf,libxml2,libzip,zlib,qt6-base,qt6-declarative,qt6-svg,qt6-shadertools,qt6-multimedia}
+pacman -S --needed mingw-w64-ucrt-x86_64-{toolchain,cmake,ninja,ccache,glib2,cairo,pango,gdk-pixbuf2,poppler,qpdf,libxml2,gmp,mpfr,libzip,zlib,qt6-base,qt6-declarative,qt6-svg,qt6-shadertools,qt6-multimedia}
 cmake -S qt -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DXQT_BUILD_TESTS=OFF -DXQT_BUILD_SPIKES=OFF
 cmake --build build
 ./build/xournal-qt.exe                                      # from the build tree, with MSYS2's DLLs on the PATH

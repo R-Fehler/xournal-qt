@@ -53,7 +53,7 @@ jobs:
           # icons; qtmultimedia the microphone and the speaker of the recordings (its media plugins and FFmpeg stay out
           # of the bundle, qt/scripts/macos-deploy.sh). librsvg only draws the program icon for the .icns. No
           # KSyntaxHighlighting in Homebrew: code blocks in Markdown are not highlighted (it is optional).
-          brew install cmake ninja ccache pkgconf gettext glib cairo pango fontconfig poppler libzip qpdf gdk-pixbuf \
+          brew install cmake ninja ccache pkgconf gettext glib cairo pango fontconfig poppler libzip qpdf gdk-pixbuf gmp mpfr \
             qtbase qtdeclarative qtsvg qtshadertools qtmultimedia librsvg
 
       - name: What was installed

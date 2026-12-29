@@ -55,6 +55,19 @@ License: non-commercial
  For non-commercial use only. The terms are those of /usr/share/xournal-qt/hwr-models/<name>/LICENCE.md, which
  lists the datasets each model was trained on and their licences.
 
+Files: qt/3rdparty/boost-math/*
+Copyright: John Maddock, Nick Thompson, Paul A. Bristow, Matt Borland and the other authors of Boost.Math
+Comment: A part of Boost.Math (https://github.com/boostorg/math), for the calculator. The text of its licence is in
+ qt/3rdparty/boost-math/LICENSE. It does not have to be repeated for a compiled program.
+License: BSL-1.0
+
+Files: usr/bin/xournal-qt
+Copyright: xournal-qt contributors; 2003-2026 Hanna Knutsson and contributors (libqalculate)
+Comment: The calculator is compiled with libqalculate (https://github.com/Qalculate/libqalculate; Copyright 2003-2026
+ Hanna Knutsson and contributors; GPL-2+) and uses GMP (LGPL-3+ or GPL-2+) and MPFR (LGPL-3+): with them the app
+ is distributed under version 3 of the GNU General Public License.
+License: GPL-3+
+
 Files: qt/3rdparty/md4c/*
 Copyright: 2016-2024 Martin Mitas
 License: Expat

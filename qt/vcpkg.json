@@ -12,6 +12,8 @@
     { "name": "poppler", "default-features": false, "features": ["fontconfig"], "platform": "ios" },
     { "name": "gdk-pixbuf", "default-features": false, "features": ["png", "jpeg"] },
     "libxml2",
+    "gmp",
+    "mpfr",
     { "name": "libzip", "default-features": false },
     { "name": "qpdf", "default-features": false }
   ]

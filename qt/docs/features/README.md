@@ -38,7 +38,7 @@ certain way is in [decisions/](../decisions/README.md); what changed in a releas
 | [comments.md](comments.md) | comments on marked text and areas: a card in the margin tied to its mark |
 | [snip.md](snip.md) | a picture of part of a page to the clipboard |
 | [curtain.md](curtain.md) | the curtain and the spotlight |
-| [calculator.md](calculator.md) | the calculator beside the page (a prototype) |
+| [calculator.md](calculator.md) | the calculator beside the page: keys, real fractions, units, integrals, copying to and from notes |
 | [note-space.md](note-space.md) | space for notes beside slides |
 | [page-rotation.md](page-rotation.md) | turning pages |
 | [canvas-rotation.md](canvas-rotation.md) | turning the view |

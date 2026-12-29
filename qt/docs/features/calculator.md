@@ -1,7 +1,7 @@
 # The calculator
 
 A calculator beside the page, with the keys where a school calculator has them, real fractions, roots, powers and integrals
-to fill in, and units. **A prototype** (branch `qt/calculator`): what is missing is at the end.
+to fill in, and units.
 
 Its button is at the end of the tools beside the page, in every mode of a document; a text file, which has no tools there while it
 is written, has it in the top bar. It can be moved or taken off as every item (toolbox.md); then it is in ⋮ → Tools. Also
@@ -114,21 +114,18 @@ and it would take F for a farad.
 
 **libqalculate** is compiled with the app from a pinned release (`qt/cmake/XqtQalculate.cmake`), static, with its units and
 constants compiled in, and without what reaches outside: no exchange rates from the web, no gnuplot, no functions that run a
-command. It needs GMP, MPFR and libxml2; a build without them has no calculator. Calculations run on the engine's thread with
+command. It needs GMP, MPFR and libxml2 (`linux-deps.sh`, the CI's MSYS2 and Homebrew lists, `vcpkg.json`); a build without them has no
+calculator. Calculations run on the engine's thread with
 libqalculate's own time check: its other way starts a thread and kills it, which Android cannot and nobody should.
 
 **Tests**: label `calc` (the formula, the keys with the real engine), `CalculatorUiTest` in the UI tests.
 
-## Before it is merged
+## Limits
 
-- GMP and MPFR in the builds: `libmpfr-dev` in `linux-deps.sh` and the .deb's dependencies, MSYS2's `gmp` and `mpfr`, Homebrew's, and
-  `gmp` and `mpfr` in `vcpkg.json` (tried on Windows, macOS and Android: `.github/workflows/xqt-calc-trial.yml`, which then goes, with
-  `qt/spikes/qalculate`).
-- libqalculate (GPL 2 or later), GMP and MPFR (LGPL) in the list of licences.
 - A multiplication without a sign ends at a function, as in books: `\sin 2x \cos x` is sin(2x) · cos(x). `ab` is a · b.
 - Missing: integrals to ∞ that swing and fade slowly (∫ sin(x)/x; Boost.Math has Ooura's method, but it also gives numbers for
   some that are not finite), infinite sums.
-- Missing: matrices, vectors, statistics, tables, distributions, complex numbers beyond `i` (no angle form), its texts in German.
+- Missing: matrices, vectors, statistics, tables, distributions, complex numbers beyond `i` (no angle form).
 - A copied Qalculate expression has no angle unit: `sin(30)` depends on what Qalculate is set to.
 
 ## On the device

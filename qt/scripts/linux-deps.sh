@@ -25,7 +25,8 @@ $SUDO apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build pkg-config git file \
     libxkbcommon-dev \
     libglib2.0-dev libcairo2-dev libpango1.0-dev libpoppler-glib-dev libgdk-pixbuf-2.0-dev \
-    libxml2-dev libzip-dev zlib1g-dev libjpeg-dev
+    libxml2-dev libzip-dev zlib1g-dev libjpeg-dev \
+    libgmp-dev libmpfr-dev
 if [ "$download_qt" = 1 ]; then
     # Qt from qt.io brings its own libraries, but not what they link against on the system: OpenGL and EGL (also
     # their headers: Qt's CMake files look for them), fontconfig, D-Bus, CUPS (the print plugin), PulseAudio and
