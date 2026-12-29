@@ -26,14 +26,14 @@ Pane {
         spacing: 0
         IconButton {
             objectName: "navBack"
-            iconName: "xopp-navigate-back"
+            iconName: "xqt-arrow-left"
             tip: qsTr("Back to where you were") + win.keyNote("back")
             enabled: app.canGoBack
             onClicked: app.navigateBack()
         }
         IconButton {
             objectName: "navForward"
-            iconName: "xopp-navigate-forward"
+            iconName: "xqt-arrow-right"
             tip: qsTr("Forward") + win.keyNote("forward")
             enabled: app.canGoForward
             onClicked: app.navigateForward()

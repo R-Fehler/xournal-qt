@@ -22,10 +22,12 @@ Popup {
         return all.filter(h => words.every(w => h.title.toLowerCase().indexOf(w) >= 0))
     }
     parent: Overlay.overlay
-    width: Math.min(460, (over ? over.width : 480) - 16)
-    height: Math.min((over ? over.height : 600) - 24, 72 + Math.max(1, shown.length) * list.rowHeight)
-    x: over ? over.mapToItem(null, 0, 0).x + (over.width - width) / 2 : 0
-    y: over ? over.mapToItem(null, 0, 0).y + 12 : 0
+    // (in the window's middle, below its bars: where `over` begins when it opens)
+    property real topY: 0
+    width: Math.min(520, win.width - 32)
+    height: Math.min(win.height - topY - 24, 72 + Math.max(1, shown.length) * listView.rowHeight)
+    x: (win.width - width) / 2
+    y: topY + 12
     padding: 8
     focus: true
     background: Rectangle { color: "#ffffff"; border.color: "#d0d4d9"; radius: 6 }
@@ -55,6 +57,7 @@ Popup {
         const page = app.pageNumber - 1
         for (let i = 0; i < list.length; ++i) if (list[i].kind === "page" && list[i].page <= page) at = i
         returnTo = win.activeFocusItem
+        topY = over ? over.mapToItem(null, 0, 0).y : 0
         field.text = ""
         open()
         listView.currentIndex = at

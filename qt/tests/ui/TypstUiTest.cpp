@@ -912,6 +912,15 @@ TEST_F(TypstRealUiTest, goToAHeadingListsTheHeadingsOfAllFilesAndOpensTheOneItIs
     ASSERT_TRUE(until([&] { return findItem("headingsField", true) && findItem("headingsField")->hasActiveFocus(); }));
     QQuickItem* list = findItem("headingsList", true);
     EXPECT_EQ(list->property("count").toInt(), 3) << "Start, One, Deep down: of both files";
+    if (qEnvironmentVariableIsSet("XQT_HEADING_SHOT")) {
+        wait(300);
+        window->grabWindow().save(qEnvironmentVariable("XQT_HEADING_SHOT"));
+    }
+    // On the screen: room for its rows, below the window's bars, in its middle
+    ASSERT_TRUE(until([&] { return list->height() >= 3 * 30; })) << "rows shown: " << list->height();
+    const QRectF box(list->mapToScene(QPointF(0, 0)), QSizeF(list->width(), list->height()));
+    EXPECT_GE(box.top(), findItem("tabStrip")->height() + 40) << "below the bars, not over them";
+    EXPECT_NEAR(box.center().x(), window->width() / 2.0, 20) << "in the window's middle";
     type("deep");
     EXPECT_EQ(list->property("count").toInt(), 1);
     key(Qt::Key_Return);

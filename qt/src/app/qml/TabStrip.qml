@@ -45,7 +45,7 @@ Rectangle {
         // chevrons of the previous / next tab (qt/docs/features/navigation.md)
         IconButton {
             objectName: "historyBack"
-            iconName: "xopp-navigate-back"
+            iconName: "xqt-arrow-left"
             tip: qsTr("Back to where you were") + win.keyNote("back")
             enabled: app.canGoBack && !app.homeVisible
             implicitWidth: strip.target
@@ -57,7 +57,7 @@ Rectangle {
         }
         IconButton {
             objectName: "historyForward"
-            iconName: "xopp-navigate-forward"
+            iconName: "xqt-arrow-right"
             tip: qsTr("Forward") + win.keyNote("forward")
             enabled: app.canGoForward && !app.homeVisible
             implicitWidth: strip.target

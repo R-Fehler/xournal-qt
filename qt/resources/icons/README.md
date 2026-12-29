@@ -83,3 +83,6 @@ Typst's review (qt/docs/features/typst.md, "Review"): Lucide's `xqt-snowflake` (
 `xqt-check-circle` (`circle-check`: a review copy resolved).
 
 `xqt-comment` is Lucide's `message-square`: a comment on a mark (qt/docs/features/comments.md).
+
+`xqt-arrow-left` and `xqt-arrow-right` are Lucide's `arrow-left` / `arrow-right`: Back and Forward through the places
+visited (qt/docs/features/navigation.md), unlike the chevrons of the previous / next tab.
