@@ -478,6 +478,25 @@ TEST_F(TextPanelTest, codeOpensInTheEditorAfterEditAnyway) {
     EXPECT_NE(session().currentText().find("    # x = 1"), std::string::npos) << session().currentText();
 }
 
+TEST_F(TextPanelTest, theWindowsKeysWorkWhileTheTextHasTheFocus) {
+    ASSERT_NO_FATAL_FAILURE(open("a.md", "# One\n\nwords\n"));
+    for (const bool reads: {false, true}) {
+        window->setProperty("readOnly", reads);
+        controller->setTextSource(true);
+        ASSERT_TRUE(until([&] { return textArea() && textArea()->property("readOnly").toBool() == reads; }));
+        textArea()->forceActiveFocus();
+        // (one the text field has a meaning for, its own command, and those of the window)
+        key(Qt::Key_A, Qt::ControlModifier);
+        EXPECT_EQ(textArea()->property("selectedText").toString().size(), 13) << reads;
+        key(Qt::Key_F, Qt::ControlModifier);
+        EXPECT_TRUE(until([&] { return window->property("activeFocusItem").value<QQuickItem*>() != textArea(); })) << "the search, " << reads;
+        key(Qt::Key_Escape);
+        textArea()->forceActiveFocus();
+        key(Qt::Key_M, Qt::ControlModifier | Qt::ShiftModifier);
+        EXPECT_FALSE(controller->textSource()) << reads;
+    }
+}
+
 TEST_F(TextPanelTest, theOutlineGoesToAHeading) {
     const std::string text = "# One\n\nwords\n\n## Two\n\nwords\n\n## Twenty\n\nwords\n";
     ASSERT_NO_FATAL_FAILURE(open("a.md", text));

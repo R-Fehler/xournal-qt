@@ -4,6 +4,8 @@
 #include <cctype>
 #include <string>
 
+#include <QKeyEvent>
+
 #include "canvas/CanvasView.h"
 #include "editor/SourceCode.h"
 #include "session/DocumentSession.h"
@@ -39,6 +41,24 @@ size_t bytesTo(const QString& text, int position) { return static_cast<size_t>(t
 int positionAt(const std::string& text, size_t bytes) {
     return static_cast<int>(QString::fromUtf8(text.data(), static_cast<qsizetype>(std::min(bytes, text.size()))).size());
 }
+/// SourceControl::leaveKeysToWindow
+class ReadOnlyKeys final: public QObject {
+public:
+    explicit ReadOnlyKeys(QObject* field): QObject(field) { field->installEventFilter(this); }
+    bool eventFilter(QObject* field, QEvent* event) override {
+        if (event->type() != QEvent::ShortcutOverride || !field->property("readOnly").toBool()) {
+            return false;
+        }
+        const auto* key = static_cast<QKeyEvent*>(event);
+        QVariant takes = key->matches(QKeySequence::Copy) || key->matches(QKeySequence::SelectAll);
+        if (!takes.toBool()) {
+            QMetaObject::invokeMethod(field, "takesKey", Q_RETURN_ARG(QVariant, takes), Q_ARG(QVariant, key->key()),
+                                      Q_ARG(QVariant, static_cast<int>(key->modifiers())));
+        }
+        event->setAccepted(takes.toBool());
+        return true;
+    }
+};
 }  // namespace
 
 // --- one text ----------------------------------------------------------------------------------------------------------
@@ -230,6 +250,12 @@ void SourceControl::layPages() {
 void SourceControl::layPages(const DocumentSession& session) {
     if (TextSource* s = documents.of(&session)) {
         s->layPages();
+    }
+}
+
+void SourceControl::leaveKeysToWindow(QObject* textField) {
+    if (textField) {
+        new ReadOnlyKeys(textField);
     }
 }
 

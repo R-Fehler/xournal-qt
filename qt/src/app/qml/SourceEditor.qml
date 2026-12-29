@@ -502,6 +502,11 @@ FocusScope {
             }
 
             readonly property bool plainKeys: !readOnly
+            /// While it is only read: the keys that are the text's (besides copying and selecting all)
+            function takesKey(key, modifiers) {
+                return commandOf({ key: key, modifiers: modifiers }) !== "" || (editor.takesEscape && key === Qt.Key_Escape)
+            }
+            Component.onCompleted: app.sources.leaveKeysToWindow(area)
             /// The keys that are typing: they come here and not to the window's single keys (the handler below decides
             /// in place of the text field itself). Undo and redo are the window's (they may be set to other keys).
             function typing(event) {

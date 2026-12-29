@@ -97,6 +97,9 @@ public:
     void setBeside(bool on);
     /// The pages of the current text are as its text now (to be printed, exported, read).
     Q_INVOKABLE void layPages();
+    /// A text field that is only read keeps no keys from the window's shortcuts but copying, selecting all and those its
+    /// function takesKey(key, modifiers) says. (Qt 6.8 takes all of them then, and never asks Keys.onShortcutOverride.)
+    Q_INVOKABLE void leaveKeysToWindow(QObject* textField);
     void layPages(const DocumentSession& session);
 
 Q_SIGNALS:
