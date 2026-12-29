@@ -1,0 +1,87 @@
+# xournal-qt for iPad and iPhone, the first step (qt/docs/development/ios.md): do the C libraries of the app build for
+# iOS? For the device (arm64) and for the simulator of Qt 6.11 (x86_64). There is no app yet. Runs when asked, or for
+# pushes to qt/ios-build.
+name: xournal-qt iOS (libraries)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [qt/ios-build, 'ci/**']
+    paths:
+      - 'qt/vcpkg.json'
+      - 'qt/vcpkg/**'
+      - '.github/workflows/xqt-ios.yml'
+
+concurrency:
+  group: xqt-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  libraries:
+    name: C libraries (${{ matrix.triplet }})
+    runs-on: macos-15
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        triplet: [arm64-ios, x64-ios]
+    env:
+      VCPKG_ROOT: ${{ github.workspace }}/.ci/vcpkg
+      VCPKG_ARCHIVES: ${{ github.workspace }}/.ci/vcpkg-archives
+      VCPKG_DISABLE_METRICS: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build tools
+        run: |
+          brew install --quiet autoconf autoconf-archive automake libtool bison gperf
+          echo "$(brew --prefix)/opt/bison/bin" >> "$GITHUB_PATH"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: vcpkg at the manifest's baseline
+        run: |
+          set -euo pipefail
+          baseline="$(python3 -c "import json; print(json.load(open('qt/vcpkg.json'))['builtin-baseline'])")"
+          git clone -q https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT"
+          git -C "$VCPKG_ROOT" checkout -q "$baseline"
+          "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
+
+      - uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/.ci/vcpkg-archives
+          key: xqt-ios-vcpkg-${{ matrix.triplet }}-${{ github.run_id }}
+          restore-keys: xqt-ios-vcpkg-${{ matrix.triplet }}-
+
+      - name: C libraries
+        run: |
+          set -euo pipefail
+          mkdir -p "$VCPKG_ARCHIVES"
+          # (--keep-going: one run shows every library that does not build)
+          "$VCPKG_ROOT/vcpkg" install --x-manifest-root=qt --x-install-root="$PWD/.ci/installed" \
+            --overlay-triplets=qt/vcpkg/triplets --triplet=${{ matrix.triplet }} --host-triplet=arm64-osx-release \
+            --binarysource="clear;files,$VCPKG_ARCHIVES,readwrite" --clean-packages-after-build --keep-going
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: ${{ github.workspace }}/.ci/vcpkg-archives
+          key: xqt-ios-vcpkg-${{ matrix.triplet }}-${{ github.run_id }}
+
+      - name: What was built, and for which system
+        run: |
+          set -euo pipefail
+          lib=.ci/installed/${{ matrix.triplet }}/lib
+          ls -l "$lib"
+          for l in libglib-2.0 libcairo libpangocairo-1.0 libpoppler-glib libqpdf; do
+            test -f "$lib/$l.a"
+            echo "$l: $(lipo -archs "$lib/$l.a") $(otool -l "$lib/$l.a" | awk '/ (platform|minos) /{print $1, $2}' | sort | uniq -c | xargs)"
+          done
+
+      - name: Keep the logs of what failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vcpkg-logs-${{ matrix.triplet }}
+          path: .ci/vcpkg/buildtrees/*/*.log
+          if-no-files-found: ignore
