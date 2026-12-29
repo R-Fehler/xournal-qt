@@ -67,9 +67,9 @@ Rectangle {
             Layout.alignment: Qt.AlignVCenter
             onClicked: app.navigateForward()
         }
-        Rectangle {
+        Hairline {
             // (apart from the tabs)
-            Layout.preferredWidth: 1
+            Layout.preferredWidth: thickness
             Layout.preferredHeight: strip.target * 0.6
             Layout.leftMargin: 4
             Layout.rightMargin: 6
