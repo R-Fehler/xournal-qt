@@ -16,6 +16,8 @@ add_library(xqt-calc STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcIntegral.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcSession.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcSession.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcPro.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcPro.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/Calculator.h

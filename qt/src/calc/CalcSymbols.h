@@ -51,6 +51,8 @@ std::optional<Node> constantNode(std::string_view expr);
 /// ("F", "sigma", "F_max"). Not e, i and x, which are values above.
 std::optional<Node> letterNode(std::string_view name);
 std::string letterTex(std::string_view name);
+/// A function of the user's with its opening bracket: f( (in expressions xqtf()
+Node ownFunctionNode(const std::string& name);
 /// The Greek letters' names, small ones first (without pi)
 const std::vector<std::string>& greekLetters();
 /// The name of a Greek letter from its sign ("" for others): σ

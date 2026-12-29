@@ -1,5 +1,6 @@
 #include "CalcEngine.h"
 #include "CalcIntegral.h"
+#include "CalcReader.h"
 #include "CalcSymbols.h"
 
 #include <algorithm>
@@ -521,6 +522,8 @@ size_t bracketEnd(const std::string& s, size_t at) {
     return s.size();
 }
 
+bool mentions(const std::string& expression, const std::string& name);
+
 /// The same in radians: sin(A) as sin((A)*pi/180), asin(A) as (asin(A)*180/pi), for angles of which `half` is half a turn.
 /// Integrals are calculated so: libqalculate finds ∫ 1/(1+x²) by an arc tangent, which is no angle, but it would give it in
 /// degrees.
@@ -538,7 +541,8 @@ std::string inRadians(const std::string& s, const std::string& half) {
         if ((takes || gives) && end < s.size() && s[end] == '(') {
             const size_t close = bracketEnd(s, end);
             const std::string in = inRadians(s.substr(end, close - end), half);
-            out += takes ? word + "(" + in + "*pi/" + half + ")" : "(" + word + in + "*" + half + "/pi)";
+            const bool says = mentions(in, "deg") || mentions(in, "rad") || mentions(in, "gra");  // (its unit)
+            out += takes ? word + (says ? in : "(" + in + "*pi/" + half + ")") : "(" + word + in + "*" + half + "/pi)";
             i = close;
         } else {
             out += word;
@@ -709,6 +713,21 @@ struct Engine::Private {
         return mentions(expression, "uncertainty") || std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& name) { return mentions(expression, "xqt" + name); });
     }
 
+    /// The same by what the engine calls the letters
+    [[nodiscard]] bool usesUncertain(const std::string& expression) const {
+        return std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& u) { return mentions(expression, variables.at(u)->referenceName()); });
+    }
+    /// One to go on with on the keys: no unknowns in it, no x = 3
+    static bool isValue(const MathStructure& m) { return !m.containsUnknowns() && !m.isComparison() && !m.isLogicalOr() && !m.isLogicalAnd(); }
+    /// The result of the newest calculation, of the keys or of Pro (there also with unknowns)
+    void answer(const MathStructure& m, bool plusMinus) {
+        variables["PreAns"]->set(MathStructure(variables["Ans"]->get()));
+        variables["Ans"]->set(m);
+        noteUncertain("PreAns", uncertain.contains("Ans"));
+        noteUncertain("Ans", plusMinus);
+        hasAnswer = true;
+    }
+
     void noteUncertain(const std::string& name, bool is) {
         if (is) {
             uncertain.insert(name);
@@ -735,7 +754,7 @@ struct Engine::Private {
                 assigned.clear();
                 uncertain.clear();
                 own.clear();
-                hasProAnswer = false;
+                hasAnswer = false;
             }
             for (const auto& [name, expression]: job.restore) {
                 if (KnownVariable* v = variable(name); v && expression.size() < 2000) {
@@ -749,6 +768,7 @@ struct Engine::Private {
                     if (good) {
                         v->set(m);
                         assigned.insert(name);
+                        hasAnswer = hasAnswer || name == "Ans";
                         if (expression.find("+/-") != std::string::npos) {
                             uncertain.insert(name);
                         }
@@ -796,25 +816,54 @@ struct Engine::Private {
         return variables[name] = static_cast<KnownVariable*>(CALCULATOR->addVariable(v));
     }
 
-    /// The words xqtNAME as what the engine calls them (`solve`: xqtX as the unknown x).
-    std::string named(const std::string& in, bool solve) {
+    /// The words xqtNAME as what the engine calls them (`solve`: xqtX as the unknown x); xqtf(…) as its definition with the
+    /// values in it. `wrong`: what cannot be meant.
+    std::string named(const std::string& in, bool solve, std::string& wrong) {
         std::string out;
-        const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
-        for (size_t i = 0; i < in.size();) {
-            if (!letter(in[i])) {
+        for (size_t i = 0; i < in.size() && wrong.empty();) {
+            const size_t end = wordEnd(in, i);
+            if (end == i) {
                 out += in[i++];
                 continue;
             }
-            size_t end = i;
-            while (end < in.size() && letter(in[end])) {
-                ++end;
-            }
             const std::string word = in.substr(i, end - i);
+            i = end;
+            if (word.starts_with("xqt") && end < in.size() && in[end] == '(') {
+                const std::string name = word.substr(3);
+                const auto f = own.find(name);
+                if (f == own.end()) {
+                    wrong = "function:" + name;
+                    break;
+                }
+                i = bracketEnd(in, end);
+                const std::vector<std::string> values = valuesIn(in.substr(end + 1, i - end - 2), ".");
+                if (values.size() != f->second.parameters.size()) {
+                    wrong = "values:" + signature(name, f->second);
+                    break;
+                }
+                std::map<std::string, std::string> given;
+                for (size_t v = 0; v < values.size(); ++v) {
+                    given[f->second.parameters[v]] = named(values[v], solve, wrong);
+                }
+                if (wrong.empty()) {
+                    out += "(" + proExpression(f->second.body, f->second.decimal, wrong, {.values = &given, .of = &f->second, .depth = 1}) + ")";
+                }
+                continue;
+            }
             KnownVariable* v = word.starts_with("xqt") && !(solve && word == "xqtX") ? variable(word.substr(3)) : nullptr;
             out += v ? v->referenceName() : solve && word == "xqtX" ? "x" : word;
-            i = end;
         }
         return out;
+    }
+    /// Has a function of the user's: xqtf(
+    static bool callsOwn(const std::string& in) {
+        for (size_t at = 0; (at = in.find("xqt", at)) != std::string::npos;) {
+            at = wordEnd(in, at);
+            if (at < in.size() && in[at] == '(') {
+                return true;
+            }
+        }
+        return false;
     }
 
     static std::string messages() {
@@ -905,16 +954,30 @@ struct Engine::Private {
                                         r.angle == Angle::Radians ? ANGLE_UNIT_RADIANS :
                                                                     ANGLE_UNIT_GRADIANS;
         // (`x` is the variable of an equation as of an integral, not the memory X)
-        std::string expression = named(r.expression, r.solve);
+        const bool calls = callsOwn(r.expression);
+        std::string typed = r.expression;
+        if (r.angle != Angle::Radians && (calls || mentions(typed, "integrate"))) {
+            // (the user's functions are written in radians)
+            typed = inRadians(typed, r.angle == Angle::Degrees ? "180" : "200");
+            eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+        }
+        for (const char* answer: {"Ans", "PreAns"}) {
+            if (mentions(typed, std::string("xqt") + answer) && !isValue(variables[answer]->get())) {
+                out.error = "letters";
+                out.problem = Result::Problem::NoResult;
+                return out;
+            }
+        }
+        std::string expression = named(typed, r.solve, out.error);
+        if (!out.error.empty()) {
+            out.problem = out.error == "long" ? Result::Problem::Timeout : Result::Problem::NoResult;
+            return out;
+        }
         if (r.solve) {
             if (expression.find('=') == std::string::npos) {
                 expression += "=0";
             }
             expression = "solve(" + expression + ";x)";
-        }
-        if (r.angle != Angle::Radians && mentions(expression, "integrate")) {
-            expression = inRadians(expression, r.angle == Angle::Degrees ? "180" : "200");
-            eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
         }
         CALCULATOR->clearMessages();
         // Each integral has to have a value: two that have none could cancel out
@@ -960,7 +1023,7 @@ struct Engine::Private {
             CALCULATOR->stopControl();
             return !aborted;
         };
-        const bool plusMinus = isUncertain(r.expression);
+        const bool plusMinus = isUncertain(r.expression) || (calls && (expression.find("+/-") != std::string::npos || expression.find("±") != std::string::npos || usesUncertain(expression)));
         if (byNumbers || plusMinus || !within(exact)) {
             exact.setUndefined();  // (then only the decimal is shown)
         }
@@ -1037,7 +1100,11 @@ struct Engine::Private {
             PrintOptions plain = style.print;
             plain.decimalpoint_sign = r.decimal;
             for (size_t i = 0; i < (m.isVector() ? m.size() : 1); ++i) {
-                const std::string one = (m.isVector() ? m[i] : m).print(plain);
+                MathStructure part(m.isVector() ? m[i] : m);
+                if (part.isVector() && part.size() == 1) {  // (Pol, Rec)
+                    part = MathStructure(part[0]);
+                }
+                const std::string one = part.print(plain);
                 const std::string minus = replaced(one, "−", "-");
                 f.text += (i ? "; " : "") + (plusMinus ? minus : withoutZeros(minus));
             }
@@ -1112,10 +1179,7 @@ struct Engine::Private {
                 }
             }
             if (!r.onlyStore) {
-                variables["PreAns"]->set(MathStructure(variables["Ans"]->get()));
-                variables["Ans"]->set(kept);
-                noteUncertain("PreAns", uncertain.contains("Ans"));
-                noteUncertain("Ans", plusMinus);
+                answer(kept, plusMinus);
             }
             if (KnownVariable* v = r.store.empty() ? nullptr : variable(r.store)) {
                 v->set(kept);
@@ -1123,17 +1187,17 @@ struct Engine::Private {
                 noteUncertain(r.store, plusMinus);
             }
         }
+        looked = decimal;
         if (r.keep) {
-            out.memories = memories(style);
+            tellState(out, style);
         }
         return out;
     }
 
     // --- Pro: the engine's own syntax --------------------------------------------------------------------------------
 
-    MathStructure proAnswer;  ///< Pro's own `ans`: also with unknowns
-    bool hasProAnswer = false;
-    KnownVariable* proAns = nullptr;
+    bool hasAnswer = false;
+    MathStructure looked;  ///< what the keys' calculation gave last, as a decimal
 
     /// Functions that reach files or programs, or define things in the engine behind the calculator's back. (libqalculate is
     /// built without the first ones; here they are not even asked.)
@@ -1348,9 +1412,6 @@ struct Engine::Private {
         for (const auto& [n, v]: variables) {
             out.letters[v] = n;
         }
-        if (proAns) {
-            out.letters[proAns] = "Ans";
-        }
         for (const auto& [n, f]: ownDrawn) {
             out.functions[f] = n.substr(0, n.find('/'));
         }
@@ -1372,6 +1433,7 @@ struct Engine::Private {
     /// What there is now: every value and function
     void tellState(Result& out, Style style) {
         style.pro = false;
+        out.told = true;
         out.memories = memories(style);
         out.functions = own;
     }
@@ -1564,14 +1626,13 @@ struct Engine::Private {
                 } else if (word == "ans" || word == "Ans") {
                     if (in.uses) {
                         wrong = "ansInside";
-                    } else if (!hasProAnswer) {
+                    } else if (!hasAnswer) {
                         wrong = "ans";
                     } else {
-                        if (!proAns) {
-                            proAns = static_cast<KnownVariable*>(CALCULATOR->addVariable(new KnownVariable("", "xqtproans", proAnswer)));
-                        }
-                        out += "(" + proAns->referenceName() + ")";
+                        out += "(" + variables["Ans"]->referenceName() + ")";
                     }
+                } else if (word == "PreAns" && !in.uses) {
+                    out += "(" + variables["PreAns"]->referenceName() + ")";
                 } else if (assigned.contains(word)) {
                     if (in.uses) {
                         in.uses->insert(word);
@@ -1703,7 +1764,7 @@ struct Engine::Private {
             return fail(wrong == "long" ? Result::Problem::Timeout : Result::Problem::NoResult, wrong);
         }
         const bool plusMinus = isUncertain(expression) || expression.find("±") != std::string::npos || expression.find("+/-") != std::string::npos ||
-                               std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& u) { return mentions(expression, variable(u)->referenceName()); });
+                               usesUncertain(expression);
         EvaluationOptions eval;
         eval.parse_options.unknowns_enabled = true;
         eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
@@ -1852,19 +1913,69 @@ struct Engine::Private {
             return fail(Result::Problem::Timeout, {});
         }
         out.ok = true;
-        proAnswer = plusMinus || byNumbers ? decimal : exact;
-        hasProAnswer = true;
-        if (proAns) {
-            proAns->set(proAnswer);
+        if (base == 10 && !factors) {
+            asOnKeys(r, decimal, unknown, out);  // (while Ans is what it was)
         }
+        const MathStructure result = plusMinus || byNumbers ? decimal : exact;
+        answer(result, plusMinus);
         if (KnownVariable* v = name.empty() ? nullptr : variable(name)) {
-            v->set(proAnswer);
+            v->set(result);
             assigned.insert(name);
             noteUncertain(name, plusMinus);
             own.erase(name);  // (one name, one meaning)
-            tellState(out, style);
         }
+        tellState(out, style);
         return out;
+    }
+
+    /// A line of Pro as a formula of the keys: only when they understand all of it and come to the same result.
+    void asOnKeys(const Request& r, const MathStructure& result, bool unknown, Result& out) {
+        std::set<std::string> functions;
+        for (const auto& [name, f]: own) {
+            functions.insert(name);
+        }
+        const auto look = [&](const std::string& expression, bool solve, Angle angle) {
+            Request k;
+            k.expression = expression;
+            k.angle = angle;
+            k.decimal = r.decimal;
+            k.keep = false;
+            k.solve = solve;
+            return calculate(k).ok;
+        };
+        const Reading reading = readFormulas(replaced(r.expression, ":=", "="), Known([&](const std::string& unit) {
+            return CALCULATOR->getActiveUnit(unit) != nullptr;
+        }, functions));
+        if (!reading.issues.empty() || reading.formulas.size() != 1) {
+            return;
+        }
+        const Formula& f = reading.formulas.front();
+        const Angle angle = reading.degreesInAngle ? Angle::Degrees : Angle::Radians;
+        const std::vector<std::string> letters = f.letters();
+        const bool open = std::any_of(letters.begin(), letters.end(), [&](const std::string& l) { return l != "M" && !assigned.contains(l); });
+        bool same = false;
+        if (f.equation()) {
+            same = look(f.expression(), true, angle);
+        } else if (unknown || open) {
+            same = unknown && open;  // (x + 1: the keys ask for x)
+        } else if (look(f.expression(), false, angle)) {
+            EvaluationOptions eval;
+            eval.approximation = APPROXIMATION_APPROXIMATE;
+            CALCULATOR->startControl(LOOK_LIMIT_MS);
+            MathStructure difference(looked);
+            difference.calculateSubtract(result, eval);
+            MathStructure part(difference);
+            if (!result.isZero()) {
+                part.calculateDivide(result, eval);
+            }
+            same = !CALCULATOR->aborted() && (difference.isZero() || (part.isNumber() && std::abs(part.number().floatValue()) < 1e-9));
+            CALCULATOR->stopControl();
+        }
+        CALCULATOR->clearMessages();
+        if (same) {
+            out.keys = f;
+            out.keysInDegrees = reading.degreesInAngle;
+        }
     }
 
     /// What the memories hold: expressions that give it back, and TeX.
@@ -1877,7 +1988,7 @@ struct Engine::Private {
         all.use_unit_prefixes = false;
         std::map<std::string, Memory> out;
         for (const auto& [name, v]: variables) {
-            if (name != "Ans" && name != "PreAns" && !assigned.contains(name)) {
+            if (name == "Ans" || name == "PreAns" ? !hasAnswer : !assigned.contains(name)) {
                 continue;
             }
             const bool plusMinus = uncertain.contains(name);

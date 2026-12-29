@@ -13,8 +13,11 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
+
+#include "CalcFormula.h"
 
 namespace xqt::calc {
 
@@ -71,9 +74,11 @@ struct Result {
     Form factors;  ///< 2² × 3 (a whole number from 2)
     Form understood;  ///< what was calculated (Pro)
     bool statement = false;  ///< the result says something by itself: x = 3 (Pro)
-    /// Every memory with a value after this calculation (Ans, PreAns, A…; not filled for a look)
-    std::map<std::string, Memory> memories;
-    std::map<std::string, OwnFunction> functions;  ///< …and every function of the user's (filled when `memories` is, by Pro)
+    std::optional<Formula> keys;  ///< a line of Pro as a formula of the keys, when it is one and gives the same there
+    bool keysInDegrees = false;   ///< …with its angles in degrees (else in radians)
+    bool told = false;            ///< the two below are filled (not for a look)
+    std::map<std::string, Memory> memories;        ///< every one with a value after this calculation: Ans, PreAns, A…
+    std::map<std::string, OwnFunction> functions;  ///< …and every function of the user's
 };
 
 /// A function, constant or unit of the engine, for the lists and suggestions of Pro.

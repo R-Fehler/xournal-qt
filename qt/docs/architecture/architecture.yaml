@@ -586,12 +586,15 @@ blocks:
       - name: Engine
         path: qt/src/calc/CalcEngine.h
         what: libqalculate, one thread, a time limit; integrals to infinity it cannot do by Boost.Math
+      - name: Session
+        path: qt/src/calc/CalcSession.h
+        what: "values, functions, Ans and the calculations done: one for the keys and Pro"
       - name: ProLine
         path: qt/src/calc/CalcPro.h
-        what: "the line of the engine's own language: results, suggestions, the list of functions"
+        what: "the line of the engine's own language: suggestions, the list of functions"
       - name: Calculator
         path: qt/src/calc/Calculator.h
-        what: the keys and what SHIFT makes of them, the history (app.calculator)
+        what: the keys and what SHIFT makes of them (app.calculator)
     docs: [qt/src/calc/README.md, qt/docs/features/calculator.md]
   - id: editor
     name: editor

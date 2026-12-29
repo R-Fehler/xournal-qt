@@ -22,6 +22,7 @@
 #include "CalcEngine.h"
 #include "CalcPro.h"
 #include "CalcFormula.h"
+#include "CalcSession.h"
 
 namespace xqt::calc {
 
@@ -44,7 +45,7 @@ class Calculator: public QObject {
     /// "DEG", "RAD", "GRA"
     Q_PROPERTY(QString angle READ angleName NOTIFY changed)
     Q_PROPERTY(bool engineering READ engineering NOTIFY changed)
-    /// The calculations before, the oldest first: {formula, result} (TeX; the result with its "=")
+    /// The calculations before, of the keys and of Pro, the oldest first: {formula, result} (TeX; the result with its sign)
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     /// The one of them whose result is the one shown (-1: none)
     Q_PROPERTY(int current READ current NOTIFY changed)
@@ -69,7 +70,7 @@ public:
     /// {title, entries: [{tex, name, action}]} of the lists of units and constants
     Q_INVOKABLE static QVariantList units();
     Q_INVOKABLE static QVariantList constants();
-    Q_INVOKABLE static QVariantList letters();
+    Q_INVOKABLE QVariantList letters() const;
 
     /// A key was pressed (`shifted`: held, for what SHIFT makes of it).
     Q_INVOKABLE void press(const QString& key, bool shifted = false);
@@ -110,7 +111,7 @@ public:
     QString angleName() const;
     bool engineering() const { return inThousands; }
     QVariantList history() const;
-    int current() const { return answered && currentKept ? static_cast<int>(past.size()) - 1 : -1; }
+    int current() const;
     QString asking() const;
     QString askedValue() const;
     QString askedFor() const;
@@ -120,8 +121,6 @@ public:
 
     /// The decimal sign shown ("." or ","; the language's by default)
     void setDecimal(const QString& sign);
-
-    static constexpr int MAX_HISTORY = 100;
 
 Q_SIGNALS:
     void changed();
@@ -135,15 +134,6 @@ Q_SIGNALS:
 private:
     /// How a result is shown
     enum class As { Exact, Decimal, Mixed, Degrees, Factors };
-    /// A calculation of the history
-    struct Entry {
-        Formula formula;
-        QString tex;  ///< as shown
-        QString latex, typst, qalculate;  ///< to paste
-        QString latexValues, typstValues;  ///< with its letters' values ("": there are none)
-        Form result;
-        bool solved = false;
-    };
     void calculate(bool solve = false, const std::string& store = {}, int addToMemory = 0, As as = As::Exact);
     void ask(Request request, std::function<void(const Result&)> then);
     const Form& formOf(As as) const;
@@ -158,8 +148,12 @@ private:
     bool typeLetter(const QString& text);
     void askNext(bool store);
     void stopAsking();
-    Entry entryOf(const Formula& formula, bool solved) const;
-    void save() const;
+    Past entryOf(const Formula& formula, bool solved) const;
+    /// Pro calculated something: the result shown is no longer the last one
+    void calculatedElsewhere();
+    /// Its calculations the keys show (not those of Pro that failed)
+    std::vector<const Past*> seen() const;
+    const std::map<std::string, Memory>& memories() const { return session->memories(); }
     void lookAhead();
     void edited();
     /// Before something is typed behind a result: a new formula, going on with Ans when it needs a value before it
@@ -171,15 +165,13 @@ private:
     bool answered = false;  ///< `shown` is the result of `entered` (=), not a look at it
     As as = As::Exact;
     bool solved = false;       ///< `shown` are solutions for x
-    bool currentKept = false;  ///< …and the last of the history is it
+    quint64 kept = 0;          ///< …and this one of the history is it (0: none)
+    bool goesOn = false;       ///< the last result is of Pro: an operator typed first goes on with it
     bool inThousands = false;
-    Angle angle = Angle::Degrees;
     QString pending;
     QString wrong;
     QString decimalSign;
-    std::vector<Entry> past;
-    std::map<std::string, Memory> memories;  ///< what they hold now
-    std::map<std::string, Memory> before;    ///< …and before the result shown (what its Ans stood for)
+    std::map<std::string, Memory> before;    ///< what the letters held before the result shown (what its Ans stood for)
     std::vector<std::string> toAsk;
     std::deque<Formula> queue;      ///< pasted, still to be calculated
     std::set<std::string> settled;  ///< letters asked for or calculated since the paste
@@ -187,10 +179,9 @@ private:
     bool below = false;             ///< what is typed goes below the letter before (after _)
     QString said;
     Formula calcFormula;  ///< CALC's formula, while its values are asked for
-    QString file;
-    ProLine* pro = nullptr;  ///< (a child)
+    Session* session = nullptr;  ///< (a child)
+    ProLine* pro = nullptr;      ///< (a child)
     quint64 asked = 0;  ///< the newest calculation asked for: an older one's answer is not shown
-    quint64 cleared = 0;  ///< what was asked for up to here no longer counts for the memories
 };
 
 }  // namespace xqt::calc

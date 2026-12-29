@@ -437,7 +437,10 @@ set(XQT_QML_FILES
     src/app/qml/CalculatorPanel.qml
     src/app/qml/CalculatorCopyMenu.qml
     src/app/qml/CalculatorPro.qml
+    src/app/qml/CalculatorDefined.qml
     src/app/qml/CalculatorKey.qml
+    src/app/qml/CalculatorScrollBar.qml
+    src/app/qml/CalculatorState.qml
     src/app/qml/OutlineList.qml
     src/app/qml/AnnotationList.qml
     src/app/qml/HistoryPanel.qml

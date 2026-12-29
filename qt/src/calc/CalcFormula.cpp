@@ -1,6 +1,7 @@
 #include "CalcFormula.h"
 
 #include <algorithm>
+#include <map>
 #include <set>
 #include <cctype>
 #include <charconv>
@@ -831,6 +832,11 @@ std::string Formula::qalculate(const Values& values) const {
             }
             const std::string word = in.substr(i, end - i);
             const auto v = values.find(word);
+            if (word.starts_with("xqt") && end < in.size() && in[end] == '(') {
+                out += word.substr(3);  // (a function of the user's)
+                i = end;
+                continue;
+            }
             // (a letter without a value: "F" is an unknown there too, and not a farad)
             out += v != values.end() ? "(" + v->second + ")" : word.starts_with("xqt") && word != "xqtX" ? "\"" + word.substr(3) + "\"" : word;
             i = end;
@@ -875,12 +881,97 @@ std::vector<std::string> Formula::letters() const {
             ++end;
         }
         const std::string name = in.substr(at + 3, end - at - 3);
-        if (name != "Ans" && name != "PreAns" && std::find(out.begin(), out.end(), name) == out.end()) {
+        if (name != "Ans" && name != "PreAns" && (end == in.size() || in[end] != '(') && std::find(out.begin(), out.end(), name) == out.end()) {
             out.push_back(name);
         }
         at = end;
     }
     return out;
+}
+
+namespace {
+bool ofWord(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
+/// The bracket that closes the one at `at`
+size_t bracketEnd(const std::string& s, size_t at) {
+    int depth = 0;
+    for (; at < s.size(); ++at) {
+        depth += s[at] == '(' || s[at] == '[' ? 1 : s[at] == ')' || s[at] == ']' ? -1 : 0;
+        if (depth == 0) {
+            return at;
+        }
+    }
+    return s.size();
+}
+bool oneWord(const std::string& s) {
+    return !s.empty() && std::all_of(s.begin(), s.end(), [](char c) { return ofWord(c) || c == '.'; });
+}
+/// Without brackets around all of it
+std::string bare(std::string s) {
+    while (s.size() > 1 && s[0] == '(' && bracketEnd(s, 0) == s.size() - 1) {
+        s = s.substr(1, s.size() - 2);
+    }
+    return s;
+}
+std::string forPro(const std::string& in, const std::string& angle, const std::set<std::string>& letters, bool solved) {
+    // (units that a letter with a value would hide)
+    static const std::map<std::string, std::string> LONG{{"m", "meter"}, {"g", "gram"}, {"s", "second"}, {"h", "hour"}, {"N", "newton"}, {"J", "joule"},
+                                                         {"W", "watt"}, {"V", "volt"}, {"A", "ampere"}, {"H", "henry"}, {"T", "tesla"}, {"C", "coulomb"},
+                                                         {"K", "kelvin"}, {"L", "liter"}};
+    std::string out;
+    for (size_t i = 0; i < in.size();) {
+        if (ofWord(in[i])) {
+            size_t end = i;
+            while (end < in.size() && ofWord(in[end])) {
+                ++end;
+            }
+            std::string word = in.substr(i, end - i);
+            i = end;
+            const bool takes = word == "sin" || word == "cos" || word == "tan";
+            const bool gives = word == "asin" || word == "acos" || word == "atan" || word == "atan2";
+            if (!angle.empty() && (takes || gives) && i < in.size() && in[i] == '(') {
+                const size_t close = bracketEnd(in, i);
+                const std::string inside = bare(forPro(in.substr(i + 1, close - i - 1), angle, letters, solved));
+                out += takes ? word + "(" + (oneWord(inside) ? inside : "(" + inside + ")") + " " + angle + ")" :
+                               "(" + word + "(" + inside + ")*" + (angle == "deg" ? "180" : "200") + "/pi)";
+                i = std::min(close + 1, in.size());
+                continue;
+            }
+            if (word.starts_with("xqt")) {
+                word = solved && word == "xqtX" ? "x" : word.substr(3);
+            } else if (const auto name = LONG.find(word); name != LONG.end() && letters.contains(word)) {
+                word = name->second;
+            }
+            out += word;
+            continue;
+        }
+        if (in[i] == '(') {
+            const bool call = i > 0 && ofWord(in[i - 1]);
+            const size_t close = bracketEnd(in, i);
+            const std::string inside = bare(forPro(in.substr(i + 1, close - i - 1), angle, letters, solved));
+            out += oneWord(inside) && !call ? inside : "(" + inside + ")";
+            i = std::min(close + 1, in.size());
+            continue;
+        }
+        out += in[i++];
+    }
+    return out;
+}
+}  // namespace
+
+std::string Formula::pro(const std::string& angle, const std::set<std::string>& letters, bool solved) const {
+    const std::string out = bare(forPro(plusMinusSigns(expression()), angle, letters, solved));
+    const std::string to = target();
+    return solved && !equation() ? out + "=0" : to.empty() || solved ? out : to + " := " + out;
+}
+
+bool Formula::hasAngles() const {
+    const std::string in = expression();
+    for (const char* name: {"sin(", "cos(", "tan(", "atan2("}) {
+        if (in.find(name) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
 }
 
 bool Formula::equation() const {
@@ -1019,7 +1110,7 @@ bool rowBroken(const Row& row) {
     std::vector<bool> several;
     for (const Node& n: row) {
         if (isSymbol(n, Role::Open)) {
-            several.push_back(n.expr == "pol(" || n.expr == "rec(" || n.expr == "gcd(" || n.expr == "lcm(" || n.expr == "perm(" || n.expr == "comb(");
+            several.push_back(n.expr == "pol(" || n.expr == "rec(" || n.expr == "gcd(" || n.expr == "lcm(" || n.expr == "perm(" || n.expr == "comb(" || n.expr.starts_with("xqt"));
         } else if (isSymbol(n, Role::Close) && !several.empty()) {
             several.pop_back();
         } else if (isSymbol(n, Role::Separator) && (several.empty() || !several.back())) {

@@ -12,7 +12,6 @@ namespace xqt::calc {
 namespace {
 
 using Problem = Reading::Problem;
-using KnowsUnit = std::function<bool(const std::string&)>;
 struct Failure {
     Problem problem;
     std::string what;
@@ -87,7 +86,7 @@ std::string functionName(std::string_view n) {
 /// What LaTeX and the others share: the text, and pieces put together to a row.
 class Reader {
 public:
-    Reader(std::string text, const KnowsUnit& knows): s(std::move(text)), knows(knows) {}
+    Reader(std::string text, const Known& knows): s(std::move(text)), knows(knows) {}
     virtual ~Reader() = default;
 
     /// All of the text
@@ -105,7 +104,7 @@ public:
 protected:
     std::string s;
     size_t p = 0;
-    const KnowsUnit& knows;
+    const Known& knows;
     int depth = 0;
     int integrals = 0;
 
@@ -346,6 +345,9 @@ protected:
         return stripped(std::move(body));
     }
     void letter(Row& out, const std::string& name) {
+        if (ownCall(out, name)) {
+            return;
+        }
         if (const auto v = valueNode(name); v && name.size() == 1) {
             out.push_back(*v);
         } else if (const auto l = letterNode(name)) {
@@ -394,7 +396,7 @@ protected:
             }
         }
         std::optional<Node> u = unitNode(t);
-        if (!u && !t.empty() && std::none_of(t.begin(), t.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80 && !latin(c); }) && knows(t)) {
+        if (!u && !t.empty() && std::none_of(t.begin(), t.end(), [](char c) { return static_cast<unsigned char>(c) < 0x80 && !latin(c); }) && knows.unit && knows.unit(t)) {
             u = otherUnitNode(t);
         }
         if (!u) {
@@ -483,6 +485,33 @@ protected:
     }
     /// What stands below a letter: "_max" ("": nothing)
     virtual std::string below() = 0;
+    /// ( … ; … ) of a function of the user's: each value
+    virtual std::vector<Row> valuesOfCall() = 0;
+    /// A call of a function of the user's, its name read already; false: it is none
+    bool ownCall(Row& out, const std::string& name) {
+        if (!knows.functions.contains(name)) {
+            return false;
+        }
+        const size_t behind = p;
+        skip();
+        if (peek() != '(') {
+            p = behind;
+            return false;
+        }
+        std::vector<Row> values = valuesOfCall();
+        if (std::any_of(values.begin(), values.end(), [](const Row& r) { return r.empty(); })) {
+            fail(Problem::Incomplete, name + "(");
+        }
+        out.push_back(ownFunctionNode(name));
+        for (size_t i = 0; i < values.size(); ++i) {
+            if (i > 0) {
+                out.push_back(symbol(Role::Separator, ";\\,", ";"));
+            }
+            append(out, std::move(values[i]));
+        }
+        out.push_back(closing());
+        return true;
+    }
 };
 
 // --- LaTeX -----------------------------------------------------------------------------------------------------------------
@@ -643,12 +672,12 @@ private:
         }
         return "_" + t;
     }
-    Row brackets(bool two = false) {
+    Row brackets(bool two = false, bool more = false) {
         ++p;
         const bool before = std::exchange(pair, two);
         const int outside = std::exchange(bars, 0);
         Row r = row();
-        if (two && (peek() == ',' || peek() == ';')) {
+        for (bool next = two; next && (peek() == ',' || peek() == ';'); next = more) {
             ++p;
             r.push_back(symbol(Role::Separator, ";\\,", ";"));
             append(r, row());
@@ -660,6 +689,17 @@ private:
         }
         ++p;
         return r;
+    }
+    std::vector<Row> valuesOfCall() override {
+        std::vector<Row> values(1);
+        for (Node& n: brackets(true, true)) {
+            if (is(n, Role::Separator)) {
+                values.emplace_back();
+            } else {
+                values.back().push_back(std::move(n));
+            }
+        }
+        return values;
     }
     void function(Row& out, std::string name) {
         std::optional<Row> power;
@@ -817,6 +857,9 @@ private:
         t = replacedAll(replacedAll(replacedAll(std::move(t), "\\mu", "µ"), "\\Omega", "Ω"), "^{\\circ}", "°");
         t = replacedAll(replacedAll(replacedAll(std::move(t), "^\\circ", "°"), "\\#", "#"), "\\cdot", "·");
         t = trimmed(without(without(std::move(t), "\\,"), "\\ "));
+        if (ownCall(out, replacedAll(t, "\\_", "_"))) {
+            return;
+        }
         if (const std::string f = functionName(t); !f.empty()) {
             function(out, f);
         } else if (t == "Ans" || t == "PreAns" || t == "e" || t == "i") {
@@ -977,11 +1020,12 @@ private:
 
 class WordReader: public Reader {
 public:
-    WordReader(std::string text, const KnowsUnit& knows, bool typst): Reader(std::move(text), knows), typst(typst) {}
+    WordReader(std::string text, const Known& knows, bool typst): Reader(std::move(text), knows), typst(typst) {}
 
 private:
     bool typst;
     int commaSeparates = 0;
+    int angles = 0;  ///< within sin( )
     int calls = 0;
     int bars = 0;
 
@@ -1095,6 +1139,7 @@ private:
         }
         return all;
     }
+    std::vector<Row> valuesOfCall() override { return arguments(); }
     /// ( … ), without the brackets, or one piece
     Row group() {
         skip();
@@ -1131,7 +1176,10 @@ private:
         }
         std::vector<Row> in;
         if (peek() == '(') {
+            const bool angle = name == "sin" || name == "cos" || name == "tan";
+            angles += angle ? 1 : 0;
             in = arguments();
+            angles -= angle ? 1 : 0;
         } else {
             Row a;
             for (skip(); p < s.size() && !atEnd() && (a.empty() || std::string_view("+-=*/(").find(peek()) == std::string_view::npos); skip()) {
@@ -1225,6 +1273,9 @@ private:
             return;
         }
         p = end + 1;
+        if (ownCall(out, t)) {
+            return;
+        }
         if (t == "Ans" || t == "PreAns" || t == "e" || t == "i") {
             out.push_back(*valueNode(t));
         } else if (t == "Ran#") {
@@ -1368,9 +1419,22 @@ private:
                 return;
             }
         }
+        size_t end = p;
+        while (end < s.size() && (latin(s[end]) || s[end] == '_' || (end > p && digit(s[end])))) {
+            ++end;
+        }
+        const size_t from = std::exchange(p, end);
+        if (ownCall(out, s.substr(from, end - from))) {
+            return;
+        }
+        p = from;
         const std::string w = word();
         const size_t start = p;
         p += w.size();
+        if (!typst && w == "deg" && angles > 0 && !out.empty() && is(out.back(), Role::Digit)) {
+            degrees(out);
+            return;
+        }
         const auto arg = [&](size_t n) { return arguments(n, w); };
         if (w == "frac") {
             const size_t end = s.find(')', p);
@@ -1460,8 +1524,8 @@ private:
             out.push_back(operatorNode("to"));
         } else if (typst && (w == "mat" || w == "vec" || w == "lim")) {
             fail(Problem::Unsupported, w);
-        } else if (!typst && (w == "Ans" || w == "PreAns")) {
-            out.push_back(*valueNode(w));
+        } else if (!typst && (w == "Ans" || w == "ans" || w == "PreAns")) {
+            out.push_back(*valueNode(w == "ans" ? "Ans" : w));
         } else if (Row u; !typst && peek() != '_' && w != "x" && unitHere(out, w) && unit(u, w)) {
             append(out, std::move(u));
         } else if (letterNode(w + "_1") || w.size() == 1) {
@@ -1597,7 +1661,7 @@ std::vector<std::string> linesOf(std::string text, Kind kind) {
     return lines;
 }
 
-Row read(const std::string& text, Kind kind, const KnowsUnit& knows) {
+Row read(const std::string& text, Kind kind, const Known& knows) {
     if (kind == Kind::Latex) {
         return LatexReader(text, knows).all();
     }
@@ -1615,7 +1679,7 @@ bool containsX(const Row& r) {
 std::string textOf(const Row& r) { return Formula(r).tex({}); }
 
 /// One line; nothing: it only goes on with the one before (&= …), or names a letter
-std::optional<Formula> formulaOf(const std::string& line, Kind kind, const KnowsUnit& knows, bool& loneLetter) {
+std::optional<Formula> formulaOf(const std::string& line, Kind kind, const Known& knows, bool& loneLetter) {
     std::vector<Side> sides = sidesOf(line, kind);
     if (sides[0].text.empty()) {
         return std::nullopt;
@@ -1689,7 +1753,7 @@ void lookIntoAngles(const Row& r, Reading& out) {
 
 }  // namespace
 
-Reading readFormulas(std::string_view input, const KnowsUnit& knows) {
+Reading readFormulas(std::string_view input, const Known& knows) {
     Reading out;
     if (input.size() > 50000) {
         out.issues.push_back({Problem::TooLong, ""});

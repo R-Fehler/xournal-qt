@@ -119,6 +119,12 @@ std::optional<Node> unitNode(std::string_view name) {
     return std::nullopt;
 }
 
+Node ownFunctionNode(const std::string& name) {
+    const auto letter = letterNode(name);
+    return symbol(Role::Open, (letter ? letter->tex : "\\mathrm{" + replacedAll(name, "_", "\\_") + "}") + "(", "xqt" + name + "(",
+                  (letter ? letter->typst.empty() ? letter->tex : letter->typst : "\"" + name + "\"") + " (");
+}
+
 Node otherUnitNode(const std::string& name) { return symbol(Role::Unit, "\\mathrm{" + name + "}", name, "\"" + name + "\""); }
 
 const std::vector<Constant>& constants() {

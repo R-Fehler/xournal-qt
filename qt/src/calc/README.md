@@ -9,8 +9,9 @@ Target `xqt-calc` (`qt/cmake/XqtCalc.cmake`; not there without GMP, MPFR and lib
 | `readFormulas` | what is pasted: LaTeX, Typst, Qalculate or plain text to `Formula`s, with the pieces it did not understand |
 | `integrateToInfinity` | integrals to ∞ by numbers, with Boost.Math (`qt/3rdparty/boost-math`) |
 | `Engine` | libqalculate behind a plain interface: one thread, a time limit, exact and decimal results as TeX and text |
-| `ProLine` | the line of the engine's own language: results, suggestions, the functions |
-| `Calculator` | the keys, SHIFT / ALPHA / STO / RCL, the units and constants, CALC, the history and what is copied of it, the file it is kept in: `app.calculator` |
+| `Session` | what both ways in share: the values, the functions, the calculations done, the file they are kept in |
+| `ProLine` | the line of the engine's own language: suggestions, the lists of names |
+| `Calculator` | the keys, SHIFT / ALPHA / STO / RCL, the units and constants, CALC, what is copied and pasted: `app.calculator` |
 
 **May depend on**: Qt Gui (the clipboard) and libqalculate (`Engine` only). Not on the session, the canvas or the app.
 

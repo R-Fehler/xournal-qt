@@ -3,8 +3,11 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <cmath>
+
 #include <QElapsedTimer>
 #include <QFile>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QTest>
 #include <gtest/gtest.h>
@@ -322,4 +325,196 @@ TEST_F(CalcProTest, keptOverARestart) {
     line->enter("f(3)");
     ASSERT_TRUE(QTest::qWaitFor([&] { return !line->busy(); }, 8000));
     EXPECT_EQ(line->written(3, "result"), "7");
+}
+
+// --- One session: the keys and Pro -------------------------------------------------------------------------------------------
+
+namespace {
+/// The keys and Pro of one calculator
+class CalcSessionTest: public CalcProTest {
+protected:
+    std::string keys(const QString& text) {
+        c.act("clear");
+        c.act("clear");
+        c.paste(text);
+        EXPECT_TRUE(c.note().isEmpty() || c.note().startsWith("Its angles")) << text.toStdString() << c.note().toStdString();
+        for (int i = 0; i < 9; ++i) {
+            c.act("equals");  // (its letters keep their values)
+            QTest::qWaitFor([&] { return c.place() < 0 || !c.problem().isEmpty(); }, c.asking().isEmpty() ? 8000 : 30);
+            if (c.asking().isEmpty()) {
+                break;
+            }
+        }
+        return QTest::qWaitFor([&] { return c.place() < 0 || !c.problem().isEmpty(); }, 8000) && c.problem().isEmpty() ? c.resultText().toStdString() :
+                                                                                                                        "! " + c.problem().toStdString();
+    }
+    std::string again(int index) {
+        c.recall(index);
+        c.act("equals");
+        return QTest::qWaitFor([&] { return c.place() < 0 || !c.problem().isEmpty(); }, 8000) && c.problem().isEmpty() ? c.resultText().toStdString() :
+                                                                                                                        "! " + c.problem().toStdString();
+    }
+    QString lastInput() { return p->entries().last().toMap()["input"].toString(); }
+};
+}  // namespace
+
+TEST_F(CalcSessionTest, oneHistoryOneAnswer) {
+    EXPECT_EQ(keys("6*7"), "42");
+    EXPECT_EQ(of("ans + 1"), "= 43") << "Pro goes on with the keys";
+    EXPECT_TRUE(c.empty()) << "what the keys showed is not the last result any more";
+    c.act("op:+");
+    c.act("digit:2");
+    c.act("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.resultText(), "45") << "and the keys with Pro";
+    EXPECT_EQ(of("PreAns"), "= 43");
+    EXPECT_EQ(c.history().size(), 4);
+    EXPECT_EQ(p->entries().size(), 4);
+    enter("foo(3)");
+    EXPECT_EQ(p->entries().size(), 5);
+    EXPECT_EQ(c.history().size(), 4) << "what failed is only in Pro";
+    c.forget({0});
+    EXPECT_EQ(p->entries().size(), 4);
+    p->clear();
+    EXPECT_TRUE(c.history().isEmpty());
+    p->undoClear();
+    EXPECT_EQ(c.history().size(), 3);
+}
+
+TEST_F(CalcSessionTest, anAnswerWithUnknownsIsNoneForTheKeys) {
+    EXPECT_EQ(of("x + x"), "= 2x");
+    EXPECT_EQ(of("ans + 1"), "= 2x + 1");
+    c.act("var:Ans");
+    c.act("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !c.problem().isEmpty(); }, 8000));
+    EXPECT_TRUE(c.problem().contains("unknowns")) << c.problem().toStdString();
+}
+
+/// Every calculation of the keys, tapped in Pro, gives the same there.
+TEST_F(CalcSessionTest, theKeysLinesMeanTheSameInPro) {
+    ASSERT_EQ(keys("F = 12"), "12");
+    ASSERT_EQ(keys("A = 3"), "3");
+    ASSERT_EQ(c.property("angle").toString(), "DEG");
+    for (const char* angle: {"DEG", "RAD", "GRA"}) {
+        const auto number = [](const QString& s) {
+            const QString n = QString(s).remove(u'[').section(QRegularExpression("[ ;]"), 0, 0);
+            return n.section(u'/', 0, 0).toDouble() / (n.contains(u'/') ? n.section(u'/', 1, 1).toDouble() : 1);
+        };
+        while (c.property("angle").toString() != angle) {
+            c.act("angle");
+        }
+        for (const char* text: {"sin(30)", "sin(F+1)*2", "asin(0.5)", "cos(asin(0.6))", "tan(pi/5)", "F/A", "sqrt(2)/3+F^2", "5 A * 2 V", "integrate(sin(x);0;2;x)", "20%*50", "5!",
+                                 "Pol(3;4)", "7 kN / (20 mm^2)", "2.5E3", "nCr(5;2)", "5+/-0.2", "log(8)", "Ans*2"}) {
+            keys(text);
+            if (c.property("result").toString().contains("frac") || c.property("result").toString().contains("sqrt") || c.property("result").toString().contains("pi")) {
+                c.act("form");  // (as a decimal)
+            }
+            const std::string one = c.problem().isEmpty() ? c.resultText().toStdString() : "! " + c.problem().toStdString();
+            ASSERT_FALSE(one.starts_with("!")) << text << " " << one;
+            // (Ans of the line itself: what it was before)
+            const QString input = QString(text).startsWith("Ans") ? "PreAns*2" : lastInput();
+            const QVariantMap there = enter(input);
+            const std::string other = p->written(static_cast<int>(p->entries().size()) - 1, "result").toStdString();
+            EXPECT_EQ(there["problem"].toString(), "") << input.toStdString();
+            const double a = number(QString::fromStdString(one));
+            const double b = number(QString::fromStdString(other));
+            EXPECT_NEAR(a, b, 1e-8 * std::max(1.0, std::abs(a))) << angle << " " << text << " as " << input.toStdString() << ": " << one << " / " << other;
+        }
+    }
+    while (c.property("angle").toString() != "DEG") {
+        c.act("angle");
+    }
+    keys("sin(30)");
+    EXPECT_EQ(lastInput(), "sin(30 deg)");
+    keys("G = F/A");
+    EXPECT_EQ(lastInput(), "G := F/A");
+}
+
+/// …and the other way, or they say that they cannot.
+TEST_F(CalcSessionTest, prosLinesOnTheKeys) {
+    const auto last = [&] { return static_cast<int>(c.history().size()) - 1; };
+    for (const auto& [text, result]: {std::pair("sin(30 deg)", "1/2"), std::pair("sin(0.5)", "0.4794255386"), std::pair("12 kN / (20 mm^2) to MPa", "600 MPa"),
+                                      std::pair("K := 3 + 4", "7"), std::pair("6 / 2 * 3", "9"), std::pair("ans + 1", "11"), std::pair("integrate(x^2; 0; 3)", "9"),
+                                      std::pair("K / 14", "1/2")}) {
+        enter(text);
+        EXPECT_EQ(again(last()), result) << text;
+    }
+    enter("x^2 - 5x + 6 = 0");
+    EXPECT_EQ(again(last()), "x=3; 2");
+    // Only the result
+    c.act("clear");
+    c.act("clear");
+    enter("mean(1; 2; 6)");
+    c.recall(last());
+    EXPECT_NE(c.note(), "");
+    c.act("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.resultText(), "3");
+    // Nothing at all
+    c.act("clear");
+    enter("dsolve(diff(y; x) - y = 0; 5)");
+    c.recall(last());
+    EXPECT_TRUE(c.empty());
+    EXPECT_TRUE(c.note().contains("Pro")) << c.note().toStdString();
+}
+
+TEST_F(CalcSessionTest, theUsersFunctionsOnTheKeys) {
+    enter("f(x) := x^2 + 1");
+    enter("k := 2");
+    enter("area2(b; h) := b * h * k");
+    enter("w(t) := sin(t)");
+    QStringList actions;
+    for (const QVariant& e: c.letters().first().toMap()["entries"].toList()) {
+        actions += e.toMap()["action"].toString();
+    }
+    EXPECT_EQ(actions, (QStringList{"letter:k", "own:area2", "own:f", "own:w"}));
+    c.act("own:f");
+    c.act("digit:3");
+    c.act("close");
+    c.act("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.resultText(), "10");
+    EXPECT_EQ(lastInput(), "f(3)");
+    EXPECT_EQ(keys("area2(3; f(2)) + 1"), "31");
+    EXPECT_EQ(keys("integrate(f(x);0;3;x)"), "12");
+    // Its own angles are radians, those around it as the keys have them
+    ASSERT_EQ(c.property("angle").toString(), "DEG");
+    EXPECT_EQ(keys("w(pi/6) + sin(30)"), "1");
+    // Copied and pasted again
+    for (const char* format: {"latex", "typst", "qalculate"}) {
+        keys("area2(3; f(2)) + 1");
+        const QString text = c.written(format);
+        EXPECT_EQ(keys(text), "31") << text.toStdString();
+    }
+    EXPECT_TRUE(keys("f(1;2)").starts_with("! It takes these values"));
+    p->forgetDefined("k");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return p->defined().size() == 3; }, 8000));
+    EXPECT_TRUE(keys("area2(1;2)").starts_with("! k is needed"));
+}
+
+TEST_F(CalcSessionTest, theListsOfAnOldFileBecomeOne) {
+    QTemporaryDir dir;
+    QFile f(dir.filePath("calculator.json"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(R"json({"version":2,"angle":"RAD","memories":{"Ans":["7","7","7"],"F":["5","5","5"]},"functions":{},
+        "history":[{"formula":"(S0,1:7,1:7,0:)","tex":"7","latex":"7","typst":"7","qalculate":"7","solved":false,"rounded":false,"result":["7","7","7"]}],
+        "pro":[{"input":"2+2","understood":["2+2","2 + 2","2+2"],"result":["= 4","= 4","= 4"],"value":"4","problem":""}]})json");
+    f.close();
+    {
+        Calculator old;
+        old.setDecimal(".");
+        old.keepIn(f.fileName());
+        ASSERT_EQ(old.history().size(), 2);
+        EXPECT_EQ(old.history()[0].toMap()["result"].toString(), "= 4");
+        EXPECT_EQ(old.history()[1].toMap()["formula"].toString(), "7");
+        auto* line = qobject_cast<ProLine*>(old.proLine());
+        line->enter("ans + F");
+        ASSERT_TRUE(QTest::qWaitFor([&] { return !line->busy(); }, 8000));
+        EXPECT_EQ(line->written(2, "text"), "ans + F = 12");
+    }
+    Calculator now;
+    now.keepIn(f.fileName());
+    EXPECT_EQ(now.history().size(), 3);
+    now.recall(2);
+    EXPECT_FALSE(now.empty()) << "a line of Pro for the keys, over a restart";
 }

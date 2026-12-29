@@ -34,6 +34,8 @@ protected:
         for (QRectF at; at != sceneRect(item);) {
             at = sceneRect(item);
             wait(30);
+            item = findInScene(name, true);  // (a list may have made it anew)
+            ASSERT_TRUE(item) << name.toStdString();
         }
         QTest::mouseClick(window, Qt::LeftButton, {}, sceneRect(item).center().toPoint());
     }
@@ -464,4 +466,71 @@ TEST_F(CalculatorUiTest, proIsALineOfTextWithItsResultsAndAllFunctions) {
     // Back to the keys; it is remembered
     click("calculatorPro");
     ASSERT_TRUE(until([&] { return findInScene("calcKey_7", true) != nullptr; }));
+}
+
+TEST_F(CalculatorUiTest, theKeysAndProShareTheirHistoryAndWhatIsDefined) {
+    auto* pro = calc->property("pro").value<QObject*>();
+    for (const char* text: {"F := 12 kN", "f(x) := x^2 + 1", "mean(1; 2; 6)", "foo(1)"}) {
+        QMetaObject::invokeMethod(pro, "enter", Q_ARG(QString, QString(text)));
+    }
+    ASSERT_TRUE(until([&] { return pro->property("entries").toList().size() == 4 && !pro->property("busy").toBool(); }));
+    // On the keys: all that has a result, what is defined above it
+    click("calculatorPastButton");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorEntry2", true) != nullptr; }));
+    EXPECT_EQ(findInScene("calculatorEntry3", true), nullptr);
+    QQuickItem* names = findInScene("calculatorAllDefined", true);
+    ASSERT_NE(names, nullptr);
+    EXPECT_TRUE(names->property("text").toString().contains("F, f()")) << names->property("text").toString().toStdString();
+    if (qEnvironmentVariableIsSet("XQT_CALC_SHARED_SHOT")) {
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_SHARED_SHOT") + "history.png");
+    }
+    click("calculatorAllDefined");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorAllDefined_f", true) != nullptr; }));
+    if (qEnvironmentVariableIsSet("XQT_CALC_SHARED_SHOT")) {
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_SHARED_SHOT") + "defined.png");
+    }
+    // A tap puts it in the formula
+    click("calculatorAllDefined_f");
+    ASSERT_TRUE(until([&] { return findInScene("calcKey_3", true) != nullptr; }));
+    QMetaObject::invokeMethod(calc, "act", Q_ARG(QString, "digit:3"));
+    QMetaObject::invokeMethod(calc, "act", Q_ARG(QString, "close"));
+    QMetaObject::invokeMethod(calc, "act", Q_ARG(QString, "equals"));
+    ASSERT_TRUE(until([&] { return calc->property("result").toString() == "10" && calc->property("place").toInt() < 0; }));
+    // The letters: what is defined first
+    QMetaObject::invokeMethod(calc, "act", Q_ARG(QString, "list:letters"));
+    ASSERT_TRUE(until([&] { return findInScene("calcEntry_own:f", true) != nullptr; }));
+    if (qEnvironmentVariableIsSet("XQT_CALC_SHARED_SHOT")) {
+        QTest::qWait(100);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_SHARED_SHOT") + "letters.png");
+    }
+    click("calcEntry_letter:F");
+    // In Pro: the keys' calculation as a line of Pro
+    click("calculatorPro");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProResult4", true) != nullptr; }));
+    click("calculatorProEntry4");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProField", true)->property("text").toString() == "f(3)"; }));
+    // Cleared in one, cleared in both; it comes back in the other
+    click("calculatorProClear");
+    click("calculatorPro");
+    ASSERT_TRUE(until([&] { return calc->property("history").toList().isEmpty(); }));
+    click("calculatorPastButton");
+    click("calculatorAllClear");
+    EXPECT_TRUE(until([&] { return calc->property("history").toList().size() == 4; }));
+    // A bar beside it as soon as there is more than fits
+    EXPECT_FALSE(find("calculatorAllPastBar")->property("visible").toBool());
+    for (int i = 0; i < 16; ++i) {
+        QMetaObject::invokeMethod(pro, "enter", Q_ARG(QString, QString("%1 + 1").arg(i)));
+    }
+    ASSERT_TRUE(until([&] { return calc->property("history").toList().size() == 20; }));
+    EXPECT_TRUE(until([&] { return find("calculatorAllPastBar")->property("visible").toBool(); }));
+    if (qEnvironmentVariableIsSet("XQT_CALC_SHARED_SHOT")) {
+        wait(200);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_SHARED_SHOT") + "long.png");
+    }
+    click("calculatorPastButton");
+    EXPECT_TRUE(until([&] { return find("calculatorHistoryBar")->property("visible").toBool(); }));
+    if (qEnvironmentVariableIsSet("XQT_CALC_SHARED_SHOT")) {
+        wait(200);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_SHARED_SHOT") + "bar.png");
+    }
 }

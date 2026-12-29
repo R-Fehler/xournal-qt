@@ -2,7 +2,6 @@
 // above it, what a word may become while it is typed, and the list of all functions.
 import QtQuick
 import QtQuick.Controls
-import QtQuick.Controls.Material
 import QtQuick.Layouts
 import XournalQt.Canvas 1.0
 import "Popups.js" as Popups
@@ -62,41 +61,13 @@ Item {
         anchors.fill: parent
         spacing: 6
 
-        // What is defined, at a glance (a tap: the list), and the results cleared
-        RowLayout {
+        CalculatorState {
             objectName: "calculatorProState"
-            visible: !line.listed && line.pro && (results.count > 0 || line.pro.cleared || line.pro.defined.length > 0)
+            name: "calculatorPro"
+            pro: line.pro
+            visible: !line.listed && offered
             Layout.fillWidth: true
-            spacing: 6
-            AbstractButton {
-                id: definedNames
-                objectName: "calculatorProDefined"
-                visible: line.pro && line.pro.defined.length > 0
-                Layout.fillWidth: true
-                implicitHeight: 32
-                leftPadding: 10; rightPadding: 10
-                focusPolicy: Qt.NoFocus
-                text: line.pro ? qsTr("Defined: %1").arg(line.pro.defined.map(one => one.insert.endsWith("(") ? one.name + "()" : one.name).join(", ")) : ""
-                ToolTip.text: qsTr("Your values and functions")
-                ToolTip.visible: hovered
-                ToolTip.delay: 600
-                onClicked: { line.kind = "defined"; line.listed = true }
-                background: Rectangle { radius: 16; color: definedNames.pressed ? "#c3d7f8" : "#e3ecfc" }
-                contentItem: Label { text: definedNames.text; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 13; color: "#202124"; verticalAlignment: Text.AlignVCenter }
-            }
-            Item { visible: !definedNames.visible; Layout.fillWidth: true }
-            AbstractButton {
-                id: clearing
-                objectName: "calculatorProClear"
-                visible: line.pro && (results.count > 0 || line.pro.cleared)
-                implicitHeight: 32
-                leftPadding: 10; rightPadding: 10
-                focusPolicy: Qt.NoFocus
-                text: line.pro && line.pro.cleared ? qsTr("Undo clearing") : qsTr("Clear results")
-                onClicked: line.pro.cleared ? line.pro.undoClear() : line.pro.clear()
-                background: Rectangle { radius: 16; color: clearing.pressed ? "#d5dfda" : "transparent"; border.width: 1; border.color: "#c9cfd6" }
-                contentItem: Label { text: clearing.text; font.pixelSize: 13; color: "#202124"; verticalAlignment: Text.AlignVCenter }
-            }
+            onDefinedAsked: { line.kind = "defined"; line.listed = true }
         }
 
         Rectangle {
@@ -131,7 +102,7 @@ Item {
                 spacing: 2
                 model: line.pro ? line.pro.entries : []
                 boundsBehavior: Flickable.StopAtBounds
-                ScrollBar.vertical: ScrollBar {}
+                ScrollBar.vertical: CalculatorScrollBar {}
                 onCountChanged: Qt.callLater(positionViewAtEnd)
                 delegate: ItemDelegate {
                     id: entry
@@ -240,24 +211,6 @@ Item {
                         checked: line.rare
                         onToggled: win.chooseLayout("calculatorRare", checked ? "yes" : "")
                     }
-                    // Twice: there is no way back
-                    Button {
-                        id: forgetting
-                        objectName: "calculatorProForgetAll"
-                        property bool sure: false
-                        visible: line.kind === "defined" && definedOnes.count > 0
-                        onVisibleChanged: sure = false
-                        flat: true
-                        implicitHeight: 36
-                        topInset: 0; bottomInset: 0
-                        focusPolicy: Qt.NoFocus
-                        font.pixelSize: 13
-                        font.capitalization: Font.MixedCase
-                        Material.foreground: sure ? "#b3261e" : "#202124"
-                        text: sure ? qsTr("Really forget all?") : qsTr("Forget all")
-                        onClicked: { if (sure) line.pro.forgetDefined(""); sure = !sure }
-                        Timer { running: forgetting.sure; interval: 4000; onTriggered: forgetting.sure = false }
-                    }
                 }
                 TextField {
                     id: search
@@ -268,55 +221,14 @@ Item {
                     font.pixelSize: 14
                     Keys.onEscapePressed: { line.listed = false; field.forceActiveFocus() }
                 }
-                Label {
-                    visible: line.kind === "defined" && definedOnes.count === 0
+                CalculatorDefined {
+                    name: "calculatorPro"
+                    pro: line.pro
+                    grown: line.grown
+                    visible: line.kind === "defined"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    padding: 8
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                    font.pixelSize: 13
-                    color: "#5f6b65"
-                    text: qsTr("Nothing is defined yet. F := 12 kN keeps a value, f(x) := x^2 + 1 a function.")
-                }
-                ListView {
-                    id: definedOnes
-                    objectName: "calculatorProDefinedList"
-                    visible: line.kind === "defined" && count > 0
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
-                    model: line.listed && line.kind === "defined" && line.pro ? line.pro.defined : []
-                    delegate: ItemDelegate {
-                        id: mine
-                        required property var modelData
-                        objectName: "calculatorProDefined_" + modelData.name
-                        width: definedOnes.width - 8
-                        height: Math.max(44, meaning.height + 12)
-                        padding: 6; topInset: 0; bottomInset: 0
-                        focusPolicy: Qt.NoFocus
-                        onClicked: line.insert(modelData.insert)
-                        contentItem: Item {
-                            FormulaView {
-                                id: meaning
-                                anchors.verticalCenter: parent.verticalCenter
-                                tex: mine.modelData.tex
-                                maxWidth: mine.width - 60
-                                pixelSize: Math.round(16 * line.grown)
-                                color: "#202124"
-                            }
-                            IconButton {
-                                objectName: "calculatorProForget_" + mine.modelData.name
-                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                                implicitWidth: 36; implicitHeight: 36
-                                iconName: "xqt-delete"
-                                tip: qsTr("Forget %1").arg(mine.modelData.name)
-                                onClicked: line.pro.forgetDefined(mine.modelData.name)
-                            }
-                        }
-                    }
+                    onChosen: function(insert) { line.insert(insert) }
                 }
                 ListView {
                     id: names

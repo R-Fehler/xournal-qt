@@ -92,7 +92,22 @@ Ans is written as the value it had, and for Qalculate all letters are.
 chooses calculations; copied, they are one block below each other, lined up at their `=` (`aligned` in LaTeX), in the order they
 were calculated. The bin removes them, "Use again" puts one back into the display.
 
-The letters' values, the last 100 calculations (as many of Pro) and the angle's unit are kept over a restart (`calculator.json` in the app's config folder).
+## One session, two ways in
+
+The keys and Pro are two views of the same (`Session`): one history, one Ans, one set of values and functions. What one calculates the
+other goes on with.
+
+- **In Pro** a calculation of the keys is a line that means the same there: `sin(30 deg)` for sin 30 in DEG, `G := F/A` for G = F/A
+  (`Formula::pro`).
+- **On the keys** a line of Pro is a formula when they understand all of it and come to the same result; the engine tries that with each
+  line (`asOnKeys`). It brings its angle's unit along, and the calculator says so when it changes. Of any other line
+  (`mean(1; 2; 6)`) they take the result; of one without a value (`dsolve(…)`) nothing. Lines that failed are only in Pro.
+- **Ans** is the newest result. One with unknowns left in it (Pro) cannot be gone on with on the keys, which say so.
+- **Your own functions** are on the keys in the list of letters (ALPHA UNIT), below "Defined", with the letters that have a value. They keep
+  their radians inside; what is given to them has the keys' unit.
+- **Defined** and **Clear results** (below) are in the history of the keys too.
+
+The values, the functions, the last 200 calculations and the angle's unit are kept over a restart (`calculator.json` in the app's config folder).
 
 `6÷2(1+2)` is 1: a multiplication without its sign comes before × and ÷, as on most school calculators.
 
@@ -114,13 +129,13 @@ its own. The header says "with Qalculate"; that opens Qalculate's manual in the 
 - **Always in radians**: `sin(30 deg)` for degrees. (The limit of sin(x)/x would be π/180 otherwise.)
 - **Your own functions**: `f(x) := x^2 + 1`, with up to eight values (`f(a; b) := …`), then `f(3)`, `diff(f(x))`, `integrate(f(x); 0; 3)`. A
   call is calculated as if the definition stood there. A letter in it has the value of now, and one that was forgotten is an error, never a unit of
-  that name. A function cannot use itself or take a name Qalculate has. Only Pro knows them, not the keys.
+  that name. A function cannot use itself or take a name Qalculate has.
 - **Defined: F, k, f()** above the results names what there is. A tap lists all with their meaning (also the list's fourth part): a tap on
   one writes it into the line, the bin forgets it, **Forget all** (twice) all of them. A name is a value or a function, the newest wins.
 - **Clear results** empties the results and keeps what is defined; **Undo clearing** brings them back until the next result. (`CLR ALL` on the keys
-  clears both, and the keys' history.)
+  clears both, for good.)
 - `F := 12 kN` keeps a value; the letters are the calculator's (a letter with a value comes before a unit of its name). `ans` is
-  Pro's own last result, also with unknowns.
+  the last result, also with unknowns.
 - `… to MPa` converts, `… to hex` (bin, oct) writes a whole number in that base, `… to factors` takes it apart.
 - `;` or `,` between values. Where the language has a decimal comma, a comma between two digits is one: write `;` there.
 - `[1 2; 3 4]` is a matrix, `[1; 2]` or `[[1]; [2]]` a column.
@@ -137,10 +152,11 @@ its own. The header says "with Qalculate"; that opens Qalculate's manual in the 
 | `calc/CalcSymbols` | the pieces formulas are made of: signs, functions, units, constants, letters. For the keys and for what is pasted |
 | `calc/CalcReader` | reads LaTeX, Typst and plain expressions into formulas, and says what it could not read. No Qt |
 | `calc/CalcEngine` | libqalculate, the only file that includes it: one calculator per process, on a thread of its own, with a time limit |
-| `calc/CalcPro` | the line of Pro: its results, suggestions, the lists of functions, constants, units and what is defined |
-| `calc/Calculator` | the keys (one table), SHIFT and the others, the history: `app.calculator` |
+| `calc/CalcSession` | the values, the functions and the calculations done, for the keys and Pro; the file they are kept in |
+| `calc/CalcPro` | the line of Pro: suggestions, the lists of functions, constants, units and what is defined |
+| `calc/Calculator` | the keys (one table), SHIFT and the others: `app.calculator` |
 | `quick/FormulaItem` | a TeX formula in the scene (MicroTeX), with a cursor |
-| `CalculatorPanel.qml`, `CalculatorKey.qml`, `CalculatorPro.qml` | the panel |
+| `CalculatorPanel.qml`, `CalculatorKey.qml`, `CalculatorPro.qml`, `CalculatorDefined.qml`, `CalculatorState.qml` | the panel |
 
 **The cursor in a formula.** MicroTeX does not say where a part of a formula ends up. So at every place the cursor can be, the TeX
 has a rule without width in a colour of its own (`#e00000` + the place's number). The laid out formula is a list of shapes with their

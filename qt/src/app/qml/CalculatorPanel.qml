@@ -46,7 +46,7 @@ Popup {
         const w = Math.min(Math.max(372, 78 * mm), win.width * 0.45)
         return stage === "pro" ? Qt.size(Math.min(Math.max(560, 110 * mm), win.width * 0.55), Math.max(420, 72 * mm))  // (wide: a line of text)
              : stage === "mini" ? Qt.size(Math.max(300, w * 0.85), 190)
-             : stage === "simple" ? Qt.size(Math.max(280, w * 0.75), Math.max(400, 78 * mm)) : Qt.size(Math.max(330, w), Math.max(680, 132 * mm))
+             : stage === "simple" ? Qt.size(Math.max(280, w * 0.75), Math.max(400, 78 * mm)) : Qt.size(Math.max(330, w), Math.max(700, 138 * mm))
     }
     function sizeOf(stage) {
         const kept = String(win.layoutChoice("calculatorSize" + stage) || "").split(",").map(Number)
@@ -87,6 +87,9 @@ Popup {
     y: Math.round(sheet ? (pro ? win.insets.sheetBottom - height - win.insets.sheetBottomPadding : win.height - height - win.insets.bottom) : Math.max(0, Math.min(win.height - 48, roomTop + 12 + moved.y)))
     onOpened: { list = ""; pastShown = false; keysHere.forceActiveFocus() }
 
+    /// In the history: what is defined, instead of the calculations
+    property bool definedShown: false
+    onPastShownChanged: definedShown = false
     function toggle() { visible ? close() : open() }
     function showPast(at) {
         chosen = at === undefined ? [] : [at]
@@ -121,7 +124,8 @@ Popup {
         Keys.onShortcutOverride: function(event) { event.accepted = event.key === Qt.Key_Escape || panel.calc.takes(event.key, event.text, event.modifiers) }
         Keys.onPressed: function(event) {
             if (event.key === Qt.Key_Escape) {
-                if (panel.pastShown) panel.pastShown = false
+                if (panel.definedShown) panel.definedShown = false
+                else if (panel.pastShown) panel.pastShown = false
                 else if (panel.list !== "") panel.list = ""
                 else panel.close()
                 event.accepted = true
@@ -152,7 +156,7 @@ Popup {
                 spacing: panel.width < 400 ? 0 : 6
                 Label {
                     objectName: "calculatorTitle"
-                    text: panel.pro ? qsTr("Calculator Pro") : !panel.pastShown ? qsTr("Calculator") : panel.chosen.length === 0 ? qsTr("History") : qsTr("%n selected", "", panel.chosen.length)
+                    text: panel.pro ? qsTr("Calculator Pro") : !panel.pastShown ? qsTr("Calculator") : panel.definedShown ? qsTr("Defined") : panel.chosen.length === 0 ? qsTr("History") : qsTr("%n selected", "", panel.chosen.length)
                     font.pixelSize: 15; font.weight: Font.DemiBold
                     elide: Text.ElideRight
                     Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
@@ -183,7 +187,7 @@ Popup {
                 Label { visible: panel.pastShown && copiedNote.running; text: qsTr("Copied"); font.pixelSize: 13; color: "#3c4742" }
                 IconButton {
                     objectName: "calculatorForget"
-                    visible: panel.pastShown
+                    visible: panel.pastShown && !panel.definedShown
                     implicitWidth: panel.headerButton; implicitHeight: 40
                     enabled: panel.chosen.length > 0
                     iconName: "xqt-delete"
@@ -229,7 +233,7 @@ Popup {
                     objectName: "calculatorCopy"
                     visible: !panel.pro
                     implicitWidth: panel.headerButton; implicitHeight: 40
-                    enabled: panel.pastShown ? panel.chosen.length > 0 : !panel.calc.empty && panel.calc.asking === ""
+                    enabled: panel.pastShown ? panel.chosen.length > 0 && !panel.definedShown : !panel.calc.empty && panel.calc.asking === ""
                     iconName: "xqt-copy"
                     tip: qsTr("Copy as…")
                     onClicked: Popups.openAt(copyMenu)
@@ -243,7 +247,7 @@ Popup {
                     objectName: "calculatorPastButton"
                     visible: !panel.pro
                     implicitWidth: panel.headerButton; implicitHeight: 40
-                    enabled: panel.pastShown || panel.calc.history.length > 0
+                    enabled: panel.pastShown || panel.calc.history.length > 0 || panel.calc.pro.cleared || panel.calc.pro.defined.length > 0
                     iconName: panel.pastShown ? "xqt-calculator" : "xqt-history"
                     tip: panel.pastShown ? qsTr("Back to the keys") : qsTr("History")
                     onClicked: { panel.pastShown ? panel.pastShown = false : panel.showPast(); keysHere.forceActiveFocus() }
@@ -264,9 +268,29 @@ Popup {
                 }
             }
 
+            CalculatorState {
+                objectName: "calculatorAllState"
+                name: "calculatorAll"
+                pro: panel.calc.pro
+                visible: panel.pastShown && !panel.definedShown && offered
+                Layout.fillWidth: true
+                onDefinedAsked: panel.definedShown = true
+            }
+            CalculatorDefined {
+                name: "calculatorAll"
+                pro: panel.calc.pro
+                visible: panel.definedShown
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                onChosen: function(insert) {
+                    panel.pastShown = false
+                    keysHere.forceActiveFocus()
+                    panel.calc.act(insert.endsWith("(") ? "own:" + insert.slice(0, -1) : "letter:" + insert)
+                }
+            }
             // The whole history: a tap chooses a calculation
             Rectangle {
-                visible: panel.pastShown
+                visible: panel.pastShown && !panel.definedShown
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: 10
@@ -284,7 +308,7 @@ Popup {
                     spacing: 2
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
+                    ScrollBar.vertical: CalculatorScrollBar { objectName: "calculatorAllPastBar" }
                     delegate: ItemDelegate {
                         id: entry
                         required property int index
@@ -324,7 +348,7 @@ Popup {
                 }
             }
             RowLayout {
-                visible: panel.pastShown
+                visible: panel.pastShown && !panel.definedShown
                 Layout.fillWidth: true
                 Button {
                     objectName: "calculatorChooseAll"
@@ -348,6 +372,7 @@ Popup {
 
             // What was not understood of what was pasted
             Rectangle {
+                id: noteBox
                 objectName: "calculatorNote"
                 visible: !panel.pastShown && !panel.pro && panel.calc.note !== ""
                 Layout.fillWidth: true
@@ -396,7 +421,7 @@ Popup {
                 objectName: "calculatorDisplay"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: panel.stage === "full" ? 120 : Math.round(90 * panel.grown)
+                Layout.minimumHeight: pad.leastDisplay
                 radius: 10
                 color: "#e6eeea"
                 border.width: 1
@@ -408,6 +433,7 @@ Popup {
                     anchors { left: parent.left; right: parent.right; top: parent.top; bottom: now.top; margins: 8 }
                     clip: true
                     verticalLayoutDirection: ListView.BottomToTop
+                    ScrollBar.vertical: CalculatorScrollBar { objectName: "calculatorHistoryBar" }
                     // (the newest is the one shown below while its result stands)
                     readonly property var all: panel.calc.history
                     readonly property int hidden: panel.calc.current >= 0 ? 1 : 0
@@ -420,7 +446,7 @@ Popup {
                         readonly property int at: past.all.length - past.hidden - 1 - index
                         readonly property var entry: past.all[at] || ({})
                         objectName: "calculatorPast" + at
-                        width: past.width
+                        width: past.width - 8  // (beside the scroll bar)
                         padding: 2; topInset: 0; bottomInset: 0; topPadding: 2; bottomPadding: 2
                         focusPolicy: Qt.NoFocus
                         height: old.height + oldResult.height + topPadding + bottomPadding + 2
@@ -526,7 +552,11 @@ Popup {
                 id: pad
                 visible: !panel.pastShown && !panel.pro && panel.stage !== "mini"
                 Layout.fillWidth: true
-                Layout.preferredHeight: Math.round(panel.height * (panel.stage === "simple" ? 0.56 : panel.sheet ? 0.62 : 0.6))
+                // The display has a formula, its result and a little of what was before; the keys have the rest
+                readonly property real leastDisplay: Math.round(90 * panel.grown)
+                readonly property real share: panel.stage === "simple" ? 0.33 : panel.sheet ? 0.285 : 0.3
+                readonly property real room: keysHere.height - (panel.sheet ? 14 : 20) - 40 - 12 - (noteBox.visible ? noteBox.height + 6 : 0)
+                Layout.preferredHeight: Math.round(room - Math.max(leastDisplay, panel.height * share - 54))
                 readonly property bool full: panel.stage === "full"
                 readonly property var allRows: panel.calc.keys()
                 // The simple one: the lower four rows as they are, and what else one mostly needs above them
@@ -538,8 +568,10 @@ Popup {
                 }
                 readonly property real gap: 5
                 // (every key on whole pixels: its place is rounded, not its size)
-                readonly property real rowStep: (height + gap) / Math.max(1, rows.length)
-                readonly property real rowHeight: rowStep - gap
+                // (the rows of the digits are higher than those of the functions)
+                readonly property int functions: full ? 5 : 1
+                readonly property real rowStep: (height + gap) / Math.max(1, functions + 1.2 * (rows.length - functions))
+                function rowTop(row) { return Math.round(rowStep * (Math.min(row, functions) + 1.2 * Math.max(0, row - functions))) }
                 Repeater {
                     model: pad.rows.length
                     Item {
@@ -548,9 +580,9 @@ Popup {
                         readonly property var keys: pad.rows[index]
                         readonly property int columns: pad.full && index < 5 ? 6 : 5
                         readonly property real step: (pad.width + pad.gap) / columns
-                        y: Math.round(index * pad.rowStep)
+                        y: pad.rowTop(index)
                         width: pad.width
-                        height: Math.round((index + 1) * pad.rowStep) - pad.gap - y
+                        height: pad.rowTop(index + 1) - pad.gap - y
                         Repeater {
                             model: row.keys.length
                             CalculatorKey {
@@ -633,7 +665,7 @@ Popup {
                                                 objectName: "calcEntry_" + modelData.action
                                                 focusPolicy: Qt.NoFocus
                                                 width: modelData.name !== "" ? groups.width : 50
-                                                height: 38
+                                                height: modelData.wide ? Math.max(38, sign.height + 8) : 38
                                                 onClicked: {
                                                     keysHere.forceActiveFocus()
                                                     panel.calc.act(modelData.action)
@@ -641,9 +673,9 @@ Popup {
                                                 }
                                                 background: Rectangle { radius: 8; color: entry.pressed ? "#d3d8de" : "#ffffff"; border.color: "#d5d8dc" }
                                                 contentItem: Item {
-                                                    FormulaView { id: sign; tex: entry.modelData.tex; pixelSize: 17; display: false; anchors.verticalCenter: parent.verticalCenter
+                                                    FormulaView { id: sign; tex: entry.modelData.tex; pixelSize: 17; display: false; maxWidth: entry.modelData.wide ? entry.width - 24 : 0; anchors.verticalCenter: parent.verticalCenter
                                                                   x: entry.modelData.name !== "" ? 12 : (parent.width - width) / 2 }
-                                                    Label { visible: text !== ""; text: entry.modelData.name; x: 60; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 13 }
+                                                    Label { visible: text !== "" && !entry.modelData.wide; text: entry.modelData.name; x: 60; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 13 }
                                                 }
                                             }
                                         }

@@ -11,19 +11,18 @@
 #include <string>
 #include <vector>
 
-#include <QJsonArray>
-#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QVariant>
 
 #include "CalcEngine.h"
+#include "CalcSession.h"
 
 namespace xqt::calc {
 
 class ProLine: public QObject {
     Q_OBJECT
-    /// The calculations, the oldest first: {input, understood, result (TeX, with its = or ≈), problem}
+    /// The session's calculations, those of the keys too, the oldest first: {input, understood, result (TeX, with its = or ≈), problem}
     Q_PROPERTY(QVariantList entries READ entries NOTIFY changed)
     /// One is being calculated
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
@@ -38,11 +37,10 @@ class ProLine: public QObject {
     Q_PROPERTY(bool cleared READ cleared NOTIFY changed)
 
 public:
-    explicit ProLine(QObject* parent = nullptr);
+    explicit ProLine(Session* session, QObject* parent = nullptr);
 
-    /// The decimal sign and what the letters hold (those with a value), asked for when needed
+    /// The decimal sign, asked for when needed
     std::function<QString()> decimal;
-    std::function<std::map<std::string, Memory>()> values;
 
     Q_INVOKABLE void enter(const QString& text);
     /// What the word before `cursor` may become: {insert, name, about}; functions, constants, units, and the letters with a value
@@ -63,8 +61,8 @@ public:
     Q_INVOKABLE void undoClear();
     /// A value or function of the user's; "": all of them
     Q_INVOKABLE void forgetDefined(const QString& name);
-    /// The engine has forgotten everything
-    void reset();
+    /// What is wrong, in words
+    static QString problemOf(const Result& result);
 
     QVariantList entries() const;
     bool busy() const { return waiting > 0; }
@@ -73,41 +71,21 @@ public:
     void setRare(bool on);
 
     QVariantList defined() const;
-    bool cleared() const { return !before.empty(); }
-
-    QJsonArray saved() const;
-    void load(const QJsonArray& from);
-    QJsonObject savedFunctions() const;
-    /// …which the engine is to be given
-    std::map<std::string, OwnFunction> loadFunctions(const QJsonObject& from);
-
-    static constexpr int MAX_ENTRIES = 100;
+    bool cleared() const { return session->cleared(); }
 
 Q_SIGNALS:
     void changed();
     void namesChanged();
     void definedChanged();
-    /// Entries to be kept have changed
-    void toSave();
-    /// `F := 5` gave a letter a value, or one was forgotten
-    void memoriesChanged(const std::map<std::string, xqt::calc::Memory>& memories);
+    /// A line was calculated: Ans is another
+    void calculated();
 
 private:
-    struct Entry {
-        QString input;
-        Form understood;
-        Form result;  ///< with its relation: "= 1/3 ≈ 0.333"
-        QString value;  ///< only the result, as text
-        QString problem;
-    };
     void look();
-    static QString problemOf(const Result& result);
+    /// The entry as a line of Pro
+    QString inputOf(const Past& entry) const;
 
-    void tell(const Result& result);
-
-    std::vector<Entry> all;
-    std::vector<Entry> before;  ///< cleared
-    std::map<std::string, OwnFunction> functions;
+    Session* session;
     std::vector<NameInfo> known;
     bool looking = false;
     bool withRare = false;

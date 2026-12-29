@@ -10,8 +10,11 @@
 #pragma once
 
 #include <functional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "CalcFormula.h"
@@ -37,7 +40,14 @@ struct Reading {
     bool piInAngle = false;       ///< sin(π/4): likely meant in radians
 };
 
-/// `knowsUnit`: whether the engine knows a unit that is none of the calculator's own.
-Reading readFormulas(std::string_view text, const std::function<bool(const std::string&)>& knowsUnit);
+/// What a text may use besides the calculator's own names.
+struct Known {
+    Known() = default;
+    template<class F, class = std::enable_if_t<std::is_invocable_r_v<bool, F, const std::string&>>>
+    Known(F unit, std::set<std::string> functions = {}): unit(std::move(unit)), functions(std::move(functions)) {}
+    std::function<bool(const std::string&)> unit;  ///< whether the engine knows a unit that is none of the calculator's own
+    std::set<std::string> functions;               ///< the names of the user's functions
+};
+Reading readFormulas(std::string_view text, const Known& known);
 
 }  // namespace xqt::calc

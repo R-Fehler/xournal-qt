@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -127,6 +128,11 @@ public:
     [[nodiscard]] std::string typst(const std::string& decimal, const Values& values, bool rightSide = false) const;
     /// expression() for Qalculate itself, with fewer brackets.
     [[nodiscard]] std::string qalculate(const Values& values) const;
+    /// As a line of Pro (CalcPro.h), which means the same there: angles with their unit, F := … for a letter. `angle`: "deg",
+    /// "gra" or "" for radians; `letters`: those with a value, which Pro takes before a unit of that name.
+    [[nodiscard]] std::string pro(const std::string& angle, const std::set<std::string>& letters, bool solved) const;
+    /// It has a function that takes or gives an angle
+    [[nodiscard]] bool hasAngles() const;
 
     /// The letter this formula is for, in `F = …` ("": there is none). Its value is that of the right side; x is one too
     /// (as "X") unless it is on the right side as well.
