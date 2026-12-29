@@ -69,17 +69,31 @@ struct Node {
 };
 
 Node symbol(Role role, std::string tex, std::string expr, std::string typst = {});
+inline bool is(const Node& n, Role role) { return n.part == Part::Symbol && n.role == role; }
+/// Where the value that ends before `index` starts: a number, a bracket with its function, a part, with the powers and
+/// signs behind it (`index`: none does).
+size_t valueStart(const Row& row, size_t index);
+/// The bracket that closes the one opened at `open` (row.size(): it is left open).
+size_t closeOf(const Row& row, size_t open);
 
 class Formula {
 public:
     /// The number of boxes of a part.
     static size_t boxesOf(Part part);
 
+    Formula() = default;
+    explicit Formula(Row row): root(std::move(row)) { cursor.index = root.size(); }
+
     [[nodiscard]] bool empty() const { return root.empty(); }
+    [[nodiscard]] const Row& nodes() const { return root; }
     void clear();
 
     // --- Typing: at the cursor ---
     void insert(Node symbol);
+    void insert(const Row& row);
+    /// The symbol before the cursor (nullptr: none), and another in its place
+    [[nodiscard]] const Node* before();
+    void replaceBefore(size_t count, Node symbol);
     /// A part with empty boxes. `takeBefore`: a fraction takes the value before the cursor as its numerator, and the
     /// cursor goes on in the denominator.
     void insertPart(Part part, bool takeBefore = false);
@@ -108,12 +122,18 @@ public:
     [[nodiscard]] std::string tex(const TexOptions& options) const;
     /// To be pasted elsewhere: without marks and the braces the display needs, without the unit it is converted to
     /// (the result says it), and with what a memory held instead of its name.
-    [[nodiscard]] std::string latex(const std::string& decimal, const Values& values) const;
-    [[nodiscard]] std::string typst(const std::string& decimal, const Values& values) const;
+    /// `rightSide`: of `F = …` only what is on the right.
+    [[nodiscard]] std::string latex(const std::string& decimal, const Values& values, bool rightSide = false) const;
+    [[nodiscard]] std::string typst(const std::string& decimal, const Values& values, bool rightSide = false) const;
     /// expression() for Qalculate itself, with fewer brackets.
     [[nodiscard]] std::string qalculate(const Values& values) const;
 
-    /// It has a = of its own: an equation.
+    /// The letter this formula is for, in `F = …` ("": there is none). Its value is that of the right side; x is one too
+    /// (as "X") unless it is on the right side as well.
+    [[nodiscard]] std::string target() const;
+    /// The letters in it whose values are needed, in their order ("X" for x), without the target.
+    [[nodiscard]] std::vector<std::string> letters() const;
+    /// It has a = and is not for a letter: an equation.
     [[nodiscard]] bool equation() const;
 
     /// The formula as text and back (kept over a restart); false: that is none (and the formula is empty).

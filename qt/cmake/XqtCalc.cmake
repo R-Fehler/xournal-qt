@@ -8,6 +8,10 @@ endif()
 add_library(xqt-calc STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcFormula.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcFormula.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcSymbols.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcSymbols.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcReader.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcReader.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/Calculator.h
@@ -20,6 +24,7 @@ if(XQT_BUILD_TESTS)
     add_executable(xqt-calc-tests
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/main.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcFormulaTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcReaderTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalculatorTest.cpp)
     target_link_libraries(xqt-calc-tests PRIVATE xqt-calc xqt-markdown GTest::gtest Qt6::Test)
     gtest_discover_tests(xqt-calc-tests DISCOVERY_TIMEOUT 30 PROPERTIES LABELS calc

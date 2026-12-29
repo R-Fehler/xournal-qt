@@ -20,6 +20,9 @@
 #include <QSaveFile>
 #include <QVariantMap>
 
+#include "CalcReader.h"
+#include "CalcSymbols.h"
+
 namespace xqt::calc {
 
 namespace {
@@ -40,7 +43,7 @@ constexpr Key KEYS[] = {
         // (the cursor's keys lie over the middle of the first two rows)
         {"shift", "SHIFT", "shift", "", "", "", "", "shift"},
         {"alpha", "ALPHA", "alpha", "", "", "", "", "alpha"},
-        {"units", "UNIT", "list:units", "CONST", "list:constants"},
+        {"units", "UNIT", "list:units", "CONST", "list:constants", "$F\\,\\sigma", "list:letters"},
         {"angle", "DEG", "angle"},
 
         {"x", "$x", "var:x", "SOLVE", "solve", "$=", "op:="},
@@ -104,86 +107,7 @@ const Key* keyOf(const QString& id) {
     return nullptr;
 }
 
-/// A unit: how it is shown and what the engine calls it.
-struct Unit {
-    const char* tex;
-    const char* expr;
-};
-struct UnitGroup {
-    const char* title;
-    std::vector<Unit> units;
-};
-const std::vector<UnitGroup>& unitGroups() {
-    static const std::vector<UnitGroup> all{
-            {QT_TRANSLATE_NOOP("Calculator", "Length"),
-             {{"mm", "mm"}, {"cm", "cm"}, {"m", "m"}, {"km", "km"}, {"\\mu m", "um"}, {"in", "in"}, {"ft", "ft"}, {"mi", "mi"}}},
-            {QT_TRANSLATE_NOOP("Calculator", "Mass"),
-             {{"mg", "mg"}, {"g", "g"}, {"kg", "kg"}, {"t", "tonne"}, {"lb", "lb"}, {"oz", "oz"}}},
-            {QT_TRANSLATE_NOOP("Calculator", "Time"),
-             {{"ms", "ms"}, {"s", "s"}, {"min", "min"}, {"h", "h"}, {"d", "day"}, {"Hz", "Hz"}, {"kHz", "kHz"}}},
-            {QT_TRANSLATE_NOOP("Calculator", "Force and pressure"),
-             {{"N", "N"}, {"kN", "kN"}, {"Pa", "Pa"}, {"kPa", "kPa"}, {"MPa", "MPa"}, {"GPa", "GPa"}, {"bar", "bar"}, {"psi", "psi"}}},
-            {QT_TRANSLATE_NOOP("Calculator", "Energy and power"),
-             {{"J", "J"}, {"kJ", "kJ"}, {"kWh", "kWh"}, {"eV", "eV"}, {"cal", "cal"}, {"W", "W"}, {"kW", "kW"}, {"MW", "MW"}}},
-            {QT_TRANSLATE_NOOP("Calculator", "Electricity"),
-             {{"V", "V"}, {"A", "A"}, {"mA", "mA"}, {"\\Omega", "ohm"}, {"k\\Omega", "kohm"}, {"\\mu F", "uF"}, {"H", "H"}, {"T", "T"}, {"C", "C"}}},
-            {QT_TRANSLATE_NOOP("Calculator", "Temperature, amount, volume"),
-             {{"K", "K"}, {"^\\circ C", "°C"}, {"^\\circ F", "°F"}, {"mol", "mol"}, {"l", "L"}, {"ml", "mL"}}},
-    };
-    return all;
-}
-
-struct Constant {
-    const char* tex;
-    const char* expr;
-    const char* name;
-};
-constexpr Constant CONSTANTS[] = {
-        {"c", "speed_of_light", QT_TRANSLATE_NOOP("Calculator", "Speed of light")},
-        {"g", "standard_gravity", QT_TRANSLATE_NOOP("Calculator", "Gravity of Earth")},
-        {"G", "newtonian_constant", QT_TRANSLATE_NOOP("Calculator", "Constant of gravitation")},
-        {"h", "planck", QT_TRANSLATE_NOOP("Calculator", "Planck constant")},
-        {"k_B", "boltzmann", QT_TRANSLATE_NOOP("Calculator", "Boltzmann constant")},
-        {"N_A", "avogadro", QT_TRANSLATE_NOOP("Calculator", "Avogadro constant")},
-        {"R", "gas_constant", QT_TRANSLATE_NOOP("Calculator", "Gas constant")},
-        {"q_e", "elementary_charge", QT_TRANSLATE_NOOP("Calculator", "Elementary charge")},
-        {"m_e", "electron_mass", QT_TRANSLATE_NOOP("Calculator", "Mass of the electron")},
-        {"m_p", "proton_mass", QT_TRANSLATE_NOOP("Calculator", "Mass of the proton")},
-        {"\\varepsilon_0", "electric_constant", QT_TRANSLATE_NOOP("Calculator", "Electric constant")},
-        {"\\mu_0", "magnetic_constant", QT_TRANSLATE_NOOP("Calculator", "Magnetic constant")},
-        {"\\sigma", "stefan", QT_TRANSLATE_NOOP("Calculator", "Stefan-Boltzmann constant")},
-};
-
 QString tr2(const char* s) { return QCoreApplication::translate("Calculator", s); }
-
-/// A function with its bracket: sin( and what the engine calls it.
-std::optional<Node> function(const QString& name) {
-    struct Name {
-        const char* tex;
-        const char* expr;
-        const char* typst = "";  // ("": as the engine's)
-    };
-    static const QHash<QString, Name> all{
-            {"sin", {"\\sin(", "sin("}},          {"cos", {"\\cos(", "cos("}},
-            {"tan", {"\\tan(", "tan("}},          {"asin", {"\\sin^{-1}(", "asin(", "sin^(-1)("}},
-            {"acos", {"\\cos^{-1}(", "acos(", "cos^(-1)("}},   {"atan", {"\\tan^{-1}(", "atan(", "tan^(-1)("}},
-            {"sinh", {"\\sinh(", "sinh("}},       {"cosh", {"\\cosh(", "cosh("}},
-            {"tanh", {"\\tanh(", "tanh("}},       {"asinh", {"\\sinh^{-1}(", "asinh(", "sinh^(-1)("}},
-            {"acosh", {"\\cosh^{-1}(", "acosh(", "cosh^(-1)("}}, {"atanh", {"\\tanh^{-1}(", "atanh(", "tanh^(-1)("}},
-            {"log", {"\\log(", "log10(", "log("}},        {"ln", {"\\ln(", "ln("}},
-            {"perm", {"\\mathrm{nPr}(", "perm(", "\"nPr\"("}}, {"comb", {"\\mathrm{nCr}(", "comb(", "\"nCr\"("}},
-            {"gcd", {"\\mathrm{GCD}(", "gcd(", "\"GCD\"("}},  {"lcm", {"\\mathrm{LCM}(", "lcm(", "\"LCM\"("}},
-            {"pol", {"\\mathrm{Pol}(", "pol(", "\"Pol\"("}},  {"rec", {"\\mathrm{Rec}(", "rec(", "\"Rec\"("}}};
-    const auto it = all.constFind(name);
-    return it == all.constEnd() ? std::nullopt : std::optional(symbol(Role::Open, it->tex, it->expr, *it->typst ? it->typst : it->expr));
-}
-
-/// \\mu m as "µm"
-std::string typstUnit(const char* tex) {
-    QString s = QString::fromUtf8(tex);
-    s.replace(QLatin1String("\\mu "), QStringLiteral("µ")).replace(QLatin1String("\\Omega"), QStringLiteral("Ω")).replace(QLatin1String("^\\circ "), QStringLiteral("°"));
-    return ("\"" + s + "\"").toStdString();
-}
 
 std::optional<Part> partOf(const QString& name) {
     static const QHash<QString, Part> all{{"fraction", Part::Fraction},     {"mixed", Part::Mixed},
@@ -286,12 +210,36 @@ QVariantList Calculator::units() {
 
 QVariantList Calculator::constants() {
     QVariantList entries;
-    for (const Constant& c: CONSTANTS) {
+    for (const Constant& c: xqt::calc::constants()) {
         entries.append(QVariantMap{{QStringLiteral("tex"), QString::fromUtf8(c.tex)},
                                    {QStringLiteral("name"), tr2(c.name)},
                                    {QStringLiteral("action"), QStringLiteral("const:") + QLatin1String(c.expr)}});
     }
     return {QVariantMap{{QStringLiteral("title"), tr("Constants")}, {QStringLiteral("entries"), entries}}};
+}
+
+QVariantList Calculator::letters() {
+    QVariantList groups;
+    const auto group = [&](const QString& title, const std::vector<std::string>& names) {
+        QVariantList entries;
+        for (const std::string& n: names) {
+            entries.append(QVariantMap{{QStringLiteral("tex"), QString::fromStdString(letterTex(n))}, {QStringLiteral("name"), QString()},
+                                       {QStringLiteral("action"), QStringLiteral("letter:") + QString::fromStdString(n)}});
+        }
+        groups.append(QVariantMap{{QStringLiteral("title"), title}, {QStringLiteral("entries"), entries}});
+    };
+    std::vector<std::string> small;
+    std::vector<std::string> large;
+    for (char c = 'a'; c <= 'z'; ++c) {
+        if (letterNode(std::string(1, c))) {
+            small.emplace_back(1, c);
+        }
+        large.emplace_back(1, static_cast<char>(c - 'a' + 'A'));
+    }
+    group(tr("Letters"), large);
+    group(QString(), small);
+    group(tr("Greek letters"), greekLetters());
+    return groups;
 }
 
 void Calculator::setDecimal(const QString& sign) {
@@ -316,7 +264,16 @@ const Form& Calculator::formOf(As a) const {
 QString Calculator::result() const { return !shown.ok ? QString() : QString::fromStdString(formOf(as).tex); }
 QString Calculator::resultText() const { return !shown.ok ? QString() : QString::fromStdString(formOf(as).text); }
 QString Calculator::relation() const { return solved && answered ? QString() : QStringLiteral("="); }
-QString Calculator::asking() const { return toAsk.empty() ? QString() : QString::fromStdString(toAsk.front()); }
+QString Calculator::asking() const {
+    return toAsk.empty() ? QString() : toAsk.front() == "X" ? QStringLiteral("x") : QString::fromStdString(letterTex(toAsk.front())).trimmed();
+}
+QString Calculator::askedFor() const {
+    return toAsk.empty() ? QString() : QString::fromStdString(calcFormula.tex({.decimal = decimalSign.toStdString()}));
+}
+QString Calculator::askedValue() const {
+    const auto m = toAsk.empty() ? memories.end() : memories.find(toAsk.front());
+    return m == memories.end() ? QString() : QString::fromStdString(m->second.tex);
+}
 
 void Calculator::showAs(As a) {
     as = a;
@@ -350,7 +307,7 @@ void Calculator::press(const QString& id, bool shifted) {
         pending.clear();
         if (letter.startsWith(QLatin1String("var:")) && letter.size() == 5 && letter[4].isUpper()) {
             if (before == QLatin1String("rcl")) {
-                act(letter);
+                act(QStringLiteral("letter:") + letter.mid(4));
                 return;
             }
             calculate(false, letter.mid(4).toStdString());
@@ -388,7 +345,7 @@ void Calculator::begin(bool needsValue) {
     answered = false;
     entered.clear();
     if (needsValue) {
-        entered.insert(symbol(Role::Value, "\\mathrm{Ans}", "xqtAns", "\"Ans\""));
+        entered.insert(*valueNode("Ans"));
     }
 }
 
@@ -413,12 +370,9 @@ void Calculator::act(const QString& action) {
     } else if (what == QLatin1String("op")) {
         const bool negative = arg == QLatin1String("neg");
         begin(!negative);
-        entered.insert(arg == QLatin1String("*") ? symbol(Role::Operator, "\\times ", "*", "times") :
-                       arg == QLatin1String("/") ? symbol(Role::Operator, "\\div ", "/", "div") :
-                       negative                  ? symbol(Role::Operator, "-", "-") :
-                                                   symbol(Role::Operator, arg.toStdString(), arg.toStdString()));
+        entered.insert(operatorNode(negative ? "-" : arg.toStdString()));
     } else if (what == QLatin1String("fn")) {
-        if (const auto f = function(arg)) {
+        if (const auto f = functionNode(arg.toStdString())) {
             begin(false);
             entered.insert(*f);
         }
@@ -469,35 +423,30 @@ void Calculator::act(const QString& action) {
     } else if (what == QLatin1String("exponent")) {
         begin(true);
         entered.insert(symbol(Role::Exponent, "{\\times}10", "E"));
-    } else if (what == QLatin1String("var")) {
+    } else if (what == QLatin1String("var") || what == QLatin1String("letter")) {
         begin(false);
         const std::string name = arg.toStdString();
-        entered.insert(arg == QLatin1String("pi")                               ? symbol(Role::Value, "\\pi ", "pi", "pi") :
-                       arg == QLatin1String("i") || arg == QLatin1String("e") || arg == QLatin1String("x") ? symbol(Role::Value, name, name) :
-                                                                                  symbol(Role::Value, "\\mathrm{" + name + "}", "xqt" + name, "\"" + name + "\""));
+        const auto value = what == QLatin1String("var") ? valueNode(name) : std::nullopt;
+        if (const auto n = value ? value : letterNode(name)) {
+            entered.insert(*n);
+        }
     } else if (what == QLatin1String("random")) {
         begin(false);
-        entered.insert(symbol(Role::Value, "\\mathrm{Ran\\#}", "rand()", "\"Ran#\""));
+        entered.insert(*valueNode("rand"));
     } else if (what == QLatin1String("unit")) {
         begin(true);
-        for (const UnitGroup& g: unitGroups()) {
-            for (const Unit& u: g.units) {
-                if (arg == QString::fromUtf8(u.expr)) {
-                    entered.insert(symbol(Role::Unit, std::string("\\mathrm{") + u.tex + "}", u.expr, typstUnit(u.tex)));
-                }
-            }
+        if (const auto u = unitNode(arg.toStdString())) {
+            entered.insert(*u);
         }
     } else if (what == QLatin1String("const")) {
         begin(false);
-        for (const Constant& c: CONSTANTS) {
-            if (arg == QLatin1String(c.expr)) {
-                entered.insert(symbol(Role::Value, std::string("{") + c.tex + "}", c.expr, QString::fromUtf8(c.tex).remove(u'\\').replace(QLatin1String("varepsilon"), QLatin1String("epsilon")).toStdString()));
-            }
+        if (const auto c = constantNode(arg.toStdString())) {
+            entered.insert(*c);
         }
     } else if (what == QLatin1String("convert")) {
         // 3.5 bar ▸ psi: what follows is what it is converted to
         begin(true);
-        entered.insert(symbol(Role::Operator, "\\blacktriangleright ", " to "));
+        entered.insert(operatorNode("to"));
         Q_EMIT listAsked(QStringLiteral("units"));
     } else if (what == QLatin1String("delete")) {
         if (answered) {
@@ -510,10 +459,17 @@ void Calculator::act(const QString& action) {
     } else if (what == QLatin1String("clear")) {
         entered.clear();
         shown = {};
+        pasted = false;
+        queue.clear();
+        say({});
     } else if (what == QLatin1String("reset")) {
+        pasted = false;
+        queue.clear();
+        say({});
         entered.clear();
         shown = {};
         Engine::instance().reset();
+        cleared = ++asked;
         toAsk.clear();
         memories.clear();
         before.clear();
@@ -564,7 +520,7 @@ void Calculator::act(const QString& action) {
         }
         return;
     } else if (what == QLatin1String("calc")) {
-        startAsking();
+        startAsking(true);
         return;
     } else if (what == QLatin1String("eng")) {
         inThousands = !inThousands;
@@ -602,8 +558,11 @@ void Calculator::act(const QString& action) {
         if (!toAsk.empty()) {
             askNext(true);
         } else {
-            calculate(entered.equation());
+            equals();
         }
+        return;
+    } else if (what == QLatin1String("paste")) {
+        paste();
         return;
     } else {
         return;
@@ -611,14 +570,104 @@ void Calculator::act(const QString& action) {
     edited();
 }
 
-bool Calculator::takes(int key, const QString& text, int modifiers) { return !actionOf(key, text, modifiers).isEmpty(); }
+namespace {
+/// A letter of the keyboard (or _): not a shortcut of the window
+bool isLetter(const QString& text, int modifiers) {
+    return text.size() == 1 && !(modifiers & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) &&
+           ((text[0].unicode() < 0x80 && text[0].isLetter()) || text[0] == u'_' || !greekFromSign(text.toStdString()).empty() || text[0] == u'π');
+}
+}  // namespace
+
+bool Calculator::takes(int key, const QString& text, int modifiers) {
+    return !actionOf(key, text, modifiers).isEmpty() || isLetter(text, modifiers) || (key == Qt::Key_V && modifiers == Qt::ControlModifier);
+}
 
 bool Calculator::type(int key, const QString& text, int modifiers) {
+    if (key == Qt::Key_V && modifiers == Qt::ControlModifier) {
+        paste();
+        return true;
+    }
+    const Node* before = answered ? nullptr : entered.before();
+    if (below && before && !(modifiers & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) && text.size() == 1 &&
+        text[0].unicode() < 0x80 && text[0].isLetterOrNumber()) {
+        const std::string name = before->expr.substr(before->expr.starts_with("xqt") ? 3 : 0);
+        if (const auto longer = letterNode(name + (name.find('_') == std::string::npos ? "_" : "") + text.toStdString())) {
+            entered.replaceBefore(1, *longer);
+            edited();
+        }
+        return true;
+    }
+    if (isLetter(text, modifiers) && typeLetter(text)) {
+        return true;
+    }
+    below = false;
+    if (text == QLatin1String("(") && before) {
+        // The name of a function before it: sin(
+        const Formula was = entered;
+        QString word;
+        while (const Node* n = entered.before()) {
+            const QString one = QString::fromStdString(n->expr.starts_with("xqt") ? n->expr.substr(3) : n->expr);
+            if (one.size() != 1 || !one[0].isLetter() || word.size() >= 5) {
+                break;
+            }
+            word.prepend(one);
+            entered.backspace();
+        }
+        for (qsizetype skipped = 0; skipped < word.size(); ++skipped) {
+            const QString name = word.mid(skipped);
+            const bool root = name == QLatin1String("sqrt");
+            if (const auto f = functionNode(name.toStdString()); f || root) {
+                entered = was;
+                for (qsizetype i = 0; i < name.size(); ++i) {
+                    entered.backspace();
+                }
+                root ? entered.insertPart(Part::Root) : entered.insert(*f);
+                edited();
+                return true;
+            }
+        }
+        entered = was;
+    }
     const QString action = actionOf(key, text, modifiers);
     if (action.isEmpty()) {
         return false;
     }
+    // F = … : after a letter alone the sign is part of the formula
+    const Row& nodes = entered.nodes();
+    if (text == QLatin1String("=") && toAsk.empty() && !answered && nodes.size() == 1 && nodes[0].role == Role::Value &&
+        (nodes[0].expr == "x" || !entered.letters().empty())) {
+        act(QStringLiteral("op:="));
+        return true;
+    }
     act(action);
+    return true;
+}
+
+bool Calculator::typeLetter(const QString& text) {
+    const std::string greek = greekFromSign(text.toStdString());
+    const bool store = pending == QLatin1String("sto");
+    const Node* before = answered ? nullptr : entered.before();
+    below = false;
+    if (text == QLatin1String("_")) {
+        below = before && before->part == Part::Symbol && before->role == Role::Value &&
+                letterNode((before->expr.starts_with("xqt") ? before->expr.substr(3) : before->expr) + "_1").has_value();
+        Q_EMIT changed();
+        return true;
+    }
+    if (text == QLatin1String("π") || (text == QLatin1String("i") && before && before->expr == "xqtp")) {
+        if (text == QLatin1String("i")) {
+            entered.backspace();
+        }
+        act(QStringLiteral("var:pi"));
+        return true;
+    }
+    const std::string name = greek.empty() ? text.toStdString() : greek;
+    if (store && letterNode(name)) {
+        pending.clear();
+        calculate(false, name);
+        return true;
+    }
+    act((valueNode(name) ? QStringLiteral("var:") : QStringLiteral("letter:")) + QString::fromStdString(name));
     return true;
 }
 
@@ -649,7 +698,7 @@ void Calculator::ask(Request r, std::function<void(const Result&)> then) {
         QMetaObject::invokeMethod(
                 qApp,
                 [self, mine, then, result] {
-                    if (self && !result.memories.empty()) {
+                    if (self && mine > self->cleared && !result.memories.empty()) {
                         self->before = std::exchange(self->memories, result.memories);
                     }
                     if (self && self->asked == mine) {
@@ -665,6 +714,12 @@ void Calculator::lookAhead() {
     if (entered.empty() || entered.hasEmptyBox() || entered.broken() || entered.equation()) {
         shown = {};
         return;
+    }
+    for (const std::string& letter: entered.letters()) {
+        if (letter != "M" && !memories.contains(letter)) {
+            shown = {};  // (it is asked for with =)
+            return;
+        }
     }
     Request r = request();
     r.keep = false;
@@ -693,7 +748,7 @@ void Calculator::calculate(bool solve, const std::string& store, int addToMemory
     }
     Request r = request();
     r.solve = solve;
-    r.store = store;
+    r.store = store.empty() ? entered.target() : store;
     r.addToMemory = addToMemory;
     ask(r, [this, solve, as_](const Result& result) {
         using Problem = Result::Problem;
@@ -715,6 +770,15 @@ void Calculator::calculate(bool solve, const std::string& store, int addToMemory
             currentKept = true;
             save();
             Q_EMIT historyChanged();
+            if (const std::string target = entered.target(); !target.empty()) {
+                settled.insert(target);
+            }
+            pasted = false;
+            if (!queue.empty()) {
+                Q_EMIT changed();
+                nextOfQueue();
+                return;
+            }
         }
         Q_EMIT changed();
     });
@@ -722,25 +786,29 @@ void Calculator::calculate(bool solve, const std::string& store, int addToMemory
 
 // --- CALC -----------------------------------------------------------------------------------------------------------------
 
-void Calculator::startAsking() {
-    if (!toAsk.empty() || entered.empty() || entered.hasEmptyBox() || entered.broken() || entered.equation()) {
-        calculate(entered.equation());
+void Calculator::equals() {
+    if (entered.empty() || entered.hasEmptyBox() || entered.broken()) {
+        calculate();  // (it says what is wrong)
         return;
     }
-    const std::string expression = entered.expression();
-    for (const char* name: {"A", "B", "C", "D", "E", "F", "X", "Y", "M"}) {
-        // (none of them starts another's name: xqtAns is not xqtA)
-        const std::string memory = std::string("xqt") + name;
-        for (size_t at = expression.find(memory); at != std::string::npos; at = expression.find(memory, at + 1)) {
-            const size_t end = at + memory.size();
-            if (end == expression.size() || !std::isalnum(static_cast<unsigned char>(expression[end]))) {
-                toAsk.emplace_back(name);
-                break;
-            }
+    startAsking(false);
+}
+
+void Calculator::startAsking(bool all) {
+    if (!toAsk.empty() || entered.empty() || entered.hasEmptyBox() || entered.broken()) {
+        calculate();
+        return;
+    }
+    const bool equation = entered.equation();
+    for (const std::string& letter: entered.letters()) {
+        const bool known = memories.contains(letter);
+        const bool ask = all ? true : pasted ? !settled.contains(letter) : !known && letter != "M";
+        if (ask && !(equation && letter == "X")) {
+            toAsk.push_back(letter);
         }
     }
     if (toAsk.empty()) {
-        calculate();
+        calculate(equation);
         return;
     }
     calcFormula = entered;
@@ -754,7 +822,15 @@ void Calculator::askNext(bool store) {
         if (toAsk.empty()) {
             entered = calcFormula;
             entered.move(Formula::Move::End);
-            calculate();
+            calculate(entered.equation());
+            return;
+        }
+        // (a letter that is usually a constant's: proposed)
+        for (const Constant& c: xqt::calc::constants()) {
+            if (toAsk.front() == c.letter && !memories.contains(toAsk.front())) {
+                entered.insert(*constantNode(c.expr));
+                edited();
+            }
         }
     };
     if (!store) {
@@ -762,6 +838,12 @@ void Calculator::askNext(bool store) {
         return;
     }
     if (entered.empty()) {  // (as it is)
+        if (!memories.contains(toAsk.front()) && toAsk.front() != "M") {
+            wrong = tr("A value is needed here");
+            Q_EMIT changed();
+            return;
+        }
+        settled.insert(toAsk.front());
         toAsk.erase(toAsk.begin());
         next();
         return;
@@ -772,6 +854,11 @@ void Calculator::askNext(bool store) {
         return;
     }
     Request r = request();
+    if (const auto own = entered.letters(); std::any_of(own.begin(), own.end(), [this](const std::string& l) { return !memories.contains(l); })) {
+        wrong = tr("A value is needed here");
+        Q_EMIT changed();
+        return;
+    }
     r.store = toAsk.front();
     r.onlyStore = true;
     ask(r, [this, next](const Result& result) {
@@ -780,6 +867,7 @@ void Calculator::askNext(bool store) {
             Q_EMIT changed();
             return;
         }
+        settled.insert(toAsk.front());
         toAsk.erase(toAsk.begin());
         next();
     });
@@ -796,6 +884,8 @@ Calculator::Entry Calculator::entryOf(const Formula& formula, bool isSolved) con
     Formula::Values latex;
     Formula::Values typst;
     Formula::Values expression;
+    Formula::Values latexAns;
+    Formula::Values typstAns;
     for (const auto& [name, memory]: answered ? before : memories) {
         if (isSolved && name == "X") {
             continue;
@@ -803,14 +893,33 @@ Calculator::Entry Calculator::entryOf(const Formula& formula, bool isSolved) con
         latex["xqt" + name] = memory.tex;
         typst["xqt" + name] = memory.typst;
         expression["xqt" + name] = memory.expression;
+        if (name == "Ans" || name == "PreAns") {
+            latexAns["xqt" + name] = memory.tex;
+            typstAns["xqt" + name] = memory.typst;
+        }
+    }
+    // (these are 0 as long as nothing is in them)
+    for (const char* name: {"xqtAns", "xqtPreAns", "xqtM"}) {
+        latex.try_emplace(name, "0");
+        typst.try_emplace(name, "0");
+        expression.try_emplace(name, "0");
+        if (name != std::string_view("xqtM")) {
+            latexAns.try_emplace(name, "0");
+            typstAns.try_emplace(name, "0");
+        }
     }
     const std::string sign = decimalSign.toStdString();
     Entry e;
     e.formula = formula;
     e.solved = isSolved;
     e.tex = QString::fromStdString(formula.tex({.decimal = sign}));
-    e.latex = QString::fromStdString(formula.latex(sign, latex));
-    e.typst = QString::fromStdString(formula.typst(sign, typst));
+    // With its letters, so that it can be calculated again with other values, and with the values it has now
+    e.latex = QString::fromStdString(formula.latex(sign, isSolved ? latex : latexAns));
+    e.typst = QString::fromStdString(formula.typst(sign, isSolved ? typst : typstAns));
+    if (!isSolved && !formula.letters().empty()) {
+        e.latexValues = QString::fromStdString(formula.latex(sign, latex, true));
+        e.typstValues = QString::fromStdString(formula.typst(sign, typst, true));
+    }
     e.qalculate = QString::fromStdString(formula.qalculate(expression));
     if (isSolved) {
         e.qalculate.replace(QLatin1String("xqtX"), QLatin1String("x"));
@@ -864,10 +973,31 @@ QString Calculator::written(const QString& format, const QVariantList& entries) 
         } else if (right.isEmpty()) {
             out.append(left);
         } else {
+            // F = 12 kN: the result says nothing new
+            const qsizetype side = left.indexOf(QLatin1String(" = "));
+            const auto bare = [latex](QString t) {
+                return t.remove(u' ').remove(QLatin1String("\\,")).remove(QLatin1String("thin")).remove(latex ? u'{' : u'(').remove(latex ? u'}' : u')');
+            };
+            if (!e.solved && !e.formula.target().empty() && bare(left.mid(side + 3)) == bare(right)) {
+                out.append(block ? left.left(side) + QLatin1String(" &= ") + left.mid(side + 3) : left);
+                continue;
+            }
             const QString sign = e.solved         ? latex ? QStringLiteral("\\Rightarrow ") : QStringLiteral("=> ") :
                                  e.result.rounded ? latex ? QStringLiteral("\\approx ") : QStringLiteral("approx ") :
                                                     QStringLiteral("= ");
-            out.append(left + u' ' + (block ? QStringLiteral("&") : QString()) + sign + right);
+            QString line = left;
+            if (const QString& values = latex ? e.latexValues : e.typstValues; !values.isEmpty()) {
+                line += QLatin1String(" = ") + values;
+            }
+            line += u' ' + sign + right;
+            if (block) {
+                // Lined up at the first sign
+                const qsizetype first = !e.formula.target().empty() || (!e.solved && (latex ? !e.latexValues.isEmpty() : !e.typstValues.isEmpty())) ?
+                                                line.indexOf(QLatin1String(" = "), e.formula.target().empty() ? left.size() : 0) :
+                                                left.size();
+                line.insert(first + 1, u'&');
+            }
+            out.append(line);
         }
     }
     if (out.isEmpty()) {
@@ -890,11 +1020,119 @@ void Calculator::copy(const QString& format, const QVariantList& entries) {
     }
 }
 
+// --- Pasting -----------------------------------------------------------------------------------------------------------------
+
+void Calculator::say(const QString& note) {
+    if (said != note) {
+        said = note;
+        Q_EMIT noteChanged();
+    }
+}
+
+void Calculator::dismissNote() { say({}); }
+
+void Calculator::paste(const QString& given) {
+    const QString text = given.isEmpty() ? QGuiApplication::clipboard()->text() : given;
+    pending.clear();
+    if (text.trimmed().isEmpty()) {
+        say(tr("There is no text to paste"));
+        return;
+    }
+    std::map<std::string, bool> known;
+    const Reading reading = readFormulas(text.toStdString(), [&known](const std::string& unit) {
+        if (const auto k = known.find(unit); k != known.end()) {
+            return k->second;
+        }
+        Request r;
+        r.expression = "1*" + unit;
+        r.keep = false;
+        const Result result = Engine::instance().calculateNow(r);
+        const std::string& t = result.decimal.typst;
+        // (one unit is left: of a word that is none the engine makes several, furlong in g s)
+        return known[unit] = result.ok && std::count(t.begin(), t.end(), '"') == 2;
+    });
+    QStringList notes;
+    QStringList seen;
+    for (const Reading::Issue& i: reading.issues) {
+        using Problem = Reading::Problem;
+        const QString what = QString::fromStdString(i.what).simplified();
+        const QString one = i.problem == Problem::Unknown     ? tr("Not understood: %1").arg(what) :
+                            i.problem == Problem::Unsupported ? tr("Cannot be calculated here: %1").arg(what) :
+                            i.problem == Problem::Incomplete  ? tr("Something is missing at: %1").arg(what) :
+                            i.problem == Problem::Number      ? tr("Not clear which number this is: %1").arg(what) :
+                                                                tr("Too long");
+        if (!seen.contains(one)) {
+            seen.append(one);
+        }
+    }
+    if (!reading.issues.empty()) {
+        if (!reading.formulas.empty()) {
+            notes.append(tr("%1 of %2 formulas left out.").arg(reading.issues.size()).arg(reading.issues.size() + reading.formulas.size()));
+        }
+        notes.append(seen.mid(0, 3).join(QStringLiteral(" · ")) + (seen.size() > 3 ? QStringLiteral(" …") : QString()));
+    } else if (reading.formulas.empty()) {
+        notes.append(tr("There is no formula in this text"));
+    }
+    if (reading.formulas.empty()) {
+        say(notes.join(u' '));
+        return;
+    }
+    if (reading.degreesInAngle && angle != Angle::Degrees) {
+        angle = Angle::Degrees;
+        save();
+        notes.append(tr("Its angles are in degrees: changed to DEG."));
+    } else if (reading.piInAngle && !reading.degreesInAngle && angle != Angle::Radians) {
+        notes.append(tr("Its angles have a π, but the calculator is set to %1.").arg(angleName()));
+    }
+    say(notes.join(u' '));
+
+    const Formula& first = reading.formulas.front();
+    const bool whole = reading.formulas.size() > 1 || !first.target().empty() || first.equation();
+    if (!toAsk.empty() && whole) {
+        stopAsking();
+    }
+    if (!whole && !answered && !entered.empty()) {
+        entered.insert(first.nodes());
+        pasted = pasted || !first.letters().empty();
+        edited();
+        return;
+    }
+    if (!whole && !toAsk.empty()) {  // (the value asked for)
+        entered = first;
+        edited();
+        return;
+    }
+    settled.clear();
+    queue.assign(reading.formulas.begin(), reading.formulas.end());
+    if (queue.size() > 1) {
+        nextOfQueue();
+        return;
+    }
+    entered = first;
+    queue.clear();
+    pasted = true;
+    edited();
+}
+
+void Calculator::nextOfQueue() {
+    entered = queue.front();
+    queue.pop_front();
+    entered.move(Formula::Move::End);
+    pasted = true;
+    edited();
+    // F = 12 kN waits: this is where another value is entered
+    if (entered.target().empty() || !entered.letters().empty()) {
+        equals();
+    }
+}
+
 void Calculator::recall(int index) {
     if (index < 0 || index >= static_cast<int>(past.size())) {
         return;
     }
     toAsk.clear();
+    queue.clear();
+    pasted = false;
     entered = past[static_cast<size_t>(index)].formula;
     entered.move(Formula::Move::End);
     pending.clear();
@@ -939,11 +1177,11 @@ void Calculator::save() const {
     QJsonArray entries;
     for (const Entry& e: past) {
         entries.append(QJsonObject{{"formula", QString::fromStdString(e.formula.saved())}, {"tex", e.tex}, {"latex", e.latex},
-                                   {"typst", e.typst}, {"qalculate", e.qalculate}, {"solved", e.solved}, {"rounded", e.result.rounded},
+                                   {"typst", e.typst}, {"latexValues", e.latexValues}, {"typstValues", e.typstValues}, {"qalculate", e.qalculate}, {"solved", e.solved}, {"rounded", e.result.rounded},
                                    {"result", QJsonArray{QString::fromStdString(e.result.tex), QString::fromStdString(e.result.typst),
                                                          QString::fromStdString(e.result.text)}}});
     }
-    const QJsonObject all{{"version", 1}, {"angle", angleName()}, {"memories", held}, {"history", entries}};
+    const QJsonObject all{{"version", 2}, {"angle", angleName()}, {"memories", held}, {"history", entries}};
     QSaveFile out(file);
     if (out.open(QIODevice::WriteOnly)) {
         out.write(QJsonDocument(all).toJson(QJsonDocument::Compact));
@@ -958,7 +1196,8 @@ void Calculator::keepIn(const QString& path) {
         return;
     }
     const QJsonObject all = QJsonDocument::fromJson(in.readAll()).object();
-    if (all["version"].toInt() != 1) {
+    const int version = all["version"].toInt();
+    if (version != 1 && version != 2) {
         return;
     }
     const QString unit = all["angle"].toString();
@@ -967,6 +1206,12 @@ void Calculator::keepIn(const QString& path) {
     const QJsonObject kept = all["memories"].toObject();
     for (auto it = kept.begin(); it != kept.end(); ++it) {
         const QJsonArray m = it.value().toArray();
+        if (!letterNode(it.key().toStdString()) && it.key() != QLatin1String("Ans") && it.key() != QLatin1String("PreAns")) {
+            continue;
+        }
+        if (version == 1 && m[0].toString() == QLatin1String("0")) {
+            continue;  // (there a letter without a value was 0)
+        }
         memories[it.key().toStdString()] = {m[0].toString().toStdString(), m[1].toString().toStdString(), m[2].toString().toStdString()};
         held[it.key().toStdString()] = m[0].toString().toStdString();
     }
@@ -984,6 +1229,8 @@ void Calculator::keepIn(const QString& path) {
         e.tex = o["tex"].toString();
         e.latex = o["latex"].toString();
         e.typst = o["typst"].toString();
+        e.latexValues = o["latexValues"].toString();
+        e.typstValues = o["typstValues"].toString();
         e.qalculate = o["qalculate"].toString();
         e.solved = o["solved"].toBool();
         e.result = {r[0].toString().toStdString(), r[1].toString().toStdString(), r[2].toString().toStdString(), o["rounded"].toBool()};

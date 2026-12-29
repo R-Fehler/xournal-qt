@@ -13,7 +13,7 @@ Popup {
     objectName: "calculatorPanel"
     readonly property var calc: app.calculator
     readonly property bool sheet: win.layout.phoneLayout
-    /// The list shown over the keys: "", "units", "constants"
+    /// The list shown over the keys: "", "units", "constants", "letters"
     property string list: ""
     /// The history over the whole panel, to look at and to choose from
     property bool pastShown: false
@@ -135,6 +135,14 @@ Popup {
                     }
                 }
                 IconButton {
+                    objectName: "calculatorPaste"
+                    visible: !panel.pastShown
+                    implicitWidth: 40; implicitHeight: 40
+                    iconName: "xqt-paste"
+                    tip: qsTr("Paste a formula (LaTeX, Typst, Qalculate or plain)")
+                    onClicked: { panel.list = ""; keysHere.forceActiveFocus(); panel.calc.paste() }
+                }
+                IconButton {
                     objectName: "calculatorPastButton"
                     implicitWidth: 40; implicitHeight: 40
                     enabled: panel.pastShown || panel.calc.history.length > 0
@@ -242,6 +250,39 @@ Popup {
                 }
             }
 
+            // What was not understood of what was pasted
+            Rectangle {
+                objectName: "calculatorNote"
+                visible: !panel.pastShown && panel.calc.note !== ""
+                Layout.fillWidth: true
+                implicitHeight: Math.max(36, noteText.implicitHeight + 14)
+                radius: 8
+                color: "#fff3d6"
+                border.width: 1
+                border.color: "#ecd9a4"
+                Label {
+                    id: noteText
+                    objectName: "calculatorNoteText"
+                    anchors { left: parent.left; leftMargin: 10; right: noteClose.left; verticalCenter: parent.verticalCenter }
+                    text: panel.calc.note
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    maximumLineCount: 4
+                    elide: Text.ElideRight
+                    font.pixelSize: 13
+                    color: "#5c4400"
+                }
+                IconButton {
+                    id: noteClose
+                    objectName: "calculatorNoteClose"
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    implicitWidth: 34; implicitHeight: 34
+                    iconName: "xqt-close"
+                    tip: qsTr("Close")
+                    onClicked: panel.calc.dismissNote()
+                }
+            }
+
             // The display: the calculations before, the formula being entered, its result
             Rectangle {
                 id: display
@@ -290,6 +331,17 @@ Popup {
                     anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 8 }
                     spacing: 2
                     Rectangle { width: parent.width; height: 1; color: "#c9d4ce"; visible: past.count > 0 }
+                    // The formula whose letters are asked for
+                    FormulaView {
+                        objectName: "calculatorAskedFor"
+                        readonly property real fits: Math.min(1, now.width / Math.max(1, implicitWidth))
+                        visible: panel.calc.asking !== ""
+                        height: implicitHeight * fits
+                        transformOrigin: Item.TopLeft; scale: fits
+                        tex: visible ? panel.calc.askedFor : ""
+                        pixelSize: 17
+                        color: "#5f6b65"
+                    }
                     Flickable {
                         id: line
                         width: parent.width
@@ -319,14 +371,14 @@ Popup {
                             cursorShown: blink.shown && keysHere.activeFocus
                             onPlaceChanged: Qt.callLater(line.follow)
                         }
-                        // CALC: whose value is entered
-                        Label {
+                        // Whose value is entered
+                        FormulaView {
                             id: askedFor
                             objectName: "calculatorAsking"
                             visible: panel.calc.asking !== ""
                             anchors.verticalCenter: parent.verticalCenter
-                            text: panel.calc.asking + " ="
-                            font.pixelSize: 20; font.weight: Font.DemiBold
+                            tex: visible ? panel.calc.asking + " =" : ""
+                            pixelSize: 24
                             color: "#6a4fb3"
                         }
                         TapHandler {
@@ -345,7 +397,8 @@ Popup {
                             objectName: "calculatorProblem"
                             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                             text: copiedNote.running ? qsTr("Copied") : panel.calc.problem !== "" ? panel.calc.problem
-                                  : panel.calc.asking !== "" && panel.calc.empty ? qsTr("Enter a value, or = to keep the old one") : ""
+                                  : panel.calc.asking !== "" && panel.calc.empty ? (panel.calc.askedValue !== "" ? qsTr("Enter a value, or = to keep:") : qsTr("Enter a value"))
+                                  : panel.calc.coming > 0 && panel.calc.result === "" ? qsTr("%n more to come", "", panel.calc.coming) : ""
                             color: copiedNote.running || panel.calc.problem === "" ? "#3c4742" : "#b3261e"
                             font.pixelSize: 13
                         }
@@ -357,7 +410,7 @@ Popup {
                             transformOrigin: Item.Right
                             scale: fits
                             visible: !copiedNote.running && panel.calc.problem === ""
-                            tex: panel.calc.result !== "" ? panel.calc.relation + " " + panel.calc.result : ""
+                            tex: panel.calc.asking !== "" && panel.calc.empty ? panel.calc.askedValue : panel.calc.result !== "" ? panel.calc.relation + " " + panel.calc.result : ""
                             pixelSize: panel.calc.look ? 19 : 26
                             color: panel.calc.look ? "#7d8a83" : "#202124"
                         }
@@ -429,10 +482,10 @@ Popup {
                     Arrow { to: "right"; iconName: "xqt-chevron-right"; anchors { right: parent.right; verticalCenter: parent.verticalCenter } }
                 }
 
-                // The units and the constants, over the keys
+                // The units, the constants and the letters, over the keys
                 Rectangle {
                     objectName: "calculatorList"
-                    anchors.fill: parent
+                    anchors { fill: parent; margins: -1 }  // (the keys' edges too)
                     visible: panel.list !== ""
                     color: "#f6f7f9"
                     TapHandler {}  // (the keys below are not pressed)
@@ -447,13 +500,13 @@ Popup {
                             width: parent.width - 8
                             spacing: 6
                             Repeater {
-                                model: panel.list === "units" ? panel.calc.units() : panel.list === "constants" ? panel.calc.constants() : []
+                                model: panel.list === "units" ? panel.calc.units() : panel.list === "constants" ? panel.calc.constants() : panel.list === "letters" ? panel.calc.letters() : []
                                 Column {
                                     id: group
                                     required property var modelData
                                     width: groups.width
                                     spacing: 4
-                                    Label { text: group.modelData.title; font.pixelSize: 12; color: "#5f6368" }
+                                    Label { visible: text !== ""; text: group.modelData.title; font.pixelSize: 12; color: "#5f6368" }
                                     Flow {
                                         width: parent.width
                                         spacing: 5

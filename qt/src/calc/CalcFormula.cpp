@@ -10,7 +10,7 @@ namespace xqt::calc {
 
 namespace {
 
-bool isSymbol(const Node& n, Role role) { return n.part == Part::Symbol && n.role == role; }
+bool isSymbol(const Node& n, Role role) { return is(n, role); }
 
 /// A value ends with this node (so what follows it directly is multiplied with it).
 bool endsValue(const Node& n) {
@@ -21,8 +21,8 @@ bool endsValue(const Node& n) {
            n.role == Role::Postfix || n.role == Role::Sexagesimal;
 }
 
-/// Where the value ending before `index` starts: a number, a bracket with its function, a part, with the powers and
-/// the signs behind it. `index` itself: nothing there is a value.
+}  // namespace
+
 size_t valueStart(const Row& row, size_t index) {
     size_t i = index;
     while (i > 0 && (isSymbol(row[i - 1], Role::Postfix) || row[i - 1].part == Part::Power)) {
@@ -52,7 +52,6 @@ size_t valueStart(const Row& row, size_t index) {
     return endsValue(last) ? i - 1 : index;
 }
 
-/// The bracket that closes the one opened at `open` (row.size(): it is left open).
 size_t closeOf(const Row& row, size_t open) {
     int depth = 0;
     for (size_t i = open; i < row.size(); ++i) {
@@ -63,6 +62,8 @@ size_t closeOf(const Row& row, size_t open) {
     }
     return row.size();
 }
+
+namespace {
 
 // --- TeX -------------------------------------------------------------------------------------------------------------
 
@@ -88,18 +89,30 @@ size_t conversionAt(const Row& row) {
     return static_cast<size_t>(std::find_if(row.begin(), row.end(), [](const Node& n) { return n.expr == " to "; }) - row.begin());
 }
 
-/// A memory's value in a formula: in brackets unless it is a plain number
-std::string valueInPlace(const std::string& value, bool typst) {
-    const bool plain = !value.empty() && std::all_of(value.begin(), value.end(), [](char c) {
+/// What a symbol stands for in `values` (nullptr: nothing). `inX`: x is the variable of an integral or a sum there.
+const std::string* valueOf(const Formula::Values& values, const Node& n, bool inX) {
+    const auto v = n.expr == "x" ? (inX ? values.end() : values.find("xqtX")) : values.find(n.expr);
+    return v == values.end() ? nullptr : &v->second;
+}
+
+/// The value of the letter at `i`: in brackets, unless it stands alone or is a plain number and no value stands beside it (2A is not 23)
+std::string valueInPlace(const Row& row, size_t i, const std::string& value, bool typst) {
+    const bool beside = (i > 0 && endsValue(row[i - 1])) ||
+                        (i + 1 < row.size() && row[i + 1].part != Part::Power && !isSymbol(row[i + 1], Role::Operator) &&
+                         !isSymbol(row[i + 1], Role::Close) && !isSymbol(row[i + 1], Role::Separator) && !isSymbol(row[i + 1], Role::Postfix));
+    const bool plain = !beside && !value.empty() && std::all_of(value.begin(), value.end(), [](char c) {
         return std::isdigit(static_cast<unsigned char>(c)) || c == '.' || c == ',' || c == '{' || c == '}' || c == '"';
     });
-    return plain ? value : typst ? "(" + value + ")" : "\\left(" + value + "\\right)";
+    // (all there is in a box, or on its side of the =)
+    const bool alone = i + 1 == row.size() && (i == 0 || (isSymbol(row[i - 1], Role::Operator) && row[i - 1].expr == "="));
+    return plain || alone ? value : typst ? "(" + value + ")" : "\\left(" + value + "\\right)";
 }
 
 struct TexWriter {
     const Formula::TexOptions& options;
     const Formula::Values* values = nullptr;  ///< to be pasted elsewhere (Formula::latex)
     int place = 0;
+    int inX = 0;
     bool marked = false;  ///< the next place has its mark already (behind the digits of a power of ten)
 
     std::string mark(bool emptyBox = false) {
@@ -125,6 +138,13 @@ struct TexWriter {
         }
         std::string out = range(row, 0, row.size());
         return out + mark();
+    }
+
+    std::string boxInX(const Row& row) {
+        ++inX;
+        std::string out = box(row);
+        --inX;
+        return out;
     }
 
     /// The nodes [from, to), each with the mark of the place before it.
@@ -174,6 +194,9 @@ struct TexWriter {
                 i = end - 1;
                 continue;
             }
+            if (values && (n.part == Part::Fraction || n.part == Part::Mixed) && i > 0 && isSymbol(row[i - 1], Role::Digit)) {
+                out += "\\cdot ";  // (2 and a half would be read as a mixed number)
+            }
             out += node(row, i);
         }
         return out;
@@ -204,17 +227,17 @@ struct TexWriter {
             }
             case Part::Abs: return "\\left|" + box(n.boxes[0]) + "\\right|";
             case Part::Integral: {
-                const std::string of = box(n.boxes[0]);
+                const std::string of = boxInX(n.boxes[0]);
                 const std::string from = box(n.boxes[1]);
                 return "\\int_{" + from + "}^{" + box(n.boxes[2]) + "}{" + of + "}\\,dx";
             }
             case Part::Derivative: {
-                const std::string of = box(n.boxes[0]);
+                const std::string of = boxInX(n.boxes[0]);
                 return "\\frac{d}{dx}\\left(" + of + "\\right)_{x=" + box(n.boxes[1]) + "}";
             }
             case Part::Sum:
             case Part::Product: {
-                const std::string of = box(n.boxes[0]);
+                const std::string of = boxInX(n.boxes[0]);
                 const std::string from = box(n.boxes[1]);
                 return std::string(n.part == Part::Sum ? "\\sum" : "\\prod") + "_{x=" + from + "}^{" +
                        box(n.boxes[2]) + "}\\left(" + of + "\\right)";
@@ -228,8 +251,8 @@ struct TexWriter {
             return which == 0 ? n.tex : which == 1 ? "^{\\prime}" : "^{\\prime\\prime}";
         }
         if (values) {
-            if (const auto v = values->find(n.expr); v != values->end()) {
-                return valueInPlace(v->second, false);
+            if (const std::string* v = valueOf(*values, n, inX > 0)) {
+                return valueInPlace(row, i, *v, false);
             }
             if (n.role == Role::Operator) {
                 return n.tex;
@@ -248,7 +271,14 @@ struct TexWriter {
 struct TypstWriter {
     const std::string& decimal;
     const Formula::Values& values;
+    mutable int inX = 0;
 
+    [[nodiscard]] std::string boxInX(const Row& row) const {
+        ++inX;
+        std::string out = box(row);
+        --inX;
+        return out;
+    }
     [[nodiscard]] std::string box(const Row& row) const {
         return row.empty() ? std::string("square") : range(row, 0, row.size());
     }
@@ -272,6 +302,9 @@ struct TypstWriter {
                 continue;
             }
             if (n.part != Part::Symbol) {
+                if ((n.part == Part::Fraction || n.part == Part::Mixed) && i > 0 && isSymbol(row[i - 1], Role::Digit)) {
+                    add("dot");  // (2 and a half would be read as a mixed number)
+                }
                 add(part(n));
                 continue;
             }
@@ -303,8 +336,8 @@ struct TypstWriter {
                 case Role::Separator: out += ";"; break;
                 case Role::Unit: add("thin " + n.typst); break;
                 default: {
-                    const auto v = values.find(n.expr);
-                    add(v != values.end() ? valueInPlace(v->second, true) : n.typst.empty() ? n.tex : n.typst);
+                    const std::string* v = valueOf(values, n, inX > 0);
+                    add(v ? valueInPlace(row, i, *v, true) : n.typst.empty() ? n.tex : n.typst);
                 }
             }
         }
@@ -321,10 +354,10 @@ struct TypstWriter {
             case Part::NthRoot: return "root(" + b(0) + ", " + b(1) + ")";
             case Part::LogBase: return "log_(" + b(0) + ") (" + b(1) + ")";
             case Part::Abs: return "abs(" + b(0) + ")";
-            case Part::Integral: return "integral_(" + b(1) + ")^(" + b(2) + ") " + b(0) + " thin dif x";
-            case Part::Derivative: return "frac(dif, dif x) (" + b(0) + ")_(x=" + b(1) + ")";
-            case Part::Sum: return "sum_(x=" + b(1) + ")^(" + b(2) + ") (" + b(0) + ")";
-            case Part::Product: return "product_(x=" + b(1) + ")^(" + b(2) + ") (" + b(0) + ")";
+            case Part::Integral: return "integral_(" + b(1) + ")^(" + b(2) + ") " + boxInX(n.boxes[0]) + " thin dif x";
+            case Part::Derivative: return "frac(dif, dif x) (" + boxInX(n.boxes[0]) + ")_(x=" + b(1) + ")";
+            case Part::Sum: return "sum_(x=" + b(1) + ")^(" + b(2) + ") (" + boxInX(n.boxes[0]) + ")";
+            case Part::Product: return "product_(x=" + b(1) + ")^(" + b(2) + ") (" + boxInX(n.boxes[0]) + ")";
         }
         return {};
     }
@@ -514,6 +547,23 @@ void Formula::insert(Node symbol) {
     ++cursor.index;
 }
 
+void Formula::insert(const Row& nodes) {
+    for (const Node& n: nodes) {
+        insert(n);
+    }
+}
+
+const Node* Formula::before() { return cursor.index == 0 ? nullptr : &row()[cursor.index - 1]; }
+
+void Formula::replaceBefore(size_t count, Node symbol) {
+    Row& r = row();
+    count = std::min(count, cursor.index);
+    const auto end = r.begin() + static_cast<std::ptrdiff_t>(cursor.index);
+    r.erase(end - static_cast<std::ptrdiff_t>(count), end);
+    cursor.index -= count;
+    insert(std::move(symbol));
+}
+
 void Formula::insertPart(Part part, bool takeBefore) {
     if (full()) {
         return;
@@ -688,18 +738,24 @@ std::string Formula::tex(const TexOptions& options) const {
     return out + w.mark();
 }
 
-std::string Formula::latex(const std::string& decimal, const Values& values) const {
+std::string Formula::latex(const std::string& decimal, const Values& values, bool rightSide) const {
     const TexOptions options{.decimal = decimal};
     TexWriter w{options, &values};
-    std::string out = w.range(root, 0, conversionAt(root));
+    const size_t from = target().empty() ? 0 : 2;
+    std::string out = w.range(root, from, conversionAt(root));
+    if (from > 0 && !rightSide) {
+        out = root[0].tex + " = " + out;
+    }
     while (!out.empty() && out.back() == ' ') {
         out.pop_back();
     }
     return out;
 }
 
-std::string Formula::typst(const std::string& decimal, const Values& values) const {
-    return TypstWriter{decimal, values}.range(root, 0, conversionAt(root));
+std::string Formula::typst(const std::string& decimal, const Values& values, bool rightSide) const {
+    const size_t from = target().empty() ? 0 : 2;
+    const std::string out = TypstWriter{decimal, values}.range(root, from, conversionAt(root));
+    return from > 0 && !rightSide ? (root[0].typst.empty() ? root[0].tex : root[0].typst) + " = " + out : out;
 }
 
 std::string Formula::qalculate(const Values& values) const {
@@ -714,7 +770,8 @@ std::string Formula::qalculate(const Values& values) const {
             }
             const std::string word = in.substr(i, end - i);
             const auto v = values.find(word);
-            out += v == values.end() ? word : "(" + v->second + ")";
+            // (a letter without a value: "F" is an unknown there too, and not a farad)
+            out += v != values.end() ? "(" + v->second + ")" : word.starts_with("xqt") && word != "xqtX" ? "\"" + word.substr(3) + "\"" : word;
             i = end;
             continue;
         }
@@ -735,8 +792,38 @@ std::string Formula::qalculate(const Values& values) const {
     return out;
 }
 
+std::string Formula::target() const {
+    if (root.size() < 2 || !isSymbol(root[0], Role::Value) || !isSymbol(root[1], Role::Operator) || root[1].expr != "=") {
+        return {};
+    }
+    const std::string& e = root[0].expr;
+    if (e == "x") {
+        // (x = 2x + 3 is an equation)
+        const std::string right = expressionOf(root, 2, root.size(), false);
+        return right.find("xqtX") == std::string::npos ? "X" : "";
+    }
+    return e.starts_with("xqt") && e != "xqtAns" && e != "xqtPreAns" ? e.substr(3) : "";
+}
+
+std::vector<std::string> Formula::letters() const {
+    std::vector<std::string> out;
+    const std::string in = expression();
+    for (size_t at = 0; (at = in.find("xqt", at)) != std::string::npos;) {
+        size_t end = at;
+        while (end < in.size() && (std::isalnum(static_cast<unsigned char>(in[end])) || in[end] == '_')) {
+            ++end;
+        }
+        const std::string name = in.substr(at + 3, end - at - 3);
+        if (name != "Ans" && name != "PreAns" && std::find(out.begin(), out.end(), name) == out.end()) {
+            out.push_back(name);
+        }
+        at = end;
+    }
+    return out;
+}
+
 bool Formula::equation() const {
-    return std::any_of(root.begin(), root.end(), [](const Node& n) { return isSymbol(n, Role::Operator) && n.expr == "="; });
+    return target().empty() && std::any_of(root.begin(), root.end(), [](const Node& n) { return isSymbol(n, Role::Operator) && n.expr == "="; });
 }
 
 // --- As text: S<role> and three texts, each with its length; P<part> and its boxes; each row in ( ) ---------------------
@@ -841,7 +928,7 @@ bool Formula::load(std::string_view text) {
     return true;
 }
 
-std::string Formula::expression() const { return expressionOf(root, 0, root.size(), false); }
+std::string Formula::expression() const { return expressionOf(root, target().empty() ? 0 : 2, root.size(), false); }
 
 namespace {
 bool rowBroken(const Row& row) {
@@ -857,6 +944,25 @@ bool rowBroken(const Row& row) {
             if (separators != 1) {
                 return true;
             }
+        }
+    }
+    // One decimal sign in a number
+    int signs = 0;
+    for (const Node& n: row) {
+        signs = !isSymbol(n, Role::Digit) ? 0 : signs + (n.expr == "." ? 1 : 0);
+        if (signs > 1) {
+            return true;
+        }
+    }
+    // ; only between the values of a function that takes several
+    std::vector<bool> several;
+    for (const Node& n: row) {
+        if (isSymbol(n, Role::Open)) {
+            several.push_back(n.expr == "pol(" || n.expr == "rec(" || n.expr == "gcd(" || n.expr == "lcm(" || n.expr == "perm(" || n.expr == "comb(");
+        } else if (isSymbol(n, Role::Close) && !several.empty()) {
+            several.pop_back();
+        } else if (isSymbol(n, Role::Separator) && (several.empty() || !several.back())) {
+            return true;
         }
     }
     bool value = false;  // (a value stands before)
@@ -909,7 +1015,10 @@ bool rowBroken(const Row& row) {
 }
 }  // namespace
 
-bool Formula::broken() const { return rowBroken(root); }
+bool Formula::broken() const {
+    return rowBroken(root) ||
+           std::count_if(root.begin(), root.end(), [](const Node& n) { return isSymbol(n, Role::Operator) && n.expr == "="; }) > 1;
+}
 
 bool Formula::hasEmptyBox(bool goThere) {
     for (const Cursor& c: allPlaces()) {

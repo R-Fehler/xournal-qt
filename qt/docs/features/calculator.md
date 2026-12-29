@@ -20,9 +20,13 @@ sheet from the bottom. It is not modal: the page stays usable, and a click on it
   numbers. What libqalculate leaves standing (`tan 90°`, `0⁰`) has no result either.
 - **Going on** after `=`: a sign continues with Ans, a digit starts anew, an arrow goes back into the formula. A tap on an
   earlier calculation brings it back.
-- **Memory**: Ans, PreAns, STO / RCL with A-F, X, Y, M, and M+ / M−. SHIFT AC forgets all of it and the history.
-- **CALC** (SHIFT =) asks for the value of each letter in the formula and calculates it; `=` alone keeps the old value, and CALC
-  again starts over with others.
+- **Memory**: Ans, PreAns, STO / RCL, and M+ / M−. SHIFT AC forgets all of it and the history.
+- **Letters**: all Latin and Greek ones, small and capital are different, also with something below (`F_max`, `σ_1`). On the keyboard
+  they are typed (`_` starts what is below; `pi` is π, `sin(` the function); without one they are in a list (ALPHA UNIT), and A-F, X,
+  Y, M on their keys. `x`, `e` and `i` stay the variable, Euler's number and the imaginary unit.
+- `F = 12 kN` (`=` typed after a letter alone) gives the letter its value, `σ = F/A` the result of the formula.
+- `=` **asks** for letters that have no value. **CALC** (SHIFT =) asks for all of them; `=` alone keeps the old value, and CALC
+  again starts over with others. M is 0 until something is in it.
 - **x** is the variable of ∫, d/dx, Σ and Π. A formula with a `=` of its own (ALPHA x) is an **equation** and `=` solves it for x;
   SHIFT x solves the expression = 0. Only real solutions.
 - **Pol / Rec** (SHIFT + and −): `Pol(x; y)` gives r and θ, `Rec(r; θ)` x and y; Ans is the first of them.
@@ -31,14 +35,30 @@ sheet from the bottom. It is not modal: the page stays usable, and a click on it
 - **Keyboard**: digits, `+ - * : ^ ( ) ! % ; x`, `/` for a fraction, Enter, Backspace, Delete (AC), the arrows, Escape closes.
 
 **Copying.** The copy button asks for the form: LaTeX (for Markdown), Typst, a Qalculate expression, or the result only
-(SHIFT 0 too). The formula with its result goes into the line of a text (`$…$`). Ans and the letters are written as the value they
-had, a rounded result with ≈, a conversion without its target.
+(SHIFT 0 too). The formula with its result goes into the line of a text (`$…$`), a rounded result with ≈, a conversion without its
+target. A formula with letters is written with them, then with their values, then the result: `σ = F/A = 12 kN / 20 mm² = 600 MPa`.
+Ans is written as the value it had, and for Qalculate all letters are.
+
+**Pasting** (its button, or Ctrl+V): LaTeX, Typst, Qalculate expressions and plain text (`3,5*(2+1)/4`, `12 kN / 20 mm^2`).
+
+- **All that can be copied can be pasted**, and comes to the same. Of `… = 600 MPa` only the formula is taken; an equation with an x
+  stays one.
+- Of a text only what is between `$…$`, `$$…$$`, `\(…\)` or `\[…\]` is read, when there is any.
+- **With other values**: the first `=` after pasting asks for each letter and shows the value it has, `=` alone keeps it. Letters that
+  mostly are constants (c, g, G, h, R, σ) are proposed with the constant's value when they have none.
+- **Several lines** (`aligned`, or one below the other) are calculated one after the other. `F = 12 kN` waits for its `=`: here
+  another value can be entered. The ones after it use the new values. AC stops and drops the rest.
+- A single formula without a `=` goes to the cursor when something is being entered.
+- **What is not understood is said** above the display, by its name, and that formula is left out: a command it does not know, one that
+  cannot be calculated (∞, matrices, ±, <), a missing bracket or limit, a number with two decimal signs (`1.234,5`). Nothing is guessed.
+- Degrees in an angle (`sin 30°`) change the calculator to DEG and it says so; a π in an angle while it is set to something else than
+  RAD is only pointed out.
 
 **The history** (its button at the top, or holding a calculation in the display) takes the place of the display and the keys. A tap
 chooses calculations; copied, they are one block below each other, lined up at their `=` (`aligned` in LaTeX), in the order they
 were calculated. The bin removes them, "Use again" puts one back into the display.
 
-The memories, the last 100 calculations and the angle's unit are kept over a restart (`calculator.json` in the app's config folder).
+The letters' values, the last 100 calculations and the angle's unit are kept over a restart (`calculator.json` in the app's config folder).
 
 `6÷2(1+2)` is 1: a multiplication without its sign comes before × and ÷, as on most school calculators.
 
@@ -47,6 +67,8 @@ The memories, the last 100 calculations and the angle's unit are kept over a res
 | Part | What |
 | --- | --- |
 | `calc/CalcFormula` | the formula as a tree of rows and boxes, with the cursor; written out as TeX and as an expression. No Qt |
+| `calc/CalcSymbols` | the pieces formulas are made of: signs, functions, units, constants, letters. For the keys and for what is pasted |
+| `calc/CalcReader` | reads LaTeX, Typst and plain expressions into formulas, and says what it could not read. No Qt |
 | `calc/CalcEngine` | libqalculate, the only file that includes it: one calculator per process, on a thread of its own, with a time limit |
 | `calc/Calculator` | the keys (one table), SHIFT and the others, the history: `app.calculator` |
 | `quick/FormulaItem` | a TeX formula in the scene (MicroTeX), with a cursor |
@@ -56,6 +78,9 @@ The memories, the last 100 calculations and the angle's unit are kept over a res
 has a rule without width in a colour of its own (`#e00000` + the place's number). The laid out formula is a list of shapes with their
 colours: the marks give each place's position and the size of the text there. Drawing the cursor, letting it blink and
 finding the place under a tap need no new layout.
+
+**Letters** are words of our own in an expression (`xqtF_max`), and numbered variables for libqalculate: its names do not tell `a` from `A`,
+and it would take F for a farad.
 
 **libqalculate** is compiled with the app from a pinned release (`qt/cmake/XqtQalculate.cmake`), static, with its units and
 constants compiled in, and without what reaches outside: no exchange rates from the web, no gnuplot, no functions that run a
@@ -70,11 +95,13 @@ libqalculate's own time check: its other way starts a thread and kills it, which
   `gmp` and `mpfr` in `vcpkg.json` (tried on Windows, macOS and Android: `.github/workflows/xqt-calc-trial.yml`, which then goes, with
   `qt/spikes/qalculate`).
 - libqalculate (GPL 2 or later), GMP and MPFR (LGPL) in the list of licences.
+- A multiplication without a sign ends at a function, as in books: `\sin 2x \cos x` is sin(2x) · cos(x). `ab` is a · b.
 - Missing: matrices, vectors, statistics, tables, distributions, complex numbers beyond `i` (no angle form), its texts in German.
 - A copied Qalculate expression has no angle unit: `sin(30)` depends on what Qalculate is set to.
 
 ## On the device
 
+- [ ] Pasting formulas from real notes: which are not understood?
 - [ ] Two thumbs, fast: is every tap a key, and is holding for SHIFT not hit by accident?
 - [ ] The sheet on a phone: are the keys big enough, and is enough of the page left?
 - [ ] The pen: a tap into a small exponent puts the cursor there.

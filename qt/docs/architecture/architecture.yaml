@@ -580,6 +580,9 @@ blocks:
       - name: Formula
         path: qt/src/calc/CalcFormula.h
         what: "rows, parts with boxes, the cursor; written as TeX and as an expression"
+      - name: readFormulas
+        path: qt/src/calc/CalcReader.h
+        what: LaTeX, Typst or plain text pasted, and what of it was not understood
       - name: Engine
         path: qt/src/calc/CalcEngine.h
         what: libqalculate, one thread, a time limit

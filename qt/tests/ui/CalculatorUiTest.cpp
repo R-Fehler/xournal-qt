@@ -123,12 +123,58 @@ TEST_F(CalculatorUiTest, theHistoryIsChosenFromAndCopied) {
     EXPECT_TRUE(findInScene("calcKey_7", true));
 }
 
+TEST_F(CalculatorUiTest, aFormulaIsPastedAndItsLettersAskedFor) {
+    // By the button; what is not understood is said in the panel
+    QGuiApplication::clipboard()->setText("$\\sigma = \\frac{F}{A}$ and $\\foo{3}$");
+    click("calculatorPaste");
+    QQuickItem* note = findInScene("calculatorNoteText", true);
+    ASSERT_TRUE(note);
+    EXPECT_TRUE(note->property("text").toString().contains("\\foo")) << note->property("text").toString().toStdString();
+    nextFrame();
+    EXPECT_TRUE(sceneRect(findInScene("calculatorKeys", true)).contains(sceneRect(note)));
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return findInScene("calculatorAsking", true) != nullptr; }));
+    EXPECT_EQ(calc->property("asking").toString(), "F");
+    QTest::keyClick(window, Qt::Key_1);
+    QTest::keyClick(window, Qt::Key_2);
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return calc->property("asking").toString() == "A"; }));
+    if (qEnvironmentVariableIsSet("XQT_CALC_PASTE_SHOT")) {
+        nextFrame();
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PASTE_SHOT"));
+    }
+    QTest::keyClick(window, Qt::Key_4);
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return result() == "3"; })) << result().toStdString();
+    click("calculatorNoteClose");
+    EXPECT_FALSE(findInScene("calculatorNote", true));
+    // By the keyboard: into the calculator, not onto the page
+    QTest::keyClick(window, Qt::Key_Delete);
+    QMetaObject::invokeMethod(calc, "act", Q_ARG(QString, "clear"));
+    QGuiApplication::clipboard()->setText("3*4");
+    QTest::keyClick(window, Qt::Key_V, Qt::ControlModifier);
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return result() == "12"; })) << result().toStdString();
+    // Letters from their list, for a phone
+    QMetaObject::invokeMethod(calc, "act", Q_ARG(QString, "clear"));
+    click("calcKey_alpha");
+    click("calcKey_units");
+    ASSERT_TRUE(until([&] { return findInScene("calcEntry_letter:F", true) != nullptr; }));
+    nextFrame();
+    if (qEnvironmentVariableIsSet("XQT_CALC_LETTERS_SHOT")) {
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_LETTERS_SHOT"));
+    }
+    click("calcEntry_letter:F");
+    EXPECT_TRUE(calc->property("formula").toString().contains("F"));
+    EXPECT_EQ(calc->property("place").toInt(), 1);
+}
+
 TEST_F(CalculatorUiTest, calcAsksInTheDisplay) {
     for (const char* k: {"alpha", "negative", "times", "2", "shift", "equals"}) {
         click(QString("calcKey_") + k);
     }
     ASSERT_TRUE(until([&] { return findInScene("calculatorAsking", true) != nullptr; }));
-    EXPECT_EQ(findInScene("calculatorAsking", true)->property("text").toString(), "A =");
+    EXPECT_EQ(findInScene("calculatorAsking", true)->property("tex").toString(), "A =");
     QTest::keyClick(window, Qt::Key_7);
     QTest::keyClick(window, Qt::Key_Return);
     ASSERT_TRUE(until([&] { return result() == "14"; })) << result().toStdString();

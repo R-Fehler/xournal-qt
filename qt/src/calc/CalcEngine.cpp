@@ -11,6 +11,7 @@
 #include <optional>
 #include <thread>
 #include <utility>
+#include <set>
 #include <vector>
 
 #include <libqalculate/qalculate.h>
@@ -409,41 +410,38 @@ struct Engine::Private {
     struct Job {
         Request request;
         Done done;
+        bool reset = false;                          ///< no calculation: clears the memories
+        std::map<std::string, std::string> restore;  ///< none either: fills them
     };
     std::mutex mutex;
     std::condition_variable wake;
     std::deque<Job> jobs;
     bool stopping = false;
-    bool resetting = false;
-    std::map<std::string, std::string> restoring;
     std::thread thread;
 
     // The engine's thread only
     std::map<std::string, KnownVariable*> variables;
+    std::set<std::string> assigned;  ///< those with a value of the user's
 
     void run() {
         std::unique_lock lock(mutex);
         while (true) {
-            wake.wait(lock, [this] { return stopping || resetting || !restoring.empty() || !jobs.empty(); });
+            wake.wait(lock, [this] { return stopping || !jobs.empty(); });
             if (stopping) {
                 return;
             }
-            const bool reset = std::exchange(resetting, false);
-            const auto restore = std::exchange(restoring, {});
-            std::optional<Job> job;
-            if (!jobs.empty()) {
-                job = std::move(jobs.front());
-                jobs.pop_front();
-            }
+            const Job job = std::move(jobs.front());
+            jobs.pop_front();
             lock.unlock();
             start();
-            if (reset) {
+            if (job.reset) {
                 for (auto& [name, v]: variables) {
                     v->set(MathStructure(0, 1, 0));
                 }
+                assigned.clear();
             }
-            for (const auto& [name, expression]: restore) {
-                if (const auto v = variables.find(name); v != variables.end() && expression.size() < 2000) {
+            for (const auto& [name, expression]: job.restore) {
+                if (KnownVariable* v = variable(name); v && expression.size() < 2000) {
                     EvaluationOptions eval;
                     eval.approximation = APPROXIMATION_EXACT;
                     eval.parse_options.unknowns_enabled = false;
@@ -452,12 +450,13 @@ struct Engine::Private {
                     const bool good = !CALCULATOR->aborted() && messages().empty() && finished(m);
                     CALCULATOR->stopControl();
                     if (good) {
-                        v->second->set(m);
+                        v->set(m);
+                        assigned.insert(name);
                     }
                 }
             }
-            if (job) {
-                job->done(calculate(job->request));
+            if (job.done) {
+                job.done(calculate(job.request));
             }
             lock.lock();
         }
@@ -471,10 +470,43 @@ struct Engine::Private {
         CALCULATOR->loadGlobalDefinitions();
         CALCULATOR->useDecimalPoint();
         CALCULATOR->setPrecision(WORKING_DIGITS);
-        for (const char* name: {"Ans", "PreAns", "A", "B", "C", "D", "E", "F", "X", "Y", "M"}) {
-            auto* v = new KnownVariable("", std::string("xqt") + name, MathStructure(0, 1, 0));
-            variables[name] = static_cast<KnownVariable*>(CALCULATOR->addVariable(v));
+        for (const char* name: {"Ans", "PreAns", "M"}) {
+            variable(name);
         }
+    }
+
+    /// The memory of this name, made when it is new (nullptr: that is none). For the engine they have numbers: its names
+    /// do not tell a from A.
+    KnownVariable* variable(const std::string& name) {
+        if (const auto v = variables.find(name); v != variables.end()) {
+            return v->second;
+        }
+        if (name.empty() || name.size() > 32 || variables.size() >= 1000 || !std::isalpha(static_cast<unsigned char>(name[0]))) {
+            return nullptr;
+        }
+        auto* v = new KnownVariable("", "xqtvar" + std::to_string(1000 + variables.size()), MathStructure(0, 1, 0));
+        return variables[name] = static_cast<KnownVariable*>(CALCULATOR->addVariable(v));
+    }
+
+    /// The words xqtNAME as what the engine calls them (`solve`: xqtX as the unknown x).
+    std::string named(const std::string& in, bool solve) {
+        std::string out;
+        const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+        for (size_t i = 0; i < in.size();) {
+            if (!letter(in[i])) {
+                out += in[i++];
+                continue;
+            }
+            size_t end = i;
+            while (end < in.size() && letter(in[end])) {
+                ++end;
+            }
+            const std::string word = in.substr(i, end - i);
+            KnownVariable* v = word.starts_with("xqt") && !(solve && word == "xqtX") ? variable(word.substr(3)) : nullptr;
+            out += v ? v->referenceName() : solve && word == "xqtX" ? "x" : word;
+            i = end;
+        }
+        return out;
     }
 
     static std::string messages() {
@@ -495,10 +527,9 @@ struct Engine::Private {
         eval.parse_options.angle_unit = r.angle == Angle::Degrees ? ANGLE_UNIT_DEGREES :
                                         r.angle == Angle::Radians ? ANGLE_UNIT_RADIANS :
                                                                     ANGLE_UNIT_GRADIANS;
-        std::string expression = r.expression;
+        // (`x` is the variable of an equation as of an integral, not the memory X)
+        std::string expression = named(r.expression, r.solve);
         if (r.solve) {
-            // (`x` is the variable of an equation as of an integral, not the memory X)
-            expression = replaced(std::move(expression), "xqtX", "x");
             if (expression.find('=') == std::string::npos) {
                 expression += "=0";
             }
@@ -660,13 +691,15 @@ struct Engine::Private {
                 }
                 sum.calculateAdd(more, eval);
                 variables["M"]->set(sum);
+                assigned.insert("M");
             }
             if (!r.onlyStore) {
                 variables["PreAns"]->set(MathStructure(variables["Ans"]->get()));
                 variables["Ans"]->set(kept);
             }
-            if (const auto v = variables.find(r.store); v != variables.end()) {
-                v->second->set(kept);
+            if (KnownVariable* v = r.store.empty() ? nullptr : variable(r.store)) {
+                v->set(kept);
+                assigned.insert(r.store);
             }
         }
         if (r.keep) {
@@ -685,6 +718,9 @@ struct Engine::Private {
         all.use_unit_prefixes = false;
         std::map<std::string, Memory> out;
         for (const auto& [name, v]: variables) {
+            if (name != "Ans" && name != "PreAns" && !assigned.contains(name)) {
+                continue;
+            }
             MathStructure m(v->get());
             m.format(all);
             Memory memory{m.print(all), {}, {}};
@@ -729,8 +765,8 @@ Engine::~Engine() {
 void Engine::calculate(Request request, Done done) {
     {
         const std::lock_guard lock(d->mutex);
-        std::erase_if(d->jobs, [](const Private::Job& j) { return !j.request.keep; });
-        d->jobs.push_back({std::move(request), std::move(done)});
+        std::erase_if(d->jobs, [](const Private::Job& j) { return j.done && !j.request.keep; });
+        d->jobs.push_back({.request = std::move(request), .done = std::move(done), .reset = false, .restore = {}});
     }
     d->wake.notify_all();
 }
@@ -746,8 +782,7 @@ Result Engine::calculateNow(const Request& request) {
 void Engine::reset() {
     {
         const std::lock_guard lock(d->mutex);
-        d->resetting = true;
-        d->restoring.clear();
+        d->jobs.push_back({.request = {}, .done = {}, .reset = true, .restore = {}});  // (after what was asked for before)
     }
     d->wake.notify_all();
 }
@@ -755,7 +790,7 @@ void Engine::reset() {
 void Engine::restore(std::map<std::string, std::string> memories) {
     {
         const std::lock_guard lock(d->mutex);
-        d->restoring = std::move(memories);
+        d->jobs.push_back({.request = {}, .done = {}, .reset = false, .restore = std::move(memories)});
     }
     d->wake.notify_all();
 }

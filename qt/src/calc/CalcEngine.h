@@ -24,7 +24,7 @@ struct Request {
     Angle angle = Angle::Degrees;
     bool engineering = false;    ///< decimals with exponents in steps of three
     std::string decimal = ".";   ///< the decimal sign of the result
-    std::string store;           ///< also keep the result in this variable ("A"…"F", "X", "Y", "M")
+    std::string store;           ///< also keep the result in this memory (a letter's name; in expressions xqtNAME)
     bool onlyStore = false;      ///< …and not as Ans (a value asked for by CALC)
     int addToMemory = 0;         ///< 1: M+, -1: M−
     bool keep = true;            ///< it becomes Ans (false: a look at the result while typing)
@@ -57,7 +57,7 @@ struct Result {
     Form mixed;    ///< 1 3/4 (a fraction beyond 1)
     Form degrees;  ///< 2° 30′ 15″ (a real number)
     Form factors;  ///< 2² × 3 (a whole number from 2)
-    /// Every memory after this calculation (Ans, PreAns, A…; not filled for a look)
+    /// Every memory with a value after this calculation (Ans, PreAns, A…; not filled for a look)
     std::map<std::string, Memory> memories;
 };
 

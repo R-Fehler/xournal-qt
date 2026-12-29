@@ -9,8 +9,10 @@
  */
 #pragma once
 
+#include <deque>
 #include <functional>
 #include <map>
+#include <set>
 #include <vector>
 
 #include <QObject>
@@ -45,8 +47,15 @@ class Calculator: public QObject {
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     /// The one of them whose result is the one shown (-1: none)
     Q_PROPERTY(int current READ current NOTIFY changed)
-    /// CALC asks for the value of this memory ("": it does not)
+    /// The value of this letter is asked for ("": none is; TeX), and what it is now ("": it has none)
     Q_PROPERTY(QString asking READ asking NOTIFY changed)
+    Q_PROPERTY(QString askedValue READ askedValue NOTIFY changed)
+    /// …and the formula it is in
+    Q_PROPERTY(QString askedFor READ askedFor NOTIFY changed)
+    /// What was not understood of what was pasted, or how it was meant ("": nothing to say)
+    Q_PROPERTY(QString note READ note NOTIFY noteChanged)
+    /// Pasted formulas still to come after this one
+    Q_PROPERTY(int coming READ coming NOTIFY changed)
 
 public:
     explicit Calculator(QObject* parent = nullptr);
@@ -57,6 +66,7 @@ public:
     /// {title, entries: [{tex, name, action}]} of the lists of units and constants
     Q_INVOKABLE static QVariantList units();
     Q_INVOKABLE static QVariantList constants();
+    Q_INVOKABLE static QVariantList letters();
 
     /// A key was pressed (`shifted`: held, for what SHIFT makes of it).
     Q_INVOKABLE void press(const QString& key, bool shifted = false);
@@ -77,6 +87,10 @@ public:
     /// other and lined up at their =.
     Q_INVOKABLE QString written(const QString& format, const QVariantList& entries = {}) const;
     Q_INVOKABLE void copy(const QString& format, const QVariantList& entries = {});
+    /// Formulas from elsewhere (CalcReader; the clipboard's by default). One without a = goes to the cursor, others take
+    /// the place of what is there; several are calculated one after the other, asking for the letters without a value.
+    Q_INVOKABLE void paste(const QString& text = {});
+    Q_INVOKABLE void dismissNote();
     /// Reads what was kept in this file, and keeps it there from now on: the memories, the history, the angle's unit.
     void keepIn(const QString& file);
     /// The result as text, as it is shown now ("": none)
@@ -95,6 +109,10 @@ public:
     QVariantList history() const;
     int current() const { return answered && currentKept ? static_cast<int>(past.size()) - 1 : -1; }
     QString asking() const;
+    QString askedValue() const;
+    QString askedFor() const;
+    QString note() const { return said; }
+    int coming() const { return static_cast<int>(queue.size()); }
 
     /// The decimal sign shown ("." or ","; the language's by default)
     void setDecimal(const QString& sign);
@@ -104,7 +122,8 @@ public:
 Q_SIGNALS:
     void changed();
     void historyChanged();
-    /// The lists of the panel: "units", "constants"
+    void noteChanged();
+    /// The lists of the panel: "units", "constants", "letters"
     void listAsked(const QString& list);
     /// Something is on the clipboard
     void copied();
@@ -117,6 +136,7 @@ private:
         Formula formula;
         QString tex;  ///< as shown
         QString latex, typst, qalculate;  ///< to paste
+        QString latexValues, typstValues;  ///< with its letters' values ("": there are none)
         Form result;
         bool solved = false;
     };
@@ -124,8 +144,14 @@ private:
     void ask(Request request, std::function<void(const Result&)> then);
     const Form& formOf(As as) const;
     void showAs(As as);
-    /// CALC: the memories in the formula, one after the other
-    void startAsking();
+    /// = : asks for the letters without a value, then calculates
+    void equals();
+    /// CALC: the letters in the formula, one after the other (`all`: also those with a value)
+    void startAsking(bool all);
+    void nextOfQueue();
+    void say(const QString& note);
+    /// A letter of the keyboard, or what it completes: pi, sin(, F_max
+    bool typeLetter(const QString& text);
     void askNext(bool store);
     void stopAsking();
     Entry entryOf(const Formula& formula, bool solved) const;
@@ -151,9 +177,15 @@ private:
     std::map<std::string, Memory> memories;  ///< what they hold now
     std::map<std::string, Memory> before;    ///< …and before the result shown (what its Ans stood for)
     std::vector<std::string> toAsk;
+    std::deque<Formula> queue;      ///< pasted, still to be calculated
+    std::set<std::string> settled;  ///< letters asked for or calculated since the paste
+    bool pasted = false;            ///< the formula is: its letters are asked for
+    bool below = false;             ///< what is typed goes below the letter before (after _)
+    QString said;
     Formula calcFormula;  ///< CALC's formula, while its values are asked for
     QString file;
     quint64 asked = 0;  ///< the newest calculation asked for: an older one's answer is not shown
+    quint64 cleared = 0;  ///< what was asked for up to here no longer counts for the memories
 };
 
 }  // namespace xqt::calc

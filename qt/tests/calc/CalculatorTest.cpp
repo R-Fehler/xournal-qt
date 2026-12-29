@@ -3,6 +3,7 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <QSet>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QSignalSpy>
@@ -172,7 +173,7 @@ TEST_F(CalculatorTest, whatIsCopied) {
     of("ans plus 1 fraction 7 right");
     press("form");
     EXPECT_EQ(c.written("latex"), "$\\left(\\frac{1}{6}\\right)+\\frac{1}{7} \\approx 0.3095238095$") << "Ans by what it was";
-    of("alpha negative plus root 2");
+    of("alpha exponent plus root 2");
     of("x square minus 4 alpha x 0");
     EXPECT_EQ(c.written("latex"), "$x^{2}-4=0 \\Rightarrow x=2;\\;-2$");
     EXPECT_EQ(c.written("latex", {3, 0}), "$$\n\\begin{aligned}\n\\frac{1}{3}\\times \\sin\\left(30\\right) &= \\frac{1}{6} \\\\\n"
@@ -251,6 +252,274 @@ TEST_F(CalculatorTest, keptOverARestart) {
     Calculator other;
     other.keepIn(file);
     EXPECT_TRUE(other.history().isEmpty());
+}
+
+TEST_F(CalculatorTest, aFormulaFromTheNotesWithOtherValues) {
+    const auto answered = [&] { return QTest::qWaitFor([&] { return c.place() < 0; }, 8000); };
+    const auto asks = [&](const char* letter) { return QTest::qWaitFor([&] { return c.asking() == letter; }, 8000); };
+    c.paste("Stress: $\\sigma_{zul} = \\frac{F}{A}$");
+    EXPECT_EQ(c.note(), "");
+    press("equals");
+    ASSERT_TRUE(asks("F"));
+    press("equals");
+    EXPECT_EQ(c.problem(), "A value is needed here");
+    press("1 2");
+    c.act("unit:kN");
+    press("equals");
+    ASSERT_TRUE(asks("A"));
+    press("2 0");
+    c.act("unit:mm");
+    press("square equals");
+    ASSERT_TRUE(answered());
+    EXPECT_EQ(c.resultText(), "600 MPa");
+    const QString copied = c.written("latex");
+    EXPECT_EQ(copied, "$\\sigma_{\\mathrm{zul}} = \\frac{F}{A} = \\frac{12\\,\\mathrm{kN}}{20\\,{\\mathrm{mm}}^{2}} = 600\\,\\mathrm{MPa}$");
+    // What was copied, pasted: asked again, the values offered
+    for (const QString& text: {copied, c.written("typst")}) {
+        c.paste(text);
+        EXPECT_EQ(c.note(), "") << text.toStdString();
+        press("equals");
+        ASSERT_TRUE(asks("F")) << text.toStdString();
+        EXPECT_EQ(c.askedValue(), "12\\,\\mathrm{kN}");
+        press("equals");
+        ASSERT_TRUE(asks("A"));
+        press("1 0");
+        c.act("unit:mm");
+        press("square equals");
+        ASSERT_TRUE(answered());
+        EXPECT_EQ(c.resultText(), "1.2 GPa");
+        press("clear 2 0");
+        c.act("unit:mm");
+        press("square shift rcl negative");  // (A as before)
+        ASSERT_TRUE(answered());
+    }
+    // The result has a name now
+    c.paste("2 \\cdot \\sigma_{zul}");
+    press("equals");
+    ASSERT_TRUE(asks("\\sigma_{\\mathrm{zul}}"));
+    press("equals");
+    ASSERT_TRUE(answered());
+    EXPECT_EQ(c.resultText(), "2.4 GPa");
+}
+
+TEST_F(CalculatorTest, aBlockIsCalculatedLineByLine) {
+    c.paste("$$\\begin{aligned} b &= 3 \\\\ h &= 4 \\\\ \\foo &= 2 \\\\ A &= b \\cdot h = 99 \\\\ V &= A \\cdot t \\end{aligned}$$");
+    EXPECT_EQ(c.note(), "1 of 5 formulas left out. Not understood: \\foo");
+    EXPECT_EQ(c.coming(), 3);
+    EXPECT_EQ(c.history().size(), 0) << "b = 3 waits for another value";
+    press("delete 5 equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.coming() == 2 && c.place() >= 0; }, 8000));
+    press("equals");
+    // A by itself, then only t is asked for
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.asking() == "t"; }, 8000)) << c.asking().toStdString();
+    EXPECT_EQ(c.history().last().toMap()["result"].toString(), "= 20");
+    press("2 equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.result(), "40");
+    EXPECT_EQ(c.written("latex", {0, 1, 2, 3}), "$$\n\\begin{aligned}\nb &= 5 \\\\\nh &= 4 \\\\\nA &= b\\times h = 5\\times 4 = 20 \\\\\n"
+                                               "V &= A\\times t = 20\\times 2 = 40\n\\end{aligned}\n$$");
+    // …and back again, with nothing changed
+    c.paste(c.written("typst", {0, 1, 2, 3}));
+    EXPECT_EQ(c.note(), "");
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.coming() == 2 && c.place() >= 0; }, 8000));
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.asking() == "t"; }, 8000));
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.result(), "40");
+}
+
+TEST_F(CalculatorTest, pastingInOtherWays) {
+    c.paste("A_1 = 20\\,\\mathrm{mm}^2");
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.written("latex").count(QLatin1String(" = ")), 1) << "the value once: " << c.written("latex").toStdString();
+    EXPECT_EQ(c.written("typst").count(QLatin1String(" = ")), 1) << c.written("typst").toStdString();
+    press("clear 2 plus");
+    c.paste("3*4");
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.result(), "14") << "to the cursor";
+    c.paste("hello world");
+    EXPECT_EQ(c.note(), "Not understood: hello");
+    EXPECT_EQ(c.result(), "14") << "nothing else changed";
+    c.dismissNote();
+    EXPECT_EQ(c.note(), "");
+    c.paste("x^2 = 9");
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.result(), "x=3;\\;-3");
+    c.paste("\\sin\\frac{\\pi}{4}");
+    EXPECT_EQ(c.note(), "Its angles have a π, but the calculator is set to DEG.");
+    press("angle");
+    c.paste("\\sin 30^\\circ");
+    EXPECT_EQ(c.property("angle").toString(), "DEG");
+    EXPECT_EQ(c.note(), "Its angles are in degrees: changed to DEG.");
+    // A letter that usually is a constant: proposed
+    press("clear");
+    c.paste("m \\cdot g");
+    press("equals 2");
+    c.act("unit:kg");
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.asking() == "g"; }, 8000));
+    EXPECT_FALSE(c.empty());
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.resultText(), "19.6133 N");
+}
+
+/// All that can be copied can be pasted, and comes to the same.
+class CalculatorCopies: public CalculatorTest, public testing::WithParamInterface<const char*> {};
+
+TEST_P(CalculatorCopies, canBePasted) {
+    QStringList formulas;
+    for (const QVariant& row: Calculator::keys()) {
+        for (const QVariant& key: row.toList()) {
+            const QString id = key.toMap()["id"].toString();
+            for (const char* first: {"", "shift ", "alpha ", "hyp "}) {
+                formulas << "2 plus " + QString(first) + id + " 0 decimal 5" << QString(first) + id + " 1 2 right 3 right 4" << "7 " + QString(first) + id + " 2 s:close 3";
+            }
+        }
+    }
+    formulas << "1 fraction 3 right times 2 fraction 5" << "2 s:fraction 1 right 1 right 2" << "s:root 2 7 right square" << "open 1 plus 2 close square"
+             << "2 degrees 3 0 degrees 1 5 degrees" << "1 decimal 5 exponent negative 3" << "integral x square plus x right 0 right 3 right times 2"
+             << "s:integral x s:square right 2" << "alpha logbase x right 1 right 5" << "negative 3 square" << "2 power negative 3 right 5" << "root 3 fraction 4";
+    int checked = 0;
+    const char* const decimal = GetParam();
+    QSet<QString> seen;
+    for (const QString& keys: formulas) {
+        c.act("reset");
+        if (c.property("engineering").toBool()) {
+            press("eng");
+        }
+        ASSERT_FALSE(c.property("engineering").toBool());
+        c.setDecimal(decimal);
+        press(keys);
+        if (c.property("asking").toString() != "" || c.empty() || c.formula().contains("Ran") || c.place() < 0) {
+            continue;
+        }
+        if (seen.contains(c.formula())) {
+            continue;
+        }
+        seen.insert(c.formula());
+        press("equals");
+        if (!c.asking().isEmpty()) {
+            press("clear clear");
+            continue;
+        }
+        QTest::qWaitFor([&] { return c.place() < 0 || !c.problem().isEmpty(); }, 8000);
+        if (c.place() >= 0) {
+            continue;  // (none that can be calculated)
+        }
+        const QString result = c.result();
+        const QString formula = c.history().last().toMap()["formula"].toString();
+        for (const char* format: {"latex", "typst", "qalculate"}) {
+            const QString text = c.written(format);
+            Calculator other;
+            other.setDecimal(decimal);
+            other.paste(text);
+            EXPECT_EQ(other.note(), "") << format << ": " << text.toStdString();
+            other.press("equals");
+            if (!other.asking().isEmpty()) {
+                other.press("equals");  // (M, which is 0)
+            }
+            EXPECT_TRUE(QTest::qWaitFor([&] { return other.place() < 0 || !other.problem().isEmpty(); }, 3000));
+            EXPECT_EQ(other.result(), result) << format << ": " << text.toStdString() << "  of " << formula.toStdString();
+            ++checked;
+        }
+    }
+    EXPECT_GT(checked, 200);
+}
+
+INSTANTIATE_TEST_SUITE_P(Decimals, CalculatorCopies, testing::Values(".", ","),
+                         [](const auto& p) { return std::string(p.param) == "." ? "point" : "comma"; });
+
+TEST_F(CalculatorTest, copiedUnitsAndConstantsCanBePasted) {
+    for (const QVariant& group: Calculator::units() + Calculator::constants()) {
+        for (const QVariant& entry: group.toMap()["entries"].toList()) {
+            press("clear 2");
+            c.act(entry.toMap()["action"].toString());
+            const QString tex = c.formula();
+            for (const char* format: {"latex", "typst", "qalculate"}) {
+                Calculator other;
+                other.paste(c.written(format));
+                EXPECT_EQ(other.note(), "") << c.written(format).toStdString();
+                if (entry.toMap()["name"].toString().isEmpty()) {
+                    EXPECT_EQ(other.formula(), tex) << format << " " << c.written(format).toStdString();
+                }
+            }
+        }
+    }
+}
+
+TEST_F(CalculatorTest, clearingAllAlsoCountsForAResultOnItsWay) {
+    press("7 shift memory");
+    c.act("reset");
+    QTest::qWait(200);
+    press("2 plus alpha memory");
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.result(), "2") << "not -5";
+    EXPECT_FALSE(c.written("latex").contains("7")) << c.written("latex").toStdString();
+}
+
+TEST_F(CalculatorTest, zeroInAFileOfTheFirstVersionIsNoValue) {
+    QTemporaryDir dir;
+    QFile f(dir.filePath("calculator.json"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write(R"({"version":1,"angle":"DEG","memories":{"A":["0","0","0"],"B":["5","5","5"]},"history":[]})");
+    f.close();
+    Calculator other;
+    other.keepIn(f.fileName());
+    other.paste("A + 1");
+    other.act("equals");
+    EXPECT_EQ(other.asking(), "A");
+    EXPECT_EQ(other.askedValue(), "");
+    EXPECT_EQ(other.askedFor().contains("+"), true);
+    other.act("clear");  // (back to the formula)
+    other.act("clear");
+    other.paste("B + 1");
+    other.act("equals");
+    EXPECT_EQ(other.askedValue(), "5");
+}
+
+TEST_F(CalculatorTest, typingLettersAndNames) {
+    const auto type = [&](const QString& text) {
+        for (const QChar k: text) {
+            EXPECT_TRUE(c.type(k == u'=' ? Qt::Key_Equal : 0, QString(k), 0)) << static_cast<int>(k.unicode());
+        }
+    };
+    type("F_max=12");
+    EXPECT_TRUE(c.type(Qt::Key_Return, "\r", 0));
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.written("latex"), "$F_{\\mathrm{max}} = 12$");
+    type("2F_max+sin(30)+sqrt(4");
+    EXPECT_EQ(c.written("qalculate"), "(2*(12))+sin(30)+sqrt(4)");
+    press("clear");
+    for (const char* one: {"f=1", "F=2"}) {
+        type(one);
+        press("equals");
+        ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+        press("clear");
+    }
+    type("f+F=");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.result(), "3") << "f is not F";
+    type("2pi");
+    EXPECT_EQ(c.written("latex"), "$2\\pi$");
+    // STO to any letter
+    press("clear 7 shift rcl");
+    type("q");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(of("2 times"), "! This cannot be calculated as it is written");
+    press("clear 2");
+    type("q");
+    EXPECT_EQ(c.written("typst").left(2), "$2");
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.result(), "14");
+    EXPECT_EQ(c.written("latex"), "$2q = 2\\left(7\\right) = 14$") << "not 27";
 }
 
 TEST_F(CalculatorTest, integralsSumsAndEquations) {
@@ -353,7 +622,7 @@ TEST_F(CalculatorTest, theKeyboard) {
     EXPECT_TRUE(c.type(Qt::Key_Return, "\r", 0));
     ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
     EXPECT_EQ(c.result(), "9");
-    EXPECT_FALSE(Calculator::takes(Qt::Key_Z, "z", 0));
+    EXPECT_FALSE(Calculator::takes(Qt::Key_F5, "", 0));
     EXPECT_FALSE(Calculator::takes(Qt::Key_1, "1", Qt::ControlModifier));
 }
 
