@@ -1,0 +1,66 @@
+# xournal-qt: the Rust library for Typst documents (qt/rust, qt/docs/decisions/0009-rust-library.md) by itself: its tests
+# on every desktop system, and that it builds for Android and iOS. The packages take it through the action xqt-rust,
+# whose cache this fills. Only when qt/rust changes.
+name: xournal-qt Rust library
+
+on:
+  push:
+    branches: [master-qt, 'claude/**', 'ci/**']
+    paths:
+      - 'qt/rust/**'
+      - 'qt/scripts/rust-build.sh'
+      - '.github/actions/xqt-rust/**'
+      - '.github/workflows/xqt-rust.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: xqt-rust-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (${{ matrix.name }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: Linux, runner: ubuntu-latest}
+          - {name: macOS, runner: macos-15}
+          - {name: Windows, runner: windows-latest}
+    env:
+      RUSTUP_TOOLCHAIN: 1.101.0  # (as .github/actions/xqt-rust)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        shell: bash
+        run: rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --no-self-update
+      - name: Test
+        shell: bash
+        run: bash qt/scripts/rust-build.sh --test --build-dir build
+
+  library:
+    name: Library (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: aarch64-linux-android, runner: ubuntu-24.04, key: android-arm64}
+          - {target: aarch64-apple-ios, runner: macos-15, key: ios-arm64}
+          - {target: x86_64-apple-ios, runner: macos-15, key: ios-simulator-x64}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Android NDK r27c
+        if: matrix.target == 'aarch64-linux-android'
+        run: |
+          set -euo pipefail
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install 'ndk;27.2.12479018' > /dev/null
+          echo "ANDROID_NDK_ROOT=$ANDROID_SDK_ROOT/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/xqt-rust
+        with:
+          build-dir: build
+          key: ${{ matrix.key }}
+          target: ${{ matrix.target }}

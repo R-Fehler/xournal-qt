@@ -70,6 +70,12 @@ jobs:
       - name: Build
         run: cmake --build build -j "$(nproc)"
 
+      # Typst documents (qt/docs/development/releasing.md, "Typst"): in the build folder, from where it is installed
+      - uses: ./.github/actions/xqt-rust
+        with:
+          build-dir: build
+          key: ${{ matrix.suffix }}
+
       - name: Test
         # (a UI test that fails runs up to twice more: the runners are slower and busier than a desktop, and some
         # UI tests still wait fixed times; each one that needed a repeat is listed in the log. TODO.md: harden them)
@@ -96,12 +102,13 @@ jobs:
 
       # Installed as a user would, then asked whether handwriting can be read (exit code 1 when ONNX Runtime or a model
       # is missing, or the sample is not read): qt/docs/development/releasing.md, "Handwriting"
-      - name: Smoke test of the package (handwriting)
+      - name: Smoke test of the package (handwriting, Typst)
         run: |
           apt-get install -y --no-install-recommends ./build/packages/*.deb
           bash qt/scripts/hwr-package-check.sh models /usr/share/xournal-qt
           test -e /usr/lib/xournal-qt/libonnxruntime.so.1
           QT_QPA_PLATFORM=offscreen xournal-qt --hwr-info
+          QT_QPA_PLATFORM=offscreen xournal-qt --typst-info
 
   appimage:
     name: Ubuntu 22.04 (Qt from qt.io), AppImage
@@ -162,6 +169,12 @@ jobs:
       - name: Build
         run: cmake --build build -j "$(nproc)"
 
+      # Typst documents (qt/docs/development/releasing.md, "Typst"): in the build folder, from where it is installed
+      - uses: ./.github/actions/xqt-rust
+        with:
+          build-dir: build
+          key: ubuntu22.04
+
       - name: Test
         # (as in the packages above)
         run: ctest --test-dir build -j "$(nproc)" --output-on-failure --timeout 300 --repeat until-pass:3
@@ -212,11 +225,12 @@ jobs:
 
       # The AppImage as a user starts it, asked whether handwriting can be read (exit code 1 when ONNX Runtime or a
       # model is missing, or the sample is not read): qt/docs/development/releasing.md, "Handwriting"
-      - name: Smoke test of the AppImage (handwriting)
+      - name: Smoke test of the AppImage (handwriting, Typst)
         run: |
           bash qt/scripts/hwr-package-check.sh models AppDir/usr/share/xournal-qt
           export APPIMAGE_EXTRACT_AND_RUN=1  # the runners have no FUSE
           QT_QPA_PLATFORM=offscreen out/*.AppImage --hwr-info
+          QT_QPA_PLATFORM=offscreen out/*.AppImage --typst-info
 
   windows:
     name: Windows

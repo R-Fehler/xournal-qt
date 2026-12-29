@@ -24,6 +24,8 @@ pub struct Control {
     /// Bytes its threads allocated and did not free (nearly: see `FLUSH`).
     used: AtomicIsize,
     limit: AtomicUsize,
+    /// (only there can a thread's own priority be lowered from outside)
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     threads: Mutex<Vec<libc::pid_t>>,
 }
 
@@ -34,6 +36,7 @@ impl Control {
             over: AtomicBool::new(false),
             used: AtomicIsize::new(0),
             limit: AtomicUsize::new(if limit == 0 { usize::MAX } else { limit }),
+            #[cfg(any(target_os = "linux", target_os = "android"))]
             threads: Mutex::new(Vec::new()),
         }))
     }
@@ -47,13 +50,14 @@ impl Control {
     pub fn fullness(&self) -> f64 {
         self.used.load(Ordering::Relaxed).max(0) as f64 / self.limit.load(Ordering::Relaxed) as f64
     }
-    /// Nobody waits any more: its threads run on only when nothing else wants the processor.
+    /// Nobody waits any more: its threads run on only when nothing else wants the processor (Linux and Android; elsewhere
+    /// at their normal priority).
     pub fn stop(&self) {
         self.stopped.store(true, Ordering::Relaxed);
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         if let Ok(threads) = self.threads.lock() {
             for &tid in threads.iter() {
-                // (Linux: a thread's own priority; it cannot fail in a way that matters)
+                // (it cannot fail in a way that matters)
                 unsafe { libc::setpriority(libc::PRIO_PROCESS as _, tid as _, 19) };
             }
         }
@@ -61,7 +65,7 @@ impl Control {
     /// The calling thread works for this engine from now on.
     pub fn adopt_thread(&'static self) {
         CONTROL.with(|c| c.set(Some(self)));
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         if let Ok(mut threads) = self.threads.lock() {
             threads.push(unsafe { libc::syscall(libc::SYS_gettid) } as libc::pid_t);
         }

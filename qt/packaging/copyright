@@ -30,11 +30,12 @@ License: Expat
 
 Files: usr/lib/xournal-qt/libxqt_rust.so
 Copyright: xournal-qt contributors; The Typst Project Developers; the authors of the crates in qt/rust/Cargo.lock
-Comment: The library that makes the pages of Typst documents, which the app loads at run time (qt/rust; not in the
- packages yet). It is built of Typst (https://github.com/typst/typst, Apache-2.0) and the crates of
+Comment: The library that makes the pages of Typst documents, which the app loads at run time (qt/rust). It is
+ built of Typst (https://github.com/typst/typst, Apache-2.0) and the crates of
  qt/rust/Cargo.lock, all under permissive licences (MIT, Apache-2.0, BSD, Zlib, Unicode-3.0, 0BSD) but option-ext
  (MPL-2.0, unmodified). As Apache-2.0 goes together with version 3 of the GNU General Public License and not with
- version 2, the app with this library in it is distributed under version 3.
+ version 2, the app with this library in it is distributed under version 3. The text of Apache-2.0 and the notices of Typst are in
+ /usr/share/doc/xournal-qt/typst/.
  .
  It carries Typst's fonts and data (the crate typst-assets, whose NOTICE has the full texts): Libertinus Serif (SIL
  Open Font License 1.1), New Computer Modern (GUST Font License 1.0; its Regular 10 pt: GPL-3 with a font and

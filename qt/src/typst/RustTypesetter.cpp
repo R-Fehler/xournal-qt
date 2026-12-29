@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
+#include <QDir>
 #include <QFile>
 #include <algorithm>
 #include <mutex>
@@ -304,7 +305,7 @@ public:
             out.diagnostics.push_back(std::move(to));
         }
         for (size_t i = 0; i < made->file_count; ++i) {
-            out.files.push_back(QString::fromUtf8(made->files[i]));
+            out.files.push_back(QDir::fromNativeSeparators(QString::fromUtf8(made->files[i])));
         }
         for (size_t i = 0; i < made->missing_package_count; ++i) {
             out.missingPackages.push_back(QString::fromUtf8(made->missing_packages[i]));

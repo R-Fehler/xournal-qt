@@ -261,8 +261,11 @@ fn files_of_the_folder_and_below_are_read_and_listed() {
         "#read(\"deep/er/text.txt\") #read(\"/deep/er/text.txt\")",
     );
     assert_eq!(made.status, Status::Ok, "{:?}", made.diagnostics);
-    let root = fs::canonicalize(&folder.0).unwrap();
-    assert_eq!(made.files, vec![root.join("deep/er/text.txt")]);
+    assert_eq!(made.files.len(), 1, "{:?}", made.files);
+    let real = |path: &Path| fs::canonicalize(path).unwrap();
+    assert_eq!(real(&made.files[0]), real(&folder.0.join("deep/er/text.txt")));
+    // (Windows: a path as its user knows it, not the long form of the system)
+    assert!(!made.files[0].to_str().unwrap().starts_with(r"\\?\"), "{:?}", made.files);
 }
 
 #[test]
@@ -307,7 +310,9 @@ fn an_absolute_path_stays_in_the_folder() {
     other.write("secret.txt", "secret");
     let path = other.0.join("secret.txt");
     let made = compile(&folder.0, &format!("#read({path:?})"));
-    assert!(only_error(&made).message.contains("not found"));
+    // (Windows: `C:\\…` is no path in Typst at all)
+    let refused = &only_error(&made).message;
+    assert!(cfg!(windows) || refused.contains("not found"), "{refused}");
     let made = compile(&folder.0, "#read(\"/etc/passwd\")");
     assert!(only_error(&made).message.contains("not found"));
 }
@@ -740,7 +745,11 @@ fn turned_text_is_found_too() {
 /// A font file of this machine whose family Typst does not bring, and that family; `None` if there is none.
 fn a_font_typst_does_not_have() -> Option<(PathBuf, String)> {
     let bundled: Vec<String> = typst_kit::fonts::embedded().map(|(_, i)| i.family.to_lowercase()).collect();
-    let mut todo = vec![PathBuf::from("/usr/share/fonts")];
+    let mut todo: Vec<PathBuf> = ["/usr/share/fonts", "/System/Library/Fonts/Supplemental", "C:/Windows/Fonts"]
+        .into_iter()
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_dir())
+        .collect();
     while let Some(dir) = todo.pop() {
         for entry in fs::read_dir(&dir).ok()?.flatten() {
             let path = entry.path();

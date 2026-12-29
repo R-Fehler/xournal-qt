@@ -17,6 +17,8 @@
 #                                   handwriting models (hwr-models/<name>/, from cmake --install)
 #   Contents/Frameworks/libonnxruntime.1.dylib   ONNX Runtime for the handwriting search
 #   Contents/Resources/share/doc/xournal-qt/onnxruntime/   its LICENSE and ThirdPartyNotices.txt
+#   Contents/Frameworks/libxqt_rust.dylib   the Rust library for Typst documents, if it is in the build folder
+#   Contents/Resources/share/doc/xournal-qt/copyright   whose work is in the app, and the licences
 #   Contents/Resources/xournal-qt.icns     the program's icon (qt/packaging/xournal-qt.svg)
 #   Contents/Info.plist             from qt/packaging/macos/Info.plist.in
 #
@@ -176,6 +178,21 @@ mkdir -p "$contents/Resources/share/doc/xournal-qt/onnxruntime"
 cp "$staging/onnxruntime/LICENSE" "$staging/onnxruntime/ThirdPartyNotices.txt" \
     "$contents/Resources/share/doc/xournal-qt/onnxruntime/"
 otool -L "$contents/Frameworks/libonnxruntime.1.dylib"
+
+# --- The Rust library (Typst documents; qt/docs/development/releasing.md, "Typst") -----------------------------------
+# Built into the build folder by qt/scripts/rust-build.sh; the app looks for it in Frameworks (TypstLibrary.cpp). It
+# refers only to macOS's own libraries.
+step "The Rust library (Typst)"
+if [[ -f "$build/libxqt_rust.dylib" ]]; then
+    cp "$build/libxqt_rust.dylib" "$contents/Frameworks/"
+    chmod 0755 "$contents/Frameworks/libxqt_rust.dylib"
+    install_name_tool -id @rpath/libxqt_rust.dylib "$contents/Frameworks/libxqt_rust.dylib" 2> /dev/null
+    otool -L "$contents/Frameworks/libxqt_rust.dylib"
+else
+    warn "no libxqt_rust.dylib in $build (qt/scripts/rust-build.sh): this bundle shows no Typst documents"
+fi
+mkdir -p "$contents/Resources/share/doc/xournal-qt"
+cp -R "$source_dir/qt/packaging/copyright" "$source_dir/qt/packaging/typst" "$contents/Resources/share/doc/xournal-qt/"
 
 # --- What macdeployqt leaves out -------------------------------------------------------------------------------------
 # macdeployqt copies the libraries that the program and Qt name by their full path, but not those that Homebrew's

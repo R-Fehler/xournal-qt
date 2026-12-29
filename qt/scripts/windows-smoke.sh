@@ -20,12 +20,13 @@
 #   6. handwriting (qt/docs/development/releasing.md, "Handwriting"): onnxruntime.dll and the Visual C++ runtime DLLs it
 #      imports are in bin/, every model of qt/resources/hwr/ is in share/xournal-qt/hwr-models/ (hwr-package-check.sh),
 #      and `xournal-qt --hwr-info` finds the runtime and the models and reads its sample (exit code 0)
+#   7. Typst: xqt_rust.dll is in bin/, and `xournal-qt --typst-info` makes a document with it
 #
 # When a step fails (not when it hangs), it runs again under gdb, which stops at the crash, abort() or exit() and
 # prints the backtraces and the loaded DLLs into <step>.gdb.log. A failing text export also runs with FC_DEBUG=1 and
 # G_MESSAGES_DEBUG=all and without the UTF-8 C locale (XQT_NO_UTF8_LOCALE=1); a failing app with Qt's plugin and QML
 # import traces, without the UTF-8 C locale, and without a document. The text export with Pango's win32 backend
-# (XQT_WIN_PANGO_WIN32=1) always runs, for information. Only the steps of 1, 2, 4, 5 and 6 count as failures.
+# (XQT_WIN_PANGO_WIN32=1) always runs, for information. Only the steps of 1, 2, 4, 5, 6 and 7 count as failures.
 #
 # Exit codes as MSYS2 reports them for Windows programs: 139 an access violation (SIGSEGV), 127 any other fatal
 # NTSTATUS (stack overflow, heap corruption, __fastfail from abort() or an invalid C runtime parameter) or a DLL that
@@ -289,6 +290,17 @@ if attempt hwr-info 120 QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 "$bi
 else
     failures=$((failures + 1))
 fi
+
+# --- Typst ------------------------------------------------------------------------------------------------------------
+# The Rust library is there, and `xournal-qt --typst-info` makes a document with it (exit code 1 when not)
+printf '\n=== Typst: what the folder has\n'
+if [[ -f "$bin/xqt_rust.dll" ]]; then
+    echo "xqt_rust.dll: $(stat -c %s "$bin/xqt_rust.dll") bytes"
+else
+    echo "::error::Typst: no xqt_rust.dll in bin/"
+    failures=$((failures + 1))
+fi
+attempt typst-info 120 QT_QPA_PLATFORM=offscreen QT_FORCE_STDERR_LOGGING=1 "$bin/xournal-qt.exe" --typst-info || failures=$((failures + 1))
 
 printf '\n=== %d failure(s)\n' "$failures"
 ((failures == 0))

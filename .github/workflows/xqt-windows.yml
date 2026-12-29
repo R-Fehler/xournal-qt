@@ -113,6 +113,12 @@ jobs:
           fi
           ccache --show-stats || true
 
+      # Typst documents (qt/docs/development/releasing.md, "Typst"): in the build folder, from where it is installed
+      - uses: ./.github/actions/xqt-rust
+        with:
+          build-dir: build
+          key: windows-x64
+
       - name: Deploy into a portable folder
         run: |
           set -euo pipefail
@@ -146,7 +152,7 @@ jobs:
           path: installer/*.exe
           if-no-files-found: error
 
-      - name: Smoke test (CLI exports, the app off-screen, recording, handwriting; gdb backtraces of what fails)
+      - name: Smoke test (CLI exports, the app off-screen, recording, handwriting, Typst; gdb backtraces of what fails)
         timeout-minutes: 45
         run: |
           set -euo pipefail

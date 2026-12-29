@@ -104,8 +104,17 @@ jobs:
           path: ${{ github.workspace }}/.ci/vcpkg-archives
           key: xqt-android-vcpkg-${{ hashFiles('qt/vcpkg.json', 'qt/vcpkg/**') }}-${{ github.run_id }}
 
+      # Typst documents (qt/docs/development/releasing.md, "Typst"): in the build folder, from where it is installed
+      - uses: ./.github/actions/xqt-rust
+        with:
+          build-dir: .ci/build-android
+          key: android-arm64
+          target: aarch64-linux-android
+
       - name: APK
         run: qt/scripts/android-build.sh apk
+        env:
+          XQT_RUST_BUILT: 1
 
       - name: Sign with the release key (if the repository has one)
         env:
@@ -144,6 +153,20 @@ jobs:
           set -euo pipefail
           unzip -l dist/xournal-qt-arm64.apk | grep -E 'libonnxruntime|onnxruntime/|hwr-models' || true
           bash qt/scripts/hwr-package-check.sh apk dist/xournal-qt-arm64.apk
+
+      - name: Check the APK for Typst
+        run: |
+          set -euo pipefail
+          unzip -o -q dist/xournal-qt-arm64.apk 'lib/arm64-v8a/libxqt_rust.so' 'assets/share/doc/xournal-qt/typst/*' -d "$RUNNER_TEMP/typst"
+          so="$RUNNER_TEMP/typst/lib/arm64-v8a/libxqt_rust.so"
+          ls -l "$so" "$RUNNER_TEMP/typst/assets/share/doc/xournal-qt/typst"
+          readelf="$(echo "$ANDROID_SDK_ROOT/ndk/$NDK_VERSION"/toolchains/llvm/prebuilt/*/bin/llvm-readelf)"
+          "$readelf" --dyn-syms "$so" | grep ' xqt_typst_compile$'
+          # Memory pages of 16 KB, and no library that Android does not give to apps
+          "$readelf" -lW "$so" | awk '$1 == "LOAD" && $NF != "0x4000" {bad = 1} END {exit bad}'
+          needed="$("$readelf" -d "$so" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')"
+          echo "needs: $needed"
+          ! grep -vxE 'lib(c|m|dl|log)\.so' <<< "$needed"
 
       - name: What was built
         run: |

@@ -12,6 +12,7 @@
 #                       models (hwr-models/<name>/, from cmake --install)
 #   bin/onnxruntime.dll ONNX Runtime for the handwriting search, with the Visual C++ runtime DLLs it imports
 #   share/doc/xournal-qt/onnxruntime/   its LICENSE and ThirdPartyNotices.txt
+#   bin/xqt_rust.dll    the Rust library for Typst documents, if it is in the build folder (from cmake --install)
 #   share/poppler/      poppler's encoding data (poppler finds it relative to its DLL)
 #   lib/gdk-pixbuf-2.0/ gdk-pixbuf's image loaders
 #   etc/fonts/          fontconfig's configuration (fontconfig finds it relative to its DLL; it lists C:\Windows\Fonts)
@@ -245,6 +246,10 @@ while IFS= read -r dll; do
         fi
     fi
 done < <(objdump -p "$bin/onnxruntime.dll" 2> /dev/null | tr -d '\r' | sed -n 's/^[[:space:]]*DLL Name: //p')
+
+# --- The Rust library (Typst documents; qt/docs/development/releasing.md, "Typst") -----------------------------------
+[[ -f "$bin/xqt_rust.dll" ]] ||
+    warn "no xqt_rust.dll in $build (qt/scripts/rust-build.sh): this folder shows no Typst documents"
 
 # --- The MinGW DLLs: everything that a binary in the folder imports, recursively ------------------------------------
 # objdump reads the import tables without running anything (ldd would load the DLLs).

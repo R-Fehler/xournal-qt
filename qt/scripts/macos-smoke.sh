@@ -15,6 +15,7 @@
 #   5. handwriting (qt/docs/development/releasing.md, "Handwriting"): Contents/Frameworks/libonnxruntime.1.dylib and
 #      every model of qt/resources/hwr/ in Resources/share/xournal-qt/hwr-models/ (hwr-package-check.sh); `xournal-qt
 #      --hwr-info` finds the runtime and the models and reads its sample (exit code 0)
+#   6. Typst: Contents/Frameworks/libxqt_rust.dylib, and `xournal-qt --typst-info` makes a document with it
 #
 # The CI hides Homebrew (/opt/homebrew) while this runs, so that a library missing from the bundle fails here and not
 # on a Mac without Homebrew.
@@ -205,6 +206,17 @@ if attempt hwr-info 120 QT_QPA_PLATFORM=offscreen "$macos/xournal-qt" --hwr-info
 else
     failures=$((failures + 1))
 fi
+
+# --- Typst ------------------------------------------------------------------------------------------------------------
+# The Rust library is there, and `xournal-qt --typst-info` makes a document with it (exit code 1 when not)
+printf '\n=== Typst: what the bundle has\n'
+if [[ -f "$app/Contents/Frameworks/libxqt_rust.dylib" ]]; then
+    echo "libxqt_rust.dylib: $(wc -c < "$app/Contents/Frameworks/libxqt_rust.dylib" | tr -d ' ') bytes"
+else
+    echo "::error::Typst: no Contents/Frameworks/libxqt_rust.dylib in the bundle"
+    failures=$((failures + 1))
+fi
+attempt typst-info 120 QT_QPA_PLATFORM=offscreen "$macos/xournal-qt" --typst-info || failures=$((failures + 1))
 
 printf '\n=== %d failure(s)\n' "$failures"
 ((failures == 0))

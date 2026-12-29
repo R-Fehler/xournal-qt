@@ -102,6 +102,23 @@ pub struct Config {
     pub packages: PackageDirs,
 }
 
+/// The path without symbolic links, as `fs::canonicalize`; on Windows without the `\\?\` that it puts in front there
+/// (`C:\x`, as the app and its user know the file; a path longer than Windows takes without it keeps it).
+fn canonical(path: impl AsRef<Path>) -> std::io::Result<PathBuf> {
+    let path = fs::canonicalize(path)?;
+    #[cfg(windows)]
+    {
+        const MAX_PATH: usize = 260;
+        if let Some(plain) = path.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+            // (not `\\?\UNC\server\share`, and others that only the long form can name)
+            if plain.as_bytes().get(1) == Some(&b':') && plain.len() < MAX_PATH {
+                return Ok(PathBuf::from(plain));
+            }
+        }
+    }
+    Ok(path)
+}
+
 // --- packages -------------------------------------------------------------------------------------------------------
 
 /// Where packages are (qt/docs/features/typst.md, "Packages"): Typst's own folders, as its command line has them, so a
@@ -131,7 +148,7 @@ impl PackageDirs {
             .flatten()
             .map(|dir| dir.join(&sub))
             .find(|dir| dir.is_dir())
-            .and_then(|dir| fs::canonicalize(dir).ok())
+            .and_then(|dir| canonical(dir).ok())
     }
 }
 
@@ -315,6 +332,9 @@ fn fonts(system: bool) -> Arc<FontStore> {
         store.extend(typst_kit::fonts::embedded());
         if system {
             store.extend(typst_kit::fonts::system());
+            // (where Android keeps them, which Typst's search does not know)
+            #[cfg(target_os = "android")]
+            store.extend(typst_kit::fonts::scan(Path::new("/system/fonts")));
         }
         Arc::new(store)
     };
@@ -488,7 +508,7 @@ impl Snapshot {
         if !in_package {
             self.asked.lock().unwrap().push(wanted.clone());
         }
-        let real = fs::canonicalize(&wanted).map_err(|e| FileError::from_io(e, &shown))?;
+        let real = canonical(&wanted).map_err(|e| FileError::from_io(e, &shown))?;
         if !real.starts_with(&root) {
             return Err(FileError::Other(Some(if in_package {
                 "it is outside of its package's folder".into()
@@ -546,7 +566,7 @@ impl Snapshot {
             VirtualRoot::Package(spec) => self.packages.find(spec),
             VirtualRoot::Project => self.root.clone(),
         };
-        if let Some(real) = root.and_then(|r| fs::canonicalize(id.get().vpath().realize(&r).ok()?).ok()) {
+        if let Some(real) = root.and_then(|r| canonical(id.get().vpath().realize(&r).ok()?).ok()) {
             self.cache.lock().unwrap().files.insert(real, read);
         }
         Ok(source)
@@ -965,7 +985,7 @@ impl Engine {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
-        let root = fs::canonicalize(folder).ok();
+        let root = canonical(folder).ok();
         {
             let mut cache = self.cache.lock().unwrap();
             let new = root.clone().unwrap_or_default();
@@ -1014,7 +1034,7 @@ impl Engine {
             overlays: request
                 .overlays
                 .iter()
-                .filter_map(|(path, text)| Some((fs::canonicalize(path).ok()?, text.clone())))
+                .filter_map(|(path, text)| Some((canonical(path).ok()?, text.clone())))
                 .collect(),
         }
     }

@@ -18,6 +18,18 @@ if(EXISTS "${XQT_BUILD_RESOURCE_DIR}/hwr-models")
     install(DIRECTORY "${XQT_BUILD_RESOURCE_DIR}/hwr-models" DESTINATION share/xournal-qt)
 endif()
 
+# The Rust library for Typst documents, when it was built into the build folder (qt/scripts/rust-build.sh, before
+# `cmake --install` or `--target package`; the CI does): where the app looks for it (TypstLibrary.cpp). macOS:
+# macos-deploy.sh puts it into the bundle.
+if(WIN32)
+    install(FILES "${CMAKE_BINARY_DIR}/xqt_rust.dll" DESTINATION bin OPTIONAL)
+elseif(NOT APPLE)
+    install(FILES "${CMAKE_BINARY_DIR}/libxqt_rust.so" DESTINATION lib/xournal-qt OPTIONAL)
+endif()
+# Whose work is in it, and the licences
+install(FILES "${XQT_PACKAGING_DIR}/copyright" DESTINATION share/doc/xournal-qt)
+install(DIRECTORY "${XQT_PACKAGING_DIR}/typst" DESTINATION share/doc/xournal-qt)
+
 # Windows: the program folder (bin/, share/) is what gets zipped, after windeployqt and the MinGW DLLs have been
 # added (qt/scripts/windows-deploy.sh, qt/docs/development/windows.md). No desktop files and no .deb there.
 if(WIN32)
@@ -39,7 +51,6 @@ install(FILES "${XOJ_UPSTREAM_DIR}/ui/pixmaps/application-x-xojpp.svg"
         DESTINATION share/icons/hicolor/scalable/mimetypes RENAME xournal-qt-application-x-xojpp.svg)
 install(FILES "${XQT_PACKAGING_DIR}/xournal-qt-library.desktop" DESTINATION share/kio/servicemenus
         PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
-install(FILES "${XQT_PACKAGING_DIR}/copyright" DESTINATION share/doc/xournal-qt)
 
 # Package
 if(NOT CPACK_PACKAGE_CONTACT)

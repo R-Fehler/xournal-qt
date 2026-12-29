@@ -12,6 +12,8 @@ add_library(xqt-typst STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstPackages.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/RustTypesetter.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/RustTypesetter.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstInfo.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstInfo.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypesetQueue.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypesetQueue.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstTokens.h

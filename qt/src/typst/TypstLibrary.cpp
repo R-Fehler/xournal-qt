@@ -43,6 +43,9 @@ QStringList libraryCandidates(const QString& appDir, const QString& env) {
     const QString name = QString::fromLatin1(NAME);
     QStringList list;
     if (!appDir.isEmpty()) {
+#ifdef Q_OS_MACOS
+        list << QDir::cleanPath(appDir + QStringLiteral("/../Frameworks/") + name);  // (the app bundle)
+#endif
         list << QDir::cleanPath(appDir + QStringLiteral("/../lib/xournal-qt/") + name) << QDir(appDir).filePath(name);
     }
     list << name;

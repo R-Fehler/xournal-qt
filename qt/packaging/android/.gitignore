@@ -1,3 +1,4 @@
-# Put here by qt/scripts/android-build.sh (ONNX Runtime for the APK, from qt/packaging/onnxruntime.env)
+# Put here by qt/scripts/android-build.sh (ONNX Runtime for the APK, from qt/packaging/onnxruntime.env, and the Rust
+# library for Typst with its licences)
 /libs/
-/assets/share/doc/xournal-qt/onnxruntime/
+/assets/share/doc/xournal-qt/

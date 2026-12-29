@@ -115,6 +115,12 @@ jobs:
           fi
           ccache --show-stats || true
 
+      # Typst documents (qt/docs/development/releasing.md, "Typst"): in the build folder, from where it is installed
+      - uses: ./.github/actions/xqt-rust
+        with:
+          build-dir: build
+          key: macos-${{ matrix.arch }}
+
       - name: App bundle and disk image
         run: |
           set -euo pipefail
@@ -137,7 +143,7 @@ jobs:
           echo "BREW_PREFIX=$prefix" >> "$GITHUB_ENV"
           sudo mv "$prefix" "$prefix.hidden"
 
-      - name: Smoke test (CLI exports, the app off-screen, recording, handwriting; lldb backtraces of what fails)
+      - name: Smoke test (CLI exports, the app off-screen, recording, handwriting, Typst; lldb backtraces of what fails)
         timeout-minutes: 30
         shell: /bin/bash --noprofile --norc -eo pipefail {0}  # (the system's bash: Homebrew's is hidden)
         run: |

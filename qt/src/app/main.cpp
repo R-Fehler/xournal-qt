@@ -47,6 +47,7 @@
 #include "shell/SessionRecovery.h"
 #include "shell/SingleInstance.h"
 #include "shell/SystemApps.h"
+#include "typst/TypstInfo.h"
 #include "DocumentCanvasItem.h"
 #include "session/AppContext.h"
 #ifdef Q_OS_ANDROID
@@ -176,6 +177,11 @@ int main(int argc, char* argv[]) {
             "hwr-info", "Print whether ONNX Runtime was found, the handwriting models that come with the app and what "
                         "they read in a sample line, then exit (exit code 1: the handwriting search cannot read)");
     parser.addOption(hwrInfoOption);
+    // What Typst documents run on (qt/docs/features/typst.md; the CI's smoke tests of the packages ask)
+    const QCommandLineOption typstInfoOption(
+            "typst-info", "Print whether the Typst library was found and what it makes of a sample document, then exit "
+                          "(exit code 1: Typst documents cannot be shown)");
+    parser.addOption(typstInfoOption);
     parser.process(qapp);
     if (parser.isSet(audioInfoOption)) {
         std::fputs(xqt::audio::describe().c_str(), stdout);
@@ -194,6 +200,12 @@ int main(int argc, char* argv[]) {
         std::fflush(stdout);
         return 1;
 #endif
+    }
+    if (parser.isSet(typstInfoOption)) {
+        const xqt::typst::Report report = xqt::typst::describe();
+        std::fputs(report.text.c_str(), stdout);
+        std::fflush(stdout);
+        return report.ok ? 0 : 1;
     }
     QStringList actions;  // (as the entries for the instance that runs already)
     for (const QString& name: AppController::quickActions()) {

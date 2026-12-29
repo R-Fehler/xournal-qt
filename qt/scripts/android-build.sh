@@ -5,6 +5,7 @@
 #   qt/scripts/android-build.sh deps     # only the C dependencies through vcpkg (hours the first time)
 #   qt/scripts/android-build.sh apk      # only configure + build (the dependencies must be there); fetches ONNX
 #                                        # Runtime for the handwriting search into qt/packaging/android/libs (git ignores it)
+#                                        # and builds the Rust library for Typst documents, if cargo is there
 #   qt/scripts/android-build.sh ksyntax  # only KSyntaxHighlighting (part of deps; Markdown code colours)
 #
 # Every heavy step runs with at most XQT_JOBS jobs (default 4), at low priority and, where systemd is there, in a
@@ -170,8 +171,28 @@ onnxruntime() {
     rm -rf "$tmp"
 }
 
+# The Rust library for Typst documents (qt/rust; qt/scripts/rust-build.sh) goes into the APK's native libraries the same
+# way, opened by name. Without cargo the APK is built without it and says that Typst is not available. The CI builds or
+# restores it before (XQT_RUST_BUILT=1: the one in the build folder is taken).
+rust() {
+    local libs="$qt_dir/packaging/android/libs/arm64-v8a"
+    rm -f "$libs/libxqt_rust.so"
+    if [ "${XQT_RUST_BUILT:-}" != 1 ]; then
+        if ! command -v cargo >/dev/null && [ ! -x "$HOME/.cargo/bin/cargo" ]; then
+            echo "no cargo: this APK shows no Typst documents (qt/rust/README.md)" >&2
+            return
+        fi
+        heavy bash "$here/rust-build.sh" --build-dir "$build" --target aarch64-linux-android
+    fi
+    local doc="$qt_dir/packaging/android/assets/share/doc/xournal-qt"
+    mkdir -p "$libs" "$doc"
+    cp "$build/libxqt_rust.so" "$libs/"
+    cp -R "$qt_dir/packaging/typst" "$qt_dir/packaging/copyright" "$doc/"
+}
+
 apk() {
     onnxruntime
+    rust
     # The ccache first on PATH (the toolchain's program search found an old /bin/ccache before ~/.local/bin; ccache
     # before 4.7 served stale objects across worktrees)
     local ccache_arg=()

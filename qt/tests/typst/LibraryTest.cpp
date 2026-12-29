@@ -6,13 +6,18 @@
 #include "support/TestSupport.h"
 #include "typst/RustTypesetter.h"
 #include "typst/TypstFunctions.h"
+#include "typst/TypstInfo.h"
 #include "typst/TypstLibrary.h"
 
 using namespace xqt;
 using namespace xqt::typst;
 
 TEST(TypstLibrary, itIsLookedForWhereTheAppIsInstalledAndNextToIt) {
-    const QStringList list = libraryCandidates("/opt/app/bin", {});
+    QStringList list = libraryCandidates("/opt/app/bin", {});
+#ifdef Q_OS_MACOS
+    ASSERT_FALSE(list.isEmpty());
+    EXPECT_TRUE(list.takeFirst().startsWith("/opt/app/Frameworks/"));
+#endif
     ASSERT_EQ(list.size(), 3);
     EXPECT_TRUE(list[0].startsWith("/opt/app/lib/xournal-qt/")) << list[0].toStdString();
     EXPECT_TRUE(list[1].startsWith("/opt/app/bin/")) << list[1].toStdString();
@@ -51,6 +56,17 @@ TEST(TypstLibrary, itsVersionIsKnown) {
     }
     EXPECT_FALSE(libraryPath().isEmpty());
     EXPECT_EQ(typstVersion(), QStringLiteral("0.15.1"));
+}
+
+TEST(TypstLibrary, whatItCanDoIsToldForThePackagesSmokeTests) {
+    const Report report = describe();
+    if (!library(nullptr)) {
+        EXPECT_FALSE(report.ok);
+        EXPECT_NE(report.text.find("library: not found"), std::string::npos) << report.text;
+        return;
+    }
+    EXPECT_TRUE(report.ok) << report.text;
+    EXPECT_NE(report.text.find("typst: ready"), std::string::npos) << report.text;
 }
 
 TEST(TypstLibrary, theMemoryLimitFitsTheMachine) {

@@ -1,0 +1,66 @@
+# xournal-qt: the Rust library for Typst documents (qt/rust, qt/scripts/rust-build.sh) in the build folder of a job,
+# before the app is packaged. Built once for each state of qt/rust and kept in the cache: a job that finds it there
+# takes seconds, one that does not some ten minutes. In the caller, after the checkout:
+#   - uses: ./.github/actions/xqt-rust
+#     with: {build-dir: build, key: debian13}
+name: The Rust library (Typst)
+description: Builds qt/rust into a build folder, or takes it from the cache
+inputs:
+  build-dir:
+    description: The app's build folder, from the repository
+    required: true
+  key:
+    description: The system it is built on and for (one cache each)
+    required: true
+  target:
+    description: "rust-build.sh --target (default: this system)"
+    default: ''
+  rust:
+    description: The version of Rust
+    default: 1.101.0
+runs:
+  using: composite
+  steps:
+    # (only the library: cargo's own files are over a gigabyte)
+    - id: cache
+      uses: actions/cache/restore@v4
+      with:
+        path: .ci-rust
+        key: xqt-rust-${{ inputs.key }}-${{ inputs.rust }}-${{ hashFiles('qt/rust/Cargo.*', 'qt/rust/src/**', 'qt/scripts/rust-build.sh') }}
+
+    - name: Build the Rust library
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        XQT_RUST: ${{ inputs.rust }}
+        XQT_RUST_TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        # (GitHub's machines have rustup, the containers do not)
+        if ! command -v rustup > /dev/null; then
+          command -v curl > /dev/null || { apt-get update -q; apt-get install -y -q --no-install-recommends curl; }
+          curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y -q --profile minimal --default-toolchain none
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        rustup toolchain install "$XQT_RUST" --profile minimal --no-self-update
+        export RUSTUP_TOOLCHAIN="$XQT_RUST"
+        bash qt/scripts/rust-build.sh --build-dir .ci-rust-build ${XQT_RUST_TARGET:+--target "$XQT_RUST_TARGET"}
+        mkdir -p .ci-rust
+        find .ci-rust-build -maxdepth 1 -type f \( -name '*xqt_rust.*' \) -exec cp {} .ci-rust/ \;
+        rm -rf .ci-rust-build
+
+    # (at once, so that a job that fails later does not build it again)
+    - uses: actions/cache/save@v4
+      if: steps.cache.outputs.cache-hit != 'true'
+      with:
+        path: .ci-rust
+        key: ${{ steps.cache.outputs.cache-primary-key }}
+
+    - name: Put it into the build folder
+      shell: bash
+      env:
+        XQT_BUILD_DIR: ${{ inputs.build-dir }}
+      run: |
+        mkdir -p "$XQT_BUILD_DIR"
+        cp .ci-rust/* "$XQT_BUILD_DIR/"
+        ls -l .ci-rust

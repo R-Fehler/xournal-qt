@@ -15,6 +15,7 @@ on:
       - 'test/**'
       - 'cmake/**'
       - '.github/workflows/xqt-build.yml'
+      - '.github/actions/**'
   pull_request:
     branches: [master-qt]
   workflow_dispatch:
@@ -110,6 +111,12 @@ jobs:
 
       - name: Build
         run: cmake --build build -j "$(nproc)"
+
+      # The tests with the real Typst compiler run too (without the library they are skipped)
+      - uses: ./.github/actions/xqt-rust
+        with:
+          build-dir: build
+          key: ${{ matrix.key == 'jammy-qtio' && 'ubuntu22.04' || matrix.key }}
 
       - name: Test
         # The tests run off-screen and in their own configuration and cache folders (see their main.cpp).
