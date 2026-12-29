@@ -24,7 +24,10 @@ struct Formula;
 class FormulaItem: public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(QString tex MEMBER tex WRITE setTex NOTIFY laidOut)
-    Q_PROPERTY(qreal pixelSize MEMBER size WRITE setPixelSize NOTIFY laidOut)
+    Q_PROPERTY(qreal pixelSize MEMBER wanted WRITE setPixelSize NOTIFY laidOut)
+    /// The room it has (0: any): a wider or higher formula is laid out smaller
+    Q_PROPERTY(qreal maxWidth MEMBER maxWidth WRITE setMaxWidth NOTIFY laidOut)
+    Q_PROPERTY(qreal maxHeight MEMBER maxHeight WRITE setMaxHeight NOTIFY laidOut)
     Q_PROPERTY(QColor color MEMBER color WRITE setColor NOTIFY colorChanged)
     Q_PROPERTY(bool display MEMBER display WRITE setDisplay NOTIFY laidOut)
     /// The place the cursor is shown at (-1: none), and whether it is shown now (it blinks: the owner's timer)
@@ -42,6 +45,8 @@ public:
 
     void setTex(const QString& t);
     void setPixelSize(qreal s);
+    void setMaxWidth(qreal w);
+    void setMaxHeight(qreal h);
     void setColor(const QColor& c);
     void setDisplay(bool on);
     void setPlace(int p);
@@ -62,8 +67,13 @@ Q_SIGNALS:
     void colorChanged();
     void placeChanged();
 
+protected:
+    void itemChange(ItemChange change, const ItemChangeData& data) override;
+
 private:
     void layOut();
+    void measure();
+    qreal deviceScale() const;
     struct Mark {
         double x = 0;
         double y = 0;      ///< the baseline there (em)
@@ -72,7 +82,10 @@ private:
     };
 
     QString tex;
-    qreal size = 20;
+    qreal wanted = 20;
+    qreal size = 20;  ///< it is drawn at (`wanted`, or smaller to fit)
+    qreal maxWidth = 0;
+    qreal maxHeight = 0;
     QColor color = Qt::black;
     QColor cursorColor = QColor(0x1a, 0x73, 0xe8);
     bool display = true;

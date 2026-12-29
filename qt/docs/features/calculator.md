@@ -3,8 +3,28 @@
 A calculator beside the page, with the keys where a school calculator has them, real fractions, roots, powers and integrals
 to fill in, and units. **A prototype** (branch `qt/calculator`): what is missing is at the end.
 
-⋮ → Tools → Calculator, or Ctrl+Alt+C. On a desktop and a tablet it is a panel at the right that its title moves; on a phone a
+Its button is at the end of the tools beside the page, in every mode of a document; a text file, which has no tools there while it
+is written, has it in the top bar. It can be moved or taken off as every item (toolbox.md); then it is in ⋮ → Tools. Also
+Ctrl+Alt+C. An arrangement saved before there was a calculator gets the button once. On a desktop and a tablet it is a panel at the right that its title moves; on a phone a
 sheet from the bottom. It is not modal: the page stays usable, and a click on it gives the keyboard back to the page.
+
+## Its size
+
+The left, right and lower edge and the two lower corners size the panel (a finger takes the corners). At first it is as big as a
+hand-held calculator on that screen, as far as there is room. Letters and formulas grow with it. Small enough it has fewer keys;
+the button in its title goes through the same three stages:
+
+| Stage | What it has |
+|---|---|
+| full | all keys |
+| simple | the numbers and signs where the full one has them, fraction, square, brackets, S⇌D |
+| only the display | for the keyboard, which can enter everything; not on a phone |
+
+The stage and each stage's size are remembered per window size class (`layout/<class>/calculator…`).
+
+**Sharp**: the panel, its rows and keys lie on whole pixels. A formula with too little room is laid out smaller
+(`FormulaItem::maxWidth`, `maxHeight`), not scaled as a picture; its picture has the screen's pixels and is not smoothed; small
+letters get a little more weight, as TeX's thin lines fade on a screen at 100 %.
 
 ## Using it
 
@@ -102,6 +122,7 @@ libqalculate's own time check: its other way starts a thread and kills it, which
 ## On the device
 
 - [ ] Pasting formulas from real notes: which are not understood?
+- [ ] On a 13 inch screen at 100 %: is the first size right, is every label sharp, do the corners size it with a finger?
 - [ ] Two thumbs, fast: is every tap a key, and is holding for SHIFT not hit by accident?
 - [ ] The sheet on a phone: are the keys big enough, and is enough of the page left?
 - [ ] The pen: a tap into a small exponent puts the cursor there.

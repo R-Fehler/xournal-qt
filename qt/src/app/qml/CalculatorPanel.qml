@@ -1,10 +1,11 @@
 // xournal-qt: part of the main window (Main.qml): the calculator (qt/docs/features/calculator.md). Not modal: beside the
 // page at the right on a desktop or tablet (moved by its title), a sheet from the bottom on a phone. While it has the
-// focus the keyboard's digits and signs are its keys; a click on the page gives the page its keys back.
+// focus the keyboard's digits and signs are its keys; its edges and lower corners size it, and small it has fewer keys; a click on the page gives the page its keys back.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Window
 import XournalQt.Canvas 1.0
 import "Popups.js" as Popups
 
@@ -29,10 +30,53 @@ Popup {
     padding: 0
     readonly property real roomTop: win.contentItem.y + win.layout.canvasControlsTop
     readonly property real roomBottom: win.contentItem.y + win.layout.canvasControlsBottom
-    width: sheet ? win.width : Math.min(372, win.width - 32)
-    height: sheet ? Math.min(win.height * 0.72, 640) : Math.max(420, Math.min(680, roomBottom - roomTop - 24))
-    x: sheet ? 0 : Math.max(0, Math.min(win.width - width, win.layout.canvasControlsRight - width - 12 + moved.x))
-    y: sheet ? win.height - height - win.insets.bottom : Math.max(0, Math.min(win.height - 48, roomTop + 12 + moved.y))
+    /// How much of it there is: "full", "simple" (the numbers and signs, where the full one has them) or "mini" (the
+    /// display, for the keyboard; not on a phone, which has none)
+    readonly property string stage: {
+        const s = liveStage !== "" ? liveStage : win.layoutChoice("calculator")
+        return s === "simple" || (s === "mini" && sheet) ? "simple" : s === "mini" ? "mini" : "full"
+    }
+    /// The size of each stage: chosen by hand (remembered, "width,height"), or at first by the screen: keys of the
+    /// same size for the finger on every screen, as far as there is room
+    readonly property var chosenSize: liveSize || sizeOf(stage)
+    property string liveStage: ""  // (while an edge is dragged)
+    property var liveSize: null
+    function firstSize(stage) {
+        const mm = Math.max(1, Screen.pixelDensity)
+        const w = Math.min(Math.max(372, 78 * mm), win.width * 0.45)
+        return stage === "mini" ? Qt.size(Math.max(300, w * 0.85), 190)
+             : stage === "simple" ? Qt.size(Math.max(280, w * 0.75), Math.max(400, 78 * mm)) : Qt.size(Math.max(330, w), Math.max(680, 132 * mm))
+    }
+    function sizeOf(stage) {
+        const kept = String(win.layoutChoice("calculatorSize" + stage) || "").split(",").map(Number)
+        return kept.length === 2 && kept[0] > 0 && kept[1] > 0 ? Qt.size(kept[0], kept[1]) : firstSize(stage)
+    }
+    function setStage(s) { win.chooseLayout("calculator", s === "full" ? "" : s); list = "" }
+    /// An edge dragged by (dx, dy) from `from`: right or left, and down. Small enough, it has fewer keys
+    function dragSize(from, dx, dy) {
+        const w = Math.max(260, Math.min(win.width - 24, from.width + dx))
+        const h = Math.max(150, Math.min(win.height - 24, from.height + dy))
+        liveStage = h < 250 ? "mini" : h < 480 || w < 300 ? "simple" : "full"
+        liveSize = Qt.size(Math.round(w), Math.round(h))
+        if (liveStage !== "full") list = ""
+    }
+    function dragDone() {
+        if (liveSize) {
+            const s = liveStage
+            win.chooseLayout("calculatorSize" + s, liveSize.width + "," + liveSize.height)
+            setStage(s)
+        }
+        liveSize = null
+        liveStage = ""
+    }
+    /// Its letters and formulas grow with it
+    readonly property real grown: Math.max(0.9, Math.min(1.6, width / 372, stage === "full" ? height / 640 : 1.6))
+    readonly property real most: Math.max(150, roomBottom - roomTop - 24)
+    width: sheet ? win.width : Math.round(Math.min(chosenSize.width, win.width - 24))
+    height: Math.round(sheet ? Math.min(win.height * (stage === "simple" && !pastShown ? 0.52 : 0.72), 640 * Math.max(1, win.width / 480))
+                             : Math.min(pastShown ? Math.max(380, chosenSize.height) : chosenSize.height, liveSize ? win.height - 24 : most))
+    x: sheet ? 0 : Math.round(Math.max(0, Math.min(win.width - width, win.layout.canvasControlsRight - width - 12 + moved.x)))
+    y: Math.round(sheet ? win.height - height - win.insets.bottom : Math.max(0, Math.min(win.height - 48, roomTop + 12 + moved.y)))
     onOpened: { list = ""; pastShown = false; keysHere.forceActiveFocus() }
 
     function toggle() { visible ? close() : open() }
@@ -92,14 +136,17 @@ Popup {
             anchors.fill: parent
             anchors.margins: 10
             anchors.topMargin: 4
+            anchors.bottomMargin: panel.sheet ? 10 : 16  // (the corners to size it)
             spacing: 6
             RowLayout {
                 Layout.fillWidth: true
-                spacing: 8
+                spacing: panel.width < 320 ? 2 : 6
                 Label {
                     objectName: "calculatorTitle"
                     text: !panel.pastShown ? qsTr("Calculator") : panel.chosen.length === 0 ? qsTr("History") : qsTr("%n selected", "", panel.chosen.length)
                     font.pixelSize: 15; font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
                 }
                 Label {
                     objectName: "calculatorModifier"
@@ -120,6 +167,24 @@ Popup {
                     tip: qsTr("Remove from the history")
                     onClicked: panel.calc.forget(panel.chosen)
                 }
+                // (copy, the history and close keep their places when the history opens)
+                IconButton {
+                    objectName: "calculatorStage"
+                    visible: !panel.pastShown
+                    implicitWidth: 40; implicitHeight: 40
+                    // (one button, the stages in turn: full, simple, only the display)
+                    iconName: panel.stage === "full" ? "xqt-calculator-simple" : panel.stage === "simple" && !panel.sheet ? "xqt-calculator-mini" : "xqt-calculator"
+                    tip: panel.stage === "full" ? qsTr("Fewer keys") : panel.stage === "simple" && !panel.sheet ? qsTr("Only the display (for the keyboard)") : qsTr("All keys")
+                    onClicked: { panel.setStage(panel.stage === "full" ? "simple" : panel.stage === "simple" && !panel.sheet ? "mini" : "full"); keysHere.forceActiveFocus() }
+                }
+                IconButton {
+                    objectName: "calculatorPaste"
+                    visible: !panel.pastShown
+                    implicitWidth: 40; implicitHeight: 40
+                    iconName: "xqt-paste"
+                    tip: qsTr("Paste a formula (LaTeX, Typst, Qalculate or plain)")
+                    onClicked: { panel.list = ""; keysHere.forceActiveFocus(); panel.calc.paste() }
+                }
                 IconButton {
                     id: copyButton
                     objectName: "calculatorCopy"
@@ -133,14 +198,6 @@ Popup {
                         calc: panel.calc
                         entries: panel.pastShown ? panel.chosen : []
                     }
-                }
-                IconButton {
-                    objectName: "calculatorPaste"
-                    visible: !panel.pastShown
-                    implicitWidth: 40; implicitHeight: 40
-                    iconName: "xqt-paste"
-                    tip: qsTr("Paste a formula (LaTeX, Typst, Qalculate or plain)")
-                    onClicked: { panel.list = ""; keysHere.forceActiveFocus(); panel.calc.paste() }
                 }
                 IconButton {
                     objectName: "calculatorPastButton"
@@ -211,16 +268,14 @@ Popup {
                             }
                             FormulaView {
                                 id: entryFormula
-                                readonly property real fits: Math.min(1, entry.room / Math.max(1, implicitWidth))
+                                maxWidth: entry.room
                                 x: 42; y: 6
-                                transformOrigin: Item.TopLeft; scale: fits
                                 tex: entry.modelData.formula; pixelSize: 17; color: "#202124"
                             }
                             FormulaView {
                                 id: entryResult
-                                readonly property real fits: Math.min(1, entry.room / Math.max(1, implicitWidth))
+                                maxWidth: entry.room
                                 anchors { right: parent.right; rightMargin: 12; bottom: parent.bottom; bottomMargin: 6 }
-                                transformOrigin: Item.BottomRight; scale: fits
                                 tex: entry.modelData.result; pixelSize: 17; color: "#202124"
                             }
                         }
@@ -290,7 +345,7 @@ Popup {
                 objectName: "calculatorDisplay"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 120
+                Layout.minimumHeight: panel.stage === "full" ? 120 : Math.round(90 * panel.grown)
                 radius: 10
                 color: "#e6eeea"
                 border.width: 1
@@ -321,8 +376,8 @@ Popup {
                         onClicked: panel.calc.recall(at)
                         onPressAndHold: panel.showPast(at)
                         contentItem: Item {
-                            FormulaView { id: old; tex: line.entry.formula || ""; pixelSize: 15; color: "#5f6b65" }
-                            FormulaView { id: oldResult; tex: line.entry.result || ""; pixelSize: 15; color: "#3c4742"; anchors { right: parent.right; top: old.bottom } }
+                            FormulaView { id: old; tex: line.entry.formula || ""; maxWidth: line.width - 4; pixelSize: Math.round(15 * panel.grown); color: "#5f6b65" }
+                            FormulaView { id: oldResult; tex: line.entry.result || ""; maxWidth: line.width - 4; pixelSize: Math.round(15 * panel.grown); color: "#3c4742"; anchors { right: parent.right; top: old.bottom } }
                         }
                     }
                 }
@@ -334,18 +389,16 @@ Popup {
                     // The formula whose letters are asked for
                     FormulaView {
                         objectName: "calculatorAskedFor"
-                        readonly property real fits: Math.min(1, now.width / Math.max(1, implicitWidth))
+                        maxWidth: now.width
                         visible: panel.calc.asking !== ""
-                        height: implicitHeight * fits
-                        transformOrigin: Item.TopLeft; scale: fits
                         tex: visible ? panel.calc.askedFor : ""
-                        pixelSize: 17
+                        pixelSize: Math.round(17 * panel.grown)
                         color: "#5f6b65"
                     }
                     Flickable {
                         id: line
                         width: parent.width
-                        height: Math.min(display.height * 0.55, Math.max(34, typed.implicitHeight))
+                        height: Math.round(Math.min(Math.max(display.height * 0.55, display.height - 60 * panel.grown), Math.max(34, typed.implicitHeight)))
                         contentWidth: Math.max(width, typed.x + typed.implicitWidth)
                         contentHeight: Math.max(height, typed.implicitHeight)
                         clip: true
@@ -365,7 +418,7 @@ Popup {
                             anchors.verticalCenter: parent.verticalCenter
                             x: askedFor.visible ? askedFor.width + 8 : 0
                             tex: panel.calc.formula
-                            pixelSize: 24
+                            pixelSize: Math.round(24 * panel.grown)
                             color: "#202124"
                             place: panel.calc.place
                             cursorShown: blink.shown && keysHere.activeFocus
@@ -378,7 +431,7 @@ Popup {
                             visible: panel.calc.asking !== ""
                             anchors.verticalCenter: parent.verticalCenter
                             tex: visible ? panel.calc.asking + " =" : ""
-                            pixelSize: 24
+                            pixelSize: Math.round(24 * panel.grown)
                             color: "#6a4fb3"
                         }
                         TapHandler {
@@ -392,7 +445,7 @@ Popup {
                     }
                     Item {
                         width: parent.width
-                        height: 40
+                        height: Math.round(40 * panel.grown)
                         Label {
                             objectName: "calculatorProblem"
                             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
@@ -405,13 +458,12 @@ Popup {
                         FormulaView {
                             id: resultView
                             objectName: "calculatorResult"
-                            readonly property real fits: Math.min(1, (parent.width - 8) / Math.max(1, implicitWidth), parent.height / Math.max(1, implicitHeight))
+                            maxWidth: parent.width - 8
+                            maxHeight: parent.height
                             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                            transformOrigin: Item.Right
-                            scale: fits
                             visible: !copiedNote.running && panel.calc.problem === ""
                             tex: panel.calc.asking !== "" && panel.calc.empty ? panel.calc.askedValue : panel.calc.result !== "" ? panel.calc.relation + " " + panel.calc.result : ""
-                            pixelSize: panel.calc.look ? 19 : 26
+                            pixelSize: Math.round((panel.calc.look ? 19 : 26) * panel.grown)
                             color: panel.calc.look ? "#7d8a83" : "#202124"
                         }
                     }
@@ -421,35 +473,46 @@ Popup {
             // The keys
             Item {
                 id: pad
-                visible: !panel.pastShown
+                visible: !panel.pastShown && panel.stage !== "mini"
                 Layout.fillWidth: true
-                Layout.preferredHeight: panel.height * (panel.sheet ? 0.62 : 0.6)
-                readonly property var rows: panel.calc.keys()
+                Layout.preferredHeight: Math.round(panel.height * (panel.stage === "simple" ? 0.56 : panel.sheet ? 0.62 : 0.6))
+                readonly property bool full: panel.stage === "full"
+                readonly property var allRows: panel.calc.keys()
+                // The simple one: the lower four rows as they are, and what else one mostly needs above them
+                readonly property var rows: {
+                    if (full) return allRows
+                    const all = {}
+                    allRows.forEach(r => r.forEach(k => all[k.id] = k))
+                    return [["fraction", "square", "open", "close", "form"].map(id => all[id])].concat(allRows.slice(5))
+                }
                 readonly property real gap: 5
-                readonly property real rowHeight: (height - 8 * gap) / 9
+                // (every key on whole pixels: its place is rounded, not its size)
+                readonly property real rowStep: (height + gap) / Math.max(1, rows.length)
+                readonly property real rowHeight: rowStep - gap
                 Repeater {
                     model: pad.rows.length
                     Item {
                         id: row
                         required property int index
                         readonly property var keys: pad.rows[index]
-                        readonly property int columns: index < 5 ? 6 : 5
-                        readonly property real keyWidth: (pad.width - (columns - 1) * pad.gap) / columns
-                        y: index * (pad.rowHeight + pad.gap)
+                        readonly property int columns: pad.full && index < 5 ? 6 : 5
+                        readonly property real step: (pad.width + pad.gap) / columns
+                        y: Math.round(index * pad.rowStep)
                         width: pad.width
-                        height: pad.rowHeight
+                        height: Math.round((index + 1) * pad.rowStep) - pad.gap - y
                         Repeater {
                             model: row.keys.length
                             CalculatorKey {
                                 required property int index
                                 // (the cursor's keys are in the middle of the first two rows)
-                                readonly property int column: row.index < 2 && index > 1 ? index + 2 : index
-                                spec: row.keys[index]
+                                readonly property int column: pad.full && row.index < 2 && index > 1 ? index + 2 : index
+                                spec: row.keys[index] || ({})
                                 modifier: panel.calc.modifier
                                 says: spec.id === "angle" ? panel.calc.angle : ""
-                                x: column * (row.keyWidth + pad.gap)
-                                width: row.keyWidth
-                                height: pad.rowHeight
+                                plain: !pad.full
+                                x: Math.round(column * row.step)
+                                width: Math.round((column + 1) * row.step) - pad.gap - x
+                                height: row.height
                                 onPressed: function(shifted) { keysHere.forceActiveFocus(); panel.calc.press(spec.id, shifted) }
                             }
                         }
@@ -457,11 +520,12 @@ Popup {
                 }
                 Rectangle {
                     id: arrows
-                    readonly property real column: (pad.width - 5 * pad.gap) / 6
-                    x: 2 * (column + pad.gap)
+                    visible: pad.full
+                    readonly property real step: (pad.width + pad.gap) / 6
+                    x: Math.round(2 * step)
                     y: 8
-                    width: 2 * column + pad.gap
-                    height: 2 * pad.rowHeight + pad.gap - y
+                    width: Math.round(4 * step) - pad.gap - x
+                    height: Math.round(2 * pad.rowStep - pad.gap) - y
                     radius: 18
                     color: "#d3d8de"
                     component Arrow: AbstractButton {
@@ -540,5 +604,51 @@ Popup {
                 }
             }
         }
+
+        // Its edges and lower corners: drag to size it (a finger takes the corners, which are larger)
+        component Grip: Item {
+            id: grip
+            property int across: 0   // -1: the left edge, 1: the right one
+            property bool down: false
+            visible: !panel.sheet
+            HoverHandler { cursorShape: !grip.down ? Qt.SizeHorCursor : grip.across === 0 ? Qt.SizeVerCursor : grip.across < 0 ? Qt.SizeBDiagCursor : Qt.SizeFDiagCursor }
+            DragHandler {
+                target: null
+                dragThreshold: 2
+                property size from
+                property point movedFrom
+                property point start
+                onActiveChanged: {
+                    if (active) {
+                        from = Qt.size(panel.width, panel.height)
+                        movedFrom = panel.moved
+                        start = centroid.scenePressPosition
+                    } else {
+                        panel.dragDone()
+                    }
+                }
+                // (in the window: the grip itself moves with the edge)
+                onCentroidChanged: {
+                    if (!active) return
+                    const dx = grip.across * (centroid.scenePosition.x - start.x)
+                    panel.dragSize(from, dx, grip.down ? centroid.scenePosition.y - start.y : 0)
+                    if (grip.across > 0) panel.moved = Qt.point(movedFrom.x + panel.width - from.width, movedFrom.y)
+                }
+            }
+        }
+        Grip { objectName: "calculatorSizeLeft"; across: -1; width: 8; anchors { left: parent.left; top: parent.top; topMargin: 48; bottom: parent.bottom; bottomMargin: 30 } }
+        Grip { objectName: "calculatorSizeRight"; across: 1; width: 8; anchors { right: parent.right; top: parent.top; topMargin: 48; bottom: parent.bottom; bottomMargin: 30 } }
+        Grip { objectName: "calculatorSizeDown"; down: true; height: 14; anchors { left: parent.left; right: parent.right; leftMargin: 44; rightMargin: 44; bottom: parent.bottom } }
+        component Corner: Grip {
+            id: corner
+            down: true
+            width: 44; height: 16
+            anchors.bottom: parent.bottom
+            // Two short lines along the corner
+            Rectangle { x: corner.across < 0 ? 12 : parent.width - 12 - width; y: parent.height - 6; width: 18; height: 2; radius: 1; color: "#9aa3ad" }
+            Rectangle { x: corner.across < 0 ? 12 : parent.width - 12 - width; y: parent.height - 10; width: 10; height: 2; radius: 1; color: "#9aa3ad" }
+        }
+        Corner { objectName: "calculatorSizeDownLeft"; across: -1; anchors.left: parent.left }
+        Corner { objectName: "calculatorSizeDownRight"; across: 1; anchors.right: parent.right }
     }
 }

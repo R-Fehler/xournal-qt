@@ -6,6 +6,7 @@
 
 #include <QPainter>
 #include <QPainterPath>
+#include <QQuickWindow>
 
 #include "MdMath.h"
 
@@ -27,7 +28,21 @@ int markOf(const Shape& s) {
 }
 }  // namespace
 
-FormulaItem::FormulaItem(QQuickItem* parent): QQuickPaintedItem(parent) { setAntialiasing(true); }
+// Its picture has the screen's pixels (measure()). Not smoothed: where the item lies between two pixels, all of it is shown
+// at the nearer one, and stays sharp.
+FormulaItem::FormulaItem(QQuickItem* parent): QQuickPaintedItem(parent) {
+    setAntialiasing(true);
+    setSmooth(false);
+}
+
+qreal FormulaItem::deviceScale() const { return window() ? window()->effectiveDevicePixelRatio() : 1.0; }
+
+void FormulaItem::itemChange(ItemChange change, const ItemChangeData& data) {
+    QQuickPaintedItem::itemChange(change, data);
+    if (change == ItemDevicePixelRatioHasChanged || (change == ItemSceneChange && data.window)) {
+        measure();
+    }
+}
 
 bool FormulaItem::isOk() const { return formula && formula->ok; }
 
@@ -38,9 +53,21 @@ void FormulaItem::setTex(const QString& t) {
     }
 }
 void FormulaItem::setPixelSize(qreal s) {
-    if (size != s) {
-        size = s;
-        layOut();
+    if (wanted != s) {
+        wanted = s;
+        measure();
+    }
+}
+void FormulaItem::setMaxWidth(qreal w) {
+    if (maxWidth != w) {
+        maxWidth = w;
+        measure();
+    }
+}
+void FormulaItem::setMaxHeight(qreal h) {
+    if (maxHeight != h) {
+        maxHeight = h;
+        measure();
     }
 }
 void FormulaItem::setDisplay(bool on) {
@@ -94,8 +121,20 @@ void FormulaItem::layOut() {
             marks[static_cast<size_t>(n)] = {s.points[0], s.points[1] + s.lineWidth / 2.0, s.lineWidth / MARK_HEIGHT,
                                               (s.color & EMPTY_BOX) != 0};
         }
-        setImplicitSize(std::ceil((formula->width + 2 * PADDING) * size),
-                        std::ceil((formula->ascent + formula->descent + 2 * PADDING) * size));
+    }
+    measure();
+}
+
+void FormulaItem::measure() {
+    if (isOk()) {
+        const double w = formula->width + 2 * PADDING;
+        const double h = formula->ascent + formula->descent + 2 * PADDING;
+        const double dpr = deviceScale();
+        size = wanted;
+        size = maxWidth > 0 ? std::min(size, maxWidth / w) : size;
+        size = maxHeight > 0 ? std::min(size, maxHeight / h) : size;
+        const auto whole = [dpr](double v) { return std::ceil(v * dpr - 0.01) / dpr; };
+        setImplicitSize(whole(w * size), whole(h * size));
     } else {
         setImplicitSize(0, 0);
     }
@@ -142,6 +181,9 @@ void FormulaItem::paint(QPainter* p) {
     }
     p->setRenderHint(QPainter::Antialiasing);
     p->save();
+    // TeX's thin lines fade on a screen with few pixels: small letters get a little more weight
+    const double pixels = size * deviceScale();
+    const double bolder = std::clamp((30.0 - pixels) / 14.0, 0.0, 1.0) * 0.35 / std::max(1.0, pixels);
     p->translate(PADDING * size, (PADDING + formula->ascent) * size);
     p->scale(size, size);
     for (const Shape& s: formula->shapes) {
@@ -176,6 +218,9 @@ void FormulaItem::paint(QPainter* p) {
             p->strokePath(path, pen);
         } else {
             p->fillPath(path, c);
+            if (bolder > 0) {
+                p->strokePath(path, QPen(c, bolder, Qt::SolidLine, Qt::FlatCap, Qt::MiterJoin));
+            }
         }
     }
     for (const Mark& m: marks) {

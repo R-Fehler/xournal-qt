@@ -4,7 +4,9 @@
  * @license GNU GPLv2 or later
  */
 #include <QClipboard>
+#include <QFile>
 #include <QGuiApplication>
+#include <QTemporaryDir>
 #include <QTest>
 
 #include "UiFixture.h"
@@ -20,6 +22,7 @@ protected:
         calc = controller->property("calculator").value<QObject*>();
         ASSERT_TRUE(calc);
         QMetaObject::invokeMethod(calc, "act", Q_ARG(QString, "reset"));  // (it is kept from one test to the next)
+        QMetaObject::invokeMethod(controller->property("settings").value<QObject*>(), "resetLayoutChoices");
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier | Qt::AltModifier);
         panel = find("calculatorPanel");
         ASSERT_TRUE(panel && waitOpened(panel, true));
@@ -167,6 +170,109 @@ TEST_F(CalculatorUiTest, aFormulaIsPastedAndItsLettersAskedFor) {
     click("calcEntry_letter:F");
     EXPECT_TRUE(calc->property("formula").toString().contains("F"));
     EXPECT_EQ(calc->property("place").toInt(), 1);
+}
+
+TEST_F(CalculatorUiTest, itIsSizedAndHasFewerKeysWhenSmall) {
+    const auto stage = [&] { return panel->property("stage").toString(); };
+    const auto shot = [&](const char* name) {
+        if (qEnvironmentVariableIsSet("XQT_CALC_SIZES")) {
+            nextFrame();
+            window->grabWindow().save(qEnvironmentVariable("XQT_CALC_SIZES") + name);
+        }
+    };
+    const auto drag = [&](const char* grip, QPoint by) {
+        const QPoint from = sceneRect(findInScene(grip, true)).center().toPoint();
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 8; ++i) {
+            QTest::mouseMove(window, from + by * i / 8);
+            wait(5);
+        }
+        QTest::mouseRelease(window, Qt::LeftButton, {}, from + by);
+        nextFrame();
+    };
+    EXPECT_EQ(stage(), "full");
+    const double width = panel->property("width").toDouble();
+    const double right = panel->property("x").toDouble() + width;
+    drag("calculatorSizeDownLeft", {-120, 0});
+    EXPECT_NEAR(panel->property("width").toDouble(), width + 120, 4);
+    EXPECT_NEAR(panel->property("x").toDouble() + panel->property("width").toDouble(), right, 2) << "its other side stays";
+    EXPECT_EQ(stage(), "full");
+    shot("full.png");
+    drag("calculatorSizeRight", {-60, 0});
+    EXPECT_NEAR(panel->property("x").toDouble() + panel->property("width").toDouble(), right - 60, 4);
+    // Every key and every formula on whole pixels
+    for (const char* key: {"x", "sin", "7", "times", "equals"}) {
+        const QRectF r = sceneRect(findInScene(QString("calcKey_") + key, true));
+        EXPECT_EQ(r, QRectF(r.toRect())) << key;
+    }
+    // Smaller: the numbers, at last only the display
+    const double height = panel->property("height").toDouble();
+    drag("calculatorSizeDown", {0, static_cast<int>(420 - height)});
+    EXPECT_EQ(stage(), "simple");
+    EXPECT_FALSE(findInScene("calcKey_sin", true));
+    EXPECT_TRUE(findInScene("calcKey_form", true)) << "every key of the simple one is a real key";
+    EXPECT_FALSE(findInScene("calcKey_undefined", true));
+    for (const char* key: {"1", "divide", "open", "2", "plus", "6", "close", "equals"}) {
+        click(QString("calcKey_") + key);
+    }
+    ASSERT_TRUE(until([&] { return result() == "\\frac{1}{8}"; })) << result().toStdString();
+    shot("simple.png");
+    drag("calculatorSizeDown", {0, -230});
+    EXPECT_EQ(stage(), "mini");
+    EXPECT_FALSE(findInScene("calcKey_7", true));
+    QTest::keyClick(window, Qt::Key_7);
+    QTest::keyClick(window, Qt::Key_Asterisk, Qt::ShiftModifier);
+    QTest::keyClick(window, Qt::Key_6);
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return result() == "42"; })) << result().toStdString();
+    shot("mini.png");
+    // It is kept, and the button goes through the stages
+    const double mini = panel->property("height").toDouble();
+    QMetaObject::invokeMethod(panel, "close");
+    ASSERT_TRUE(waitOpened(panel, false));
+    QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier | Qt::AltModifier);
+    ASSERT_TRUE(waitOpened(panel, true));
+    EXPECT_EQ(stage(), "mini");
+    EXPECT_EQ(panel->property("height").toDouble(), mini);
+    nextFrame();
+    click("calculatorStage");
+    EXPECT_EQ(stage(), "full");
+    EXPECT_NEAR(panel->property("width").toDouble(), width + 60, 5) << "each stage has its size";
+    nextFrame();
+    click("calculatorStage");
+    EXPECT_EQ(stage(), "simple");
+}
+
+TEST_F(CalculatorUiTest, itsButtonIsThereInEveryMode) {
+    QMetaObject::invokeMethod(panel, "close");
+    ASSERT_TRUE(waitOpened(panel, false));
+    window->resize(1920, 1200);
+    nextFrame();
+    const auto opens = [&](const char* mode) {
+        ASSERT_TRUE(until([&] { return findInScene("calculatorButton", true) != nullptr; })) << mode;
+        nextFrame();
+        click("calculatorButton");
+        ASSERT_TRUE(waitOpened(panel, true)) << mode;
+        click("calculatorButton");
+        ASSERT_TRUE(waitOpened(panel, false)) << mode;
+    };
+    opens("ink");
+    QObject* modes = window->property("modes").value<QObject*>();
+    ASSERT_TRUE(modes);
+    for (const char* mode: {"text", "read", "ink"}) {
+        QMetaObject::invokeMethod(modes, "setDocMode", Q_ARG(QVariant, QString(mode)));
+        ASSERT_TRUE(until([&] { return modes->property("docMode").toString() == mode; })) << mode;
+        opens(mode);
+    }
+    // A Markdown file, which has no tools beside it while it is written
+    QTemporaryDir dir;
+    QFile f(dir.filePath("notes.md"));
+    ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+    f.write("# Notes\n");
+    f.close();
+    ASSERT_TRUE(controller->openFile(QUrl::fromLocalFile(f.fileName())));
+    ASSERT_TRUE(until([&] { return controller->property("textDocument").toString() == "markdown"; }));
+    opens("a text file");
 }
 
 TEST_F(CalculatorUiTest, calcAsksInTheDisplay) {

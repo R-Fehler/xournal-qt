@@ -2,6 +2,7 @@
 // make of it. A tap presses it, holding it is SHIFT with it. Several can be touched at once (typing with two thumbs), and
 // none takes the focus.
 import QtQuick
+import QtQuick.Window
 import XournalQt.Canvas 1.0
 
 Item {
@@ -11,13 +12,15 @@ Item {
     property string modifier: ""
     /// Shown instead of the face (the angle's unit)
     property string says: ""
+    /// Only its face (the simple calculator): nothing above it, and holding it is a press
+    property bool plain: false
     signal pressed(bool shifted)
     objectName: "calcKey_" + spec.id
 
     readonly property var fills: ({ function: "#e4e7eb", digit: "#ffffff", "delete": "#f5b78a", equals: "#1a73e8", shift: "#f6b93b", alpha: "#9b8bd0" })
     readonly property bool active: (spec.id === "shift" && modifier === "shift") || (spec.id === "alpha" && modifier === "alpha")
                                    || (spec.id === "hyp" && modifier === "hyp") || (spec.id === "rcl" && (modifier === "rcl" || modifier === "sto"))
-    readonly property real labelHeight: Math.min(16, height * 0.3)
+    readonly property real labelHeight: plain ? 0 : Math.round(Math.min(22, height * 0.3))
 
     // What the text or the TeX of a face looks like
     component Face: Item {
@@ -26,14 +29,18 @@ Item {
         property real size
         property color color
         property bool bold
-        implicitWidth: tex ? formula.implicitWidth : plain.implicitWidth
-        implicitHeight: tex ? formula.implicitHeight : plain.implicitHeight
-        FormulaView { id: formula; visible: parent.tex; tex: parent.tex ? parent.text : ""; pixelSize: parent.size; color: parent.color; display: false; anchors.centerIn: parent }
-        Text { id: plain; visible: !parent.tex; text: parent.tex ? "" : parent.text; font.pixelSize: parent.size; font.bold: parent.bold; color: parent.color; anchors.centerIn: parent }
+        property real room: 0  // (its height at most, a formula's; 0: any)
+        implicitWidth: tex ? formula.implicitWidth : Math.ceil(says.implicitWidth)
+        implicitHeight: tex ? formula.implicitHeight : Math.ceil(says.implicitHeight)
+        FormulaView { id: formula; visible: parent.tex; tex: parent.tex ? parent.text : ""; pixelSize: parent.size; maxHeight: parent.room; color: parent.color; display: false; anchors.centerIn: parent }
+        // (the font's own small sizes are sharper than a scaled one, on a screen of whole pixels)
+        Text { id: says; visible: !parent.tex; text: parent.tex ? "" : parent.text; font.pixelSize: Math.max(1, Math.round(parent.size))
+               renderType: Screen.devicePixelRatio % 1 === 0 ? Text.NativeRendering : Text.QtRendering; font.bold: parent.bold; color: parent.color; anchors.centerIn: parent }
     }
 
     Row {
-        anchors.horizontalCenter: parent.horizontalCenter
+        visible: !key.plain
+        x: Math.round((parent.width - width) / 2)
         height: key.labelHeight
         spacing: 6
         Face {
@@ -41,6 +48,7 @@ Item {
             visible: (key.spec.shift || "") !== ""
             text: key.spec.shift || ""; tex: key.spec.shiftTex === true
             size: key.labelHeight * (tex ? 0.95 : 0.74)
+            room: key.labelHeight
             color: "#a35f00"
             bold: key.modifier === "shift"
             anchors.verticalCenter: parent.verticalCenter
@@ -49,6 +57,7 @@ Item {
             visible: (key.spec.alpha || "") !== ""
             text: key.spec.alpha || ""; tex: key.spec.alphaTex === true
             size: key.labelHeight * (tex ? 1.0 : 0.78)
+            room: key.labelHeight
             color: "#6a4fb3"
             bold: ["alpha", "sto", "rcl"].indexOf(key.modifier) >= 0
             anchors.verticalCenter: parent.verticalCenter
@@ -80,6 +89,6 @@ Item {
         id: tap
         gesturePolicy: TapHandler.ReleaseWithinBounds
         onTapped: key.pressed(false)
-        onLongPressed: key.pressed(true)
+        onLongPressed: key.pressed(!key.plain)
     }
 }
