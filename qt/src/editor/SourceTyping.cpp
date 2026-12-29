@@ -208,7 +208,8 @@ Selection deleteItems(QTextDocument& document, Selection s, const QRegularExpres
     return {at.position(), at.position()};
 }
 
-Selection newLine(QTextDocument& document, Selection s, int step, const QRegularExpression& items) {
+Selection newLine(QTextDocument& document, Selection s, int step, const QRegularExpression& items,
+                  const QString& deeperAfter) {
     QTextCursor c(&document);
     c.beginEditBlock();
     c.setPosition(s.anchor);
@@ -244,7 +245,7 @@ Selection newLine(QTextDocument& document, Selection s, int step, const QRegular
         c.endEditBlock();
         return {c.position(), c.position()};
     }
-    if (trimmed.endsWith(u'(') || trimmed.endsWith(u'[') || trimmed.endsWith(u'{')) {
+    if (!trimmed.isEmpty() && deeperAfter.contains(trimmed.back())) {
         next += QString(step, u' ');
         const QChar after = document.characterAt(c.position());
         if (after == u')' || after == u']' || after == u'}') {

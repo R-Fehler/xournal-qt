@@ -19,11 +19,11 @@ namespace xqt::source {
 /// first part and the mark as its second, and takes the spaces after it, too.
 const QRegularExpression& plainItems();
 
-/// Enter: the next line as far in as this one, one step more after an open bracket, and with the mark of a list item
+/// Enter: the next line as far in as this one, one step more after one of `deeperAfter`, and with the mark of a list item
 /// (the next number, those after it follow; an empty check box). On an item without text the list ends, or goes on one
 /// level further out.
 Selection newLine(QTextDocument& document, Selection selection, int step = INDENT,
-                  const QRegularExpression& items = plainItems());
+                  const QRegularExpression& items = plainItems(), const QString& deeperAfter = QStringLiteral("([{"));
 /// Tab and Shift+Tab for items: with the cursor before an item's text, or lines selected that begin with one, they
 /// become items of the one above, or of the next list further out. Nothing: no items there.
 std::optional<Selection> nestItems(QTextDocument& document, Selection selection, bool deeper, int step,

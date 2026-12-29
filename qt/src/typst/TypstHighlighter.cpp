@@ -5,7 +5,15 @@
 
 namespace xqt::typst {
 
-TypstHighlighter::TypstHighlighter(QTextDocument* document): SourceHighlighter(document) {}
+TypstHighlighter::TypstHighlighter(QTextDocument* document): SourceHighlighter(document) { colourWhole(); }
+
+std::vector<source::Span> TypstHighlighter::spansOf(const QString& text) const {
+    std::vector<source::Span> spans;
+    for (const source::CodeBlock& b: source::codeBlocks(text, true)) {
+        source::addColours(spans, text.mid(b.start, b.end - b.start), b.language, b.start);
+    }
+    return spans;
+}
 
 QTextCharFormat TypstHighlighter::formatOf(TokenKind kind) {
     // (each at least 4.5:1 on the editor's white)

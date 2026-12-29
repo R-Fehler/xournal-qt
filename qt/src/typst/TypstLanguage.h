@@ -21,6 +21,9 @@ public:
     std::optional<source::Selection> run(const QString& command, QTextDocument& document,
                                          source::Selection selection) const override;
     SourceHighlighter* highlight(QTextDocument* document) const override;
+
+protected:
+    std::vector<source::CodeBlock> codeBlocks(const QString& text) const override;
 };
 
 }  // namespace xqt::typst

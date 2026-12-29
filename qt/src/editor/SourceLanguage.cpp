@@ -1,8 +1,36 @@
 #include "SourceLanguage.h"
 
+#include <QTextDocument>
+#include <algorithm>
+
+#include "SourceCode.h"
 #include "SourceHighlighter.h"
 
 namespace xqt {
+
+SourceLanguage::SourceLanguage() = default;
+SourceLanguage::~SourceLanguage() = default;
+
+std::vector<source::CodeBlock> SourceLanguage::codeBlocks(const QString&) const { return {}; }
+
+const SourceLanguage& SourceLanguage::at(const QTextDocument& document, int position) const {
+    if (const std::pair now{&document, document.revision()}; known != now) {
+        known = now;
+        blocks = codeBlocks(source::textOf(document));
+    }
+    const auto it = std::find_if(blocks.begin(), blocks.end(), [&](const source::CodeBlock& b) {
+        return position >= b.start && position <= b.end;
+    });
+    if (it == blocks.end()) {
+        return *this;
+    }
+    auto& language = inner[it->language];
+    if (!language) {
+        language = std::make_unique<CodeLanguage>(it->language);
+    }
+    language->setIndent(step);
+    return *language;
+}
 
 QString SourceLanguage::name() const { return QStringLiteral("plain"); }
 
@@ -35,10 +63,10 @@ std::optional<source::Selection> SourceLanguage::run(const QString& command, QTe
         return source::unindent(document, selection, step);
     }
     if (command == QLatin1String("newLine")) {
-        return source::newLine(document, selection, step, items());
+        return source::newLine(document, selection, step, items(), deeperAfter());
     }
     if (command == QLatin1String("comment") && !commentMark().isEmpty()) {
-        return source::toggleComment(document, selection, commentMark());
+        return source::toggleComment(document, selection, commentMark(), commentEnd());
     }
     if (command == QLatin1String("moveLineUp") || command == QLatin1String("moveLineDown")) {
         return source::moveItems(document, selection, command.endsWith(QLatin1String("Down")), items());

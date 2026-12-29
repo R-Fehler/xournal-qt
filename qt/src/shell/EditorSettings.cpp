@@ -47,6 +47,7 @@ std::vector<ShortcutsModel::Action> actionsOf(const QString& map) {
             {"lineAbove", EditorSettings::tr("New line above"), lines,
              keys(S{"Ctrl+Shift+Return"}, S{"Ctrl+Alt+Return"})},
 
+            {"goToLine", EditorSettings::tr("Go to line…"), look, {"Ctrl+G"}},
             {"suggest", EditorSettings::tr("Suggestions"), look, {"Ctrl+Space"}},
             {"definition", EditorSettings::tr("Where it is defined"), look, keys(S{"F12"}, S{"F4", "F12"})},
             {"zoomIn", EditorSettings::tr("Larger text"), look, {"Ctrl++", "Ctrl+="}},

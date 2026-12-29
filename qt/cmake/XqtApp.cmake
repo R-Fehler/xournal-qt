@@ -229,6 +229,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceDocument.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceBackdrop.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceBackdrop.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TimelineControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TimelineControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/PluginControl.h

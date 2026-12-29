@@ -3,6 +3,8 @@
 #include <QHash>
 #include <algorithm>
 
+#include "editor/SourceCode.h"
+
 #include "TypstHighlighter.h"
 
 namespace xqt::typst {
@@ -61,6 +63,10 @@ std::optional<source::Selection> TypstLanguage::run(const QString& command, QTex
         return source::insertSnippet(d, from, to, QStringLiteral("@"));
     }
     return SourceLanguage::run(command, d, s);
+}
+
+std::vector<source::CodeBlock> TypstLanguage::codeBlocks(const QString& text) const {
+    return source::codeBlocks(text, true);
 }
 
 SourceHighlighter* TypstLanguage::highlight(QTextDocument* document) const { return new TypstHighlighter(document); }

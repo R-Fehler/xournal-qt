@@ -535,6 +535,10 @@ What the one editor for source (Typst, Markdown source, text, code) does without
 | [`SourceEdit`](../../src/editor/SourceEdit.h) | changes of a text, one undo step each |
 | [`SourceHighlighter`](../../src/editor/SourceHighlighter.h) | colours line by line, marks that stay with their text |
 
+Depends on:
+
+- [markdown](#markdown) (`links`): xqt-editor links xqt-markdown: the colours of code (MdHighlight)
+
 Used by:
 
 - [AppController](#appcontroller) (`links`): xqt-shell links xqt-editor: SourceDocument keeps the editor's text and the document's together
@@ -602,6 +606,7 @@ Depends on:
 
 Used by:
 
+- [editor](#editor) (`links`): xqt-editor links xqt-markdown: the colours of code (MdHighlight)
 - [ops](#ops) (`calls`): Markdown boxes measured as drawn (labels placed by an anchor)
 - [session](#session) (`links`): xqt-session links xqt-markdown: text documents, Markdown boxes in exports
 

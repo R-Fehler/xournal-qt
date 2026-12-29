@@ -10,7 +10,10 @@
 #include <QHash>
 #include <QSyntaxHighlighter>
 #include <QTextCursor>
+#include <QTimer>
 #include <vector>
+
+#include "SourceCode.h"
 
 namespace xqt {
 
@@ -36,6 +39,10 @@ protected:
     void highlightBlock(const QString& text) final;
     /// The colours of a line (setFormat, setCurrentBlockState); none here.
     virtual void colour(const QString& line);
+    /// Colours that a line alone does not tell, for the whole text and on top of the others: found again a moment after
+    /// it changed (a longer one after a pause, a very long one has none). From colourWhole() on.
+    virtual std::vector<source::Span> spansOf(const QString& text) const;
+    void colourWhole();
 
 private:
     struct Mark {
@@ -43,7 +50,10 @@ private:
         bool error = true;
         int index = 0;
     };
+    void updateSpans();
     std::vector<Mark> marks;
+    QTimer later;
+    QString coloured;  ///< the text the spans are of
 };
 
 }  // namespace xqt

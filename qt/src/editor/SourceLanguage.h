@@ -9,8 +9,11 @@
 #pragma once
 
 #include <QString>
+#include <map>
 #include <memory>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "SourceEdit.h"
 #include "SourceTyping.h"
@@ -20,16 +23,28 @@ class QTextDocument;
 namespace xqt {
 
 class SourceHighlighter;
+namespace source {
+struct CodeBlock;
+}
 
 class SourceLanguage {
 public:
-    virtual ~SourceLanguage() = default;
+    SourceLanguage();
+    virtual ~SourceLanguage();
+    SourceLanguage(const SourceLanguage&) = delete;
+    SourceLanguage& operator=(const SourceLanguage&) = delete;
 
     /// "typst", "markdown", … ("plain")
     virtual QString name() const;
     /// What begins a comment up to the end of the line ("": the language has none).
     virtual QString commentMark() const;
 
+    /// What ends a comment, where it does not end with the line
+    virtual QString commentEnd() const { return {}; }
+    /// The signs after which the next line is one step further in
+    virtual QString deeperAfter() const { return QStringLiteral("([{"); }
+    /// The language at a place: this one, or that of the block of code there (`codeBlocks`).
+    const SourceLanguage& at(const QTextDocument& document, int position) const;
     /// The items of its lists (source::plainItems says what a pattern has to have; an empty one: no lists)
     virtual const QRegularExpression& items() const;
     /// What is written in pairs
@@ -52,7 +67,14 @@ public:
     /// The colours for a text; the document owns them.
     virtual SourceHighlighter* highlight(QTextDocument* document) const;
 
+protected:
+    /// The blocks of other languages in a text of this one
+    virtual std::vector<source::CodeBlock> codeBlocks(const QString& text) const;
+
 private:
+    mutable std::map<QString, std::unique_ptr<SourceLanguage>> inner;  ///< by the name on the block
+    mutable std::vector<source::CodeBlock> blocks;                     ///< those of `known`
+    mutable std::pair<const QTextDocument*, int> known{nullptr, -1};   ///< the document and its revision
     int step = source::INDENT;
 };
 

@@ -39,6 +39,7 @@ FocusScope {
         case "zoomIn": zoom(1); return
         case "zoomOut": zoom(-1); return
         case "zoomReset": zoom(0); return
+        case "goToLine": lineBox.open(); return
         case "definition": document.goToDefinition(area.cursorPosition); return
         case "suggest": if (!area.readOnly) document.suggest(area.cursorPosition, true); return
         }
@@ -161,6 +162,11 @@ FocusScope {
             if (editor.current && canvas.activeFocus && Date.now() - area.leftAt < 1500) area.forceActiveFocus()
         }
     }
+    // The hits are marked while the search is open
+    Connections {
+        target: searchBar
+        function onVisibleChanged() { if (!searchBar.visible && editor.document) editor.document.clearHits() }
+    }
     Component.onCompleted: {
         document.setIndent(app.editor.indent)
         document.attach(area.textDocument)
@@ -229,6 +235,18 @@ FocusScope {
                 width: parent.width
                 height: area.cursorRectangle.height
                 color: "#eef3fd"
+            }
+            SourceBackdrop {
+                z: -1
+                y: scroll.contentItem.contentY
+                width: area.width
+                height: scroll.height
+                source: area.textDocument
+                document: editor.document
+                scrolled: y
+                topPadding: area.topPadding
+                leftPadding: area.leftPadding
+                cursor: area.activeFocus && area.selectionStart === area.selectionEnd ? area.cursorPosition : -1
             }
             // While typing the pages stay where they are, unless the place leaves them; else they follow the cursor
             onCursorPositionChanged: {
@@ -416,7 +434,7 @@ FocusScope {
             /// changes a text that is only read
             function commandOf(event) {
                 const command = app.editor.commandOn(event.key, event.modifiers)
-                return plainKeys || ["zoomIn", "zoomOut", "zoomReset", "definition", "selectLine"].indexOf(command) >= 0 ? command : ""
+                return plainKeys || ["zoomIn", "zoomOut", "zoomReset", "definition", "selectLine", "goToLine"].indexOf(command) >= 0 ? command : ""
             }
             Keys.onShortcutOverride: function(event) { event.accepted = typing(event) || commandOf(event) !== "" }
             Keys.onPressed: function(event) {
@@ -437,6 +455,15 @@ FocusScope {
                 }
                 const command = commandOf(event)
                 if (command !== "") { editor.act(command); event.accepted = true; return }
+                // Home: to the line's text, again: before its spaces (in a wrapped line's later rows: as always)
+                if (event.key === Qt.Key_Home && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+                    const to = editor.document.homeOf(cursorPosition)
+                    if (Math.abs(positionToRectangle(to).y - cursorRectangle.y) < 2) {
+                        if (event.modifiers & Qt.ShiftModifier) moveCursorSelection(to, TextEdit.SelectCharacters)
+                        else cursorPosition = to
+                        event.accepted = true; return
+                    }
+                }
                 if (!plainKeys) return
                 if (event.matches(StandardKey.Paste)) {
                     const s = editor.pasteOwn()
@@ -456,6 +483,24 @@ FocusScope {
         }
     }
 
+    Popup {
+        id: lineBox
+        objectName: editor.namePrefix + "LineBox"
+        x: Math.max(4, (editor.width - width) / 2)
+        y: 8
+        padding: 8
+        focus: true
+        onOpened: { lineField.text = ""; lineField.forceActiveFocus() }
+        onClosed: area.forceActiveFocus()
+        contentItem: TextField {
+            id: lineField
+            objectName: editor.namePrefix + "LineField"
+            implicitWidth: 200
+            placeholderText: qsTr("Line, or line:column")
+            inputMethodHints: Qt.ImhPreferNumbers
+            onAccepted: { if (editor.document.goToPlace(text)) lineBox.close(); else selectAll() }
+        }
+    }
     // Where the cursor is, and how much is written (or selected)
     Item {
         id: status
@@ -483,6 +528,7 @@ FocusScope {
             font.pixelSize: 11
             color: "#5f6368"
             text: status.now.line === undefined ? "" : qsTr("Line %1, column %2").arg(status.now.line).arg(status.now.column)
+            TapHandler { onTapped: lineBox.open() }
         }
         Label {
             objectName: editor.namePrefix + "StatusCount"
@@ -490,7 +536,8 @@ FocusScope {
             font.pixelSize: 11
             color: "#5f6368"
             text: status.now.line === undefined ? ""
-                  : (status.now.of ? qsTr("Selected: %1 words, %2 characters") : qsTr("%1 words, %2 characters"))
+                  : (status.now.of ? (status.now.words === 1 ? qsTr("Selected: %1 word, %2 characters") : qsTr("Selected: %1 words, %2 characters"))
+                                   : (status.now.words === 1 ? qsTr("%1 word, %2 characters") : qsTr("%1 words, %2 characters")))
                         .arg(Number(status.now.words).toLocaleString(Qt.locale(), "f", 0))
                         .arg(Number(status.now.characters).toLocaleString(Qt.locale(), "f", 0))
         }

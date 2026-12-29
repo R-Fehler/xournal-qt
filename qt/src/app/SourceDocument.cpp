@@ -4,6 +4,7 @@
 #include <QGuiApplication>
 #include <QMimeData>
 #include <QQuickItem>
+#include <QRegularExpression>
 #include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
@@ -19,8 +20,8 @@ namespace xqt {
 
 namespace {
 /// One Unicode text in two countings: bytes of UTF-8 (TextReplace) and positions of a QString.
-int positionOf(const std::string& utf8, size_t bytes) {
-    return static_cast<int>(QString::fromUtf8(utf8.data(), static_cast<qsizetype>(bytes)).size());
+int positionOf(const char* utf8, size_t bytes) {
+    return static_cast<int>(QString::fromUtf8(utf8, static_cast<qsizetype>(bytes)).size());
 }
 QVariantMap mapOf(const source::Selection& s) { return {{"anchor", s.anchor}, {"caret", s.caret}}; }
 }  // namespace
@@ -32,6 +33,8 @@ SourceDocument::SourceDocument(DocumentSession& session, std::unique_ptr<SourceL
         speaks(std::move(language)) {
     connect(&session, &DocumentSession::sourceTextChanged, this, &SourceDocument::follow);
     connect(&session, &DocumentSession::filePathChanged, this, &SourceDocument::editableChanged);
+    findAgain.setSingleShot(true);
+    connect(&findAgain, &QTimer::timeout, this, &SourceDocument::findHits);
 }
 
 SourceDocument::~SourceDocument() = default;
@@ -138,6 +141,9 @@ void SourceDocument::follow() {
         following = false;
     }
     text = now;
+    if (!search.query.isEmpty()) {
+        findAgain.start(120);
+    }
     textChanged(d);
 }
 
@@ -175,14 +181,18 @@ QVariantMap SourceDocument::edit(int anchor, int caret, const QString& command) 
         return {};
     }
     const source::Selection before{anchor, caret};
-    return mapOf(speaks->run(command, *editor, before).value_or(before));
+    return mapOf(speaks->at(*editor, std::min(anchor, caret)).run(command, *editor, before).value_or(before));
 }
 
 QVariantMap SourceDocument::typed(int anchor, int caret, const QString& sign) {
     if (!editor || sign.size() != 1) {
         return {};
     }
-    const auto now = speaks->typed(sign.front(), *editor, {anchor, caret});
+    // (looking for the language there only for the signs that may be of a pair)
+    if (sign != QLatin1String("\b") && (sign.front().isLetterOrNumber() || sign.front().isSpace())) {
+        return {};
+    }
+    const auto now = speaks->at(*editor, std::min(anchor, caret)).typed(sign.front(), *editor, {anchor, caret});
     return now ? mapOf(*now) : QVariantMap();
 }
 
@@ -228,33 +238,74 @@ QVariantMap SourceDocument::applySuggestion(int from, int to, const QString& app
     return mapOf(source::insertSnippet(*editor, from, to, apply));
 }
 
+void SourceDocument::findHits() {
+    found.clear();
+    if (editor && !search.query.isEmpty()) {
+        replace::Options options;
+        options.caseSensitive = search.caseSensitive;
+        options.wholeWord = search.wholeWord;
+        options.regex = search.regex;
+        const std::string utf8 = source::textOf(*editor).toStdString();
+        // (places of the QString, counted on from match to match)
+        size_t byte = 0;
+        int place = 0;
+        const auto placeOf = [&](size_t wanted) {
+            place += positionOf(utf8.data() + byte, wanted - byte);
+            byte = wanted;
+            return place;
+        };
+        for (const replace::Match& m: replace::find(utf8, search.query, QString(), options)) {
+            const int from = placeOf(m.begin);
+            found.emplace_back(from, placeOf(m.end));
+        }
+    }
+    Q_EMIT hitsChanged();
+}
+
+void SourceDocument::clearHits() {
+    findAgain.stop();
+    if (!search.query.isEmpty()) {
+        search = {};
+        findHits();
+    }
+}
+
 QVariantMap SourceDocument::find(const QString& query, bool caseSensitive, bool wholeWord, bool regex, int from,
-                                 bool backward) const {
-    if (!editor || query.isEmpty()) {
+                                 bool backward) {
+    if (const Search now{query, caseSensitive, wholeWord, regex}; findAgain.isActive() || !(now == search)) {
+        findAgain.stop();
+        search = now;
+        findHits();
+    }
+    if (found.empty()) {
         return {{"count", 0}, {"index", -1}};
     }
-    replace::Options options;
-    options.caseSensitive = caseSensitive;
-    options.wholeWord = wholeWord;
-    options.regex = regex;
-    const QString now = source::textOf(*editor);
-    const std::string utf8 = now.toStdString();
-    const auto matches = replace::find(utf8, query, QString(), options);
-    if (matches.empty()) {
-        return {{"count", 0}, {"index", -1}};
-    }
-    const size_t at = static_cast<size_t>(QStringView(now).left(std::max(0, from)).toUtf8().size());
     // The first one from there on (then from the top again), or the last one before it (then from the end)
-    auto it = std::find_if(matches.begin(), matches.end(), [&](const replace::Match& m) { return m.begin >= at; });
+    auto it = std::find_if(found.begin(), found.end(), [&](const std::pair<int, int>& m) { return m.first >= from; });
     if (backward) {
-        it = it == matches.begin() ? matches.end() - 1 : it - 1;
-    } else if (it == matches.end()) {
-        it = matches.begin();
+        it = it == found.begin() ? found.end() - 1 : it - 1;
+    } else if (it == found.end()) {
+        it = found.begin();
     }
-    return {{"count", static_cast<int>(matches.size())},
-            {"index", static_cast<int>(it - matches.begin())},
-            {"anchor", positionOf(utf8, it->begin)},
-            {"caret", positionOf(utf8, it->end)}};
+    return {{"count", static_cast<int>(found.size())},
+            {"index", static_cast<int>(it - found.begin())},
+            {"anchor", it->first},
+            {"caret", it->second}};
+}
+
+int SourceDocument::homeOf(int position) const { return editor ? source::homeOf(*editor, position) : position; }
+
+bool SourceDocument::goToPlace(const QString& place) {
+    static const QRegularExpression form(QStringLiteral("^\\s*(-?\\d{1,9})\\s*(?:[:,]\\s*(\\d{1,9})\\s*)?$"));
+    const QRegularExpressionMatch m = form.match(place);
+    if (!editor || !m.hasMatch()) {
+        return false;
+    }
+    int line = m.captured(1).toInt();
+    line = std::clamp(line < 0 ? editor->blockCount() + 1 + line : line, 1, editor->blockCount());
+    const QTextBlock b = editor->findBlockByNumber(line - 1);
+    Q_EMIT cursorRequested(b.position() + std::clamp(m.captured(2).toInt() - 1, 0, b.length() - 1));
+    return true;
 }
 
 void SourceDocument::setCursor(int position, bool) { cursor = position; }

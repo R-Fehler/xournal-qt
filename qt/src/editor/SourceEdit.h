@@ -7,6 +7,8 @@
 #pragma once
 
 #include <QString>
+#include <optional>
+#include <utility>
 
 class QTextDocument;
 
@@ -31,7 +33,8 @@ Selection unindent(QTextDocument& document, Selection selection, int step = INDE
 /// The selection between `sign`s ("*", "_", "`", "$"), or without them if it is; no selection: the caret between two.
 Selection surround(QTextDocument& document, Selection selection, const QString& sign);
 /// The lines as comments (`mark` and a space before them), or no comments any more if all of them are.
-Selection toggleComment(QTextDocument& document, Selection selection, const QString& mark);
+/// `end`: what a comment ends with, for languages without comments up to the end of a line.
+Selection toggleComment(QTextDocument& document, Selection selection, const QString& mark, const QString& end = {});
 /// The lines as headings of `sign`s, one level deeper each time ("= " to "=== "), then plain again.
 Selection heading(QTextDocument& document, Selection selection, QChar sign);
 /// The lines as headings of this level (0: plain text), or plain if they are just that.
@@ -46,6 +49,10 @@ Selection deleteLines(QTextDocument& document, Selection selection);
 Selection wholeLines(const QTextDocument& document, Selection selection);
 /// An empty line, as far in as this one, below or above it: the cursor goes there.
 Selection openLine(QTextDocument& document, Selection selection, bool below);
+/// The bracket before or after `position` and its other half, as they are in the text; nothing: none, or too far away
+std::optional<std::pair<int, int>> bracketsAt(const QTextDocument& document, int position);
+/// Where the text of the line with `position` begins after its spaces, or the line, if it is there already
+int homeOf(const QTextDocument& document, int position);
 /// `snippet` in place of the text from `from` to `to`: `${name}` in it marks a place to fill in, written as `name`. The
 /// first such place is selected after it (or the cursor is there if it has no name); without one the cursor is at the
 /// end. Its lines after the first are as far in as the line it goes into.

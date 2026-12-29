@@ -1477,6 +1477,10 @@ edges:
     to: editor
     kind: links
     what: "xqt-shell links xqt-editor: SourceDocument keeps the editor's text and the document's together"
+  - from: editor
+    to: markdown
+    kind: links
+    what: "xqt-editor links xqt-markdown: the colours of code (MdHighlight)"
   - from: typst
     to: editor
     kind: links

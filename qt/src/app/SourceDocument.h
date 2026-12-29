@@ -14,9 +14,11 @@
 #include <QQuickTextDocument>
 #include <QString>
 #include <QTextDocument>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "editor/SourceLanguage.h"
@@ -66,13 +68,20 @@ public:
     Q_INVOKABLE QVariantMap typed(int anchor, int caret, const QString& sign);
     /// The address on the clipboard on the selected words: they are a link to it. {}: pasted as it is
     Q_INVOKABLE QVariantMap pasteLink(int anchor, int caret);
+    /// Home at `position`: where the line's text begins, or the line itself (source::homeOf)
+    Q_INVOKABLE int homeOf(int position) const;
+    /// "12" or "12:5": the cursor to that line and column (from 1; counted from the end: "-1"). False: no such words
+    Q_INVOKABLE bool goToPlace(const QString& place);
+    /// Every hit of the last find, as it is now, until clearHits: from and to
+    const std::vector<std::pair<int, int>>& hits() const { return found; }
+    Q_INVOKABLE void clearHits();
     /// {line, column (from 1), words, characters, of (the selection's: true)}
     Q_INVOKABLE QVariantMap statusOf(int anchor, int caret) const;
     /// A suggestion (suggested) in place of the text from `from` to `to`: the selection after it
     Q_INVOKABLE QVariantMap applySuggestion(int from, int to, const QString& apply);
     /// Find `query`, from `from` on, or before it. {count, index (from 0, -1: none), anchor, caret}
     Q_INVOKABLE QVariantMap find(const QString& query, bool caseSensitive, bool wholeWord, bool regex, int from,
-                                 bool backward) const;
+                                 bool backward);
 
     // --- what a kind of file may know of its text (nothing here) ---
     /// The cursor is here in the text. `follow`: what is shown beside it goes there too.
@@ -90,6 +99,7 @@ Q_SIGNALS:
     void editableChanged();
     void undoRedoChanged();
     void marksChanged();
+    void hitsChanged();
     /// The editor's cursor is to go there (the position in the text)
     void cursorRequested(int position);
     /// Suggestions for `position` (suggest): they replace the text from `from` to it. Each item: label, apply (`${name}`
@@ -124,6 +134,17 @@ protected:
 private:
     void follow();
     void step(bool back);
+    /// What is searched for, in the text now
+    void findHits();
+
+    struct Search {
+        QString query;
+        bool caseSensitive = false, wholeWord = false, regex = false;
+        bool operator==(const Search&) const = default;
+    };
+    Search search;
+    std::vector<std::pair<int, int>> found;
+    QTimer findAgain;
 
     std::unique_ptr<SourceLanguage> speaks;
     QPointer<QTextDocument> editor;

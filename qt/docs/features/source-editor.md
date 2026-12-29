@@ -10,6 +10,9 @@ boxes written on the page are not source: [markdown-boxes.md](markdown-boxes.md)
 - **Text size**: Ctrl + `+` / `-` while the keys are in the text (on the pages they zoom the pages), Ctrl + the wheel, or two
   fingers. The line at the top stays in view. It is one size for all texts, and kept.
 
+- The bracket at the cursor and its other half are marked. While the search is open **all its hits** are, as the text is now.
+- **Code** between lines of ` ``` ` with a language's name has that language's colours (where the app is built with
+  KSyntaxHighlighting; a text of over a million letters has none).
 - Below the text: the line and column of the cursor, and the words and characters of the text, or of what is selected.
 
 ## Writing
@@ -21,6 +24,10 @@ boxes written on the page are not source: [markdown-boxes.md](markdown-boxes.md)
   the two takes both. With words selected they go around them, as do `*`, `_`, `` ` `` and `$` in Typst. Only with a keyboard: what an
   on-screen keyboard writes stays as it is. Off in the settings.
 - **An address pasted on selected words** makes them a link to it.
+- **In a block of code** Enter, pairs and Ctrl+/ go by its language (`#` in Python, `--` in SQL, `<!-- -->` in HTML); there are no
+  lists in it.
+- **Home** goes to the line's text, again to the line's begin. **Ctrl+G** (or a tap on the line's number below the text) goes to a
+  line: `12`, `12:5` with the column, `-1` the last one.
 - Wrapped lines begin at the left, also those of a list: Qt's text field could move them in only by changes that would
   stand in the undo history.
 
@@ -38,6 +45,7 @@ changes stay when it is changed, and win where both want the same keys.
 | Copy the line | Alt+Shift+Up / Down | Ctrl+D (down) |
 | Delete, select the line | Ctrl+Shift+K, Ctrl+L | Ctrl+Y, Ctrl+W |
 | New line below, above | Ctrl+Enter, Ctrl+Shift+Enter | Shift+Enter, Ctrl+Alt+Enter |
+| Go to line | Ctrl+G | the same |
 | Suggestions; where it is defined | Ctrl+Space; F12 | Ctrl+Space; F4 or F12 |
 | Larger, smaller text | Ctrl + `+`, Ctrl + `-` | the same |
 
@@ -51,7 +59,7 @@ middle of a wide window), the spaces of an indentation, pairs, suggestions while
 
 ## Code
 `qt/src/app/qml/SourceEditor.qml` (the editor), `SettingsEditor.qml`; `qt/src/app/SourceDocument.*` (its text and the document's
-kept together, undo, commands, find); `qt/src/editor` (languages, changes of a text, typing, marks); `qt/src/shell/EditorSettings.*`
+kept together, undo, commands, find), `SourceBackdrop.*` (hits and brackets behind the letters), `LineGutter.*`; `qt/src/editor` (languages, code in a text, changes of a text, typing, marks); `qt/src/shell/EditorSettings.*`
 (`app.editor`; its `keys` are a `ShortcutsModel` of their own, `commandOn` finds the command for a key). A kind of file adds what it has of its own from outside, as `TypstEditor.qml` does. Tests: `-L editor`,
 `SourceEditorTest.*` (`-L ui`; `XQT_EDITOR_SHOTS=<folder>` for pictures).
 

@@ -10,8 +10,75 @@ SourceHighlighter::SourceHighlighter(QTextDocument* document): QSyntaxHighlighte
 
 void SourceHighlighter::colour(const QString&) {}
 
+std::vector<source::Span> SourceHighlighter::spansOf(const QString&) const { return {}; }
+
+namespace {
+constexpr int LONG = 100'000, VERY_LONG = 1'000'000;  ///< letters
+/// The spans of a line, kept with it: they move along when lines come or go before it.
+struct LineSpans final: QTextBlockUserData {
+    std::vector<source::Span> spans;
+};
+}  // namespace
+
+void SourceHighlighter::colourWhole() {
+    later.setSingleShot(true);
+    connect(&later, &QTimer::timeout, this, &SourceHighlighter::updateSpans);
+    connect(document(), &QTextDocument::contentsChanged, this, [this] {
+        later.start(document()->characterCount() > LONG ? 250 : 0);
+    });
+    later.start(0);
+}
+
+void SourceHighlighter::updateSpans() {
+    QString text = document()->toRawText();
+    text.replace(QChar::ParagraphSeparator, u'\n');
+    if (text == coloured) {
+        return;  // (only the look changed)
+    }
+    coloured = text;
+    const std::vector<source::Span> spans =
+            text.size() > VERY_LONG ? std::vector<source::Span>() : spansOf(text);
+    // Each line has its own part of them; those that look different now are drawn again
+    auto span = spans.begin();
+    std::vector<QTextBlock> different;
+    for (QTextBlock b = document()->begin(); b.isValid(); b = b.next()) {
+        const int start = b.position(), end = start + b.length() - 1;
+        std::vector<source::Span> own;
+        while (span != spans.end() && span->start + span->length <= start) {
+            ++span;
+        }
+        for (auto s = span; s != spans.end() && s->start < end; ++s) {
+            const int from = std::max(s->start, start), to = std::min(s->start + s->length, end);
+            if (from < to) {
+                own.push_back({from - start, to - from, s->format});
+            }
+        }
+        auto* data = static_cast<LineSpans*>(b.userData());
+        if (data ? data->spans != own : !own.empty()) {
+            if (!data) {
+                data = new LineSpans;
+                b.setUserData(data);
+            }
+            data->spans = std::move(own);
+            different.push_back(b);
+        }
+    }
+    for (const QTextBlock& b: different) {
+        rehighlightBlock(b);
+    }
+}
+
 void SourceHighlighter::highlightBlock(const QString& text) {
     colour(text);
+    if (const auto* own = static_cast<const LineSpans*>(currentBlockUserData())) {
+        for (const source::Span& s: own->spans) {
+            for (int i = s.start; i < std::min(s.start + s.length, static_cast<int>(text.size())); ++i) {
+                QTextCharFormat f = format(i);
+                f.merge(s.format);
+                setFormat(i, 1, f);
+            }
+        }
+    }
     const int start = currentBlock().position();
     for (const Mark& mark: marks) {
         // (an empty place, "expected …": the letter before it)

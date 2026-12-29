@@ -30,6 +30,7 @@ public:
 
 protected:
     void colour(const QString& line) override;
+    std::vector<source::Span> spansOf(const QString& text) const override;  ///< (the code in ``` blocks)
 
 private:
     /// Open modes ↔ block states (QTextBlock keeps one number a line; a changed one highlights the next line too)

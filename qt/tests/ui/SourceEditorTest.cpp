@@ -223,3 +223,50 @@ TEST_F(SourceEditorTest, theWordsAreCounted) {
     select(10, 10);
     EXPECT_TRUE(says("typstStatusPlace", "Line 2, column 3"));
 }
+
+TEST_F(SourceEditorTest, homeAndGoToLine) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "one\n  two\nthree"));
+    const auto cursor = [&] { return area()->property("cursorPosition").toInt(); };
+    select(8, 8);
+    key(Qt::Key_Home);
+    EXPECT_EQ(cursor(), 6);
+    key(Qt::Key_Home);
+    EXPECT_EQ(cursor(), 4);
+    key(Qt::Key_G, Qt::ControlModifier);
+    QQuickItem* field = nullptr;
+    ASSERT_TRUE(until([&] { return (field = findInScene("typstLineField", true)) && field->hasActiveFocus(); }));
+    type("3:2");
+    key(Qt::Key_Return);
+    EXPECT_TRUE(until([&] { return area()->hasActiveFocus(); }));
+    EXPECT_EQ(cursor(), 11);
+}
+
+TEST_F(SourceEditorTest, hitsAndBracketsAreMarkedBehindTheText) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "#figure(caption: [word (a)])\nword and word\n```python\nif x: # word\n  return 1\n```\n"));
+    SourceDocument* document = area()->parentItem() ? qobject_cast<TypstControl*>(controller->typstObject())->current() : nullptr;
+    ASSERT_TRUE(document);
+    select(8, 8);
+    wait(300);
+    shot("brackets");
+    // The bracket at the cursor and its other half have another ground than the letters between them
+    const auto ground = [&](const QImage& image, int position) {
+        QRectF r;
+        QMetaObject::invokeMethod(area(), "positionToRectangle", Q_RETURN_ARG(QRectF, r), Q_ARG(int, position));
+        return QColor(image.pixel((area()->mapToScene(r.topLeft()) + QPointF(1, 1)).toPoint()));
+    };
+    nextFrame();
+    QImage image = window->grabWindow();
+    EXPECT_EQ(ground(image, 7), QColor("#c6dafc"));
+    EXPECT_EQ(ground(image, 27), QColor("#c6dafc"));
+    EXPECT_NE(ground(image, 9), QColor("#c6dafc"));
+    // All hits, while the search is open, also after the text changed
+    key(Qt::Key_F, Qt::ControlModifier);
+    ASSERT_TRUE(until([&] { return findItem("searchField", true) != nullptr; }));
+    type("word");
+    ASSERT_TRUE(until([&] { return document->hits().size() == 4; }));
+    shot("hits");
+    area()->forceActiveFocus();
+    select(29, 29);
+    type("x ");
+    EXPECT_TRUE(until([&] { return document->hits().size() == 4 && document->hits()[1].first == 31; }));
+}

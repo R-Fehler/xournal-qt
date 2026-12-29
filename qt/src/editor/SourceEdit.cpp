@@ -115,7 +115,52 @@ Selection surround(QTextDocument& document, Selection s, const QString& sign) {
     return now;
 }
 
-Selection toggleComment(QTextDocument& document, Selection s, const QString& sign) {
+namespace {
+/// Comments with an end: each line in one of its own
+Selection toggleClosedComment(QTextDocument& document, Selection s, const QString& sign, const QString& end) {
+    const std::vector<QTextBlock> lines = linesOf(document, s);
+    const QRegularExpression mark(QStringLiteral("^(\\s*)%1 ?(.*?) ?%2\\s*$")
+                                          .arg(QRegularExpression::escape(sign), QRegularExpression::escape(end)));
+    const bool all = std::all_of(lines.begin(), lines.end(), [&](const QTextBlock& b) {
+        return b.text().trimmed().isEmpty() || mark.match(b.text()).hasMatch();
+    });
+    Kept kept(document, s);
+    QTextCursor c(&document);
+    c.beginEditBlock();
+    for (const QTextBlock& b: lines) {
+        if (b.text().trimmed().isEmpty() && lines.size() > 1) {
+            continue;
+        }
+        const int at = b.position();
+        if (const QRegularExpressionMatch m = mark.match(b.text()); all && m.hasMatch()) {
+            const int from = at + static_cast<int>(m.capturedStart(2)), to = at + static_cast<int>(m.capturedEnd(2));
+            c.setPosition(to);
+            c.setPosition(at + static_cast<int>(b.text().size()), QTextCursor::KeepAnchor);
+            c.removeSelectedText();
+            c.setPosition(at + static_cast<int>(m.capturedLength(1)));
+            c.setPosition(from, QTextCursor::KeepAnchor);
+            c.removeSelectedText();
+        } else {
+            // (the cursor at the end of the line stays before the end of the comment)
+            kept.anchor.setKeepPositionOnInsert(true);
+            kept.caret.setKeepPositionOnInsert(true);
+            c.setPosition(at + static_cast<int>(b.text().size()));
+            c.insertText(u' ' + end);
+            kept.anchor.setKeepPositionOnInsert(false);
+            kept.caret.setKeepPositionOnInsert(false);
+            c.setPosition(at + spacesAt(b.text()));
+            c.insertText(sign + u' ');
+        }
+    }
+    c.endEditBlock();
+    return kept.now();
+}
+}  // namespace
+
+Selection toggleComment(QTextDocument& document, Selection s, const QString& sign, const QString& end) {
+    if (!end.isEmpty()) {
+        return toggleClosedComment(document, s, sign, end);
+    }
     const std::vector<QTextBlock> lines = linesOf(document, s);
     const QRegularExpression mark(QStringLiteral("^(\\s*)%1 ?").arg(QRegularExpression::escape(sign)));
     const bool all =
@@ -293,6 +338,54 @@ Selection openLine(QTextDocument& document, Selection s, bool below) {
     c.insertText(below ? u'\n' + lead : lead + u'\n');
     const int caret = at + static_cast<int>(lead.size()) + (below ? 1 : 0);
     return {caret, caret};
+}
+
+std::optional<std::pair<int, int>> bracketsAt(const QTextDocument& document, int position) {
+    static const QString open = QStringLiteral("([{"), close = QStringLiteral(")]}");
+    constexpr int FAR = 40000;
+    QTextBlock b = document.findBlock(position);
+    QString text = b.text();
+    const int column = position - b.position();
+    for (int i: {column - 1, column}) {
+        if (i < 0 || i >= text.size() || (i > 0 && text[i - 1] == u'\\')) {
+            continue;
+        }
+        const qsizetype opens = open.indexOf(text[i]), closes = close.indexOf(text[i]);
+        if (opens < 0 && closes < 0) {
+            continue;
+        }
+        const int by = opens >= 0 ? 1 : -1;
+        const QChar same = text[i], other = opens >= 0 ? close[opens] : open[closes];
+        const int from = b.position() + i;
+        int depth = 0;
+        for (int n = 0; n < FAR && b.isValid(); ++n) {
+            if (i >= 0 && i < text.size()) {
+                const bool escaped = i > 0 && text[i - 1] == u'\\';
+                depth += escaped ? 0 : text[i] == same ? 1 : text[i] == other ? -1 : 0;
+                if (depth == 0) {
+                    const int at = b.position() + i;
+                    return std::pair{std::min(from, at), std::max(from, at)};
+                }
+                i += by;
+            } else {
+                b = by > 0 ? b.next() : b.previous();
+                text = b.text();
+                i = by > 0 ? 0 : static_cast<int>(text.size()) - 1;
+            }
+        }
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+int homeOf(const QTextDocument& document, int position) {
+    const QTextBlock line = document.findBlock(position);
+    const QString text = line.text();
+    int in = 0;
+    while (in < text.size() && text[in].isSpace()) {
+        ++in;
+    }
+    return line.position() + (position - line.position() == in ? 0 : in);
 }
 
 Selection insertSnippet(QTextDocument& document, int from, int to, const QString& snippet) {
