@@ -267,8 +267,17 @@ is shown.
 - Selection and search work on the PDF before for the ~150 ms until the new one is there.
 - Pictures, gradients or unusual fonts may look slightly different from a PDF viewer.
 
+**Power, later: the PDF only when it is needed.** Drawing by Typst alone makes the pages come sooner but saves little
+power: the PDF of all pages is still written and read after each compile, and both ways of drawing cost the CPU about
+the same (not measured). The saving comes with a second rule: the PDF is written after a longer pause (about 1 s without
+a key), or at once when text is selected or searched, or the document is exported or a review copy is made. While
+typing, a key then costs the layout and the drawing of the pages in view; in a late chapter of the thesis about 25 ms
+instead of about 200 ms and reading 5 MB, so well over half less CPU per key (estimated). Where the layout itself is
+long (260 ms in the abstract) less is saved. The cost: while typing, selection and search may be up to a second behind
+the pictures; the pictures stay on the one drawing path, so nothing flickers.
+
 **First, a cheap test** that changes nothing in the app: draw some pages of a large document both ways, compare them
-pixel by pixel, and time a key with the new drawing.
+pixel by pixel, and time a key with the new drawing (and what drawing a page costs either way, for the power rule).
 
 ## Limits of this version
 - Linux only, and the packages do not bring the library.
