@@ -246,16 +246,16 @@ QVariantList Calculator::letters() {
         }
         groups.append(QVariantMap{{QStringLiteral("title"), title}, {QStringLiteral("entries"), entries}});
     };
-    std::vector<std::string> small;
+    std::vector<std::string> lowerCase;
     std::vector<std::string> large;
     for (char c = 'a'; c <= 'z'; ++c) {
         if (letterNode(std::string(1, c))) {
-            small.emplace_back(1, c);
+            lowerCase.emplace_back(1, c);
         }
         large.emplace_back(1, static_cast<char>(c - 'a' + 'A'));
     }
     group(tr("Letters"), large);
-    group(QString(), small);
+    group(QString(), lowerCase);
     group(tr("Greek letters"), greekLetters());
     return groups;
 }

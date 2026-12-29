@@ -829,8 +829,8 @@ struct Engine::Private {
                 if (m.isNumber() && m.number().isMinusInfinity()) {
                     return -std::numeric_limits<double>::infinity();
                 }
-                if (const auto far = wide(m); far && std::isfinite(far->value())) {
-                    return far->value();
+                if (const auto size = wide(m); size && std::isfinite(size->value())) {
+                    return size->value();
                 }
                 return std::numeric_limits<double>::quiet_NaN();  // (a unit, a letter, a complex number, no value)
             }
