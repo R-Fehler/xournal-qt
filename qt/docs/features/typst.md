@@ -1,9 +1,11 @@
 # Typst documents
 
 [Typst](https://typst.app) files (`.typ`) are documents of the app: the source is written on the left, its pages are
-seen on the right and follow the text. A first version, **on Linux**, and only where the app finds the Typst library
-([qt/rust/README.md](../../rust/README.md)): the packages do not bring it yet. Without it a `.typ` is still opened,
-written, saved and searched, and the window says that Typst is not available here, and why.
+seen on the right and follow the text. The packages for Linux, Windows, macOS and Android bring the Typst library
+([releasing.md](../development/releasing.md#typst-the-rust-library)); a build of your own has it once
+`qt/scripts/rust-build.sh` was run ([qt/rust/README.md](../../rust/README.md)). Without it a `.typ` is still opened,
+written, saved and searched, and the window says that Typst is not available here, and why. `xournal-qt --typst-info`
+prints whether the library was found and makes a sample document with it.
 
 ## Files
 - **Opened** as any document: Open, the library, Recent, the command line, "Open with" in a file manager (the
@@ -184,6 +186,9 @@ A document's `#import "@preview/…"` and `"@local/…"` packages come from **Ty
 `typst` program uses, so a package installed for one is there for the other:
 - **Put there by hand** (`@local/…` among them): `TYPST_PACKAGE_PATH`, or `~/.local/share/typst/packages/<namespace>/<name>/<version>`.
 - **Downloaded:** `TYPST_PACKAGE_CACHE_PATH`, or `~/.cache/typst/packages`.
+- On Windows these are `%APPDATA%\typst\packages` and `%LOCALAPPDATA%\typst\packages`, on macOS
+  `~/Library/Application Support/typst/packages` and `~/Library/Caches/typst/packages`; on Android both are in the app's own
+  storage, which no file manager reaches.
 
 When packages are missing, a blue box above the errors **lists all of them at once**, not just the first one Typst stopped
 at. It does that by reading the imports of the document, of the `.typ` files in its folder, and of the packages that are
@@ -220,7 +225,7 @@ TypstPanel.qml, TypstPages.qml ── app.typst (TypstControl) ── TypstDocum
                                                                 │ text after a pause      ▲ pages, errors, places
 DocumentSession (the text is the document; TypesetPages.cpp)    ▼                         │
 CanvasView (the PDF's pages, as any PDF's)                  TypesetQueue (one worker) ── Typesetter
-                                                                                          └ RustTypesetter → libxqt_rust.so
+                                                                                          └ RustTypesetter → libxqt_rust.so (.dll, .dylib)
 ```
 - The text file is `TextFile` with `Kind::Typst`; what is saved, compared and recovered is `DocumentSession::currentText`.
   `setTypesetPages` exchanges the pages for those of a new PDF without a step to undo and tells the views only which
@@ -228,7 +233,7 @@ CanvasView (the PDF's pages, as any PDF's)                  TypesetQueue (one wo
 - `TypesetQueue`: one thread; a waiting text is replaced by a newer one of the same document. It never waits for the
   compiler when something closes ([ADR 0005](../decisions/0005-memory-owners.md)).
 - The compiler: [ADR 0009](../decisions/0009-rust-library.md). Typst cannot be interrupted, so a compilation without an end is
-  abandoned with its threads at the lowest priority. The library's allocator stops an engine at **a quarter of the machine's
+  abandoned with its threads, on Linux and Android at the lowest priority. The library's allocator stops an engine at **a quarter of the machine's
   memory, 512 MB to 2 GB**. What Typst remembers between two texts stays until the window closes, less of it as the limit
   comes near.
 - Places are found through the spans that Typst keeps for each glyph, as its own `typst-ide` does (`qt/rust/src/places.rs`).

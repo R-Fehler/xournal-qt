@@ -12,13 +12,17 @@ qt/scripts/rust-build.sh --build-dir <dir>
 cmake --build build-qt --target xqt-rust  # the same, from CMake
 qt/scripts/rust-build.sh --test           # the crate's tests
 ```
+On Windows run it in Git Bash or MSYS2, with Visual Studio's C++ tools (→ `xqt_rust.dll`); on macOS it makes
+`libxqt_rust.dylib`. `--target aarch64-linux-android` is for the APK (`android-build.sh` calls it when cargo is there),
+`--target aarch64-apple-ios` for a static library for iOS ([ios.md](../docs/development/ios.md)).
+
 It needs cargo (Rust 1.92 or newer, [rustup](https://rustup.rs)) and the internet the first time (crates.io, exactly
 the versions of `Cargo.lock`). The first build takes about six minutes on four cores. cargo's files are in the build
 folder (`rust-target`, `rust-test`), which git ignores. **The built library is never committed.**
 
 The app looks for `libxqt_rust.so` in this order: the file named by `XQT_RUST_LIBRARY` (then nowhere else; `/none`
-starts the app without it), `<app>/../lib/xournal-qt/` (where a package will put it), next to the program, and by its
-name where the system looks. `xournal-qt` started from the build folder needs nothing set.
+starts the app without it), on macOS the bundle's `Frameworks`, `<app>/../lib/xournal-qt/` (the Linux packages), next to
+the program (Windows, a build folder), and by its name where the system looks (Android). `xournal-qt` started from the build folder needs nothing set.
 
 ## Parts
 | File | Job |

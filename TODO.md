@@ -88,7 +88,7 @@ Picked or not on the author's picker page; move a point into a block when it is 
   (a drawing area in Markdown, which also covers pixel drawing); the desktop note-taking check (a PDF on one side,
   Markdown notes on the other, linked); more typesetting: the `.bib` and references table (waits for the Rust
   decision on the `typst` branch, `qt/research/typst/`).
-- **Platforms:** iOS (needs a Mac: is the system's pen API easy, or Qt's?); low-latency pen input with the Samsung
+- **Platforms:** iOS (the plan and what was found out: `qt/docs/development/ios.md`); low-latency pen input with the Samsung
   and Onyx SDKs (first step: Android's batched stylus samples, without new debt); Android printing, tested on the
   emulator (needs KVM on the laptop).
 - **Ignored for now:** publishing (Windows Store, Play Store, F-Droid, Flatpak, a website with install

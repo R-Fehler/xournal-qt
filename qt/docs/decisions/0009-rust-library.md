@@ -4,6 +4,8 @@
   The research behind it: [research/typst](../../research/typst/README.md) and
   [rust-features.md](../../research/typst/rust-features.md). What it is used for:
   [features/typst.md](../features/typst.md). How it is built: [qt/rust/README.md](../../rust/README.md).
+- 2026-12-29: on **Windows, macOS and Android** too, and in every package
+  ([releasing.md](../development/releasing.md#typst-the-rust-library)).
 
 ## Context
 Typst is a Rust library of about 290 crates. The app is built with CMake for five platforms, by contributors and by a

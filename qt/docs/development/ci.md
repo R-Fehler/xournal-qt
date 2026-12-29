@@ -12,6 +12,8 @@ folder stay dormant here: they only run for pull requests to `master` or carry
 | `xqt-android.yml` | by hand, a push to `qt/android-build`, the release | the APK ([android.md](android.md)) |
 | `xqt-windows.yml` | by hand, a push to `qt/windows-build` or `qt/windows-feel`, the release | the portable zip ([windows.md](windows.md)) |
 | `xqt-macos.yml` | by hand, a push to `qt/macos-build`, the release | the unsigned `.dmg` ([macos.md](macos.md)) |
+| `xqt-rust.yml` | a push to `master-qt`, `claude/**` or `ci/**` that touches `qt/rust/` or how it is built; by hand | **the Rust library** (Typst): its tests on Linux, macOS and Windows, and that it builds for Android and iOS |
+| `xqt-ios.yml` | by hand, a push to `qt/ios-build` | whether the app's C libraries build for iOS; no app yet ([ios.md](ios.md)) |
 | `xqt-pages.yml` | a push to `master-qt` that touches `qt/docs/architecture/` or its generator; by hand | publishes the [architecture page](../architecture/README.md) to GitHub Pages (below) |
 
 Qt 6.5 or newer is needed, which the runners' own Ubuntu 24.04 does not have (6.4): every Linux job builds in a
@@ -102,6 +104,8 @@ as an artifact first, so it can be looked at):
 | `xqt-windows.yml` | `qt/scripts/windows-smoke.sh`: CLI exports, the app, recording (`--audio-info`), handwriting (`onnxruntime.dll` and its Visual C++ DLLs in `bin\`, the models, `--hwr-info`) |
 | `xqt-macos.yml` | `qt/scripts/macos-smoke.sh`, with Homebrew hidden: CLI exports, the app, recording, handwriting (`Frameworks/libonnxruntime.1.dylib`, the models, `--hwr-info`) |
 | `xqt-android.yml` | no device: `qt/scripts/hwr-package-check.sh apk` looks into the APK for `lib/arm64-v8a/libonnxruntime.so`, ONNX Runtime's licence files and the model files |
+
+All but Android also run `xournal-qt --typst-info` ([releasing.md](releasing.md#typst-the-rust-library)).
 
 `xournal-qt --hwr-info` exits with 1 when ONNX Runtime or a model is missing or its built-in sample is not read. What
 each package carries for the handwriting search, and how to bump ONNX Runtime:

@@ -10,4 +10,5 @@
 | [android.md](android.md), [android-roadmap.md](android-roadmap.md) | the Android build and what is left there |
 | [windows.md](windows.md), [windows-roadmap.md](windows-roadmap.md) | the Windows build and what is left there |
 | [macos.md](macos.md) | the macOS build |
+| [ios.md](ios.md) | iPad and iPhone: what was found out, and the plan |
 | [performance-logging.md](performance-logging.md) | `XQT_PERF` and the benchmarks |

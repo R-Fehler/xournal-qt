@@ -95,6 +95,26 @@ newer, arm64) into the draft, and (also since 0.4.0) the unsigned **macOS** `.dm
   the places where the fork writes
   its settings and cache (`Util::getCacheSubfolder`: GLib's XDG folders, `~/.config` and `~/.cache` on macOS).
 
+## Typst: the Rust library
+
+Every package carries the library that makes the pages of Typst documents ([qt/rust](../../rust/README.md)), which the
+app opens at run time. The action `.github/actions/xqt-rust` puts it into the build folder of each package job: from the
+cache, or built with a pinned Rust (`rust` in its `action.yml`) in some ten minutes when `qt/rust` changed.
+
+| Package | The library | How it gets there | Checked in the job |
+| --- | --- | --- | --- |
+| `.deb` (both), AppImage | `/usr/lib/xournal-qt/libxqt_rust.so` | `cmake --install` takes it from the build folder when it is there | the tests with the real compiler, then `--typst-info` of the installed package and of the AppImage |
+| Windows zip and installer | `bin\xqt_rust.dll` (needs no other DLL than Windows') | the same | `windows-smoke.sh`: `--typst-info` |
+| macOS `.dmg` | `Contents/Frameworks/libxqt_rust.dylib` | `macos-deploy.sh` | `macos-smoke.sh`: `--typst-info` |
+| Android APK | `lib/arm64-v8a/libxqt_rust.so` | `android-build.sh` | no device: the APK is looked into (its functions, 16 KB pages, no library that apps may not use) |
+
+`xournal-qt --typst-info` makes a document of two pages in a folder with a space and an umlaut, and exits with 1 when the
+library is missing or the pages are not right. Typst's licence and the notices of what is in it
+(`qt/packaging/typst/`) are in each package under `share/doc/xournal-qt/typst/`. A new Typst version: replace those files
+too. It adds about 50 MB to an installed app, some 15 MB packed.
+
+A trial of all packages without a draft release: "Run workflow" on `xqt-release.yml` with **draft** off.
+
 ## Handwriting: ONNX Runtime and the model
 
 Every package carries the handwriting search whole: **ONNX Runtime** (Microsoft's release build, which the app loads
