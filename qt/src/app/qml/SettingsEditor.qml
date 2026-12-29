@@ -38,7 +38,7 @@ ScrollView {
         spacing: 10
         SettingsHint {
             Layout.topMargin: 12
-            text: qsTr("For texts shown as their source: Typst files, and the Markdown written beside a page.")
+            text: qsTr("For texts shown as their source: Typst, Markdown source, text and code files.")
         }
         SettingsSectionTitle { text: qsTr("Text") }
         GridLayout {

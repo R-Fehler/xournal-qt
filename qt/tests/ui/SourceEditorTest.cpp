@@ -151,6 +151,21 @@ TEST_F(SourceEditorTest, theSettingsPageChangesTheEditor) {
     ASSERT_TRUE(numbers);
     click(numbers);
     EXPECT_FALSE(editor().lineNumbers());
+    // On a phone everything of it is within the window
+    window->resize(400, 820);
+    nextFrame();
+    nextFrame();
+    shot("settings-phone");
+    numbers = findInScene("editorLineNumbersSwitch", true);
+    ASSERT_TRUE(numbers);
+    EXPECT_LE(sceneRect(numbers).right(), 400);
+    EXPECT_GE(sceneRect(numbers).left(), 0);
+    QQuickItem* list = findInScene("editorShortcutList", true);
+    ASSERT_TRUE(list);
+    scrollIntoView(list);
+    nextFrame();
+    shot("settings-keys-phone");
+    EXPECT_LE(sceneRect(list).right(), 400);
 }
 
 TEST_F(SourceEditorTest, linesMoveWithTheKeysOfTheKeymap) {
