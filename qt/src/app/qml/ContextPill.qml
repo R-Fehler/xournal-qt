@@ -29,6 +29,9 @@ Popup {
     /// Where it was asked for, in canvas coordinates
     property point at: Qt.point(0, 0)
     property bool onPdfText: false
+    /// On a mark: a comment on it is offered (qt/docs/features/comments.md)
+    property bool onMark: false
+    onClosed: onMark = false
     /// Selected text (PDF text, or of the text being written) to look up (qt/docs/features/citations.md); read when it
     /// opens
     property string lookUpText: ""
@@ -60,6 +63,12 @@ Popup {
 
     RowLayout {
         spacing: 0
+        ToolButton {
+            objectName: pill.named("contextComment")
+            text: qsTr("Comment")
+            visible: pill.onMark && !pill.reading
+            onClicked: { pill.close(); pill.target.commentOnMark() }
+        }
         ToolButton {
             objectName: pill.named("contextPaste")
             text: qsTr("Paste")

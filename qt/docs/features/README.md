@@ -34,6 +34,7 @@ certain way is in [decisions/](../decisions/README.md); what changed in a releas
 | [hover-cursors.md](hover-cursors.md) | the pointer over the page, the eraser's outline |
 | [groups.md](groups.md) | groups of elements |
 | [sticky-notes.md](sticky-notes.md) | sticky notes as containers, cover mode, several notes at once |
+| [comments.md](comments.md) | comments on marked text and areas: a card in the margin tied to its mark |
 | [snip.md](snip.md) | a picture of part of a page to the clipboard |
 | [curtain.md](curtain.md) | the curtain and the spotlight |
 | [note-space.md](note-space.md) | space for notes beside slides |

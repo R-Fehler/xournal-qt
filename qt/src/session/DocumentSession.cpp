@@ -1,5 +1,7 @@
 #include "DocumentSession.h"
 
+#include "Comments.h"
+
 #include <functional>
 
 #include <algorithm>
@@ -109,6 +111,7 @@ void prepareLoaded(Document& doc) {
     doc.setDocumentHandler(&detachedHandler());  // the LoadHandler's handler dies with it
     // A text document: its bookmarks are its text's comments (qt/docs/features/bookmarks.md)
     TextDocument::syncBookmarks(doc);
+    comments::hideResolved(doc);
     // Element sizes are computed lazily, also by the (parallel) renderers: compute them once, here, before any
     // renderer sees the document.
     for (size_t i = 0; i < doc.getPageCount(); ++i) {

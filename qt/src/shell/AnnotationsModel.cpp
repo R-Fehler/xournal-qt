@@ -354,6 +354,21 @@ void AnnotationsModel::setShownKinds(const QStringList& kinds) {
     Q_EMIT filterChanged();
 }
 
+int AnnotationsModel::total() const {
+    const int all = static_cast<int>(items.size());
+    return shown & bitOf(annotations::Kind::Resolved) ? all : all - countOf(QStringLiteral("resolved"));
+}
+
+QVariantList AnnotationsModel::comments(bool resolved) const {
+    QVariantList out;
+    for (const auto& item: items) {
+        if (item.kind == (resolved ? annotations::Kind::Resolved : annotations::Kind::Comment)) {
+            out << QVariantMap{{"page", static_cast<int>(item.page)}, {"id", item.id}};
+        }
+    }
+    return out;
+}
+
 int AnnotationsModel::countOf(const QString& kind) const {
     int n = 0;
     for (const auto& item: items) {
@@ -381,6 +396,8 @@ QVariant AnnotationsModel::data(const QModelIndex& index, int role) const {
             return item.comment;
         case TargetRole:
             return item.target;
+        case CommentIdRole:
+            return item.id;
         case ColorRole:
             return QColor(QRgb(item.color)).name();
         case RectRole:
@@ -410,7 +427,8 @@ QVariant AnnotationsModel::data(const QModelIndex& index, int role) const {
 QHash<int, QByteArray> AnnotationsModel::roleNames() const {
     return {{KindRole, "kind"},     {PageRole, "page"},       {TextRole, "itemText"},
             {CommentRole, "comment"}, {TargetRole, "target"}, {ColorRole, "color"},
-            {RectRole, "rect"},     {PictureRole, "picture"}, {AspectRole, "aspect"}};
+            {RectRole, "rect"},     {PictureRole, "picture"}, {AspectRole, "aspect"},
+            {CommentIdRole, "commentId"}};
 }
 
 // --- pictures of handwriting -----------------------------------------------------------------------------------

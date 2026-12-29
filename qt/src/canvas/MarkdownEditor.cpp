@@ -490,6 +490,9 @@ void MarkdownEditor::changed(bool textChanged) {
             drawnAsWrittenChanged(parts[current].page);
         }
     }
+    if (note && view.growComment(boxRect(0).bottom())) {
+        note = md.noteLook();  // (a comment's card grows with its text)
+    }
     // Repaint where the box was and is (with the handle of a text box); show the cursor
     const double handle = page && !md.isPageText() ? MarkdownBoxResize::handleReach(page->getZoom()) : 0;
     const QRectF now = boxRect(current).adjusted(-FRAME_MARGIN * 2, -FRAME_MARGIN * 2,

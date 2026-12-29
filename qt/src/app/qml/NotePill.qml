@@ -16,6 +16,8 @@ Pane {
     property string namePrefix: ""
     function named(n) { return namePrefix === "" ? n : namePrefix + n.charAt(0).toUpperCase() + n.slice(1) }
     readonly property bool readingOnly: canvasItem.readingOnly
+    /// A comment's card (qt/docs/features/comments.md): resolved here; its look is the comments', not chosen
+    readonly property bool comment: target.noteIsComment
     /// "Image…": the window's file dialog; the image goes onto the selected note (target.insertImage)
     signal imageRequested()
     /// "Save as sticker…" (qt/docs/features/stickers.md): the window opens its dialog
@@ -85,7 +87,7 @@ Pane {
             Layout.preferredWidth: 32  // (fixed: the pill does not change its width with the count)
         }
         Repeater {
-            model: pill.readingOnly ? [] : app.stickyNoteColors
+            model: pill.readingOnly || pill.comment ? [] : app.stickyNoteColors
             delegate: AbstractButton {
                 id: swatch
                 required property color modelData
@@ -110,10 +112,10 @@ Pane {
                 }
             }
         }
-        ToolSeparator { visible: !pill.readingOnly }
+        ToolSeparator { visible: !pill.readingOnly && !pill.comment }
         ToolButton {
             objectName: pill.named("noteCoverButton")
-            visible: !pill.readingOnly
+            visible: !pill.readingOnly && !pill.comment
             text: qsTr("Cover")
             checkable: true
             checked: pill.target.noteCovers
@@ -123,11 +125,11 @@ Pane {
                                          : qsTr("Cover what is below (self-testing): the pen leaves it alone, a tap lets you peek under it")
             ToolTip.delay: 600
         }
-        ToolSeparator { visible: !pill.readingOnly }
+        ToolSeparator { visible: !pill.readingOnly && !pill.comment }
         ToolButton {
             objectName: pill.named("noteTextButton")
             visible: !pill.readingOnly
-            text: qsTr("Text")
+            text: pill.comment ? qsTr("Edit") : qsTr("Text")
             enabled: !pill.target.noteCovers
             onClicked: pill.target.writeNoteText()
             ToolTip.visible: hovered
@@ -136,7 +138,7 @@ Pane {
         }
         ToolButton {
             objectName: pill.named("noteImageButton")
-            visible: !pill.readingOnly
+            visible: !pill.readingOnly && !pill.comment
             text: qsTr("Image…")
             enabled: !pill.target.noteCovers
             onClicked: pill.imageRequested()
@@ -145,11 +147,19 @@ Pane {
             ToolTip.delay: 600
         }
         ToolSeparator { visible: !pill.readingOnly }
+        IconButton {
+            objectName: pill.named("commentResolve")
+            visible: pill.comment && !pill.readingOnly
+            iconName: "xqt-check-circle"
+            tip: qsTr("Resolve: off the page, kept in the Annotations panel")
+            onClicked: if (pill.target.resolveSelectedComment())
+                           snackbar.show(qsTr("Comment resolved"), false, qsTr("Undo"), function() { app.undo() })
+        }
         IconButton { objectName: pill.named("noteCopy"); iconName: "xopp-edit-copy"; tip: qsTr("Copy the note%1, to paste it on another page").arg(win.keyNote("copy")); onClicked: pill.target.copyStickyNote() }
         IconButton { objectName: pill.named("noteCut"); visible: !pill.readingOnly; iconName: "xopp-edit-cut"; tip: qsTr("Cut the note%1: paste it on another page to move it there").arg(win.keyNote("cut")); onClicked: pill.target.cutStickyNote() }
         IconButton {
             objectName: pill.named("noteSticker")
-            visible: pill.target === app.edit  // (the notes; not the reference beside them)
+            visible: pill.target === app.edit && !pill.comment  // (the notes; not the reference beside them)
             iconName: "xqt-sticker"
             tip: qsTr("Save the note as a sticker…")
             onClicked: pill.stickerRequested()

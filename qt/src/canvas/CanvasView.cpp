@@ -935,7 +935,7 @@ bool CanvasView::pasteElements(std::optional<QPointF> viewPos) {
             element->readSerialized(in);
             element->setGroup(pastedGroups.empty() ? 0 : pastedGroups[static_cast<size_t>(i)]);
             if (!pastedData.empty()) {
-                element->setData(pastedData[static_cast<size_t>(i)]);
+                element->setData(comments::withoutTie(pastedData[static_cast<size_t>(i)]));
             } else if (i < inlineMarks.size() && inlineMarks[i] == '1') {
                 element->setData(md::withInlineMark({}));
             }
@@ -2021,16 +2021,18 @@ bool CanvasView::finishPdfSelection(CanvasPage& page, XojPdfPageSelectionStyle s
     return true;
 }
 
-bool CanvasView::markPdfText(PdfTextMode mode) {
+bool CanvasView::markPdfText(PdfTextMode mode) { return !markSelectedText(mode).empty(); }
+
+std::vector<Stroke*> CanvasView::markSelectedText(PdfTextMode mode) {
     // Port of PdfFloatingToolbox::createStrokes: marker strokes over the selected text lines.
     if (!pdfSelection || !hasPdfTextSelection() || mode == PdfTextMode::Select || isReadingOnly()) {
-        return false;
+        return {};
     }
     const auto textRects = pdfSelection->getSelectedTextRects();
     CanvasPage* page = pdfSelectionPage;
     clearPdfTextSelection();
     if (textRects.empty() || !page) {
-        return false;
+        return {};
     }
     ToolHandler* th = session.getToolHandler();
     const bool highlight = mode == PdfTextMode::Highlight;
@@ -2060,10 +2062,12 @@ bool CanvasView::markPdfText(PdfTextMode mode) {
         strokes.push_back(std::move(stroke));
     }
     std::vector<const Element*> ptrs;
+    std::vector<Stroke*> made;
     Document* doc = session.getDocument();
     doc->lock();
     for (auto&& st: strokes) {
         ptrs.push_back(st.get());
+        made.push_back(static_cast<Stroke*>(st.get()));
         layer->addElement(std::move(st));
     }
     doc->unlock();
@@ -2073,7 +2077,7 @@ bool CanvasView::markPdfText(PdfTextMode mode) {
         undo->addAction(std::make_unique<InsertUndoAction>(pageRef, layer, e));
     }
     session.getUndoRedoHandler()->addUndoAction(std::move(undo));
-    return true;
+    return made;
 }
 
 bool CanvasView::drawGeometryMarks(double spacingCm) {
@@ -2579,6 +2583,9 @@ void CanvasView::startMarkdown(size_t pageNo, bool pageText, double x, double y)
     style.size = markdownTextSize;
     // (the text tool's color, also when started otherwise: the sticky note pill's "Text" with a select tool)
     style.color = pageText ? Color(0, 0, 0) : session.getToolHandler()->getTool(TOOL_TEXT).getColor();
+    if (!pageText) {
+        commentWritingStarts(pageNo, x, y, style);  // (on a comment's card: small and black, and the card grows)
+    }
     markdownEditor = std::make_unique<MarkdownEditor>(*this, session, pageNo, pageText, x, y, style);
     Q_EMIT textEditingChanged(true);
     Q_EMIT updateRequested();
@@ -2593,6 +2600,7 @@ void CanvasView::endTextEditing() {
     if (markdownEditor) {
         auto editor = std::move(markdownEditor);  // (null while it finishes: finishing may end text editing again)
         editor.reset();                           // finishes (one undo step)
+        commentWritingEnds();
         Q_EMIT textEditingChanged(false);
         Q_EMIT updateRequested();
         refreshEmojiCompletion();

@@ -6,6 +6,8 @@ size. The author on containers: "if I put text, ink, a pasted image, a shape, wh
 to be movable as a containerised unit. When starting a Markdown text box, it should just use the sticky note's extent
 as the frame."
 
+A comment on a mark is a sticky note too, with a quiet look and a tie to its mark: [comments.md](comments.md).
+
 ## What a note is
 
 A sticky note is an opaque, coloured rectangle on a page, with its own content: strokes, texts and pictures on it,

@@ -36,10 +36,12 @@ Pane {
         y = c.y + box.y - height - 8 < c.y ? c.y + box.y + box.height + 8
                                            : c.y + box.y - height - 8
     }
-    onVisibleChanged: if (visible) refresh(); else pasteOffered = false
+    onVisibleChanged: if (visible) refresh(); else pasteOffered = onMark = false
     /// Selected by a long press (finger or pen): paste at that place is offered too, as the long press does
     /// everywhere else (only if there is something to paste, and only where something may be pasted)
     property bool pasteOffered: false
+    /// Selected by a right click on a mark: "Comment" is about that mark, not about a new one
+    property bool onMark: false
     property point pasteAt: Qt.point(0, 0)
     function offerPaste(viewPos) {
         pasteAt = viewPos
@@ -79,6 +81,14 @@ Pane {
         ToolSeparator { visible: !pill.readingOnly }
         IconButton { objectName: pill.named("pdfUnderlineButton"); visible: !pill.readingOnly; iconName: "xqt-underline"; tip: qsTr("Underline"); onClicked: pill.target.markPdfText("underline") }
         IconButton { objectName: pill.named("pdfStrikeButton"); visible: !pill.readingOnly; iconName: "xqt-strikethrough"; tip: qsTr("Strike through"); onClicked: pill.target.markPdfText("strikethrough") }
+        // A comment on it (qt/docs/features/comments.md): the text is highlighted with it. The notes, not the reference
+        IconButton {
+            objectName: pill.named("pdfCommentButton")
+            visible: !pill.readingOnly && pill.target === app.edit
+            iconName: "xqt-comment"
+            tip: qsTr("Comment")
+            onClicked: pill.onMark ? pill.target.commentOnMark() : pill.target.commentSelectedText()
+        }
         IconButton { objectName: pill.named("pdfCopyTextButton"); iconName: "xopp-edit-copy"; tip: qsTr("Copy text"); onClicked: pill.target.copyPdfText() }
         // Look up: the paper of a reference, Google Scholar, a translator (qt/docs/features/citations.md)
         IconButton {

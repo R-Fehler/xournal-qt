@@ -1053,6 +1053,11 @@ ApplicationWindow {
     RenameDialog { id: renameDocumentDialog }
     TagsDialog { id: documentTagsDialog }
     ContextPill { id: contextPill; onImageRequested: imageDialog.open() }
+    CommentPill { id: commentPill; objectName: "commentPill" }
+    Connections {
+        target: app.edit
+        function onCommentOffered(viewPos) { commentPill.openAt(viewPos) }
+    }
     function showInLibrary(path) {
         app.homeVisible = true
         homeView.showFile(path)
@@ -1076,6 +1081,10 @@ ApplicationWindow {
         // it offers what can be done here; on a picture of a Markdown text, with the picture
         function onContextRequested(viewPos) {
             if (pictureMenu.openAt(viewPos)) return
+            // On a mark: also a comment on it; on one that has a comment, its card (qt/docs/features/comments.md)
+            const mark = app.edit.markAt(viewPos.x, viewPos.y)
+            if (mark === 2 && app.edit.commentOnMark(false)) return
+            pdfTextBar.onMark = contextPill.onMark = mark === 1
             if (app.edit.selectPdfTextAt(viewPos.x, viewPos.y)) {
                 pdfTextBar.offerPaste(viewPos)
                 return

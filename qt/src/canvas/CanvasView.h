@@ -57,6 +57,7 @@
 #include "ScreenCalibration.h"
 #include "session/DocumentSession.h"
 #include "session/ElementGroups.h"
+#include "session/Comments.h"
 #include "session/StickyNote.h"
 
 class EditSelection;
@@ -82,6 +83,10 @@ class MarkdownEditor;
 class CanvasTextInput;
 class RenderService;
 class StickyNotes;
+class UndoGathering;
+namespace md {
+struct Style;
+}
 class MarkdownBoxResize;
 class DrawnTextSelection;
 
@@ -521,6 +526,28 @@ public:
     bool finishPdfSelection(CanvasPage& page, XojPdfPageSelectionStyle style, bool mark = true);
     /// The selected PDF text: mark it (strokes over the text, one undo step) / copy it / drop the selection.
     bool markPdfText(PdfTextMode mode);
+
+    // --- comments on marks (CanvasComments.cpp; qt/docs/features/comments.md) ----------------------------------------
+    enum class MarkHit { None, Mark, Commented };
+    /// The mark of the highlighter (or of the PDF text tool) at a place of the view; remembered for commentOnMark.
+    MarkHit markAt(QPointF viewPos);
+    /// A tap at a place: on a card or a commented mark, the card is selected; on another mark a comment is offered
+    /// (commentOffered). False: none there, or nothing may be written here.
+    bool offerComment(QPointF viewPos);
+    /// Comment on the mark found last (one that has a comment: its card is selected, `write`: written on)
+    bool commentOnMark(bool write = true);
+    /// Highlight the selected PDF text for a comment on it (the mark is the comment's own)
+    bool commentSelectedText();
+    /// The selected note, if it is a comment's card
+    std::optional<comments::Ref> selectedComment() const;
+    enum class CommentChange { Resolve, Reopen, Delete };
+    /// One undo step for all. Returns how many changed.
+    size_t changeComments(const std::vector<comments::Ref>& refs, CommentChange change);
+    /// A press begins (CanvasInput): beside a new card with nothing on it, that card goes
+    void pressBegins(QPointF viewPos);
+    void pressEnds() { pressOnComment = false; }
+    /// The text on a card reaches down to here (MarkdownEditor): the card grows. True if it did.
+    bool growComment(double bottom);
     bool copyPdfText();
     void clearPdfTextSelection();
     /// The text or the pages of a text file changed: what is selected of it is no more (DrawnTextSelection).
@@ -682,6 +709,8 @@ Q_SIGNALS:
     /// coordinates (the canvas item's: the canvas may be turned, qt/docs/features/canvas-rotation.md), as for the
     /// signals below.
     void contextRequested(QPointF viewPos);
+    /// A mark was tapped again: a comment on it is offered (screen coordinates; commentOnMark)
+    void commentOffered(QPointF viewPos);
     /// The emoji suggestions for a shortcode being typed were shown, changed or closed (emojiCompletion()).
     void emojiCompletionChanged();
     /// The text tool tapped the Markdown box of a page (0-based): the UI opens its editor.
@@ -844,6 +873,27 @@ private:
     GeometryToolLayer geometry{*this};
     CurtainLayer curtainLayer{*this};
     std::unique_ptr<StickyNotes> stickyNotes;
+
+    // Comments (CanvasComments.cpp)
+    std::vector<Stroke*> markSelectedText(PdfTextMode mode);
+    bool commentsAllowed() const;
+    std::optional<std::pair<size_t, QPointF>> pagePointAt(QPointF viewPos) const;
+    bool newComment(size_t page, const std::vector<Stroke*>& mark, bool own, UndoGathering* gathering = nullptr);
+    void commentWritingStarts(size_t page, double x, double y, md::Style& style);
+    void commentWritingEnds();
+    void dropEmptyComment();
+    std::optional<std::pair<size_t, QPointF>> offeredMark;  ///< markAt's: the page and the place on it
+    /// The card being written on (or new and still empty)
+    struct WrittenComment {
+        PageRef page;
+        Layer* card = nullptr;
+        double height = 0;   ///< before the writing
+        bool fresh = false;  ///< just made
+        std::string step;    ///< what undo said right after it was made
+    };
+    std::optional<WrittenComment> writtenComment;
+    bool pressOnComment = false;  ///< the press going on is on that card (the pen may write on it)
+
     std::unique_ptr<PdfPictures> pictures;  ///< pdfPictures()
     std::unique_ptr<MixedSelection> mixedSelection;
     std::unique_ptr<MarkdownBoxResize> boxResizer;

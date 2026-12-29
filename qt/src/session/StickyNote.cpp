@@ -1,5 +1,6 @@
 #include "StickyNote.h"
 
+#include "Comments.h"
 #include "InlineMarkdown.h"
 
 #include <algorithm>
@@ -26,6 +27,8 @@
 #include "model/XojPage.h"
 #include "render/ElementFilter.h"
 #include "render/PageRaster.h"
+#include "undo/InsertLayerUndoAction.h"
+#include "undo/RemoveLayerUndoAction.h"
 #include "util/Range.h"
 #include "util/serializing/BinObjectEncoding.h"
 #include "util/serializing/InputStreamException.h"
@@ -215,7 +218,8 @@ Layer* noteAt(const XojPage& page, double x, double y) {
         if (!layer->isVisible()) {
             continue;
         }
-        if (const Stroke* paper = paperOf(*layer); paper && contains(rectOf(*paper), x, y)) {
+        if (const Stroke* paper = paperOf(*layer);
+            paper && contains(rectOf(*paper), x, y) && !comments::isResolved(*layer)) {
             return layer;
         }
     }
@@ -260,7 +264,7 @@ Text* textOf(const Layer& layer) {
 
 bool hasNotes(const XojPage& page, bool visibleOnly) {
     for (const Layer* layer: page.getLayersView()) {
-        if ((!visibleOnly || layer->isVisible()) && isNote(*layer)) {
+        if ((!visibleOnly || layer->isVisible()) && isNote(*layer) && !comments::isResolved(*layer)) {
             return true;
         }
     }
@@ -378,6 +382,11 @@ bool draw(const Layer& layer, const xoj::view::Context& ctx) {
     if (filter && !filter->shows(paper)) {
         return true;  // (the note is not there yet)
     }
+    // A comment's card (Comments.h): quiet, so that the notes placed by hand stay the prominent ones
+    const std::optional<comments::Card> card = comments::cardOf(layer);
+    if (card && card->resolved) {
+        return true;
+    }
     cairo_t* cr = ctx.cr;
     double minX = 0;
     double minY = 0;
@@ -389,7 +398,7 @@ bool draw(const Layer& layer, const xoj::view::Context& ctx) {
     if (drawn.x > maxX || drawn.y > maxY || drawn.x + drawn.width < minX || drawn.y + drawn.height < minY) {
         return true;  // (nothing of the note in the area drawn: nothing of its content either)
     }
-    const Finish finish = finishNow.load(std::memory_order_relaxed);
+    const Finish finish = card ? Finish::Flat : finishNow.load(std::memory_order_relaxed);
     const bool screen = PageRaster::drawingForScreen();
     const bool cover = layer.getName() == COVER_LAYER_NAME;
     const bool peek = screen && cover && isPeeking(&layer);
@@ -403,7 +412,15 @@ bool draw(const Layer& layer, const xoj::view::Context& ctx) {
     const double inset = EDGE_WIDTH;
     const bool inside = minX >= rect.x + inset && minY >= rect.y + inset && maxX <= rect.x + rect.width - inset &&
                         maxY <= rect.y + rect.height - inset;
-    if (finish == Finish::Flat) {
+    if (card) {
+        cairo_rectangle(cr, rect.x, rect.y, rect.width, rect.height);
+        cairo_set_source_rgb(cr, c.red / 255.0, c.green / 255.0, c.blue / 255.0);
+        cairo_fill(cr);
+        const Color bar = card->color;
+        cairo_rectangle(cr, rect.x, rect.y, comments::BAR_WIDTH, rect.height);
+        cairo_set_source_rgb(cr, bar.red / 255.0, bar.green / 255.0, bar.blue / 255.0);
+        cairo_fill(cr);
+    } else if (finish == Finish::Flat) {
         xoj::view::ElementView::createFromElement(paper)->draw(ctx);
     } else {
         if (finish == Finish::Full && !inside) {
@@ -504,6 +521,61 @@ bool NoteUndoAction::redo(Control* control) {
     changeLook(*control->getDocument(), page, *layer, before, after);
     this->undone = false;
     return true;
+}
+
+// --- placed and deleted ---------------------------------------------------------------------------------------
+
+namespace {
+/// Upstream's undo of a placed or deleted layer, named after what was done, drawing only the note's part of the page
+/// again (NoteLayerChange)
+class InsertNoteUndoAction final: public InsertLayerUndoAction {
+public:
+    InsertNoteUndoAction(LayerController* layers, const PageRef& page, Layer* layer, Layer::Index position,
+                         std::string text):
+            InsertLayerUndoAction(layers, page, layer, position), note(layer), text(std::move(text)) {}
+    std::string getText() override { return text; }
+    bool undo(Control* control) override {
+        NoteLayerChange change(*note);
+        return InsertLayerUndoAction::undo(control);
+    }
+    bool redo(Control* control) override {
+        NoteLayerChange change(*note);
+        return InsertLayerUndoAction::redo(control);
+    }
+
+private:
+    Layer* note;
+    std::string text;
+};
+class RemoveNoteUndoAction final: public RemoveLayerUndoAction {
+public:
+    RemoveNoteUndoAction(LayerController* layers, const PageRef& page, Layer* layer, Layer::Index position,
+                         std::string text):
+            RemoveLayerUndoAction(layers, page, layer, position), note(layer), text(std::move(text)) {}
+    std::string getText() override { return text.empty() ? RemoveLayerUndoAction::getText() : text; }
+    bool undo(Control* control) override {
+        NoteLayerChange change(*note);
+        return RemoveLayerUndoAction::undo(control);
+    }
+    bool redo(Control* control) override {
+        NoteLayerChange change(*note);
+        return RemoveLayerUndoAction::redo(control);
+    }
+
+private:
+    Layer* note;
+    std::string text;
+};
+}  // namespace
+
+std::unique_ptr<UndoAction> insertUndo(LayerController* layers, const PageRef& page, Layer* layer,
+                                       Layer::Index position, std::string text) {
+    return std::make_unique<InsertNoteUndoAction>(layers, page, layer, position, std::move(text));
+}
+
+std::unique_ptr<UndoAction> removeUndo(LayerController* layers, const PageRef& page, Layer* layer,
+                                       Layer::Index position, std::string text) {
+    return std::make_unique<RemoveNoteUndoAction>(layers, page, layer, position, std::move(text));
 }
 
 // --- to another page ------------------------------------------------------------------------------------------

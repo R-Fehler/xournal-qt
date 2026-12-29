@@ -22,6 +22,8 @@
 #include "model/Text.h"
 #include "model/XojPage.h"
 #include "util/Matrix.h"
+#include "session/AppContext.h"
+#include "session/Comments.h"
 #include "session/StickyNote.h"
 #include "session/DocumentLink.h"
 #include "session/DocumentSession.h"
@@ -236,6 +238,48 @@ TEST(Annotations, withSpaceForNotesHighlightsFindTheTextUnderThem) {
     ASSERT_EQ(ink.size(), 2u);
     EXPECT_TRUE(ink[0].text.startsWith("Noise is")) << "the text under the mark, found at the offset: "
                                                     << ink[0].text.toStdString();
+}
+
+// Comments (qt/docs/features/comments.md): the marked text with what is written about it, once; resolved ones apart, and
+// not in the export
+TEST(Annotations, aCommentIsListedWithItsMarkedTextAndResolvedApart) {
+    QTemporaryDir tmp;
+    const fs::path pdf = makePdf(tmp);
+    AppContext app(fs::path(XQT_BUILD_RESOURCE_DIR), fs::path(tmp.filePath("settings.xml").toStdString()), 2);
+    DocumentSession session(app, makeDocument(pdf));
+    const PageRef page = session.getDocument()->getPage(0);
+    auto* mark = dynamic_cast<Stroke*>(page->getSelectedLayer()->getElements().front().get());
+    ASSERT_TRUE(mark);
+    Layer* card = comments::create(session, 0, {mark}, true);
+    ASSERT_TRUE(card);
+    const auto r = sticky::lookOf(*card)->rect;
+    text(card, "Is it *hidden*?", r.x + 10, r.y + 20);
+    PdfLayoutReader reader(pdf);
+    auto items = an::collect(*session.getDocument(), &reader);
+    auto found = ofKind(items, an::Kind::Comment);
+    ASSERT_EQ(found.size(), 1u);
+    EXPECT_EQ(found[0].text, "Kalman filters estimate the hidden state.");
+    EXPECT_EQ(found[0].comment, "Is it *hidden*?");
+    EXPECT_EQ(found[0].color, 0xffff00u);
+    EXPECT_FALSE(found[0].id.isEmpty());
+    EXPECT_TRUE(ofKind(items, an::Kind::Highlight).empty()) << "listed once";
+    EXPECT_TRUE(ofKind(items, an::Kind::Note).empty());
+    an::ExportInput input;
+    input.document = pdf;
+    input.title = "Paper";
+    std::string md = an::markdown(items, input, tmp.filePath("a.md").toStdString());
+    EXPECT_NE(md.find("> Kalman filters estimate the hidden state. ("), std::string::npos) << md;
+    EXPECT_NE(md.find("\n\nIs it \\*hidden\\*?\n"), std::string::npos) << md;
+
+    ASSERT_EQ(comments::resolve(session, {{0, found[0].id.toStdString()}}, true), 1u);
+    items = an::collect(*session.getDocument(), &reader);
+    EXPECT_TRUE(ofKind(items, an::Kind::Comment).empty());
+    found = ofKind(items, an::Kind::Resolved);
+    ASSERT_EQ(found.size(), 1u);
+    EXPECT_EQ(found[0].text, "Kalman filters estimate the hidden state.") << "its own mark waits with it";
+    EXPECT_EQ(found[0].comment, "Is it *hidden*?");
+    md = an::markdown(items, input, tmp.filePath("a.md").toStdString());
+    EXPECT_EQ(md.find("hidden"), std::string::npos) << md;
 }
 
 TEST(Annotations, aStickyNoteIsListedAsANoteNotAsItsTextOrInk) {

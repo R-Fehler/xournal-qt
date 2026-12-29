@@ -30,7 +30,7 @@ class DocumentSession;
 class AnnotationsModel final: public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(int count READ count NOTIFY countChanged)
-    /// All items, whatever the filter shows.
+    /// All items, whatever the filter shows (resolved comments only while they are shown: they are done with).
     Q_PROPERTY(int total READ total NOTIFY countChanged)
     /// The panel is shown: only then are the annotations read.
     Q_PROPERTY(bool active READ active WRITE setActive NOTIFY activeChanged)
@@ -51,6 +51,7 @@ public:
         RectRole,      ///< on the page (points)
         PictureRole,   ///< handwriting: "image://annotation/…"; else empty
         AspectRole,    ///< height / width of its place
+        CommentIdRole,  ///< a comment: its id on the page; else empty
     };
 
     explicit AnnotationsModel(QObject* parent = nullptr);
@@ -65,7 +66,7 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     int count() const { return static_cast<int>(rows.size()); }
-    int total() const { return static_cast<int>(items.size()); }
+    int total() const;
     bool active() const { return isActive; }
     void setActive(bool on);
     bool busy() const { return running; }
@@ -74,6 +75,9 @@ public:
     void setShownKinds(const QStringList& kinds);
     /// Items of a kind (annotations::nameOf of its group), whatever the filter shows.
     Q_INVOKABLE int countOf(const QString& kind) const;
+
+    /// The comments of the document, as {page, id}: resolved ones, or open ones (CanvasActions::changeComments)
+    Q_INVOKABLE QVariantList comments(bool resolved) const;
 
     /// How many pages were read for the current document since it was opened (tests: an edit reads its page only).
     int pagesRead() const;
@@ -113,7 +117,7 @@ private:
     std::vector<annotations::Item> items;
     std::vector<quint64> revisions;  ///< the revision of each item's page (its picture)
     std::vector<size_t> rows;  ///< the items shown (filter)
-    unsigned shown = ~0U;      ///< bits: annotations::Kind
+    unsigned shown = ~(1U << static_cast<unsigned>(annotations::Kind::Resolved));  ///< bits: annotations::Kind
     std::vector<std::function<void()>> waiting;  ///< whenCurrent
 };
 

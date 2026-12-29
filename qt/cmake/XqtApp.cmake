@@ -421,6 +421,7 @@ set(XQT_QML_FILES
     src/app/qml/PageJump.qml
     src/app/qml/BackgroundDialog.qml
     src/app/qml/ChapterDialog.qml
+    src/app/qml/CommentPill.qml
     src/app/qml/ContextPill.qml
     src/app/qml/PdfTextHandles.qml
     src/app/qml/PictureEditDialog.qml

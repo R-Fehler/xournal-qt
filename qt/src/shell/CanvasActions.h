@@ -45,6 +45,8 @@ class CanvasActions final: public QObject {
     /// Groups (qt/docs/features/groups.md)
     Q_PROPERTY(bool canGroup READ canGroup NOTIFY selectionChanged)
     Q_PROPERTY(bool canUngroup READ canUngroup NOTIFY selectionChanged)
+    /// The selected note is a comment on a mark (qt/docs/features/comments.md)
+    Q_PROPERTY(bool noteIsComment READ noteIsComment NOTIFY noteSelectionChanged)
     /// A sticky note is selected: its pill (qt/docs/features/sticky-notes.md)
     Q_PROPERTY(bool noteSelected READ noteSelected NOTIFY noteSelectionChanged)
     Q_PROPERTY(QColor noteColor READ noteColor WRITE setNoteColor NOTIFY noteSelectionChanged)
@@ -126,6 +128,21 @@ public:
     Q_INVOKABLE bool cutStickyNote();
     Q_INVOKABLE void deleteStickyNote();
 
+    // --- comments (qt/docs/features/comments.md) ---
+    bool noteIsComment() const;
+    /// The mark at a place of the canvas item: 0 none, 1 a mark, 2 one with a comment (then commentOnMark)
+    Q_INVOKABLE int markAt(qreal x, qreal y);
+    /// Write a comment on the mark tapped or found last; one that has a comment: `write` on it, or only select it
+    Q_INVOKABLE bool commentOnMark(bool write = true);
+    /// Highlight the selected PDF text and write a comment on it
+    Q_INVOKABLE bool commentSelectedText();
+    Q_INVOKABLE bool resolveSelectedComment();
+    /// Comments ({page, id}, AnnotationsModel) resolved ("resolve"), opened again ("reopen") or deleted ("delete"): one
+    /// undo step. Returns how many changed.
+    Q_INVOKABLE int changeComments(const QVariantList& comments, const QString& change);
+    /// Ctrl (1) or Shift (2) is held (a click in a list adds to what is chosen); 0: neither
+    Q_INVOKABLE int addingKeys() const;
+
     // --- PDF text ---
     bool pdfTextIsSelected() const;
     /// Where the selection begins (x, y) and ends (x + width, y + height), on the screen
@@ -192,6 +209,8 @@ Q_SIGNALS:
     void copied();
     /// A note's text is being written (the window's Markdown state follows)
     void noteTextStarted();
+    /// A mark was tapped: a comment on it is offered (the canvas item's coordinates)
+    void commentOffered(QPointF viewPos);
     /// Something to tell in passing (a toast)
     void notice(const QString& text);
     /// Something went wrong (a message box)

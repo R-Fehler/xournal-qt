@@ -81,3 +81,5 @@ reading tools (qt/docs/features/toolbox.md, "A set for each mode").
 
 Typst's review (qt/docs/features/typst.md, "Review"): Lucide's `xqt-snowflake` (`snowflake`: the frozen pages) and
 `xqt-check-circle` (`circle-check`: a review copy resolved).
+
+`xqt-comment` is Lucide's `message-square`: a comment on a mark (qt/docs/features/comments.md).

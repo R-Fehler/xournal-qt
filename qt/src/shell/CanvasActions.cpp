@@ -54,6 +54,7 @@ void CanvasActions::setView(CanvasView* v) {
         auto relay = [this](auto sender, auto signal, auto to) { connections.push_back(connect(sender, signal, this, to)); };
         relay(v, &CanvasView::selectionChanged, &CanvasActions::selectionChanged);
         relay(v, &CanvasView::noteSelectionChanged, &CanvasActions::noteSelectionChanged);
+        relay(v, &CanvasView::commentOffered, &CanvasActions::commentOffered);
         // (select more: available, on or off, the count)
         relay(v, &CanvasView::selectMoreChanged, &CanvasActions::selectMoreChanged);
         relay(v, &CanvasView::selectionChanged, &CanvasActions::selectMoreChanged);
@@ -274,6 +275,66 @@ void CanvasActions::deleteStickyNote() {
     if (shown && !readingOnly()) {
         shown->notes().deleteSelected();
     }
+}
+
+// --- comments -------------------------------------------------------------------------------------------------------
+
+bool CanvasActions::noteIsComment() const { return shown && shown->selectedComment().has_value(); }
+
+int CanvasActions::markAt(qreal x, qreal y) {
+    if (!shown || readingOnly() || pagesFixed()) {
+        return 0;
+    }
+    return static_cast<int>(shown->markAt(shown->getViewController().screenToView(QPointF(x, y))));
+}
+
+bool CanvasActions::commentOnMark(bool write) {
+    if (!shown || readingOnly() || pagesFixed()) {
+        return false;
+    }
+    if (write && rules.beforeWritingNote) {
+        rules.beforeWritingNote();
+    }
+    const bool done = shown->commentOnMark(write);
+    Q_EMIT noteTextStarted();
+    return done;
+}
+
+bool CanvasActions::commentSelectedText() {
+    if (!shown || readingOnly() || pagesFixed()) {
+        return false;
+    }
+    if (rules.beforeWritingNote) {
+        rules.beforeWritingNote();
+    }
+    const bool done = shown->commentSelectedText();
+    Q_EMIT noteTextStarted();
+    return done;
+}
+
+bool CanvasActions::resolveSelectedComment() {
+    const auto comment = shown && !readingOnly() && !pagesFixed() ? shown->selectedComment() : std::nullopt;
+    return comment && shown->changeComments({*comment}, CanvasView::CommentChange::Resolve) > 0;
+}
+
+int CanvasActions::changeComments(const QVariantList& chosen, const QString& change) {
+    if (!shown || readingOnly() || pagesFixed()) {
+        return 0;
+    }
+    std::vector<comments::Ref> refs;
+    for (const QVariant& v: chosen) {
+        const QVariantMap c = v.toMap();
+        refs.push_back({static_cast<size_t>(c.value("page").toInt()), c.value("id").toString().toStdString()});
+    }
+    using Change = CanvasView::CommentChange;
+    return static_cast<int>(shown->changeComments(refs, change == QLatin1String("delete")   ? Change::Delete
+                                                        : change == QLatin1String("reopen") ? Change::Reopen
+                                                                                            : Change::Resolve));
+}
+
+int CanvasActions::addingKeys() const {
+    const auto keys = QGuiApplication::keyboardModifiers();
+    return keys & Qt::ShiftModifier ? 2 : keys & Qt::ControlModifier ? 1 : 0;
 }
 
 // --- PDF text -------------------------------------------------------------------------------------------------------

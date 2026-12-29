@@ -17,6 +17,8 @@ Item {
     signal picked()
     readonly property var model: app.annotations
     readonly property var kinds: [
+        { key: "comment", text: qsTr("Comments") },
+        { key: "resolved", text: qsTr("Resolved comments") },
         { key: "highlight", text: qsTr("Highlights") },
         { key: "text", text: qsTr("Text boxes") },
         { key: "markdown", text: qsTr("Markdown boxes") },
@@ -33,6 +35,8 @@ Item {
         case "ink": return qsTr("Handwriting")
         case "link": return qsTr("Link")
         case "note": return qsTr("Note")
+        case "comment": return qsTr("Comment")
+        case "resolved": return qsTr("Resolved comment")
         }
         return ""
     }
@@ -40,6 +44,49 @@ Item {
         const shown = panel.model.shownKinds.filter(k => k !== key)
         if (on) shown.push(key)
         panel.model.shownKinds = shown
+    }
+    // Comments (qt/docs/features/comments.md): each row resolves (or opens again) and deletes its own; several are
+    // chosen with Ctrl or Shift, or "Select comments" (touch), and changed together
+    readonly property bool canChange: !win.modes.readOnlyOn
+    property bool choosing: false
+    /// {page, id, resolved} of the chosen ones
+    property var chosen: []
+    property int lastChosen: -1
+    function choose(entry) {
+        const keys = app.edit.addingKeys()
+        const at = chosen.findIndex(c => c.page === entry.page && c.id === entry.commentId)
+        choosing = true
+        if (keys === 2 && lastChosen >= 0) {
+            const more = chosen.slice()
+            for (let i = Math.min(lastChosen, entry.index); i <= Math.max(lastChosen, entry.index); ++i) {
+                const c = list.itemAtIndex(i)
+                if (c && c.commentId !== "" && !more.some(m => m.page === c.page && m.id === c.commentId))
+                    more.push({ page: c.page, id: c.commentId, resolved: c.kind === "resolved" })
+            }
+            chosen = more
+        } else if (at >= 0) {
+            chosen = chosen.filter((c, i) => i !== at)
+        } else {
+            chosen = chosen.concat([{ page: entry.page, id: entry.commentId, resolved: entry.kind === "resolved" }])
+        }
+        lastChosen = entry.index
+        if (chosen.length === 0 && !win.adaptive.touchProfile) choosing = false
+    }
+    function endChoosing() { choosing = false; chosen = []; lastChosen = -1 }
+    /// Resolve, reopen or delete: no question first, the message undoes it
+    function change(comments, what) {
+        const n = app.edit.changeComments(comments, what)
+        endChoosing()
+        if (n > 0)
+            snackbar.show(what === "delete" ? qsTr("%n comment(s) deleted", "", n)
+                          : what === "reopen" ? qsTr("%n comment(s) opened again", "", n)
+                          : qsTr("%n comment(s) resolved", "", n),
+                          false, qsTr("Undo"), function() { app.undo() })
+    }
+    onVisibleChanged: if (!visible) endChoosing()
+    Connections {
+        target: app
+        function onDocumentChanged() { panel.endChoosing() }
     }
     /// Export as Markdown: next to the document (Xournal++ files), else where the save dialog says.
     function exportMarkdown() {
@@ -69,6 +116,8 @@ Item {
         anchors.leftMargin: 10
         anchors.rightMargin: 2
         spacing: 0
+        visible: !panel.choosing
+        height: visible ? implicitHeight : chooseBar.implicitHeight
         Label {
             Layout.fillWidth: true
             text: panel.model.count === panel.model.total ? qsTr("%n item(s)", "", panel.model.total)
@@ -112,6 +161,67 @@ Item {
             onClicked: panel.exportMarkdown()
         }
     }
+    // Several comments chosen: what is done to them
+    RowLayout {
+        id: chooseBar
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 10
+        anchors.rightMargin: 2
+        spacing: 0
+        visible: panel.choosing
+        Label {
+            objectName: "commentsChosen"
+            Layout.fillWidth: true
+            text: qsTr("%n selected", "", panel.chosen.length)
+            font.pixelSize: 12
+            elide: Text.ElideRight
+        }
+        IconButton {
+            objectName: "commentsResolve"
+            implicitWidth: panel.target
+            implicitHeight: panel.target
+            icon.width: 18
+            icon.height: 18
+            enabled: panel.chosen.some(c => !c.resolved)
+            iconName: "xqt-check-circle"
+            tip: qsTr("Resolve")
+            onClicked: panel.change(panel.chosen.filter(c => !c.resolved), "resolve")
+        }
+        IconButton {
+            objectName: "commentsReopen"
+            implicitWidth: panel.target
+            implicitHeight: panel.target
+            icon.width: 18
+            icon.height: 18
+            visible: panel.chosen.some(c => c.resolved)
+            iconName: "xopp-edit-undo"
+            tip: qsTr("Open again")
+            onClicked: panel.change(panel.chosen.filter(c => c.resolved), "reopen")
+        }
+        IconButton {
+            objectName: "commentsDelete"
+            implicitWidth: panel.target
+            implicitHeight: panel.target
+            icon.width: 18
+            icon.height: 18
+            enabled: panel.chosen.length > 0
+            iconName: "xqt-delete"
+            tip: qsTr("Delete")
+            onClicked: panel.change(panel.chosen, "delete")
+        }
+        IconButton {
+            objectName: "commentsChooseEnd"
+            implicitWidth: panel.target
+            implicitHeight: panel.target
+            icon.width: 18
+            icon.height: 18
+            iconName: "xqt-close"
+            tip: qsTr("Done")
+            onClicked: panel.endChoosing()
+        }
+    }
     // (an AdaptiveMenu: a sheet on phones; it stays open while kinds are switched only as a menu)
     AdaptiveMenu {
         id: filterMenu
@@ -123,7 +233,8 @@ Item {
                 required property var modelData
                 objectName: "annotationShow_" + modelData.key
                 // (notes appear once another block makes them)
-                offered: modelData.key !== "note" || panel.model.countOf("note") > 0
+                offered: ["note", "comment", "resolved"].indexOf(modelData.key) < 0
+                         || (panel.model.total, panel.model.countOf(modelData.key)) > 0
                 checkable: true
                 checked: panel.model.shownKinds.indexOf(modelData.key) >= 0
                 text: modelData.text + " (" + (panel.model.total, panel.model.countOf(modelData.key)) + ")"
@@ -135,6 +246,12 @@ Item {
             objectName: "annotationShowAll"
             text: qsTr("Show all")
             onTriggered: panel.model.shownKinds = panel.kinds.map(k => k.key)
+        }
+        AdaptiveMenuItem {
+            objectName: "commentsChoose"
+            offered: panel.canChange && (panel.model.total, panel.model.countOf("comment") + panel.model.countOf("resolved")) > 0
+            text: qsTr("Select comments")
+            onTriggered: panel.choosing = true
         }
     }
 
@@ -174,10 +291,55 @@ Item {
             }
         }
     }
+    // Resolved comments: how many, shown or not, and all of them deleted
+    RowLayout {
+        id: resolvedBar
+        objectName: "resolvedBar"
+        readonly property bool shown: panel.model.shownKinds.indexOf("resolved") >= 0
+        property int count: 0
+        function recount() { count = panel.model.countOf("resolved") }
+        Component.onCompleted: recount()
+        Connections {
+            target: panel.model
+            function onCountChanged() { resolvedBar.recount() }
+        }
+        anchors.top: adoptBanner.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: 10
+        anchors.rightMargin: 2
+        visible: count > 0
+        height: visible ? implicitHeight : 0
+        spacing: 0
+        Label {
+            Layout.fillWidth: true
+            text: qsTr("%n resolved", "", resolvedBar.count)
+            color: "#5f6368"
+            font.pixelSize: 12
+            elide: Text.ElideRight
+        }
+        ToolButton {
+            objectName: "resolvedShow"
+            implicitHeight: panel.target
+            font.pixelSize: 12
+            text: resolvedBar.shown ? qsTr("Hide") : qsTr("Show")
+            onClicked: panel.toggleKind("resolved", !resolvedBar.shown)
+        }
+        ToolButton {
+            objectName: "resolvedDeleteAll"
+            visible: panel.canChange
+            implicitHeight: panel.target
+            font.pixelSize: 12
+            text: qsTr("Delete all")
+            ToolTip.visible: hovered
+            ToolTip.text: qsTr("Delete all resolved comments")
+            onClicked: panel.change(panel.model.comments(true), "delete")
+        }
+    }
     ListView {
         id: list
         objectName: "annotationList"
-        anchors.top: adoptBanner.bottom
+        anchors.top: resolvedBar.bottom
         anchors.bottom: parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
@@ -214,7 +376,10 @@ Item {
             required property rect rect
             required property string picture
             required property real aspect
-            readonly property bool marked: kind === "highlight" || kind === "pdfHighlight"
+            required property string commentId
+            readonly property bool isComment: commentId !== ""
+            readonly property bool marked: kind === "highlight" || kind === "pdfHighlight" || isComment
+            highlighted: isComment && panel.chosen.some(c => c.page === page && c.id === commentId)
             width: ListView.view.width
             leftPadding: 8
             rightPadding: 8
@@ -222,7 +387,14 @@ Item {
             bottomPadding: 4
             Accessible.name: panel.kindLabel(kind) + (itemText === "" ? "" : kind === "ink" ? " " + qsTr("on “%1”").arg(itemText)
                                                                                            : ": " + itemText)
-            onClicked: { app.jumpToPlace(page, rect); panel.picked() }
+            onClicked: {
+                if (isComment && panel.canChange && (panel.choosing || app.edit.addingKeys() !== 0)) {
+                    panel.choose(entry)
+                    return
+                }
+                app.jumpToPlace(page, rect)
+                panel.picked()
+            }
             contentItem: RowLayout {
                 spacing: 6
                 Rectangle {
@@ -290,10 +462,36 @@ Item {
                         wrapMode: Text.Wrap
                         maximumLineCount: 3
                         elide: Text.ElideRight
-                        font.pixelSize: 12
-                        font.italic: true
-                        color: "#5f6368"
+                        font.pixelSize: entry.isComment ? 13 : 12
+                        font.italic: !entry.isComment
+                        color: entry.kind === "comment" ? "#202124" : "#5f6368"
                     }
+                }
+                // A comment: resolved (or opened again) and deleted right here
+                IconButton {
+                    objectName: "commentRowResolve"
+                    implicitWidth: panel.target
+                    implicitHeight: panel.target
+                    icon.width: 18
+                    icon.height: 18
+                    visible: entry.isComment && panel.canChange && !panel.choosing
+                    Layout.alignment: Qt.AlignTop
+                    iconName: entry.kind === "resolved" ? "xopp-edit-undo" : "xqt-check-circle"
+                    tip: entry.kind === "resolved" ? qsTr("Open again") : qsTr("Resolve")
+                    onClicked: panel.change([{ page: entry.page, id: entry.commentId }],
+                                            entry.kind === "resolved" ? "reopen" : "resolve")
+                }
+                IconButton {
+                    objectName: "commentRowDelete"
+                    implicitWidth: panel.target
+                    implicitHeight: panel.target
+                    icon.width: 18
+                    icon.height: 18
+                    visible: entry.isComment && panel.canChange && !panel.choosing
+                    Layout.alignment: Qt.AlignTop
+                    iconName: "xqt-delete"
+                    tip: qsTr("Delete the comment")
+                    onClicked: panel.change([{ page: entry.page, id: entry.commentId }], "delete")
                 }
             }
         }

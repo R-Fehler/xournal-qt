@@ -575,7 +575,7 @@ void MixedSelection::deleteAll(const char* what) {
             sticky::NoteLayerChange change(**it);  // (only the note's part of the page is drawn again)
             layers->removeLayer(onPage, *it);      // (locks the document)
         }
-        steps->add(StickyNotes::removeUndo(layers, onPage, *it, id - 1, ""));
+        steps->add(sticky::removeUndo(layers, onPage, *it, id - 1, ""));
     }
     sticky::leaveNoteLayer(*doc, onPage);
     if (area) {
@@ -722,7 +722,7 @@ bool MixedSelection::pasteGroup(size_t pNr, sticky::Group content, std::optional
             sticky::NoteLayerChange change(*layer);
             layers->insertLayer(onPage, layer, position);  // (locks the document)
         }
-        steps->add(StickyNotes::insertUndo(layers, onPage, layer, position, ""));
+        steps->add(sticky::insertUndo(layers, onPage, layer, position, ""));
         notes.push_back(layer);
     }
     sticky::leaveNoteLayer(*doc, onPage);

@@ -15,6 +15,7 @@ document's annotations by page, top to bottom:
 | Handwriting | Every piece of ink, as a small picture of it on its page: the pen's strokes (drawn by hand, with the ruler, as shapes or through the stroke recogniser: all pen strokes), on any visible layer, and highlighter strokes over no text (neither PDF text nor a text box). A stroke joins the piece written just before it when it is within 18 pt (about 6 mm); pieces that overlap are one; a dot or short mark (under 4 pt) joins the nearest piece within 36 pt, else it is listed by itself. Ink on PDF text (an underline, a circle, a strike through, a word written over the slide) is listed with that text: `on “Kalman gain”`. Not listed: the whiteout eraser's strokes (they hide ink), hidden layers. |
 | Link | A link marker: a Markdown box that is only `[title](../target)` ([links.md](links.md)). |
 | Note | Sticky notes ([sticky-notes.md](sticky-notes.md)): their Markdown text as the caption, else their other texts, else "(handwriting)"; what is on a note is not listed again as a box or ink of the page. The filter shows "Notes" only when there are any. |
+| Comment / Resolved comment | Comments on marks ([comments.md](comments.md)): the marked text with the comment under it, once (not also as a highlight and a note). Resolved ones are hidden at first. |
 
 - While the PDF has annotations of other apps that can be made editable (ink, highlights, text boxes, shapes, notes,
   stamps), a line at the top says how many and from which app, with **Make editable**

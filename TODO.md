@@ -368,6 +368,9 @@ Rerun a failure alone before calling it a flake; harden a test by waiting for th
 - [ ] Note space: geometry tools do not move with the slide; PDF pages whose crop box is smaller than their media box
   show the bleed in other viewers.
 - [ ] Snip: no link offer in the Markdown panel beside the page; a snip stays on one page.
+- [ ] Comments ([comments.md](qt/docs/features/comments.md)), what is left: dragging an area to comment on, a sheet for
+  writing on phones, standard PDF comments (`/Highlight` with `/Contents`) for other apps, comments of other apps with
+  their authors and replies.
 - [ ] Groups: nested groups, groups across layers, sticky notes in a group.
 - [ ] Canvas rotation: edge scrolling and pages in the corners at free angles.
 - [ ] Touch multi-select: a rectangle in the mode only adds; long press does not toggle.

@@ -5,6 +5,7 @@
  *
  * @license GNU GPLv2 or later
  */
+#include "Comments.h"
 #include "HybridInternal.h"
 
 #include <algorithm>
@@ -350,7 +351,7 @@ Prepared prepare(Document& doc, const std::string& pdfName, const fs::path& work
             size_t layerNo = 0;
             for (const Layer* layer: p->getLayersView()) {
                 const size_t li = layerNo++;
-                if (!layer->isVisible() || layer->getElementsView().begin() == layer->getElementsView().end()) {
+                if (!layer->isVisible() || comments::isResolved(*layer) || layer->getElementsView().begin() == layer->getElementsView().end()) {
                     continue;
                 }
                 AnnotSpec a;

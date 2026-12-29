@@ -97,12 +97,16 @@ CanvasInput::CanvasInput(CanvasView& view, QObject* parent): QObject(parent), vi
             endWheelScroll(v);
         }
     });
+    markTapTimer.setSingleShot(true);
+    markTapTimer.setInterval(static_cast<int>(DOUBLE_TAP_MS));
+    connect(&markTapTimer, &ClockTimer::timeout, this, [this] { this->view.offerComment(lastTapPos); });
     setClock(*clock);
 }
 
 void CanvasInput::setClock(Clock& to) {
     clock = &to;
-    for (ClockTimer* timer: {&longPressTimer, &penHoldTimer, &straightenTimer, &wheelSnapTimer, &wheelEndTimer}) {
+    for (ClockTimer* timer: {&longPressTimer, &penHoldTimer, &straightenTimer, &wheelSnapTimer, &wheelEndTimer,
+                              &markTapTimer}) {
         timer->setClock(to);
     }
 }
@@ -739,6 +743,8 @@ void CanvasInput::handleScrollEvent(const Event& event) {
 }
 
 bool CanvasInput::actionStart(const Event& event) {
+    view.pressBegins(event.viewPos);  // (a new comment with nothing on it goes, unless the press is on it)
+    markTapTimer.stop();
     CanvasPage* currentPage = view.pageAt(event.viewPos);
     this->updateLastEvent(event);
 
@@ -1088,6 +1094,7 @@ bool CanvasInput::barelyMoved(const Event& release) const {
 }
 
 bool CanvasInput::actionEnd(const Event& event) {
+    view.pressEnds();
     ToolHandler* toolHandler = view.getSession().getToolHandler();
     // Select more: the selection was pressed and not moved (a tap on it): what is there leaves it (or joins it)
     const std::optional<QPointF> tapped = std::exchange(toggleOnTap, std::nullopt);
@@ -1130,6 +1137,23 @@ bool CanvasInput::actionEnd(const Event& event) {
             Q_EMIT view.writingRefused(event.viewPos);  // (a stroke tried on a page for reading only)
         }
         this->sequenceStartPage = nullptr;
+        this->inputRunning = false;
+        return false;
+    }
+    // A marker tool tapped on a mark: a comment on it is offered (qt/docs/features/comments.md), no dot is left. (Marks
+    // are strokes on the page: the stroke being drawn is none yet.)
+    if (const ToolType tool = toolHandler->getToolType();
+        this->sequenceStartPage && isClick(event) && !view.hasAnySelection() &&
+        (tool == TOOL_HIGHLIGHTER || xoj::tool::isPdfSelectionTool(tool)) &&
+        view.markAt(event.viewPos) != CanvasView::MarkHit::None) {
+        this->sequenceStartPage->onSequenceCancelEvent(DeviceId(static_cast<const GdkDevice*>(event.device)));
+        view.clearPdfTextSelection();
+        view.offerComment(event.viewPos);
+        draggingGeometryTool = false;
+        this->sequenceStartPage = nullptr;
+        if (toolHandler->pointActiveToolToToolbarTool()) {
+            toolHandler->fireToolChanged();
+        }
         this->inputRunning = false;
         return false;
     }
@@ -1188,7 +1212,8 @@ bool CanvasInput::actionEnd(const Event& event) {
                          // (a Typst file's pages: the laser points while it is moved, a click goes to the text)
                          (view.getSession().isTypst() &&
                           (tt == TOOL_LASER_POINTER_PEN || tt == TOOL_LASER_POINTER_HIGHLIGHTER));
-    if (tapTool && !toggle && !view.hasAnySelection() && isClick(event) && !view.tapAt(event.viewPos)) {
+    if (tapTool && !toggle && !view.hasAnySelection() && isClick(event) && !view.tapAt(event.viewPos) &&
+        !view.offerComment(event.viewPos)) {
         view.edgeTap(event.viewPos);  // (reading: the edges turn the pages)
     }
 
@@ -1484,6 +1509,7 @@ bool CanvasInput::touchEvent(QTouchEvent* e, const MapToView& sceneToView) {
         }
         touchSessionMaxPoints = 0;
         touchSessionStartMs = now;
+        markTapTimer.stop();  // (the finger goes on: the place it tapped may move away)
         if (!e->points().isEmpty()) {
             touchSessionStartPos = sceneToView(e->points().first().scenePosition());
             // On the curtain: with its handles shown the finger works them (or moves it), else it scrolls as usual
@@ -1830,12 +1856,14 @@ bool CanvasInput::touchEvent(QTouchEvent* e, const MapToView& sceneToView) {
                 } else if (now - lastTapMs <= DOUBLE_TAP_MS &&
                            std::hypot(touchSessionStartPos.x() - lastTapPos.x(),
                                       touchSessionStartPos.y() - lastTapPos.y()) <= DOUBLE_TAP_PX) {
+                    markTapTimer.stop();
                     view.doubleTapAt(touchSessionStartPos);
                     view.middleTap(touchSessionStartPos, 2);
                     lastTapMs = 0;
                 } else {
                     lastTapMs = now;
                     lastTapPos = touchSessionStartPos;
+                    markTapTimer.start();
                     view.middleTap(touchSessionStartPos, 1);  // (reading: the window may open its pill)
                 }
             } else {

@@ -15,8 +15,6 @@
 #include "control/settings/Settings.h"
 #include "model/Document.h"
 #include "model/XojPage.h"
-#include "undo/InsertLayerUndoAction.h"
-#include "undo/RemoveLayerUndoAction.h"
 #include "undo/UndoRedoHandler.h"
 #include "util/Range.h"
 #include "view/View.h"
@@ -38,48 +36,6 @@ std::string tr(const char* text) { return QCoreApplication::translate("StickyNot
 bool inside(const Rectangle<double>& r, double x, double y) {
     return x >= r.x && x <= r.x + r.width && y >= r.y && y <= r.y + r.height;
 }
-
-/// Upstream's layer undo actions under the note's own name in the undo list
-/// Upstream's undo of a placed or deleted layer, named after what was done, drawing only the note's part of the page
-/// again (sticky::NoteLayerChange)
-class InsertNoteUndoAction final: public InsertLayerUndoAction {
-public:
-    InsertNoteUndoAction(LayerController* layers, const PageRef& page, Layer* layer, Layer::Index position,
-                         std::string text):
-            InsertLayerUndoAction(layers, page, layer, position), note(layer), text(std::move(text)) {}
-    std::string getText() override { return text; }
-    bool undo(Control* control) override {
-        sticky::NoteLayerChange change(*note);
-        return InsertLayerUndoAction::undo(control);
-    }
-    bool redo(Control* control) override {
-        sticky::NoteLayerChange change(*note);
-        return InsertLayerUndoAction::redo(control);
-    }
-
-private:
-    Layer* note;
-    std::string text;
-};
-class RemoveNoteUndoAction final: public RemoveLayerUndoAction {
-public:
-    RemoveNoteUndoAction(LayerController* layers, const PageRef& page, Layer* layer, Layer::Index position,
-                         std::string text):
-            RemoveLayerUndoAction(layers, page, layer, position), note(layer), text(std::move(text)) {}
-    std::string getText() override { return text.empty() ? RemoveLayerUndoAction::getText() : text; }
-    bool undo(Control* control) override {
-        sticky::NoteLayerChange change(*note);
-        return RemoveLayerUndoAction::undo(control);
-    }
-    bool redo(Control* control) override {
-        sticky::NoteLayerChange change(*note);
-        return RemoveLayerUndoAction::redo(control);
-    }
-
-private:
-    Layer* note;
-    std::string text;
-};
 
 /// A picture of a note for other apps (twice the page's resolution; the caller holds the document's lock if the note
 /// is on a page)
@@ -156,6 +112,15 @@ public:
         const Rectangle<double>& r = look->rect;
         cairo_save(cr);
         cairo_set_source_rgb(cr, color.red / 255.0, color.green / 255.0, color.blue / 255.0);
+        if (const QRectF mark = notes.selectedMark(); !mark.isNull()) {
+            // A comment's card: its mark too, and a thin line between the two
+            cairo_set_line_width(cr, px);
+            cairo_rectangle(cr, mark.x() - 2 * px, mark.y() - 2 * px, mark.width() + 4 * px, mark.height() + 4 * px);
+            const bool right = r.x >= mark.center().x();
+            cairo_move_to(cr, right ? mark.right() + 2 * px : mark.left() - 2 * px, mark.center().y());
+            cairo_line_to(cr, right ? r.x : r.x + r.width, std::clamp(mark.center().y(), r.y, r.y + r.height));
+            cairo_stroke(cr);
+        }
         cairo_set_line_width(cr, 2 * px);
         cairo_rectangle(cr, r.x - px, r.y - px, r.width + 2 * px, r.height + 2 * px);
         cairo_stroke(cr);
@@ -192,6 +157,15 @@ std::optional<sticky::Look> StickyNotes::lookOf(const Layer* layer) const {
 }
 
 std::optional<sticky::Look> StickyNotes::selectedLook() const { return lookOf(selected); }
+
+QRectF StickyNotes::selectedMark() const {
+    if (!selected || !selectedPageRef) {
+        return {};
+    }
+    std::shared_lock lock(*view.getSession().getDocument());
+    const auto card = comments::cardOf(*selected);
+    return card ? comments::boxOf(comments::strokesOf(*selectedPageRef, card->id)) : QRectF();
+}
 
 QRectF StickyNotes::selectedViewBox() const {
     const auto look = selectedLook();
@@ -260,7 +234,7 @@ void StickyNotes::place(CanvasPage& page, Layer* layer, const char* what) {
         layers->insertLayer(ref, layer, position);  // (locks the document; the view keeps the page's own layer selected)
     }
     session.getUndoRedoHandler()->addUndoAction(
-            std::make_unique<InsertNoteUndoAction>(layers, ref, layer, position, tr(what)));
+            sticky::insertUndo(layers, ref, layer, position, tr(what)));
     sticky::leaveNoteLayer(*session.getDocument(), ref);
     select(page, layer);
     Q_EMIT view.notesChanged();
@@ -347,9 +321,10 @@ void StickyNotes::select(CanvasPage& page, Layer* note) {
     selectedPageRef = page.getPage();
     page.addOverlayView(std::make_unique<NoteSelectionView>(
             &page, *this, view.getSession().getSettings()->getSelectionColor()));
-    if (auto look = selectedLook()) {
-        lastColor = look->color;
+    if (const auto look = selectedLook(); look && selectedMark().isNull() && !view.selectedComment()) {
+        lastColor = look->color;  // (not a comment's paper: the next sticky note is no comment)
     }
+    repaintSelection(selectedLook());
     Q_EMIT view.noteSelectionChanged();
 }
 
@@ -373,8 +348,8 @@ void StickyNotes::repaintSelection(const std::optional<sticky::Look>& look) {
         return;
     }
     const double pad = (HANDLE_RADIUS_PX + 4) / selectedOn->getZoom();
-    selectedOn->repaintArea(look->rect.x - pad, look->rect.y - pad, look->rect.x + look->rect.width + pad,
-                            look->rect.y + look->rect.height + pad);
+    const QRectF area = QRectF(look->rect.x, look->rect.y, look->rect.width, look->rect.height).united(selectedMark());
+    selectedOn->repaintArea(area.left() - pad, area.top() - pad, area.right() + pad, area.bottom() + pad);
 }
 
 void StickyNotes::show(const sticky::Look& from, const sticky::Look& to) {
@@ -416,6 +391,10 @@ void StickyNotes::deleteSelected(const char* what) {
     if (!selected) {
         return;
     }
+    if (const auto comment = view.selectedComment()) {
+        view.changeComments({*comment}, CanvasView::CommentChange::Delete);  // (with its own mark and space)
+        return;
+    }
     DocumentSession& session = view.getSession();
     Layer* layer = selected;
     PageRef ref = selectedPageRef;
@@ -437,7 +416,7 @@ void StickyNotes::deleteSelected(const char* what) {
         layers->removeLayer(ref, layer);  // (locks the document)
     }
     session.getUndoRedoHandler()->addUndoAction(
-            std::make_unique<RemoveNoteUndoAction>(layers, ref, layer, id - 1, what ? tr(what) : std::string()));
+            sticky::removeUndo(layers, ref, layer, id - 1, what ? tr(what) : std::string()));
     sticky::leaveNoteLayer(*session.getDocument(), ref);
     Q_EMIT view.notesChanged();
 }
@@ -464,16 +443,6 @@ void StickyNotes::startDrag(Drag how, double x, double y) {
     drag = how;
     dragFrom = dragPointer = QPointF(x, y);
     dragStart = dragNow = *look;
-}
-
-std::unique_ptr<UndoAction> StickyNotes::insertUndo(LayerController* layers, const PageRef& page, Layer* layer,
-                                                    Layer::Index position, std::string text) {
-    return std::make_unique<InsertNoteUndoAction>(layers, page, layer, position, std::move(text));
-}
-
-std::unique_ptr<UndoAction> StickyNotes::removeUndo(LayerController* layers, const PageRef& page, Layer* layer,
-                                                    Layer::Index position, std::string text) {
-    return std::make_unique<RemoveNoteUndoAction>(layers, page, layer, position, std::move(text));
 }
 
 bool StickyNotes::press(CanvasPage& page, double x, double y, bool selectTool, bool& deselected, bool areaTool,
@@ -692,7 +661,7 @@ void StickyNotes::setNotesHidden(size_t page, bool hidden) {
             return;
         }
         for (Layer* layer: doc->getPage(page)->getLayers()) {
-            if (sticky::isNote(*layer)) {
+            if (sticky::isNote(*layer) && !comments::isResolved(*layer)) {
                 layer->setVisible(!hidden);
             }
         }

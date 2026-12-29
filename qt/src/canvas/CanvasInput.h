@@ -182,6 +182,8 @@ private:
     // Two taps in the same spot zoom in (or back out). A tap that opened a PDF link is not the first of them.
     double lastTapMs = 0;
     QPointF lastTapPos;
+    /// A finger's tap on a mark offers a comment on it, once it is no double tap (qt/docs/features/comments.md)
+    ClockTimer markTapTimer;
     /// Holding one finger still shows what can be done here (like a right click)
     ClockTimer longPressTimer;
     bool longPressFired = false;

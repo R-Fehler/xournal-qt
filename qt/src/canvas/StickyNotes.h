@@ -48,6 +48,8 @@ public:
     /// Its page (nullptr: none)
     CanvasPage* selectedPage() const { return selectedOn; }
     std::optional<sticky::Look> selectedLook() const;
+    /// The mark of the selected note, if it is a comment's card (page coordinates; null: none)
+    QRectF selectedMark() const;
     /// Where the selected note is in the view (view coordinates; empty: none), for its pill
     QRectF selectedViewBox() const;
     void select(CanvasPage& page, Layer* note);
@@ -109,13 +111,6 @@ public:
 
     /// Screen pixels of the handle's radius
     static constexpr double HANDLE_RADIUS_PX = 9;
-
-    /// Upstream's undo of a note layer placed on a page or taken from it, named `text` (empty: upstream's name),
-    /// drawing only the note's part of the page again (for several notes at once: MixedSelection)
-    static std::unique_ptr<UndoAction> insertUndo(LayerController* layers, const PageRef& page, Layer* layer,
-                                                  Layer::Index position, std::string text);
-    static std::unique_ptr<UndoAction> removeUndo(LayerController* layers, const PageRef& page, Layer* layer,
-                                                  Layer::Index position, std::string text);
 
 private:
     enum class Drag { None, Move, Resize };

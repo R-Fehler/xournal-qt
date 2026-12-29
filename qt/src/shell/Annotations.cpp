@@ -32,6 +32,7 @@
 #include "LinkRewrite.h"
 #include "MdBox.h"
 #include "MdDocument.h"
+#include "session/Comments.h"
 #include "session/DocumentTextIndex.h"
 #include "session/PageNoteSpace.h"
 #include "session/StickyNote.h"
@@ -46,44 +47,45 @@ QRectF rectOf(const xoj::util::Rectangle<double>& r) { return QRectF(r.x, r.y, r
 
 uint32_t rgbOf(Color c);
 
-/// The sticky notes of a page (qt/docs/features/sticky-notes.md): a note's texts
-/// as its text (its Markdown text first, as shown), "(handwriting)" for a note with ink only.
+/// What a note says: its Markdown text first (as it is shown, not its source), then its other texts; "(handwriting)"
+/// for one with ink only.
+QString saidOn(const Layer& layer) {
+    QStringList texts;
+    bool ink = false;
+    const Stroke* paper = sticky::paperOf(layer);
+    if (const Text* text = sticky::textOf(layer)) {
+        QStringList shown;
+        for (const std::string& s: md::shownTexts(*text)) {
+            shown << QString::fromStdString(s).trimmed();
+        }
+        shown.removeAll(QString());
+        texts << shown.join(u'\n');
+    }
+    for (const Element* e: layer.getElementsView()) {
+        if (e->getType() == ELEMENT_TEXT) {
+            if (!static_cast<const Text*>(e)->isMarkdown()) {
+                texts << QString::fromStdString(static_cast<const Text*>(e)->getText()).trimmed();
+            }
+        } else if (e != paper && !comments::markOf(*e)) {  // (a resolved comment's own mark waits on its card)
+            ink = true;
+        }
+    }
+    texts.removeAll(QString());
+    return !texts.isEmpty() ? texts.join(u'\n') : ink ? QObject::tr("(handwriting)") : QString();
+}
+
+/// The sticky notes of a page (qt/docs/features/sticky-notes.md), without the comments
 void stickyNotesOf(const XojPage& page, std::vector<Item>& notes) {
     for (const Layer* layer: page.getLayersView()) {
-        if (!layer->isVisible() || !sticky::isNote(*layer)) {
+        const auto look = layer->isVisible() ? sticky::lookOf(*layer) : std::nullopt;
+        if (!look || comments::isCard(*layer)) {
             continue;
         }
-        const auto look = sticky::lookOf(*layer);
-        if (!look) {
-            continue;
-        }
-        QStringList texts;
-        bool ink = false;
-        const Stroke* paper = sticky::paperOf(*layer);
-        // The note's Markdown text first, as it is shown (not its source), then its other texts
-        if (const Text* text = sticky::textOf(*layer)) {
-            QStringList shown;
-            for (const std::string& s: md::shownTexts(*text)) {
-                shown << QString::fromStdString(s).trimmed();
-            }
-            shown.removeAll(QString());
-            texts << shown.join(u'\n');
-        }
-        for (const Element* e: layer->getElementsView()) {
-            if (e->getType() == ELEMENT_TEXT) {
-                if (!static_cast<const Text*>(e)->isMarkdown()) {
-                    texts << QString::fromStdString(static_cast<const Text*>(e)->getText()).trimmed();
-                }
-            } else if (e != paper) {
-                ink = true;
-            }
-        }
-        texts.removeAll(QString());
         Item note;
         note.kind = Kind::Note;
         note.rect = rectOf(look->rect);
         note.color = rgbOf(look->color);
-        note.text = !texts.isEmpty() ? texts.join(u'\n') : ink ? QObject::tr("(handwriting)") : QString();
+        note.text = saidOn(*layer);
         notes.push_back(std::move(note));
     }
 }
@@ -166,6 +168,31 @@ PageContent::Mark markOf(const Stroke& s) {
         m.points.emplace_back(p.x, p.y);
     }
     return m;
+}
+
+/// The comments of a page, open and resolved, with their marks (an open one whose layer is hidden: not shown either)
+void commentsOf(const XojPage& page, std::vector<PageContent::Comment>& out) {
+    for (const Layer* layer: page.getLayersView()) {
+        const auto card = comments::cardOf(*layer);
+        if (!card || (!card->resolved && !layer->isVisible())) {
+            continue;
+        }
+        PageContent::Comment c;
+        c.item.kind = card->resolved ? Kind::Resolved : Kind::Comment;
+        c.item.id = QString::fromStdString(card->id);
+        c.item.rect = rectOf(sticky::lookOf(*layer)->rect);
+        c.item.color = rgbOf(card->color);
+        c.item.comment = saidOn(*layer);
+        for (const Stroke* s: comments::strokesOf(page, card->id)) {
+            c.marks.push_back(markOf(*s));
+        }
+        for (const Element* e: layer->getElementsView()) {
+            if (const auto m = comments::markOf(*e); m && m->id == card->id) {
+                c.marks.push_back(markOf(*static_cast<const Stroke*>(e)));
+            }
+        }
+        out.push_back(std::move(c));
+    }
 }
 
 /// A stroke that comes back to where it began (a circle, a box around something): it encloses what is inside it.
@@ -267,8 +294,7 @@ std::vector<MarkGroup> groupMarks(const std::vector<PageContent::Mark>& marks) {
         const auto& m = marks[i];
         if (!groups.empty()) {
             MarkGroup& g = groups.back();
-            const double gap = std::max(m.box.height(), 6.0) + 2;
-            if (g.color == m.color && m.box.top() <= g.rect.bottom() + gap && m.box.bottom() >= g.rect.top() - gap) {
+            if (comments::sameMark(g.rect, g.color, m.box, m.color)) {
                 g.marks.push_back(i);
                 g.rect |= m.box;
                 continue;
@@ -424,6 +450,10 @@ QString nameOf(Kind kind) {
             return QStringLiteral("link");
         case Kind::Note:
             return QStringLiteral("note");
+        case Kind::Comment:
+            return QStringLiteral("comment");
+        case Kind::Resolved:
+            return QStringLiteral("resolved");
     }
     return {};
 }
@@ -436,6 +466,13 @@ PageContent read(const XojPage& page) {
         c.pdfPage = static_cast<int>(page.getPdfPageNr());
         c.pdfOffset = QPointF(page.getNoteSpace().left, page.getNoteSpace().top);
     }
+    commentsOf(page, c.comments);
+    const auto commented = [&](const Stroke& s) {  // (listed with its comment)
+        const auto m = comments::markOf(s);
+        return m && std::any_of(c.comments.begin(), c.comments.end(), [&](const PageContent::Comment& k) {
+                   return k.item.kind == Kind::Comment && k.item.id == QString::fromStdString(m->id);
+               });
+    };
     for (const Layer* layer: page.getLayersView()) {
         if (!layer->isVisible() || sticky::isNote(*layer)) {
             continue;  // (what is on a sticky note is the note's: listed as the note, stickyNotesOf)
@@ -447,6 +484,9 @@ PageContent read(const XojPage& page) {
                                    rgbOf(t->getColor())});
             } else if (e->getType() == ELEMENT_STROKE) {
                 const auto* s = static_cast<const Stroke*>(e);
+                if (commented(*s)) {
+                    continue;
+                }
                 if (s->getToolType() == StrokeTool::HIGHLIGHTER) {
                     c.marks.push_back(markOf(*s));
                 } else if (s->getToolType() == StrokeTool::PEN) {
@@ -483,6 +523,30 @@ std::vector<Item> itemsOf(const PageContent& c, size_t index, PdfLayoutReader* p
     std::vector<const PageContent::Mark*> ink;
     for (const auto& m: c.ink) {
         ink.push_back(&m);
+    }
+
+    // Comments: the text under their marks, and what they say
+    for (const PageContent::Comment& k: c.comments) {
+        Item item = k.item;
+        item.page = index;
+        QRectF marked;
+        for (const auto& m: k.marks) {
+            marked |= m.box;
+        }
+        if (!k.marks.empty()) {
+            const PdfPageLayout& layout = textLayout();
+            std::vector<char> covered(static_cast<size_t>(layout.text.size()), 0);
+            for (size_t i = 0; i < layout.boxes.size(); ++i) {
+                const QRectF& b = layout.boxes[i];
+                covered[i] = !b.isNull() && b.intersects(marked.adjusted(-1, -b.height(), 1, b.height())) &&
+                             std::any_of(k.marks.begin(), k.marks.end(),
+                                         [&](const PageContent::Mark& m) { return covers(m, b); });
+            }
+            item.text = coveredText(layout, covered);
+            // (where it is listed and shown: at the mark, with the card while there is one)
+            item.rect = item.kind == Kind::Comment ? marked.united(item.rect) : marked;
+        }
+        items.push_back(std::move(item));
     }
 
     // Highlights: the text under the highlighter's strokes
@@ -861,9 +925,11 @@ std::string markdown(const std::vector<Item>& items, const ExportInput& input, c
     docLink.path = links::relativePath(markdownFile, input.document);
     out += links::markdown(docName, docLink) + QStringLiteral("\n");
 
-    std::vector<size_t> order(items.size());
-    for (size_t i = 0; i < order.size(); ++i) {
-        order[i] = i;
+    std::vector<size_t> order;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (items[i].kind != Kind::Resolved) {  // (done with)
+            order.push_back(i);
+        }
     }
     std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return items[a].page < items[b].page; });
 
@@ -970,9 +1036,20 @@ std::string markdown(const std::vector<Item>& items, const ExportInput& input, c
                 out += bullet(QObject::tr("Note: %1").arg(escaped(item.text))) + QStringLiteral(" (") + place +
                        QStringLiteral(")\n");
                 break;
+            case Kind::Comment:
+                if (item.text.isEmpty()) {
+                    out += bullet(QObject::tr("Comment: %1").arg(escaped(item.comment))) + QStringLiteral(" (") + place +
+                           QStringLiteral(")\n");
+                } else {
+                    out += quoted(escaped(item.text)) + QStringLiteral(" (") + place + QStringLiteral(")\n\n") +
+                           escaped(item.comment) + u'\n';
+                }
+                break;
+            case Kind::Resolved:
+                break;
         }
     }
-    if (items.empty()) {
+    if (order.empty()) {
         out += u'\n' + QObject::tr("No annotations.") + u'\n';
     }
     return out.toStdString();

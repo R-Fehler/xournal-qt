@@ -175,6 +175,13 @@ private:
     std::string text;
 };
 
+/// Upstream's undo of a note layer placed on a page or taken from it, named `text` (removeUndo, empty: upstream's name),
+/// drawing only the note's part of the page again (NoteLayerChange)
+std::unique_ptr<UndoAction> insertUndo(LayerController* layers, const PageRef& page, Layer* layer,
+                                       Layer::Index position, std::string text);
+std::unique_ptr<UndoAction> removeUndo(LayerController* layers, const PageRef& page, Layer* layer,
+                                       Layer::Index position, std::string text);
+
 /// Change a note's look now (applyLook under the document's lock) and have both places drawn again (the page's
 /// listeners hear of the area). Not an undo step by itself: see NoteUndoAction.
 void changeLook(Document& doc, const PageRef& page, Layer& layer, const Look& from, const Look& to);

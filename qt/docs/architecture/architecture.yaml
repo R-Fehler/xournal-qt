@@ -648,7 +648,7 @@ blocks:
       - name: PageOrderUndoAction
         path: qt/src/session/PageOrderUndoAction.h
         what: an upstream-style undo action of the fork (several pages in one step)
-      - name: StickyNote, ElementGroups, ElementTimes, PageMargins
+      - name: StickyNote, Comments, ElementGroups, ElementTimes, PageMargins
         path: qt/src/session/StickyNote.h
         what: the fork's features in the document model (several through seams)
     docs: [qt/src/session/README.md, qt/docs/features/hybrid-pdf.md]

@@ -26,7 +26,10 @@
 #include "model/Stroke.h"
 #include "model/Text.h"
 #include "model/XojPage.h"
+#include "session/Comments.h"
 #include "session/DocumentSession.h"
+#include "session/StickyNote.h"
+#include "undo/UndoRedoHandler.h"
 #include "shell/AnnotationsModel.h"
 #include "shell/HitPages.h"
 #include "shell/MdSnippets.h"
@@ -37,6 +40,8 @@
 #include "shell/Thumbnails.h"
 
 #include "AppController.h"
+#include "CanvasView.h"
+#include "StickyNotes.h"
 #include "UiFixture.h"
 #include "support/TestSupport.h"
 
@@ -274,4 +279,162 @@ TEST_F(AnnotationsPanelTest, aHundredPagesDrawOnlyThePicturesInView) {
     EXPECT_EQ(xqt::AnnotationImageProvider::renderCount() - before, after) << "the pictures drawn were kept";
     std::cout << "pictures drawn: " << first << " at first, " << atEnd << " after the jump to the end, " << after
               << " after scrolling back; slowest step " << worst << " ms\n";
+}
+
+// Comments on marks (qt/docs/features/comments.md): listed once with their mark, resolved ones apart; each row resolves
+// and deletes, several at once too, and the message undoes it
+TEST_F(AnnotationsPanelTest, commentsAreResolvedAndDeletedInTheList) {
+    ASSERT_NO_FATAL_FAILURE(makeNotes(root / "notes.xopp"));
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "notes.xopp").string())));
+    wait(100);
+    const PageRef page = current()->getDocument()->getPage(0);
+    for (int i = 0; i < 3; ++i) {
+        auto s = std::make_unique<Stroke>();
+        s->setToolType(StrokeTool::HIGHLIGHTER);
+        s->setColor(Color(0xffffcc00U));
+        s->setWidth(10);
+        s->addPoint(Point(100, 300 + 100 * i));
+        s->addPoint(Point(200, 300 + 100 * i));
+        Stroke* mark = s.get();
+        page->getSelectedLayer()->addElement(std::move(s));
+        Layer* card = xqt::comments::create(*current(), 0, {mark}, true);
+        ASSERT_TRUE(card);
+        const auto r = xqt::sticky::lookOf(*card)->rect;
+        card->addElement(textBox("Comment " + std::to_string(i + 1), r.x + 10, r.y + 10));
+    }
+    current()->firePageChanged(0);
+    const double wide = page->getWidth();
+    QMetaObject::invokeMethod(window, "showSidebar", Q_ARG(QVariant, true));
+    wait(50);
+    click(findItem("sidebarAnnotationsButton"));
+    auto* list = find<QQuickItem>("annotationList");
+    until([&] { return model()->countOf("comment") == 3; });
+    ASSERT_EQ(model()->countOf("comment"), 3);
+    EXPECT_EQ(model()->countOf("note"), 0) << "once, not also as a note";
+    EXPECT_EQ(model()->total(), 6);
+
+    const auto rowOf = [&](const QString& text) -> QQuickItem* {
+        for (int i = 0; i < list->property("count").toInt(); ++i) {
+            if (QQuickItem* row = itemAt(list, i); row && row->property("comment").toString() == text) {
+                return row;
+            }
+        }
+        return nullptr;
+    };
+    const auto button = [&](QQuickItem* row, const char* name) -> QQuickItem* {
+        std::function<QQuickItem*(QQuickItem*)> in = [&](QQuickItem* item) -> QQuickItem* {
+            for (QQuickItem* c: item->childItems()) {
+                if (c->objectName() == QLatin1String(name)) {
+                    return c;
+                }
+                if (QQuickItem* found = in(c)) {
+                    return found;
+                }
+            }
+            return nullptr;
+        };
+        return row ? in(row) : nullptr;
+    };
+    until([&] { return rowOf("Comment 1") != nullptr; });
+    QQuickItem* resolve = button(rowOf("Comment 1"), "commentRowResolve");
+    ASSERT_TRUE(resolve);
+    click(resolve);
+    until([&] { return model()->countOf("resolved") == 1; });
+    EXPECT_EQ(model()->countOf("resolved"), 1);
+    EXPECT_EQ(model()->countOf("comment"), 2);
+    until([&] { return rowOf("Comment 1") == nullptr; });
+    EXPECT_FALSE(rowOf("Comment 1")) << "resolved ones are not listed at first";
+    EXPECT_TRUE(find<QQuickItem>("resolvedBar")->isVisible());
+    click(find<QQuickItem>("resolvedShow"));
+    until([&] { return rowOf("Comment 1") != nullptr; });
+    ASSERT_TRUE(rowOf("Comment 1"));
+    EXPECT_EQ(rowOf("Comment 1")->property("kind").toString(), "resolved");
+
+    // One deleted by its bin, and back again
+    click(button(rowOf("Comment 2"), "commentRowDelete"));
+    until([&] { return model()->countOf("comment") == 1; });
+    EXPECT_EQ(model()->countOf("comment"), 1);
+    current()->getUndoRedoHandler()->undo();
+    until([&] { return model()->countOf("comment") == 2; });
+    EXPECT_EQ(model()->countOf("comment"), 2);
+
+    // All resolved deleted: the open ones stay
+    click(find<QQuickItem>("resolvedDeleteAll"));
+    until([&] { return model()->countOf("resolved") == 0; });
+    EXPECT_EQ(model()->countOf("resolved"), 0);
+    EXPECT_EQ(model()->countOf("comment"), 2);
+    EXPECT_EQ(page->getWidth(), wide);
+
+    // Two chosen and deleted together: the margin goes with the last one, one undo brings all back
+    auto* panel = list->parentItem();
+    panel->setProperty("choosing", true);
+    until([&] { return rowOf("Comment 2") && rowOf("Comment 3"); });
+    wait(100);
+    click(rowOf("Comment 2"));
+    click(rowOf("Comment 3"));
+    EXPECT_EQ(find<QQuickItem>("commentsChosen")->property("text").toString(), "2 selected");
+    click(find<QQuickItem>("commentsDelete"));
+    until([&] { return model()->countOf("comment") == 0; });
+    EXPECT_EQ(model()->countOf("comment"), 0);
+    EXPECT_FALSE(panel->property("choosing").toBool());
+    EXPECT_LT(page->getWidth(), wide);
+    current()->getUndoRedoHandler()->undo();
+    until([&] { return model()->countOf("comment") == 2; });
+    EXPECT_EQ(model()->countOf("comment"), 2);
+    EXPECT_EQ(page->getWidth(), wide);
+}
+
+// The offer in the real window: a tap on the mark with the marker, "Comment", and the text goes onto the card
+TEST_F(AnnotationsPanelTest, aTapOnAMarkOffersACommentAndTheCardIsResolvedInItsPill) {
+    ASSERT_NO_FATAL_FAILURE(makeNotes(root / "notes.xopp"));
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "notes.xopp").string())));
+    wait(100);
+    const PageRef page = current()->getDocument()->getPage(0);
+    auto s = std::make_unique<Stroke>();
+    s->setToolType(StrokeTool::HIGHLIGHTER);
+    s->setWidth(14);
+    s->addPoint(Point(100, 60));
+    s->addPoint(Point(400, 60));
+    page->getSelectedLayer()->addElement(std::move(s));
+    current()->firePageChanged(0);
+    const size_t layers = page->getLayerCount();
+    const size_t elements = page->getSelectedLayer()->getElementsView().size();
+    controller->selectTool("highlighter");
+    auto* canvas = find<QQuickItem>("canvas");
+    ASSERT_TRUE(canvas);
+    auto* v = qobject_cast<xqt::CanvasView*>(controller->view());
+    ASSERT_TRUE(v);
+    const QPointF onMark = v->pageViewRect(0).topLeft() + QPointF(250, 60) * v->getViewController().zoom();
+    const QPoint inWindow = canvas->mapToScene(onMark).toPoint();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, inWindow);
+    auto* pill = find<QObject>("commentPill");
+    ASSERT_TRUE(pill);
+    until([&] { return pill->property("opened").toBool(); });
+    ASSERT_TRUE(pill->property("opened").toBool());
+    EXPECT_EQ(page->getSelectedLayer()->getElementsView().size(), elements) << "no dot";
+    click(find<QQuickItem>("commentOnMarkButton"));
+    wait(100);
+    ASSERT_EQ(page->getLayerCount(), layers + 1);
+    for (const char c: std::string("Why")) {
+        QTest::keyClick(window, c);
+    }
+    QTest::keyClick(window, Qt::Key_Escape);
+    wait(100);
+    const Text* text = xqt::sticky::textOf(*page->getLayersView().back());
+    ASSERT_TRUE(text);
+    EXPECT_EQ(text->getText(), "Why");
+
+    // A tap on the mark now selects the card: resolved in its pill
+    v->notes().clearSelection();
+    const QPointF again = v->pageViewRect(0).topLeft() + QPointF(250, 60) * v->getViewController().zoom();
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, canvas->mapToScene(again).toPoint());
+    auto* resolve = find<QQuickItem>("commentResolve");
+    ASSERT_TRUE(resolve);
+    until([&] { return resolve->isVisible(); });
+    ASSERT_TRUE(resolve->isVisible());
+    EXPECT_FALSE(find<QQuickItem>("noteCoverButton")->isVisible());
+    wait(50);
+    click(resolve);
+    wait(50);
+    EXPECT_TRUE(xqt::comments::isResolved(*page->getLayersView().back()));
 }

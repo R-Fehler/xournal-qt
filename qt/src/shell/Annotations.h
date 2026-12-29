@@ -14,6 +14,8 @@
  *    grouped - a stroke joins the group written just before it when it is near it, groups that overlap become one,
  *    dots join the group next to them - each with the PDF text it is on (underlined, circled, struck through, written
  *    over), which the panel and the Markdown show as "on “…”";
+ *  - comments (qt/docs/features/comments.md): the marked text with what is written on the card, once (not also as a
+ *    highlight and a note); resolved ones as a kind of their own;
  *  - the sticky notes (their texts, or "(handwriting)"; what is on a note is not listed as a box or ink of the page).
  *
  * Reading is split so that a big document stays cheap: read() takes what a page shows under the document's read
@@ -56,9 +58,11 @@ enum class Kind : uint8_t {
     Ink,           ///< handwriting (a group of strokes)
     Link,          ///< a link marker
     Note,          ///< a sticky note
+    Comment,       ///< a comment on a mark (its card and its mark)
+    Resolved,      ///< a resolved comment (not shown on the page)
 };
-constexpr int KIND_COUNT = 7;
-/// "highlight", "pdfHighlight", "text", "markdown", "ink", "link", "note"
+constexpr int KIND_COUNT = 9;
+/// "highlight", "pdfHighlight", "text", "markdown", "ink", "link", "note", "comment", "resolved"
 QString nameOf(Kind kind);
 /// The kinds shown together (the panel's filter): a PDF highlight is a highlight.
 inline Kind groupOf(Kind kind) { return kind == Kind::PdfHighlight ? Kind::Highlight : kind; }
@@ -69,9 +73,10 @@ struct Item {
     QRectF rect;       ///< where it is on its page (page points)
     QString text;      ///< the highlighted text, the text of a box, a link's title, a note; handwriting: the PDF text
                        ///< it is on (empty: none)
-    QString comment;   ///< the note of a PDF highlight annotation
+    QString comment;   ///< the note of a PDF highlight annotation; what a comment says
     QString target;    ///< a link: its target as written
     uint32_t color = 0;  ///< RGB
+    QString id;          ///< a comment: its id on the page (comments::Ref)
 
     bool operator==(const Item& o) const = default;
 };
@@ -97,6 +102,11 @@ struct PageContent {
     std::vector<Mark> marks;  ///< the highlighter's strokes
     std::vector<Mark> ink;    ///< the pen's strokes, in the order they were written
     std::vector<Item> notes;  ///< the sticky notes
+    struct Comment {
+        Item item;                ///< kind, id, the card's place, its text and its mark's color
+        std::vector<Mark> marks;
+    };
+    std::vector<Comment> comments;
 };
 
 /// What the page shows (visible layers). The caller holds the document lock (shared); any thread.
