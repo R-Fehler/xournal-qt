@@ -362,6 +362,8 @@ class AppController: public QObject {
     /// The plugins in this window: their commands, questions, dialogs and the live dialog (PluginControl.h,
     /// qt/docs/features/plugins.md)
     Q_PROPERTY(QObject* plugins READ pluginsObject CONSTANT)
+    /// The calculator of this window (calc/Calculator.h, qt/docs/features/calculator.md); null in a build without it
+    Q_PROPERTY(QObject* calculator READ calculatorObject CONSTANT)
     /// Documents of a crashed previous run that can be recovered: [{ title, time }]. Empty when there are none.
     Q_PROPERTY(QVariantList recoveryItems READ recoveryItems NOTIFY recoveryChanged)
     Q_PROPERTY(QVariantMap openQuestion READ openQuestion NOTIFY openQuestionChanged)
@@ -1070,6 +1072,7 @@ public:
     QObject* typstObject() const;
     QObject* timelineObject() const;
     QObject* pluginsObject() const;
+    QObject* calculatorObject();
     xqt::PluginControl* pluginControl() const { return pluginsControl.get(); }
     xqt::ReferenceMode& reference() const { return *referenceMode; }
     /// Ctrl+S: while the reference has the keys and is written in, it is saved (true). When it needs a file first,
@@ -2040,6 +2043,7 @@ private:
     /// The Typst file whose text undo() and redo() are about (nullptr: another document, or read only)
     xqt::SourceDocument* undoneSource() const;
     std::unique_ptr<xqt::TimelineControl> timelineControl;  ///< (qt/docs/features/timeline.md; made with the audio's)
+    QObject* calculator = nullptr;  ///< (a child; made when it is first asked for)
     std::unique_ptr<xqt::PluginControl> pluginsControl;      ///< (qt/docs/features/plugins.md; made with the audio's)
     bool replacePristine = true;  ///< opening a file replaces an untouched new document (not for a reference)
     std::unique_ptr<xqt::PagesModel> pages;

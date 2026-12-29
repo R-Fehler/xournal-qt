@@ -287,6 +287,7 @@ Item {
     Shortcut { sequences: win.keysOf("forward"); enabled: !app.homeVisible && !win.modes.replaying; onActivated: app.navigateForward() }
     Shortcut { sequences: win.keysOf("pageGrid"); enabled: docKeys; onActivated: pageGrid.visible ? pageGrid.close() : pageGrid.open() }
     Shortcut { sequences: win.keysOf("contents"); enabled: docKeys; onActivated: contentsOverview.visible ? contentsOverview.close() : contentsOverview.open() }
+    Shortcut { sequences: win.keysOf("calculator"); enabled: calculator.item !== null; onActivated: calculator.item.toggle() }
     Shortcut { sequences: win.keysOf("headings"); enabled: !app.homeVisible && !win.modes.replaying; onActivated: headingsBox.openFor(null) }
     Shortcut {
         // Markdown on the page (formatted while typing); pressed again while writing there: its source beside the

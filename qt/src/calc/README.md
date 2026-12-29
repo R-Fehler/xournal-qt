@@ -1,0 +1,15 @@
+# calc: the calculator without its window
+
+Target `xqt-calc` (`qt/cmake/XqtCalc.cmake`; not there without GMP, MPFR and libxml2).
+
+| Class | Job |
+| --- | --- |
+| `Formula` | the formula being entered: rows, parts with boxes, the cursor; as TeX (with a mark at each place of the cursor) and as an expression |
+| `Engine` | libqalculate behind a plain interface: one thread, a time limit, exact and decimal results as TeX and text |
+| `Calculator` | the keys, SHIFT / ALPHA / STO / RCL, the units and constants, the history: `app.calculator` |
+
+**May depend on**: Qt Gui (the clipboard) and libqalculate (`Engine` only). Not on the session, the canvas or the app.
+
+**Threads**: `Engine` has one, the only one that touches libqalculate (global state); its answers come back to the GUI thread.
+
+**Tests**: `qt/tests/calc` (label `calc`). **Docs**: [the calculator](../../docs/features/calculator.md).

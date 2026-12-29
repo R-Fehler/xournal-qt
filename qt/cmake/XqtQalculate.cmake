@@ -56,6 +56,13 @@ file(CONFIGURE OUTPUT "${_qalc_gen}/config.h" CONTENT "/* xournal-qt: XqtQalcula
 #define PACKAGE_VERSION \"${XQT_QALCULATE_VERSION}\"
 #define VERSION \"${XQT_QALCULATE_VERSION}\"
 #define PACKAGE_LOCALE_DIR \"\"
+#ifdef __ANDROID__  /* (no way to kill a thread there; the engine never uses it: CalcEngine.cpp) */
+#define PTHREAD_CANCEL_ENABLE 0
+#define PTHREAD_CANCEL_ASYNCHRONOUS 0
+#define pthread_setcancelstate(state, old) 0
+#define pthread_setcanceltype(type, old) 0
+#define pthread_cancel(thread) 1
+#endif
 ")
 set(_qalc_definitions)
 foreach(d currencies.xml.in datasets.xml.in elements.xml.in eurofxref-daily.xml functions.xml.in planets.xml.in

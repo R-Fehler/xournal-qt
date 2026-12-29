@@ -772,6 +772,8 @@ ApplicationWindow {
         }
     }
     HeadingsBox { id: headingsBox; over: canvas }
+    // (not in a build without its engine)
+    Loader { id: calculator; active: app.calculator !== null; sourceComponent: CalculatorPanel {} }
     Connections {
         target: app
         function onHeadingsAsked(source) { headingsBox.openFor(source) }

@@ -86,3 +86,5 @@ Typst's review (qt/docs/features/typst.md, "Review"): Lucide's `xqt-snowflake` (
 
 `xqt-arrow-left` and `xqt-arrow-right` are Lucide's `arrow-left` / `arrow-right`: Back and Forward through the places
 visited (qt/docs/features/navigation.md), unlike the chevrons of the previous / next tab.
+
+`xqt-calculator` is Lucide's `calculator`: the calculator (qt/docs/features/calculator.md).

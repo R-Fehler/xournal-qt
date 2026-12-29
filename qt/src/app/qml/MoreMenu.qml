@@ -265,6 +265,13 @@ Row {
                 CommandItem { slot: "sticker" }
                 CommandItem { slot: "addPage" }
                 CommandItem { slot: "record" }
+                AdaptiveMenuItem {
+                    objectName: "calculatorItem"
+                    offered: app.calculator !== null
+                    text: qsTr("Calculator") + win.keyNote("calculator")
+                    icon.source: app.iconUrl("xqt-calculator")
+                    onTriggered: calculator.item.toggle()
+                }
                 // Plugins' commands that put things on the page ("place": "insert"), as the app's own: "Plot a
                 // function…" (qt/docs/features/plugins.md)
                 Instantiator {

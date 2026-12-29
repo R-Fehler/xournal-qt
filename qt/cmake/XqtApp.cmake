@@ -22,6 +22,8 @@ add_library(xqt-quick STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/AdaptiveLayout.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/InputLog.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/InputLog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/quick/FormulaItem.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/quick/FormulaItem.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/EmojiNames.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/EmojiNames.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/quick/DarkTileMaterial.h
@@ -255,6 +257,10 @@ add_library(xqt-shell STATIC
 target_include_directories(xqt-shell PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../src ${CMAKE_CURRENT_LIST_DIR}/../src/app)
 target_link_libraries(xqt-shell PUBLIC Qt6::Network Qt6::PrintSupport Qt6::Widgets Qt6::Quick xqt-canvas xqt-hwr
     xqt-plugins xqt-editor xqt-typst)
+if(TARGET xqt-calc)
+    target_link_libraries(xqt-shell PUBLIC xqt-calc)
+    target_compile_definitions(xqt-shell PRIVATE XQT_HAVE_CALCULATOR)
+endif()
 set_target_properties(xqt-shell PROPERTIES AUTOMOC ON)
 # The color palettes of the color chooser (qt/resources/palettes/README.md): :/xqt-palettes/palettes.json
 qt_add_resources(xqt-shell xqt_palettes PREFIX /xqt-palettes BASE "${CMAKE_CURRENT_LIST_DIR}/../resources/palettes"
@@ -427,6 +433,9 @@ set(XQT_QML_FILES
     src/app/qml/PageSizeDialog.qml
     src/app/qml/ContentsOverview.qml
     src/app/qml/HeadingsBox.qml
+    # (the calculator, qt/docs/features/calculator.md)
+    src/app/qml/CalculatorPanel.qml
+    src/app/qml/CalculatorKey.qml
     src/app/qml/OutlineList.qml
     src/app/qml/AnnotationList.qml
     src/app/qml/HistoryPanel.qml
@@ -618,6 +627,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/PdfPasswordTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/CitationsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/PluginsUiTest.cpp
+        $<$<TARGET_EXISTS:xqt-calc>:${CMAKE_CURRENT_LIST_DIR}/../tests/ui/CalculatorUiTest.cpp>
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.h
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AddPageTest.cpp

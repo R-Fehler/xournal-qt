@@ -1,0 +1,27 @@
+# The calculator (qt/docs/features/calculator.md): xqt-calc, its formula and keys and its engine (libqalculate). Without
+# GMP, MPFR and libxml2 the app is built without it (XQT_HAVE_QALCULATE off).
+include(${CMAKE_CURRENT_LIST_DIR}/XqtQalculate.cmake)
+if(NOT XQT_HAVE_QALCULATE)
+    return()
+endif()
+
+add_library(xqt-calc STATIC
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcFormula.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcFormula.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/Calculator.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/Calculator.cpp)
+target_include_directories(xqt-calc PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src/calc")
+target_link_libraries(xqt-calc PUBLIC Qt6::Gui PRIVATE xqt::qalculate)
+set_target_properties(xqt-calc PROPERTIES AUTOMOC ON)
+
+if(XQT_BUILD_TESTS)
+    add_executable(xqt-calc-tests
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/main.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcFormulaTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalculatorTest.cpp)
+    target_link_libraries(xqt-calc-tests PRIVATE xqt-calc xqt-markdown GTest::gtest Qt6::Test)
+    gtest_discover_tests(xqt-calc-tests DISCOVERY_TIMEOUT 30 PROPERTIES LABELS calc
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

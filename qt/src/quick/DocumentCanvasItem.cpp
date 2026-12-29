@@ -2,6 +2,7 @@
 #include "EmojiNames.h"
 #include "AdaptiveLayout.h"
 #include "FlickableGlide.h"
+#include "FormulaItem.h"
 #include "TouchAxisLock.h"
 #include "TouchGestures.h"
 #include "DarkTileMaterial.h"
@@ -682,6 +683,7 @@ void xqt::registerQuickTypes() {
     qmlRegisterType<AdaptiveLayout>("XournalQt.Canvas", 1, 0, "AdaptiveLayout");
     qmlRegisterType<FlickableGlide>("XournalQt.Canvas", 1, 0, "FlickableGlide");
     qmlRegisterType<TouchAxisLock>("XournalQt.Canvas", 1, 0, "TouchAxisLock");
+    qmlRegisterType<FormulaItem>("XournalQt.Canvas", 1, 0, "FormulaView");
     qmlRegisterSingletonType<EmojiNames>("XournalQt.Canvas", 1, 0, "Emoji",
                                          [](QQmlEngine*, QJSEngine*) -> QObject* { return new EmojiNames; });
 }

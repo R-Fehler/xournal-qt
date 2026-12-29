@@ -6,6 +6,9 @@
 #include "TypstControl.h"
 #include "audio/AudioFiles.h"
 #include "TimelineControl.h"
+#ifdef XQT_HAVE_CALCULATOR
+#include "Calculator.h"
+#endif
 #include "PluginControl.h"
 
 #include "hwr/HandwritingSearch.h"
@@ -2916,6 +2919,14 @@ QObject* AppController::sourcesObject() const { return sourceControl.get(); }
 QObject* AppController::typstObject() const { return typstControl.get(); }
 QObject* AppController::timelineObject() const { return timelineControl.get(); }
 QObject* AppController::pluginsObject() const { return pluginsControl.get(); }
+QObject* AppController::calculatorObject() {
+#ifdef XQT_HAVE_CALCULATOR
+    if (!calculator) {
+        calculator = new xqt::calc::Calculator(this);
+    }
+#endif
+    return calculator;
+}
 
 void AppController::makeAudioControl() {
     audioControl = std::make_unique<AudioControl>(windowContext());

@@ -566,6 +566,27 @@ blocks:
         path: qt/src/typst/TypstLanguage.h
         what: its commands and colours in the source editor
     docs: [qt/src/typst/README.md, qt/docs/features/typst.md, qt/docs/decisions/0009-rust-library.md]
+  - id: calc
+    name: calc
+    layer: view
+    kind: qt
+    label: calculator
+    target: xqt-calc
+    paths: [qt/src/calc/]
+    responsibility: >-
+      The calculator without its window: the formula being entered with its cursor, the keys, and libqalculate behind a
+      plain interface on a thread of its own. A build without GMP and MPFR has none.
+    key:
+      - name: Formula
+        path: qt/src/calc/CalcFormula.h
+        what: "rows, parts with boxes, the cursor; written as TeX and as an expression"
+      - name: Engine
+        path: qt/src/calc/CalcEngine.h
+        what: libqalculate, one thread, a time limit
+      - name: Calculator
+        path: qt/src/calc/Calculator.h
+        what: the keys and what SHIFT makes of them, the history (app.calculator)
+    docs: [qt/src/calc/README.md, qt/docs/features/calculator.md]
   - id: editor
     name: editor
     layer: view
@@ -1473,6 +1494,10 @@ edges:
     to: typst
     kind: links
     what: "xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)"
+  - from: app-controller
+    to: calc
+    kind: links
+    what: "xqt-shell links xqt-calc: the calculator of a window (app.calculator)"
   - from: app-controller
     to: editor
     kind: links

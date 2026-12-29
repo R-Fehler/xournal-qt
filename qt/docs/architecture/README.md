@@ -240,6 +240,7 @@ Depends on:
 - [audio](#audio) (`calls`): AudioControl records and plays (app.audio)
 - [control](#control) (`calls`): upstream's Settings (the xournalQt part) and the ToolHandler
 - [typst](#typst) (`links`): xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)
+- [calc](#calc) (`links`): xqt-shell links xqt-calc: the calculator of a window (app.calculator)
 - [editor](#editor) (`links`): xqt-shell links xqt-editor: SourceDocument keeps the editor's text and the document's together
 - [plugins](#plugins) (`links`): xqt-shell links xqt-plugins: PluginControl runs a window's plugin commands, AppServices holds the host
 
@@ -406,6 +407,7 @@ A document shown in a view (canvas), the view in the Qt Quick scene graph (quick
 | [canvas](#canvas) | A DocumentSession shown in a view: the visible pages and their rendering, the input on them (pen, touch, mouse, palm rejection), and the tools and editors that work on a page. | `xqt-canvas` |
 | [hwr](#hwr) | Reads handwriting in the background (ONNX Runtime, loaded at run time) so the search finds it; the ink is never converted. | `xqt-hwr` |
 | [typst](#typst) | What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be missing), the worker that makes the pages of the newest text, and Typst as a language of the source editor. | `xqt-typst` |
+| [calc](#calc) | The calculator without its window: the formula being entered with its cursor, the keys, and libqalculate behind a plain interface on a thread of its own. | `xqt-calc` |
 | [editor](#editor) | What the one editor for source (Typst, Markdown source, text, code) does without a window: changes of a text, what a language's commands and colours are, marks of errors. | `xqt-editor` |
 
 #### quick
@@ -520,6 +522,24 @@ Depends on:
 Used by:
 
 - [AppController](#appcontroller) (`links`): xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)
+
+#### calc
+
+The calculator without its window: the formula being entered with its cursor, the keys, and libqalculate behind a plain interface on a thread of its own. A build without GMP and MPFR has none.
+
+**Where**: [`qt/src/calc/`](../../src/calc/). **Target**: `xqt-calc`. **Kind**: xournal-qt module.
+
+**Docs**: [calc/README.md](../../src/calc/README.md), [calculator.md](../features/calculator.md).
+
+| Key class or file | What |
+| --- | --- |
+| [`Formula`](../../src/calc/CalcFormula.h) | rows, parts with boxes, the cursor; written as TeX and as an expression |
+| [`Engine`](../../src/calc/CalcEngine.h) | libqalculate, one thread, a time limit |
+| [`Calculator`](../../src/calc/Calculator.h) | the keys and what SHIFT makes of them, the history (app.calculator) |
+
+Used by:
+
+- [AppController](#appcontroller) (`links`): xqt-shell links xqt-calc: the calculator of a window (app.calculator)
 
 #### editor
 
