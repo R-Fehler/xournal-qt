@@ -184,8 +184,8 @@ Popup {
                     objectName: modelData.key + "Tab"
                     text: modelData.title
                     width: implicitWidth
-                    leftPadding: 8  // (all of them are to be seen on a laptop)
-                    rightPadding: 8
+                    leftPadding: 6  // (all of them are to be seen on a laptop)
+                    rightPadding: 6
                 }
             }
         }
