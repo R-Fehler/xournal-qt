@@ -96,7 +96,7 @@ unsafe fn compile(engine: *const c_void, text: &[u8]) -> *mut Compiled {
 #[test]
 fn versions() {
     unsafe {
-        assert_eq!(xqt_rust_abi_version(), 4);
+        assert_eq!(xqt_rust_abi_version(), 5);
         let version = CStr::from_ptr(xqt_typst_version()).to_str().unwrap();
         // (the one that Cargo.toml pins)
         let pinned =

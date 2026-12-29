@@ -11,6 +11,9 @@ use typst::syntax::{FileId, RootedPath, Side, Source, VirtualPath, VirtualRoot};
 use typst::text::{Font, FontBook};
 use typst::utils::LazyHash;
 use typst::{Library, World, WorldExt};
+use typst::foundations::{NativeElement, Selector, Value};
+use typst::introspection::Introspector;
+use typst::model::FigureElem;
 use typst_ide::{CompletionKind, Definition, IdeWorld, Tooltip};
 
 use crate::engine::{Document, Snapshot};
@@ -54,6 +57,25 @@ pub struct Suggestions {
 }
 
 /// A place in a file of the document.
+/// A labelled element or a figure of the document (Go to a heading, when searching: qt/docs/features/navigation.md)
+#[derive(Clone, Debug, PartialEq)]
+pub struct Landmark {
+    pub figure: bool,
+    /// Its label without `<>`, "" if it has none
+    pub label: String,
+    /// What it says: a figure's caption, else the text of the element (as the suggestions after `@` show it)
+    pub title: String,
+    /// 0-based
+    pub page: usize,
+    /// Where it begins on its page (points from the top left)
+    pub x: f64,
+    pub y: f64,
+    /// Its file from the document's folder (`None`: the document itself)
+    pub file: Option<String>,
+    /// Where it is written in that file (bytes; 0 if not known)
+    pub start: usize,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Defined {
     /// From the document's folder; `None`: the document itself. A package's file: `@ns/name:1.0.0/path`.
@@ -173,6 +195,53 @@ impl Document {
     }
 
     /// Where the thing at byte `cursor` of `text` is defined, if in a file (not in Typst's own library).
+    /// The labelled elements and the figures, in the order of the document.
+    pub fn landmarks(&self) -> Vec<Landmark> {
+        const LONGEST: usize = 120;
+        let found = catch_unwind(AssertUnwindSafe(|| {
+            let introspector = self.paged().introspector();
+            let mut elems = introspector.query_labelled().to_vec();
+            for figure in introspector.query(&Selector::Elem(FigureElem::ELEM, None)) {
+                if figure.label().is_none() {
+                    elems.push(figure);
+                }
+            }
+            let mut out = Vec::new();
+            for elem in elems {
+                let Some(location) = elem.location() else { continue };
+                let Some(at) = introspector.position(location) else { continue };
+                let figure = elem.to_packed::<FigureElem>();
+                // (as typst_ide's analyze_labels: the caption's body, else the element's body, else all of it)
+                let caption = figure.as_ref().and_then(|f| match f.caption.as_option() {
+                    Some(Some(caption)) => Some(caption.clone().pack()),
+                    _ => None,
+                });
+                let shown = caption.as_ref().unwrap_or(&elem);
+                let body = match shown.get_by_name("body") {
+                    Ok(Value::Content(content)) => Some(content),
+                    _ => None,
+                };
+                let mut title: String = body.as_ref().unwrap_or(shown).plain_text().trim().to_string();
+                if title.chars().count() > LONGEST {
+                    title = title.chars().take(LONGEST).collect::<String>() + "…";
+                }
+                out.push(Landmark {
+                    figure: figure.is_some(),
+                    label: elem.label().map(|l| l.resolve().to_string()).unwrap_or_default(),
+                    title,
+                    page: at.page.get() - 1,
+                    x: at.point.x.to_pt(),
+                    y: at.point.y.to_pt(),
+                    file: elem.span().id().and_then(|id| self.world().name_of(id)),
+                    start: self.world().range(elem.span()).map_or(0, |r| r.start),
+                });
+            }
+            out.sort_by(|a, b| (a.page, a.y).partial_cmp(&(b.page, b.y)).unwrap_or(std::cmp::Ordering::Equal));
+            out
+        }));
+        found.unwrap_or_default()
+    }
+
     pub fn definition(&self, file: Option<&str>, text: &str, cursor: usize) -> Option<Defined> {
         let now = self.now(file, text)?;
         let cursor = cursor.min(text.len());

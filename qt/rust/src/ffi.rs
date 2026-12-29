@@ -540,6 +540,38 @@ pub unsafe extern "C" fn xqt_typst_describe(
 /// # Safety
 /// See `xqt_rust.h`.
 #[no_mangle]
+pub unsafe extern "C" fn xqt_typst_landmarks(document: *const Document, limit_ms: u32) -> *mut c_char {
+    if document.is_null() {
+        return ptr::null_mut();
+    }
+    safe(ptr::null_mut(), || {
+        let document = shared(document);
+        let Some(found) = document.ask(Duration::from_millis(limit_ms.into()), |d| d.landmarks()) else {
+            return ptr::null_mut();
+        };
+        let lines: Vec<String> = found
+            .iter()
+            .map(|l| {
+                format!(
+                    "{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}\u{1f}{}",
+                    u8::from(l.figure),
+                    field(&l.label),
+                    field(&l.title),
+                    l.page,
+                    l.x,
+                    l.y,
+                    field(l.file.as_deref().unwrap_or("")),
+                    l.start
+                )
+            })
+            .collect();
+        c_string(&lines.join("\u{1e}")).into_raw()
+    })
+}
+
+/// # Safety
+/// See `xqt_rust.h`.
+#[no_mangle]
 pub unsafe extern "C" fn xqt_typst_definition(
     document: *const Document,
     file: *const c_char,

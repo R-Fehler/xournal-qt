@@ -883,6 +883,25 @@ fn the_keys_of_a_bibliography_and_labels_are_suggested_in_an_included_file_too()
 }
 
 #[test]
+fn labels_and_figures_of_all_files_with_their_places() {
+    let folder = Folder::new();
+    folder.write("ch.typ", "#pagebreak()\nWords.\n#figure(rect(), caption: [A sleepy cat]) <fig:cat>\n");
+    let text = "= Intro <sec:intro>\n$ x = 1 $ <eq:one>\n#figure(table[a])\n#include \"ch.typ\"\n";
+    let document = made(&folder.0, text);
+    let found = document.landmarks();
+    let cat = found.iter().find(|l| l.label == "fig:cat").expect("the figure of the other file");
+    assert!(cat.figure && cat.title == "A sleepy cat" && cat.page == 1, "{cat:?}");
+    assert_eq!(cat.file.as_deref(), Some("ch.typ"));
+    assert!("#pagebreak()\nWords.\n#figure(rect(), caption: [A sleepy cat]) <fig:cat>\n"[cat.start..].starts_with("#figure") || "#pagebreak()\nWords.\n#figure(rect(), caption: [A sleepy cat]) <fig:cat>\n"[cat.start..].starts_with("figure"), "where it is written: {}", cat.start);
+    assert!(cat.y > 0.0, "{cat:?}");
+    let intro = found.iter().find(|l| l.label == "sec:intro").expect("a labelled heading");
+    assert!(!intro.figure && intro.title == "Intro" && intro.file.is_none(), "{intro:?}");
+    assert!(found.iter().any(|l| l.label == "eq:one"), "{found:?}");
+    assert!(found.iter().any(|l| l.figure && l.label.is_empty()), "a figure without a label: {found:?}");
+    assert!(found.windows(2).all(|w| (w[0].page, w[0].y) <= (w[1].page, w[1].y)), "in the order of the pages");
+}
+
+#[test]
 fn a_definition_is_found_in_another_file() {
     let folder = Folder::new();
     let library = "#let greet(name) = [Hello #name]\n";

@@ -37,9 +37,13 @@ the page shown is chosen at first; each row says its page.
 - **Markdown written as its source** (beside its pages): the headings of the text, the cursor goes to the line.
 - **Any other document**: its table of contents, as in the contents sidebar (the PDF's outline, else the chapters
   written in it, [DocumentChapters](../../src/shell/DocumentChapters.h)).
-- Headings only, no labels or figures (2026-12-29).
+- **While searching, Typst's labels and figures** come after the headings that match: a figure by its caption, an
+  element with a label by its text or its label (`@fig:cat`), of all files. A pick goes to its page, and the cursor to
+  where it is written in its file (exactly, also for a figure with no text at its top). Not in Review (the frozen pages'
+  places are older), and not for Markdown yet.
 
-`HeadingsBox.qml`, `OutlineModel::headings`, `AppController::goToHeading`. Tests:
+`HeadingsBox.qml`, `OutlineModel::headings`, `AppController::goToHeading`; labels and figures: the library's
+`xqt_typst_landmarks` (Typst's introspection, as typst-ide's `analyze_labels`), `TypstDocument::landmarks` / `goToLandmark`. Tests:
 `DocumentLinksTest.goToAHeadingOfADocumentGoesToItsPage`, `TextPanelTest.theOutlineGoesToAHeading`,
 `TypstRealUiTest.goToAHeadingListsTheHeadingsOfAllFilesAndOpensTheOneItIsIn`.
 

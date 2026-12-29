@@ -154,6 +154,25 @@ public:
         return d;
     }
 
+    std::vector<Landmark> landmarks(int limitMs) const override {
+        std::vector<Landmark> out;
+        char* found = f.landmarks ? f.landmarks(document, limit(limitMs)) : nullptr;
+        if (!found) {
+            return out;
+        }
+        const QString all = QString::fromUtf8(found);
+        f.stringFree(found);
+        for (const QString& record: all.split(QChar(0x1e), Qt::SkipEmptyParts)) {
+            const QStringList fields = record.split(QChar(0x1f));
+            if (fields.size() != 8) {
+                continue;
+            }
+            out.push_back({fields[0] == QLatin1String("1"), fields[1], fields[2], fields[3].toInt(),
+                           QPointF(fields[4].toDouble(), fields[5].toDouble()), fields[6], fields[7].toLongLong()});
+        }
+        return out;
+    }
+
     std::optional<SourcePlace> sourceAt(int page, QPointF at) const override {
         xqt_typst_place found{};
         if (page < 0 || !f.placeAt(document, static_cast<uint32_t>(page), at.x(), at.y(), &found)) {

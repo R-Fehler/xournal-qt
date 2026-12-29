@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-#define XQT_RUST_ABI_VERSION 4
+#define XQT_RUST_ABI_VERSION 5
 
 uint32_t xqt_rust_abi_version(void);
 
@@ -140,6 +140,11 @@ char* xqt_typst_describe(const xqt_typst_document* document, const char* file, s
 /* Where the thing at byte `cursor` is defined; 0: not in a file (Typst's own, or nothing). *file: from the document's
  * folder (free it with xqt_rust_string_free), NULL: the document itself; *start and *end bytes there (0, 0: the whole
  * file, as of an #include). */
+/* The labelled elements and the figures of the document, in its order: records (0x1e between them) of eight fields (0x1f
+ * between them): 1 a figure / 0 not, its label ("" none), what it says (a figure's caption), its page (0-based), x and y
+ * (points from the page's top left), its file from the document's folder ("" the document itself), and the byte in that
+ * file where it is written. NULL: none, or not within `limit_ms`. Free it with xqt_rust_string_free. */
+char* xqt_typst_landmarks(const xqt_typst_document* document, uint32_t limit_ms);
 int32_t xqt_typst_definition(const xqt_typst_document* document, const char* file, size_t file_size,
                              const char* source, size_t source_size, uint64_t cursor, uint32_t limit_ms,
                              char** out_file, uint64_t* start, uint64_t* end);

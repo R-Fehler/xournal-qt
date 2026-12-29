@@ -896,7 +896,8 @@ TEST_F(TypstRealUiTest, theFrozenPagesAndThePagesNowShowTheSameTextOfAChapter) {
 TEST_F(TypstRealUiTest, goToAHeadingListsTheHeadingsOfAllFilesAndOpensTheOneItIsIn) {
     const fs::path folder = file.parent_path() / "book";
     writeFile(folder / "main.typ", "#set page(height: 10cm)\n= Start\nTitle page\n#pagebreak()\n#include \"content/one.typ\"\n");
-    const std::string chapter = "= One\nWords.\n#pagebreak()\n#pagebreak()\n== Deep down\nMore words.\n";
+    const std::string chapter = "= One\nWords.\n#pagebreak()\n#pagebreak()\n== Deep down\nMore words.\n"
+                                "#figure(rect(), caption: [A sleepy cat]) <fig:cat>\n";
     writeFile(folder / "content" / "one.typ", chapter);
     file = folder / "main.typ";
     ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
@@ -934,6 +935,24 @@ TEST_F(TypstRealUiTest, goToAHeadingListsTheHeadingsOfAllFilesAndOpensTheOneItIs
     EXPECT_EQ(controller->pageNumber(), 4) << "its page";
     controller->navigateBack();
     EXPECT_TRUE(until([&] { return document()->session()->documentFile().filename() == "main.typ"; }));
+
+    // Searching: labels and figures too, after the headings; not before typing
+    area()->forceActiveFocus();
+    key(Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+    ASSERT_TRUE(until([&] { return findItem("headingsField", true) && findItem("headingsField")->hasActiveFocus(); }));
+    EXPECT_EQ(list->property("count").toInt(), 3) << "headings only, before typing";
+    type("o");
+    EXPECT_EQ(list->property("count").toInt(), 2) << "One and Deep down match, the figure does not";
+    key(Qt::Key_Backspace);
+    type("cat");
+    ASSERT_EQ(list->property("count").toInt(), 1) << "the figure, by its caption and its label";
+    key(Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return document()->session()->documentFile().filename() == "one.typ"; }));
+    const int figure = static_cast<int>(QString::fromStdString(chapter).indexOf("#figure"));
+    EXPECT_TRUE(until([&] {
+        const int at = document()->cursorPosition();
+        return at >= figure && at <= static_cast<int>(chapter.size());
+    })) << "the cursor at the figure: " << document()->cursorPosition() << ", it is at " << figure;
 }
 
 TEST_F(TypstRealUiTest, theReportIsShownAndItsPlacesAreFoundBothWays) {

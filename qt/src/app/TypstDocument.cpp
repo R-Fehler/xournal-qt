@@ -614,6 +614,37 @@ QVariantList TypstDocument::diagnostics() const {
     return list;
 }
 
+QVariantList TypstDocument::landmarks() const {
+    QVariantList list;
+    if (!document || isFrozen()) {
+        return list;
+    }
+    for (const typst::Landmark& l: document->landmarks(400)) {  // (while the list opens)
+        list.append(QVariantMap{{"label", l.label},
+                                {"title", l.title},
+                                {"figure", l.figure},
+                                {"page", l.page},
+                                {"top", l.at.y()},
+                                {"left", l.at.x()},
+                                {"file", l.file},
+                                {"startByte", l.startByte}});
+    }
+    return list;
+}
+
+void TypstDocument::goToLandmark(const QString& file, qint64 startByte) {
+    if (file == currentName()) {
+        jumpTo(static_cast<int>(QString::fromUtf8(text.toUtf8().left(startByte)).size()));
+        return;
+    }
+    const QString name = file.isEmpty() ? QString::fromStdString(compiledFile().filename().string()) : file;
+    int line = 1;
+    if (textOfFile) {
+        line += static_cast<int>(textOfFile((folder() / name.toStdString()).lexically_normal()).toUtf8().left(startByte).count('\n'));
+    }
+    Q_EMIT placeInOtherFile(name, line, true);
+}
+
 bool TypstDocument::goToDiagnostic(int index) {
     if (index < 0 || index >= static_cast<int>(found.size())) {
         return false;

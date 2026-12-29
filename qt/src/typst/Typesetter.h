@@ -105,6 +105,17 @@ struct Definition {
 };
 
 
+/// A labelled element or a figure of a document (Typeset::landmarks)
+struct Landmark {
+    bool figure = false;
+    QString label;  ///< without <>; "" none
+    QString title;  ///< a figure's caption, else its text
+    int page = 0;   ///< 0-based
+    QPointF at;     ///< points from the page's top left
+    QString file;   ///< from the document's folder ("" the document itself)
+    qint64 startByte = 0;  ///< where it is written in that file
+};
+
 /// A document that was made: its places, and its PDF for others. Any thread, one call at a time.
 class Typeset {
 public:
@@ -136,6 +147,11 @@ public:
     virtual std::optional<Definition> definition(const QString& text, qsizetype position, int limitMs) const {
         (void)text, (void)position, (void)limitMs;
         return std::nullopt;
+    }
+    /// Its labelled elements and figures, in its order (Go to a heading, when searching)
+    virtual std::vector<Landmark> landmarks(int limitMs) const {
+        (void)limitMs;
+        return {};
     }
 };
 

@@ -31,8 +31,8 @@ boxes written on the page are not source: [markdown-boxes.md](markdown-boxes.md)
 - **Home** goes to the line's text, again to the line's begin. **Ctrl+G** (or a tap on the line's number below the text) goes to a
   line: `12`, `12:5` with the column, `-1` the last one.
 - **Ctrl+Shift+O** (or "Headings" below the text) opens the window's list of headings ([navigation.md](navigation.md),
-  "Go to a heading"): of a Markdown text its headings, of a Typst document those of all its files. Labels are not listed
-  (2026-12-29: headings only).
+  "Go to a heading"): of a Markdown text its headings, of a Typst document those of all its files, and while searching
+  its labels and figures.
 - Wrapped lines begin at the left, also those of a list: Qt's text field could move them in only by changes that would
   stand in the undo history.
 

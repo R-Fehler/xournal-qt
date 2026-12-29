@@ -3,6 +3,7 @@
 //  - Typst: the headings of all its files, as typeset (the outline of its pages); the source's cursor follows.
 //  - Markdown written as its source: the headings of the text (exact places in it).
 //  - Any other document: its table of contents (the PDF's outline, else the chapters written in it).
+// While searching, a Typst document's labels and figures come after the headings that match.
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -13,13 +14,18 @@ Popup {
     /// What it lies over (the canvas)
     property Item over: null
     property var all: []
+    /// Typst: its labelled elements and figures (shown only when searching, after the headings)
+    property var more: []
+    property var landmarksOf: null
     /// The source the headings are of (kind "text"), else null (kind "page")
     property var source: null
     property Item returnTo: null
     readonly property var shown: {
         const words = field.text.toLowerCase().split(/\s+/).filter(w => w !== "")
         if (words.length === 0) return all
-        return all.filter(h => words.every(w => h.title.toLowerCase().indexOf(w) >= 0))
+        const has = (text, w) => text.toLowerCase().indexOf(w) >= 0
+        return all.filter(h => words.every(w => has(h.title, w)))
+                  .concat(more.filter(h => words.every(w => has(h.title, w) || has(h.label, w))))
     }
     parent: Overlay.overlay
     // (in the window's middle, below its bars: where `over` begins when it opens)
@@ -40,12 +46,19 @@ Popup {
         const current = asking || app.typst.current || app.sources.current
         const language = current ? current.language : ""
         source = null
+        more = []
         let list = []
         if (language === "markdown") {
             source = current
             list = textHeadings(current)
         } else {
             list = app.outline.headings().map(h => ({ title: h.title, level: h.level + 1, page: h.page, top: h.top, left: h.left, kind: "page" }))
+            if (language === "typst") {
+                more = current.landmarks().map(l => ({ title: l.title || l.label, label: l.label, figure: l.figure, level: 1,
+                                                       page: l.page, top: l.top, left: l.left, kind: "page", extra: true,
+                                                       file: l.file, startByte: l.startByte }))
+                landmarksOf = current
+            }
             if (list.length === 0 && language === "typst") {
                 source = current  // (not typeset yet: the headings of the text)
                 list = textHeadings(current)
@@ -69,8 +82,15 @@ Popup {
         const from = source
         returnTo = h.kind === "text" ? returnTo : null  // (a page: the pages keep the focus)
         close()
-        if (h.kind === "text") from.jumpTo(h.position)  // (Back comes back)
-        else app.goToHeading(h.page, h.top, h.left)
+        if (h.kind === "text") {
+            from.jumpTo(h.position)  // (Back comes back)
+        } else if (h.extra) {
+            // (the pages to it, the cursor to where it is written: exact, also for a figure with no text at its top)
+            app.jumpToPlace(h.page, Qt.rect(Math.max(0, h.left), h.top, 10, 10))
+            landmarksOf.goToLandmark(h.file, h.startByte)
+        } else {
+            app.goToHeading(h.page, h.top, h.left)
+        }
     }
     onOpened: field.forceActiveFocus()
     onClosed: if (returnTo) returnTo.forceActiveFocus()
@@ -115,13 +135,33 @@ Popup {
                 onClicked: box.goTo(index)
                 contentItem: Item {
                     Label {
-                        anchors { left: parent.left; right: pageLabel.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
-                        leftPadding: (modelData.level - 1) * 14
+                        id: kindLabel
+                        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+                        visible: modelData.extra === true
+                        width: visible ? implicitWidth + 8 : 0
+                        text: modelData.figure ? qsTr("Figure") : qsTr("Label")
+                        color: "#6b6f75"
+                        font.pixelSize: 11
+                    }
+                    Label {
+                        id: labelName
+                        anchors { right: pageLabel.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        visible: modelData.extra === true && modelData.label !== ""
+                        width: visible ? Math.min(implicitWidth, parent.width / 3) : 0
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: modelData.label ? "@" + modelData.label : ""
+                        color: "#d01884"
+                        font.pixelSize: 12
+                    }
+                    Label {
+                        anchors { left: kindLabel.right; right: labelName.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        leftPadding: modelData.extra ? 0 : (modelData.level - 1) * 14
                         elide: Text.ElideRight
                         textFormat: Text.PlainText
                         text: modelData.title
                         color: "#202124"
-                        font.weight: modelData.level === 1 ? Font.DemiBold : Font.Normal
+                        font.weight: modelData.level === 1 && !modelData.extra ? Font.DemiBold : Font.Normal
                     }
                     Label {
                         id: pageLabel

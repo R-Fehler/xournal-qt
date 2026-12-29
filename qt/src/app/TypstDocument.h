@@ -157,6 +157,12 @@ public:
     /// The cursor goes to what stands at a point of a page (cursorRequested), or the window is told that it comes from
     /// another file (placeInOtherFile). False: nothing there.
     Q_INVOKABLE bool goToSource(int page, const QPointF& at);
+    /// The labelled elements and figures of the pages now, of all files (Go to a heading, when searching): label,
+    /// title, figure, page, top, left. None while the pages are frozen (Review: their places are older).
+    Q_INVOKABLE QVariantList landmarks() const;
+    /// The cursor where a landmark is written (`file` and `startByte` of landmarks()): in this file a jump, in another
+    /// that file opened at its line.
+    Q_INVOKABLE void goToLandmark(const QString& file, qint64 startByte);
     /// The cursor goes to error or warning `index` (one in another file: that file is opened there).
     Q_INVOKABLE bool goToDiagnostic(int index);
     /// The cursor goes to the start of a line (from 1).

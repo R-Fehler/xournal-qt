@@ -28,6 +28,7 @@ struct Functions {
     decltype(&::xqt_typst_suggest) suggest = nullptr;
     decltype(&::xqt_typst_describe) describe = nullptr;
     decltype(&::xqt_typst_definition) definition = nullptr;
+    decltype(&::xqt_typst_landmarks) landmarks = nullptr;
     decltype(&::xqt_typst_install_package) installPackage = nullptr;
     decltype(&::xqt_typst_package_cache) packageCache = nullptr;
 };
