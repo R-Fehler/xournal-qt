@@ -246,6 +246,30 @@ screen; 250 ms of it are the pause:
 | Memory of the whole app | 0.43 GB | 0.96 to 1.13 GB (the same PDF opened as a PDF: 1.2 GB) |
 | ... of it held by the compiler | 30 MB | 0.1 to 0.2 GB |
 
+## Later: pages drawn by Typst
+Not built; the plan for pages that follow each key (2026-12-29).
+
+**Why.** On a 151-page thesis (8 cores), a key costs 25 ms of layout in a late chapter and 260 ms in the abstract
+(Typst redoes only what the change touched), but always 140 ms more for writing the PDF of all pages (that part is not
+incremental) and 30 ms for the index, and then the app reads a 5 MB PDF. A shorter pause alone does not change that.
+
+**The plan: one rule, no switch-over.** In a Typst tab the pictures of the pages always come from Typst's own drawing
+(`typst-render`, of the same release as the compiler) of the pages it has just laid out, at the zoom shown; the PDF is
+still written, but only for what needs one: selecting text, search, links, export, review copies and notes. The seam
+is where a page's picture is made: pages whose hash did not change keep their picture as now, a changed one is drawn
+from the layout. Sync already works from the layout. A review copy is a real PDF and stays drawn from it.
+
+**Not this way:** drawn by Typst while typing and by the PDF after a pause. Every page would have two pictures that may
+differ (smoothing, hinting), the text would flicker when the PDF comes, and every feature would have to know which one
+is shown.
+
+**What stays a risk:**
+- Selection and search work on the PDF before for the ~150 ms until the new one is there.
+- Pictures, gradients or unusual fonts may look slightly different from a PDF viewer.
+
+**First, a cheap test** that changes nothing in the app: draw some pages of a large document both ways, compare them
+pixel by pixel, and time a key with the new drawing.
+
 ## Limits of this version
 - Linux only, and the packages do not bring the library.
 - No finding of all uses, renaming or formatting ("Writing help"). On a phone and a tablet, no description of a thing (it

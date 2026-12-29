@@ -517,7 +517,9 @@ the core part done")
     "Decisions for the author"); then Windows, macOS, Android;
   - `@preview` packages (from the internet, or a folder of them); completion and help while typing;
   - the first page as a card's cover in the library; notes on the pages; "Save as";
-  - a tab undocked into another window keeps its undo history.
+  - a tab undocked into another window keeps its undo history;
+  - a live preview drawn by Typst itself, for pages that follow each key (the PDF only for selection, search, links,
+    export and review); the plan, its risks and the measurements are in typst.md, "Later: pages drawn by Typst".
 - [ ] More from Rust, now that it is in the build: the author's shortlist (`.bib` with a references table, Loro, iroh,
   Harper, ocrs) in [rust-features.md](qt/research/typst/rust-features.md).
 
