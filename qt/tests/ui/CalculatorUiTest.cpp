@@ -192,6 +192,8 @@ TEST_F(CalculatorUiTest, itIsSizedAndHasFewerKeysWhenSmall) {
     };
     EXPECT_EQ(stage(), "full");
     const double width = panel->property("width").toDouble();
+    const double first = panel->property("height").toDouble();
+    EXPECT_FALSE(findInScene("calculatorFirstSize", true)) << "nothing to go back to";
     const double right = panel->property("x").toDouble() + width;
     drag("calculatorSizeDownLeft", {-120, 0});
     EXPECT_NEAR(panel->property("width").toDouble(), width + 120, 4);
@@ -239,8 +241,30 @@ TEST_F(CalculatorUiTest, itIsSizedAndHasFewerKeysWhenSmall) {
     EXPECT_EQ(stage(), "full");
     EXPECT_NEAR(panel->property("width").toDouble(), width + 60, 5) << "each stage has its size";
     nextFrame();
+    // Back to the first size, each stage by itself
+    click("calculatorFirstSize");
+    nextFrame();
+    EXPECT_EQ(panel->property("width").toDouble(), width);
+    EXPECT_EQ(panel->property("height").toDouble(), first);
+    EXPECT_FALSE(findInScene("calculatorFirstSize", true));
     click("calculatorStage");
     EXPECT_EQ(stage(), "simple");
+    nextFrame();
+    const double simple = panel->property("height").toDouble();
+    drag("calculatorSizeDownLeft", {200, 10});
+    EXPECT_EQ(stage(), "simple");
+    ASSERT_NE(panel->property("height").toDouble(), simple);
+    for (const char* button: {"calculatorFirstSize", "calculatorClose"}) {
+        const QRectF b = sceneRect(findInScene(button, true));
+        const double x = panel->property("x").toDouble();
+        EXPECT_GE(b.left(), x) << button << " at the smallest width";
+        EXPECT_LE(b.right(), x + panel->property("width").toDouble()) << button;
+    }
+    shot("narrow.png");
+    click("calculatorFirstSize");
+    nextFrame();
+    EXPECT_NEAR(panel->property("height").toDouble(), simple, 80);
+    EXPECT_FALSE(findInScene("calculatorFirstSize", true));
 }
 
 TEST_F(CalculatorUiTest, itsButtonIsThereInEveryMode) {

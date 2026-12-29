@@ -51,10 +51,13 @@ Popup {
         const kept = String(win.layoutChoice("calculatorSize" + stage) || "").split(",").map(Number)
         return kept.length === 2 && kept[0] > 0 && kept[1] > 0 ? Qt.size(kept[0], kept[1]) : firstSize(stage)
     }
+    /// This stage was sized by hand: back to its first size
+    readonly property bool sized: !sheet && String(win.layoutChoice("calculatorSize" + stage) || "") !== ""
+    function firstSizeAgain() { win.chooseLayout("calculatorSize" + stage, "") }
     function setStage(s) { win.chooseLayout("calculator", s === "full" ? "" : s); list = "" }
     /// An edge dragged by (dx, dy) from `from`: right or left, and down. Small enough, it has fewer keys
     function dragSize(from, dx, dy) {
-        const w = Math.max(260, Math.min(win.width - 24, from.width + dx))
+        const w = Math.max(280, Math.min(win.width - 24, from.width + dx))
         const h = Math.max(150, Math.min(win.height - 24, from.height + dy))
         liveStage = h < 250 ? "mini" : h < 480 || w < 300 ? "simple" : "full"
         liveSize = Qt.size(Math.round(w), Math.round(h))
@@ -140,7 +143,7 @@ Popup {
             spacing: 6
             RowLayout {
                 Layout.fillWidth: true
-                spacing: panel.width < 320 ? 2 : 6
+                spacing: panel.width < 340 ? 0 : 6
                 Label {
                     objectName: "calculatorTitle"
                     text: !panel.pastShown ? qsTr("Calculator") : panel.chosen.length === 0 ? qsTr("History") : qsTr("%n selected", "", panel.chosen.length)
@@ -168,6 +171,14 @@ Popup {
                     onClicked: panel.calc.forget(panel.chosen)
                 }
                 // (copy, the history and close keep their places when the history opens)
+                IconButton {
+                    objectName: "calculatorFirstSize"
+                    visible: panel.sized && !panel.pastShown
+                    implicitWidth: 40; implicitHeight: 40
+                    iconName: "xqt-size-reset"
+                    tip: qsTr("Back to the original size")
+                    onClicked: { panel.firstSizeAgain(); keysHere.forceActiveFocus() }
+                }
                 IconButton {
                     objectName: "calculatorStage"
                     visible: !panel.pastShown
