@@ -3,6 +3,7 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <fstream>
 #include <memory>
 
 #include <QCoreApplication>
@@ -17,6 +18,7 @@
 #include "model/Point.h"
 #include "model/Stroke.h"
 #include "model/XojPage.h"
+#include "pdf/base/XojCairoPdfExport.h"
 #include "session/AppContext.h"
 #include "session/DocumentSession.h"
 #include "undo/InsertUndoAction.h"
@@ -162,6 +164,25 @@ TEST_F(DocumentSessionTest, loadErrorsAreReported) {
     auto missing = DocumentSession::loadFile(tmpPath("does-not-exist.xopp"));
     EXPECT_FALSE(missing.document);
     EXPECT_FALSE(missing.error.empty());
+}
+
+// A damaged PDF: its second page is no object of its own, so poppler counts it and has no page for it. (A library reads
+// every PDF of its folders: one of these ended the app.)
+TEST_F(DocumentSessionTest, aPdfWithAPageThatCannotBeReadIsOpenedAndExported) {
+    const fs::path pdf = tmpPath("damaged.pdf");
+    std::ofstream(pdf) << "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
+                          "2 0 obj\n<< /Type /Pages /Count 2 /Kids [ 3 0 R "
+                          "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] >> ] >>\nendobj\n"
+                          "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] >>\nendobj\n"
+                          "trailer\n<< /Root 1 0 R /Size 4 >>\n%%EOF\n";
+    auto loaded = DocumentSession::loadFile(pdf);
+    ASSERT_TRUE(loaded.document) << loaded.error;
+    ASSERT_EQ(loaded.document->getPdfPage(1), nullptr) << "the page this is about";
+    ASSERT_EQ(loaded.document->getPageCount(), 2u);
+    EXPECT_EQ(loaded.document->getPage(0)->getWidth(), 300);
+    EXPECT_EQ(loaded.document->getPage(1)->getWidth(), 300) << "as large as the one before";
+    XojCairoPdfExport exporter(loaded.document.get(), nullptr);
+    EXPECT_TRUE(exporter.createPdf(tmpPath("out.pdf"), false)) << exporter.getLastError();
 }
 
 TEST_F(DocumentSessionTest, saveSuggestionForAnnotatedPdfIsNextToThePdf) {
