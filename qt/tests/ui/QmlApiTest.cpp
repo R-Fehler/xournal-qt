@@ -25,6 +25,8 @@
 #include <QMetaProperty>
 #include <gtest/gtest.h>
 
+#include "app/SourceDocument.h"
+#include "app/TypstDocument.h"
 #include "shell/CanvasActions.h"
 
 #include "AppController.h"
@@ -331,6 +333,11 @@ TEST(QmlApiTest, everyNameTheQmlUsesOnAppExists) {
                 continue;
             }
             const QMetaObject* subSub = u.third.empty() ? nullptr : objectBehind(live, u.second);
+            if (subSub == &QObject::staticMetaObject) {
+                // (declared as a QObject, and there is none without an open file)
+                subSub = u.first == "typst" && u.second == "current" ? &xqt::TypstDocument::staticMetaObject :
+                         u.first == "sources" && u.second == "current" ? &xqt::SourceDocument::staticMetaObject : subSub;
+            }
             if (subSub && !has(subSub, u.third)) {
                 missing.insert("app." + u.first + "." + u.second + "." + u.third + " (" + where(u) + ", on " +
                                subSub->className() + ")");
