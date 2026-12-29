@@ -162,6 +162,25 @@ All four waves are merged (2026-10-07). The architecture overview:
   settings (shell 10, infra B13) · module-qualified includes and one CMake file per module (infra B4, B5; shell 13) ·
   `DocumentCanvasItem` split (app-cpp O) · shared small QML components (qml B11).
 
+## One source editor (`qt/source-editor`; the author, 2026-12-29; [ADR 0010](qt/docs/decisions/0010-one-source-editor.md))
+
+One editor for Typst, Markdown source, `.txt` and code; the focus is prose and the code blocks in it. In this order:
+- [x] The editor as a part of its own (`qt/src/editor`, `SourceEditor.qml`), Typst on it; nothing changes to the eye.
+- [x] Text size (Ctrl + `+` / `-`, wheel, pinch), and Settings → Source editor.
+- [x] Changeable keys: the editor's shortcuts and a keymap to start from (Standard, JetBrains) in that page.
+- [x] Writing prose: lists, pairs around a selection, an address pasted on a selection, words counted.
+- [x] Lines moved, doubled, deleted; matching bracket; go to line; all hits marked; code blocks by their language.
+- [x] The Markdown beside a page in it.
+- [x] `.txt` and code files in it, filling the window (typing in a 2 MB file stays smooth).
+- [x] The source of a `.md` in it, beside the formatted pages.
+- [?] The typing of source on A4 pages is not used any more; its code goes (`MdRaw`'s markers, `MarkdownFile::showSource`,
+  `CanvasView::showTextSource`, the raw and plain ways in `MarkdownEditor`) **once the author has tried touch on Android**:
+  source-editor.md, "On the device".
+- [x] An outline (Ctrl+Shift+O): headings, Typst's labels.
+- [?] **Vim motions** in it: at all (those who use Vim may well stay in it, with the compiler in a terminal), and how
+  much: motions and operators, or also text objects, `.`, registers, macros, `:`? Prepared is only the place for a layer
+  that sees the keys first.
+
 ## JavaScript plugins (`qt/js-plugins`)
 
 The author's decisions of 2026-10-09: [ADR 0008](qt/docs/decisions/0008-js-plugins.md); the research:

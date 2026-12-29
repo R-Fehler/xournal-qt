@@ -14,7 +14,7 @@ AdaptiveDialog {
     signal changeRequested()
 
     readonly property var groups: {
-        const list = app.shortcuts.sheet()
+        const list = app.shortcuts.sheet().concat(app.editor.keys.sheet())
         const byGroup = []
         for (const entry of list) {
             let group = byGroup.find(g => g.name === entry.group)

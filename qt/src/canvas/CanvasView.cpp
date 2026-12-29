@@ -1367,6 +1367,15 @@ bool CanvasView::toggleMarkdownCheckBox(CanvasPage& page, double x, double y) {
     if (!hit) {
         return false;
     }
+    if (session.keepsSource()) {
+        // (the text is written beside the pages: a step of its editor)
+        const auto idx = indexOf(&page);
+        const auto at = idx ? MarkdownFile::offsetOf(session, *idx, *mark) : std::nullopt;
+        if (at) {
+            session.setSourceText(md::toggledTask(session.currentText(), *at));
+        }
+        return at.has_value();
+    }
     // The box again with the task switched (the same length: pages and other boxes stay as they are)
     auto switched = hit->cloneText();
     switched->setText(md::toggledTask(hit->getText(), *mark));
@@ -1447,7 +1456,7 @@ bool CanvasView::tapAt(QPointF viewPos) {
     }
     // The pages of a Typst file: the window goes to what made this place. The tap is not taken by it: with a second
     // one it is a double tap, as on any page.
-    if ((session.isTypst() || sourceLinked) && !isReadingOnly()) {
+    if ((session.keepsSource() || sourceLinked) && !isReadingOnly()) {
         if (const auto idx = layout.pageAt(viewController.viewToContent(viewPos), viewController.zoom())) {
             const QRectF r = pageViewRect(*idx);
             Q_EMIT typesetTapped(static_cast<int>(*idx), (viewPos - r.topLeft()) / viewController.zoom());
@@ -2498,7 +2507,81 @@ void CanvasView::showTextAt(size_t offset, double below) {
     }
 }
 
-bool CanvasView::readsTextFile() const { return session.isTextOnPages() && isReadingOnly(); }
+bool CanvasView::readsTextFile() const {
+    return session.isEditableText() && !session.isTypst() && (isReadingOnly() || session.keepsSource());
+}
+
+void CanvasView::keepTextInView(size_t offset) {
+    std::optional<std::pair<size_t, QRectF>> place;
+    {
+        Document& doc = *session.getDocument();
+        std::shared_lock lock(doc);
+        std::vector<md::Part> parts;
+        TextDocument::flowText(doc, 0, nullptr, &parts);
+        for (size_t i = 0; i < parts.size() && !place; ++i) {
+            const Text* box = TextDocument::pageBoxOf(doc.getPage(i));
+            if (!box || (parts[i].end <= offset && i + 1 < parts.size())) {
+                continue;
+            }
+            const size_t from = std::max(offset, parts[i].begin) - parts[i].begin + parts[i].prefix;
+            const auto drawn = md::sourceRects(*box, from, box->getText().size());
+            const auto before = drawn.empty() ? md::sourceRects(*box, 0, from) : drawn;  // (at the end of the text)
+            if (!before.empty()) {
+                const auto& r = drawn.empty() ? before.back() : before.front();
+                place.emplace(i, QRectF(r.x, r.y, r.width, r.height));
+            }
+        }
+    }
+    if (place && !showsPlace(place->first, place->second)) {
+        const PageRef page = session.getDocument()->getPage(place->first);
+        const double third = viewController.viewSize().height() / viewController.zoom() / 3;
+        restorePlace({page, {currentPlace().offset.x(), place->second.y() - third}});
+    }
+}
+
+std::optional<size_t> CanvasView::textOffsetAt(size_t page, QPointF at) const {
+    Document& doc = *session.getDocument();
+    std::shared_lock lock(doc);
+    std::vector<md::Part> parts;
+    TextDocument::flowText(doc, 0, nullptr, &parts);
+    const Text* box = page < parts.size() ? TextDocument::pageBoxOf(doc.getPage(page)) : nullptr;
+    if (!box) {
+        return std::nullopt;
+    }
+    const auto& origin = box->getTransformation().shift;
+    const double x = at.x() - origin.x, y = at.y() - origin.y;
+    // The text drawn nearest to the point, its line first (as MarkdownEditor::hit)
+    const md::Layout& drawn = md::shownLayout(*box);
+    const md::Item* best = nullptr;
+    double nearest = 0;
+    for (const md::Item& it: drawn.items) {
+        if (it.kind != md::Item::Kind::Text || it.sources.empty()) {
+            continue;
+        }
+        const double dy = std::max({0.0, it.y - y, y - it.y - it.height});
+        const double dx = std::max({0.0, it.x - x, x - it.x - it.width});
+        if (const double d = dy * 1000 + dx; !best || d < nearest) {
+            best = &it;
+            nearest = d;
+        }
+    }
+    const md::Part& part = parts[page];
+    if (!best) {
+        return part.begin;
+    }
+    int index = 0, trailing = 0;
+    pango_layout_xy_to_index(best->layout.get(), static_cast<int>(std::clamp(x - best->x, 0.0, best->width) * PANGO_SCALE),
+                             static_cast<int>(std::clamp(y - best->y, 0.0, best->height - 0.01) * PANGO_SCALE), &index,
+                             &trailing);
+    std::optional<size_t> found;
+    for (const md::SourceMap& m: best->sources) {
+        if (m.source != md::NO_SOURCE && m.source >= part.prefix && (!found || m.start <= index)) {
+            const auto in = static_cast<size_t>(std::clamp(index - m.start, 0, static_cast<int>(m.sourceLength)));
+            found = part.begin + (m.source - part.prefix) + in;
+        }
+    }
+    return found ? found : part.begin;
+}
 
 void CanvasView::textPress(CanvasPage& page, double x, double y) {
     if (markdownEditor && (markdownEditor->toggleCheckBox(page, x, y) || markdownEditor->tapAnywhere(page, x, y))) {

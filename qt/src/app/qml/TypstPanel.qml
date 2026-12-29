@@ -85,23 +85,9 @@ Pane {
     readonly property bool finds: true
     readonly property bool replaces: document !== null && document.editable
     function findInSource(query, backward, stay) {
-        if (!editor) return { count: 0, index: -1 }
-        const a = editor.area
-        const from = backward || stay ? a.selectionStart : a.selectionEnd
-        const options = app.replacing
-        const r = app.typst.find(a.textDocument, query, options && app.searchCaseSensitive, options && app.searchWholeWord,
-                                 options && app.searchRegex, from, backward)
-        if (r.count > 0) editor.select(r)
-        return r
+        return editor ? editor.find(query, backward, stay) : { count: 0, index: -1 }
     }
-    function replaceInSource(withText, all) {
-        if (!editor || !replaces) return {}
-        Qt.inputMethod.commit()
-        const a = editor.area
-        const r = app.replaceInSource(a.textDocument, a.selectionStart, a.selectionEnd, withText, all)
-        if (r) editor.select(r)
-        return r
-    }
+    function replaceInSource(withText, all) { return editor && replaces ? editor.replace(withText, all) : {} }
 
     // (what is beside the text in the panel takes its presses: nothing goes to the pages below)
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; hoverEnabled: true; onWheel: function(w) { w.accepted = true } }
@@ -247,50 +233,5 @@ Pane {
         }
     }
 
-    // The edge between the source and its pages: dragged, the share is remembered
-    Rectangle {
-        parent: panel
-        visible: panel.beside
-        x: panel.width - width
-        width: 1
-        height: panel.height
-        color: "#d5d8dc"
-    }
-    Item {
-        objectName: "typstDivider"
-        parent: panel.parent  // (half of it is over the pages: beside the panel, or the canvas would take its presses)
-        visible: panel.visible && panel.beside
-        x: panel.x + panel.width - width / 2
-        y: panel.y
-        width: 16
-        height: panel.height
-        z: 3
-        Rectangle {
-            anchors.centerIn: parent
-            width: 6
-            height: 44
-            radius: 3
-            color: divide.active ? Material.accentColor : "#dfe2e6"
-            border.width: 1
-            border.color: "#60000000"
-        }
-        HoverHandler { cursorShape: Qt.SplitHCursor }
-        DragHandler {
-            id: divide
-            target: null
-            yAxis.enabled: false
-            property real from: 0
-            onActiveChanged: {
-                if (active) {
-                    from = panel.width
-                    panel.liveShare = panel.share
-                } else {
-                    const s = panel.liveShare
-                    win.chooseLayout("typstSplit", Math.abs(s - 0.45) < 0.01 ? "" : s.toFixed(3))
-                    panel.liveShare = -1
-                }
-            }
-            onTranslationChanged: if (active) panel.liveShare = Math.max(0.25, Math.min(0.75, (from + translation.x) / panel.areaWidth))
-        }
-    }
+    PanelEdge { objectName: "typstDivider"; panel: panel }
 }

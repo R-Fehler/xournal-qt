@@ -10032,15 +10032,19 @@ TEST_F(HomeScreenMarkdownTest, aMarkdownFileIsWrittenAndCopiedAsItsSource) {
     wait(100);
     EXPECT_TRUE(controller->textSource());
     EXPECT_TRUE(button->property("checked").toBool());
-    EXPECT_EQ(lines().front(), first) << "the line with its mark";
+    // (in the source editor, beside the pages, which stay formatted: TextPanel.qml)
+    auto* source = findItem("textArea", true);
+    ASSERT_NE(source, nullptr);
+    EXPECT_EQ(source->property("text").toString().toStdString(), before);
+    EXPECT_EQ(lines().front(), first.substr(2));
     EXPECT_EQ(text(), before);
     EXPECT_FALSE(controller->modified());
     ASSERT_TRUE(bar->isVisible()) << "the formatting works in the source";
-    click(canvas);
+    source->forceActiveFocus();
     key(Qt::Key_Home, Qt::ControlModifier);
-    ASSERT_TRUE(controller->formatMarkdown("bulletList", ""));
+    QMetaObject::invokeMethod(bar, "formatRequested", Q_ARG(QString, "bulletList"), Q_ARG(QString, ""));
     EXPECT_EQ(text().substr(0, 4), "- " + first.substr(2, 2)) << "the list button, in place of the heading's mark";
-    EXPECT_TRUE(controller->markdownFormat().value("list").toString() == "bullet");
+    EXPECT_EQ(bar->property("format").toMap().value("list").toString(), "bullet");
     key(Qt::Key_Z, Qt::ControlModifier);
     EXPECT_EQ(text(), before);
 
@@ -10050,7 +10054,9 @@ TEST_F(HomeScreenMarkdownTest, aMarkdownFileIsWrittenAndCopiedAsItsSource) {
     wait(300);
     EXPECT_TRUE(controller->textSource());
     ASSERT_TRUE(button->isVisible());
-    canvas->forceActiveFocus();
+    source->forceActiveFocus();
+    type("x");
+    EXPECT_EQ(text(), before) << "read only";
     key(Qt::Key_A, Qt::ControlModifier);
     key(Qt::Key_C, Qt::ControlModifier);
     std::string all = before;
@@ -10500,11 +10506,9 @@ TEST_F(MainWindowTest, labelsInTheMarkdownEditorBesideThePage) {
     const QString labels = "# Method {#sec:method}\n\n![A gear](gear.png){#fig:gear}\n\n![Its shaft](shaft.png){#fig:shaft}\n\n";
     area->setProperty("text", labels);
     area->setProperty("cursorPosition", labels.size());
-    auto* list = findItem("markdownEmojiSuggestions");
-    ASSERT_NE(list, nullptr);
+    const auto offered = [&] { return findInScene("markdownSuggestions", true) != nullptr; };
     type("See @fig");
-    until([&] { return list->isVisible(); });
-    ASSERT_TRUE(list->isVisible());
+    ASSERT_TRUE(until(offered));
     wait(50);
     if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
         window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT"));
@@ -10512,7 +10516,7 @@ TEST_F(MainWindowTest, labelsInTheMarkdownEditorBesideThePage) {
     key(Qt::Key_Down);
     key(Qt::Key_Return);
     EXPECT_EQ(area->property("text").toString(), labels + "See @fig:shaft");
-    EXPECT_FALSE(list->isVisible());
+    EXPECT_FALSE(offered());
     key(Qt::Key_Return);
     EXPECT_EQ(area->property("text").toString(), labels + "See @fig:shaft\n") << "typed whole: Enter is a new line";
 }
@@ -10535,15 +10539,13 @@ TEST_F(MainWindowTest, emojiInTheMarkdownEditorBesideThePage) {
     until([&] { return panel->isVisible(); });
     ASSERT_TRUE(area->hasActiveFocus());
 
-    auto* list = findItem("markdownEmojiSuggestions");
-    ASSERT_NE(list, nullptr);
+    const auto offered = [&] { return findInScene("markdownSuggestions", true) != nullptr; };
     type("Hi :smi");
-    until([&] { return list->isVisible(); });
-    ASSERT_TRUE(list->isVisible());
+    ASSERT_TRUE(until(offered));
     key(Qt::Key_Down);
     key(Qt::Key_Return);
     EXPECT_EQ(area->property("text").toString(), "Hi " + smiley) << "no new line: Enter took the emoji";
-    EXPECT_FALSE(list->isVisible());
+    EXPECT_FALSE(offered());
 
     area->setProperty("text", "a" + flag + "b");
     area->setProperty("cursorPosition", 5);  // (after the flag: 2 UTF-16 units per regional indicator)

@@ -11,7 +11,7 @@ Everything of the fork lives under `qt/`; the rest of the tree is upstream and i
 ```sh
 cmake -S qt -B build-qt -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DXQT_FAST_DEV=ON   # once
 cmake --build build-qt -j8 --target <the test binary you need>
-ctest --test-dir build-qt -j8 -L canvas    # labels: unit session canvas markdown audio hwr quick shell ui golden
+ctest --test-dir build-qt -j8 -L canvas    # labels: unit session canvas markdown audio hwr editor typst quick shell ui golden
 ctest --test-dir build-qt -j8              # the full suite: about 1900 tests
 ```
 
@@ -74,11 +74,12 @@ it and runs `python3 qt/scripts/architecture/generate.py`; CI checks it).
 | `qt/src/session` | `xqt-session` | `DocumentSession` (one open document, undo, autosave, saving), `AppContext`, the PDF formats, search, `FileIo` |
 | `qt/src/canvas` | `xqt-canvas` | `CanvasView` (a document in a view), `CanvasPage`, `CanvasInput`, tools, editors, `CanvasMemory` |
 | `qt/src/hwr` | `xqt-hwr` | handwriting search (ONNX Runtime loaded at run time) |
+| `qt/src/editor` | `xqt-editor` | the source editor without a window: changes of a text, languages, colours, marks (ADR 0010) |
 | `qt/src/quick` | `xqt-quick` | `DocumentCanvasItem`: the canvas in the scene graph, the input filter; `AdaptiveLayout` |
 | `qt/src/shell` | `xqt-shell` | library, tabs, `CanvasActions`, image providers and their owners (`ImageMemory`, `ImageWorkers`), models for the QML lists, settings models |
 | `qt/src/app` | `xqt-shell`, `xqt-ui`, `xournal-qt` | `AppServices` (what the windows share), `AppController` (the QML API `app`), `main.cpp`, `qml/` (the whole UI: `Main.qml` and its parts) |
 | `qt/cli`, `qt/tools` | `xournal-qt-cli`, `xoj-imgdiff` | headless export (upstream's flags), developer tools |
-| `qt/tests` | one binary per label | `unit session canvas markdown audio hwr quick shell ui`, plus `golden`; shared helpers in `support/` (`xqt-test-support`), the UI fixture in `ui/UiFixture.h` |
+| `qt/tests` | one binary per label | `unit session canvas markdown audio hwr editor typst quick shell ui`, plus `golden`; shared helpers in `support/` (`xqt-test-support`), the UI fixture in `ui/UiFixture.h` |
 | `qt/3rdparty`, `qt/packaging`, `qt/scripts` | | vendored libraries; packaging; build, deploy, CI and environment scripts |
 
 ## What the moving parts assume

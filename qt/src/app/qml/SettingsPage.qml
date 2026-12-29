@@ -35,8 +35,14 @@ Popup {
     readonly property real parentWidth: parent ? parent.width - safeLeft - safeRight : 900
     x: safeLeft + (phone ? 0 : Math.round((parentWidth - width) / 2))
     y: phone ? safeTop : Math.round(Math.max(safeTop + 24, ((parent ? parent.height : 700) - height) / 2))
-    width: phone ? parentWidth : Math.min(parentWidth - 32, 920)
+    width: phone ? parentWidth : Math.min(parentWidth - 32, Math.max(920, tabsWidth + 24))
     height: Math.max(0, roomBottom - safeTop - (phone ? 0 : 48))
+    /// What all the tabs need beside each other: it depends on the font (in a narrower window they scroll)
+    readonly property real tabsWidth: {
+        let sum = 0
+        for (let i = 0; i < tabs.count; ++i) sum += tabs.itemAt(i).implicitWidth + tabs.spacing
+        return Math.ceil(sum)
+    }
     padding: 0
     // (on a phone in a section, Esc and the back key go back to the list first: below)
     closePolicy: phone && sectionShown ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -53,6 +59,7 @@ Popup {
         {key: "stabilizer", title: qsTr("Stabilizer")},
         {key: "documents", title: qsTr("Documents")},
         {key: "markdown", title: qsTr("Markdown")},
+        {key: "editor", title: qsTr("Source editor")},
         {key: "display", title: qsTr("Display")},
         {key: "search", title: qsTr("Search")},
         {key: "newPages", title: qsTr("New pages")},
@@ -212,6 +219,9 @@ Popup {
 
             // --- Markdown: what references and captions are called (qt/docs/features/md-references.md) ---
             SettingsMarkdown {}
+
+            // --- Source editor (qt/docs/features/source-editor.md) ---
+            SettingsEditor {}
 
             // --- Display: the screen's calibration, so that 100 % is the size of the paper (ScreenCalibration.h) ---
             SettingsDisplay {}

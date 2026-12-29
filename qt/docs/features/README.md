@@ -54,6 +54,7 @@ certain way is in [decisions/](../decisions/README.md); what changed in a releas
 | [md-references.md](md-references.md) | numbered headings, figures and formulas, references, footnotes |
 | [md-images.md](md-images.md) | images in Markdown |
 | [md-pdf.md](md-pdf.md) | text documents kept as PDF |
+| [source-editor.md](source-editor.md) | The one editor for texts shown as their source: text size, settings |
 | [typst.md](typst.md) | Typst files (`.typ`): the source beside its pages (Linux, needs the Rust library) |
 
 ## The window

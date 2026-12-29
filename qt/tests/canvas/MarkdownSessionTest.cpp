@@ -142,6 +142,39 @@ TEST_F(MarkdownSessionTest, theTextOfASmallPageHasSmallerMargins) {
 
 }
 
+// Edits of the same text one after the other: each step back is the text before it, on one box (the step before the last
+// used to miss its box, which the last one had put in another's place)
+TEST_F(MarkdownSessionTest, editsOneAfterTheOtherAreUndoneOneByOne) {
+    MarkdownSession edit(*session);
+    for (const char* text: {"one", "one two", "one two three"}) {
+        edit.begin(0, style);
+        edit.update(text);
+        edit.finish();
+    }
+    UndoRedoHandler* undo = session->getUndoRedoHandler();
+    const auto texts = [&] {
+        std::vector<std::string> all;
+        if (const Layer* layer = md::markdownLayer(page())) {
+            for (const Element* e: layer->getElementsView()) {
+                all.push_back(static_cast<const Text*>(e)->getText());
+            }
+        }
+        return all;
+    };
+    using Texts = std::vector<std::string>;
+    undo->undo();
+    EXPECT_EQ(texts(), Texts{"one two"});
+    undo->undo();
+    EXPECT_EQ(texts(), Texts{"one"});
+    undo->undo();
+    EXPECT_EQ(texts(), Texts{});
+    undo->redo();
+    undo->redo();
+    EXPECT_EQ(texts(), Texts{"one two"});
+    undo->redo();
+    EXPECT_EQ(texts(), Texts{"one two three"});
+}
+
 TEST_F(MarkdownSessionTest, nothingWrittenLeavesNoLayer) {
     const auto layers = page()->getLayerCount();
     MarkdownSession edit(*session);

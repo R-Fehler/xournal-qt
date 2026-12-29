@@ -22,7 +22,7 @@
 #include "session/DocumentSearch.h"
 #include "session/DocumentSession.h"
 #include "session/TextReplace.h"
-#include "typst/SourceEdit.h"
+#include "editor/SourceEdit.h"
 
 using namespace xqt;
 
@@ -321,7 +321,7 @@ QVariantMap AppController::replaceInSource(QQuickTextDocument* document, int fro
     }
     const QString query = s->search().query();
     const replace::Options options = searchOptions();
-    const QString plain = typst::edit::textOf(*d);  // (with its no-break spaces)
+    const QString plain = source::textOf(*d);  // (with its no-break spaces)
     const std::string text = plain.toStdString();
     const auto matches = replace::find(text, query, with, options);
     if (matches.empty()) {

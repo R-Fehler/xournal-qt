@@ -32,7 +32,7 @@ removable, and more may come from Rust later (`.bib` files, Loro, Harper, ocrs).
 
 ## Removing it
 Delete `qt/rust/`, `qt/src/typst/`, `qt/cmake/XqtTypst.cmake`, `src/app/TypstControl.*`, `TypstDocument.*`,
-`LineGutter.*`, `qml/Typst*.qml`, `session/TypesetPages.cpp` and what names them. A `.typ` is then a text file to read.
+`qml/Typst*.qml`, `session/TypesetPages.cpp` and what names them. A `.typ` is then a text file to read.
 No file of the user's holds anything of it.
 
 ## What it costs

@@ -15,6 +15,7 @@
 #include <QGuiApplication>
 
 #include "AppController.h"
+#include "SourceControl.h"
 #include "control/settings/Settings.h"
 #include "model/Document.h"
 #include "model/XojPage.h"
@@ -122,6 +123,7 @@ std::unique_ptr<DocumentSession> AppController::openTextFile(const fs::path& fil
     auto session = std::make_unique<DocumentSession>(context(), std::move(doc));
     session->setTextContinuous(continuous);
     session->setTextFile(std::move(text), !editable);
+    session->setSourceBeside(!markdown);  // (a .txt or code: in the source editor)
     return session;
 }
 
@@ -162,6 +164,7 @@ bool AppController::editAnyway(bool confirmed) {
     auto edited = std::make_unique<DocumentSession>(context(), std::move(doc));
     edited->setTextContinuous(continuous);
     edited->setTextFile(std::move(text), false);
+    edited->setSourceBeside(true);
     const int old = tabs->currentIndex();
     tabs->addTab(std::move(edited));
     tabs->closeTab(old);
@@ -178,7 +181,7 @@ bool AppController::textContinuous() const {
     if (session() && session()->isTypst()) {
         return false;  // (its pages are as the file says)
     }
-    if (const DocumentSession* s = session(); s && s->isTextOnPages()) {
+    if (const DocumentSession* s = session(); s && s->isEditableText() && !s->isTypst()) {
         return s->isTextContinuous();  // (the current text document as it is laid out)
     }
     bool on = false;
@@ -194,18 +197,18 @@ void AppController::setTextContinuous(bool on) {
         context().getSettings()->customSettingsChanged();
     }
     // The current text document follows (the others when they are opened again)
-    if (DocumentSession* s = session(); s && s->isTextOnPages() && s->isTextContinuous() != on) {
+    if (DocumentSession* s = session();
+        s && s->isEditableText() && !s->isTypst() && s->isTextContinuous() != on) {
+        sourceControl->layPages();  // (what follows the text lets go of its pages)
         MarkdownFile::relayout(*s, on);
     }
     Q_EMIT textLayoutChanged();
 }
 
-bool AppController::textSource() const { return session() && session()->isTextSource(); }
+bool AppController::textSource() const { return textDocument() == QLatin1String("markdown") && session()->isSourceBeside(); }
 
 void AppController::setTextSource(bool on) {
-    if (CanvasView* v = canvas(); v && textDocument() == QLatin1String("markdown")) {
-        v->showTextSource(on);  // (says so when it changed: textLayoutChanged)
-    }
+    sourceControl->setBeside(on);  // (the session says so when it changed: textLayoutChanged)
 }
 
 QString AppController::sharedTextFile(const QString& path) const {

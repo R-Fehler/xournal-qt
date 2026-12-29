@@ -43,6 +43,7 @@ The Qt build defines `XOJ_NO_GTK=1`. The upstream GTK build is unaffected by the
 ## 3. Small upstreamable refactorings (valid for both builds)
 | File | Change |
 |------|--------|
+| `src/core/model/Document.cpp` (`readPdf`), `pdf/base/XojCairoPdfExport.cpp` | A page of a damaged PDF that poppler counts but cannot give (`getPage` returns none) is an empty page instead of a crash. |
 | `src/core/control/jobs/ExportBackgroundType.h` (new) | Forwards to upstream's `ExportParameters.h`, where upstream moved `ExportBackgroundType` out of the GTK header `BaseExportJob.h` itself (merged 2026-12). |
 | `ImageExport.h/.cpp`, `XojCairoPdfExport.h` | Include `ExportBackgroundType.h` instead of `BaseExportJob.h` (`BaseExportJob.h`, `ExportHelper.h` and `XojPdfExport.h` are upstream's again since the 2026-12 merge). |
 | `src/core/model/DocumentOutline.h` (new) | Toolkit-independent outline type, used by the Qt build. |

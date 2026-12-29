@@ -13,6 +13,7 @@
 #include "shell/HitPages.h"
 #include "shell/LibraryCounts.h"
 #include "LineGutter.h"
+#include "SourceBackdrop.h"
 #include "shell/LibraryTree.h"
 #include "shell/MdSnippets.h"
 #include "shell/PageSketches.h"
@@ -25,6 +26,7 @@ void setUpEngine(QQmlEngine& engine, QObject* app) {
     // The library's sidebar, once per place that shows it (the library tab, the sidebar of a document)
     qmlRegisterType<LibraryTreeModel>("XournalQt.Shell", 1, 0, "LibraryTreeModel");
     qmlRegisterType<LibraryCounts>("XournalQt.Shell", 1, 0, "LibraryCounts");
+    qmlRegisterType<SourceBackdrop>("XournalQt.Shell", 1, 0, "SourceBackdrop");
     qmlRegisterType<LineGutter>("XournalQt.Shell", 1, 0, "LineGutter");  // (the numbers beside a source)
     engine.addImageProvider("thumbnail", new ThumbnailProvider);  // the engine takes ownership
     engine.addImageProvider("sketch", new SketchProvider);

@@ -443,7 +443,11 @@ auto Document::readPdf(const fs::path& filename, bool initPages, bool attachToDo
     if (initPages) {
         for (size_t i = 0; i < pdfDocument.getPageCount(); i++) {
             XojPdfPageSPtr page = pdfDocument.getPage(i);
-            auto p = std::make_shared<XojPage>(page->getWidth(), page->getHeight());
+            // xournal-qt: a damaged PDF counts pages that poppler cannot give: as large as the one before, or A4
+            const bool first = this->pages.empty();
+            auto p = page ? std::make_shared<XojPage>(page->getWidth(), page->getHeight()) :
+                            std::make_shared<XojPage>(first ? 595.275591 : this->pages.back()->getWidth(),
+                                                      first ? 841.889764 : this->pages.back()->getHeight());
             p->setBackgroundPdfPageNr(i);
             this->pages.emplace_back(std::move(p));
         }

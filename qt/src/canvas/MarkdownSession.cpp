@@ -32,7 +32,8 @@ namespace xqt {
 
 namespace {
 /// A box before / after an edit: the element in the layer and the other version (the same action undoes and
-/// redoes: it swaps them). Either may be missing (a box made or emptied away).
+/// redoes: it swaps them). Either may be missing (a box made or emptied away). Where both are there, the box stays the
+/// element it is and takes the other's text and look: the steps before this one are about the same element.
 class MarkdownUndoAction final: public UndoAction {
 public:
     MarkdownUndoAction(const PageRef& p, Layer* layer, Text* current, ElementPtr other):
@@ -53,6 +54,19 @@ private:
     void swap(Control* control) {
         Document* doc = control->getDocument();
         doc->lock();
+        if (current && other && layer->indexOf(current) != Element::InvalidIndex) {
+            auto* then = static_cast<Text*>(other.get());
+            auto now = current->cloneText();
+            current->setTransformation(then->getTransformation());
+            current->setFont(then->getFont());
+            current->setColor(then->getColor());
+            current->setWrap(then->getWrap());
+            current->setText(then->getText());
+            other = std::move(now);
+            doc->unlock();
+            page->firePageChanged();
+            return;
+        }
         ElementPtr removed;
         Element::Index index = Element::InvalidIndex;
         if (current && layer->indexOf(current) != Element::InvalidIndex) {

@@ -21,7 +21,8 @@ written, saved and searched, and the window says that Typst is not available her
 
 ## Writing
 The source has line numbers, colours for headings, marks, formulas, code, strings, comments, labels and references, the
-line of the cursor tinted, and long lines wrapped.
+line of the cursor tinted, and long lines wrapped. Text size, font, keys and the rest of what every source has:
+[source-editor.md](source-editor.md).
 - **Keys**: Tab and Shift+Tab indent (the selected lines; two spaces), Enter keeps the indent and goes on with a list's
   `-`, `+` (an empty item ends the list), Ctrl+B `*…*`, Ctrl+I `_…_`, Ctrl+/ a comment. Undo and redo: the window's keys
   and buttons, step by step; each open file has its own history until its tab closes.

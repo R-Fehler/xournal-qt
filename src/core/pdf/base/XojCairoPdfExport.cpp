@@ -199,7 +199,9 @@ void XojCairoPdfExport::exportPage(size_t page, bool exportPdfBackground) {
 
         cairo_save(cr);  // xournal-qt: space for notes, the PDF at its offset (model/NoteSpace.h)
         cairo_translate(cr, p->getNoteSpace().left, p->getNoteSpace().top);
-        popplerPage->renderForPrinting(cr);
+        if (popplerPage) {  // xournal-qt: none in a damaged PDF
+            popplerPage->renderForPrinting(cr);
+        }
         cairo_restore(cr);
     }
 

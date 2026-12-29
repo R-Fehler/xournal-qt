@@ -1115,7 +1115,7 @@ fs::path DocumentSession::documentFile() const {
 bool DocumentSession::isReadOnly() const {
     // Also a version of a PDF with notes cut out of its file (VersionCache): it is shown to read and compare, a
     // throwaway copy that nothing should be written into (qt/docs/features/hybrid-pdf.md, "Version history")
-    return replaying || isTypst() || (!shownPath.empty() && shownReadOnly && !hasFilePath()) ||
+    return replaying || keepsSource() || (!shownPath.empty() && shownReadOnly && !hasFilePath()) ||
            (hasFilePath() && VersionCache::instance().contains(getFilePath()));
 }
 
@@ -1133,6 +1133,7 @@ void DocumentSession::setTextFile(std::unique_ptr<TextFile> file, bool readOnly)
     shownReadOnly = readOnly || !text;
     textModified = false;
     lastAutosavedText = text ? text->text() : std::string();
+    sourceBeside = false;
     sourceText = isTypst() ? text->text() : std::string();
     updateModified();
     Q_EMIT filePathChanged();
@@ -1141,7 +1142,7 @@ void DocumentSession::setTextFile(std::unique_ptr<TextFile> file, bool readOnly)
 bool DocumentSession::isEditableText() const { return text && !hasFilePath() && !shownReadOnly; }
 
 std::string DocumentSession::currentText(bool lock) const {
-    if (isTypst()) {
+    if (keepsSource()) {
         return sourceText;
     }
     // The pages' parts of the page's Markdown text, from the first page on (MarkdownFile.h)
@@ -1169,6 +1170,22 @@ void DocumentSession::setTextSource(bool on) {
         textSource = on;
         Q_EMIT textSourceChanged();
     }
+}
+
+void DocumentSession::setSourceBeside(bool on) {
+    if (sourceBeside == on || !isEditableText() || isTypst()) {
+        return;
+    }
+    if (on) {
+        clearSelectionEndText();  // (the text being written on the pages ends)
+        sourceText = currentText();
+    }
+    sourceBeside = on;
+    if (!on) {
+        sourceText.clear();
+    }
+    updateModified();
+    Q_EMIT textSourceChanged();
 }
 
 bool DocumentSession::textChangedOnDisk(std::string& bytes) {
