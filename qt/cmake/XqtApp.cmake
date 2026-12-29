@@ -426,6 +426,7 @@ set(XQT_QML_FILES
     src/app/qml/NoteSpaceDialog.qml
     src/app/qml/PageSizeDialog.qml
     src/app/qml/ContentsOverview.qml
+    src/app/qml/HeadingsBox.qml
     src/app/qml/OutlineList.qml
     src/app/qml/AnnotationList.qml
     src/app/qml/HistoryPanel.qml

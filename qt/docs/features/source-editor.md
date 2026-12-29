@@ -30,8 +30,9 @@ boxes written on the page are not source: [markdown-boxes.md](markdown-boxes.md)
   lists in it.
 - **Home** goes to the line's text, again to the line's begin. **Ctrl+G** (or a tap on the line's number below the text) goes to a
   line: `12`, `12:5` with the column, `-1` the last one.
-- **Ctrl+Shift+O** (or "Headings" below the text) lists the headings, in Typst also the labels: typing filters them, Enter or a tap
-  goes there. The one the cursor is in is chosen at first.
+- **Ctrl+Shift+O** (or "Headings" below the text) opens the window's list of headings ([navigation.md](navigation.md),
+  "Go to a heading"): of a Markdown text its headings, of a Typst document those of all its files. Labels are not listed
+  (2026-12-29: headings only).
 - Wrapped lines begin at the left, also those of a list: Qt's text field could move them in only by changes that would
   stand in the undo history.
 
@@ -54,7 +55,7 @@ changes stay when it is changed, and win where both want the same keys.
 | Delete, select the line | Ctrl+Shift+K, Ctrl+L | Ctrl+Y, Ctrl+W |
 | New line below, above | Ctrl+Enter, Ctrl+Shift+Enter | Shift+Enter, Ctrl+Alt+Enter |
 | Go to line | Ctrl+G | the same |
-| Go to a heading or label | Ctrl+Shift+O | Ctrl+F12 or Ctrl+Shift+O |
+| Go to a heading | Ctrl+Shift+O | Ctrl+F12 or Ctrl+Shift+O |
 | Suggestions; where it is defined | Ctrl+Space; F12 | Ctrl+Space; F4 or F12 |
 | Larger, smaller text | Ctrl + `+`, Ctrl + `-` | the same |
 

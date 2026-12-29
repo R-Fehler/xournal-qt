@@ -1,5 +1,7 @@
 #include "OutlineModel.h"
 
+#include <QVariantMap>
+
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -57,6 +59,12 @@ void OutlineModel::rebuild() {
                 x.title = QString::fromStdString(e.title);
                 x.level = level;
                 x.pdfPage = e.dest.getPdfPage();
+                if (e.dest.shouldChangeTop()) {
+                    x.top = e.dest.getTop();
+                }
+                if (e.dest.shouldChangeLeft()) {
+                    x.left = e.dest.getLeft();
+                }
                 x.hasChildren = !e.children.empty();
                 x.expanded = e.dest.getExpand();
                 next.push_back(std::move(x));
@@ -235,6 +243,17 @@ void OutlineModel::pageInserted(size_t) {
 void OutlineModel::pageDeleted(size_t page) { pageInserted(page); }
 
 int OutlineModel::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : count(); }
+
+QVariantList OutlineModel::headings() const {
+    QVariantList list;
+    for (const Entry& e: all) {
+        if (!e.synthetic && e.page >= 0) {
+            list.append(QVariantMap{
+                    {"title", e.title}, {"level", e.level}, {"page", e.page}, {"top", e.top}, {"left", e.left}});
+        }
+    }
+    return list;
+}
 
 QVariant OutlineModel::data(const QModelIndex& i, int role) const {
     if (!i.isValid() || i.row() >= count()) {

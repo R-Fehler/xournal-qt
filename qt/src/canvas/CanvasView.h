@@ -563,6 +563,8 @@ public:
     void jumpToPage(size_t page);
     /// The same, showing this part of the page (page points), e.g. an annotation of the Annotations panel.
     void jumpToRect(size_t page, QRectF rect);
+    /// The same, with `top` (page points) a little below the top of the view: a heading.
+    void jumpToHeading(size_t page, double top);
     bool canGoBack() const { return !backStack.empty(); }
     /// How many places Back can go to in this view (a link from another document came in at this depth).
     size_t backDepth() const { return backStack.size(); }

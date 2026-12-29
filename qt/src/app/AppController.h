@@ -1312,6 +1312,11 @@ public:
     Q_INVOKABLE void goToPage(int index);
     /// Go to a page and remember the place for "back" (links, page grid, sidebar).
     Q_INVOKABLE void jumpToPage(int index);
+    /// A heading of the document's outline (OutlineModel::headings): its page, `top` near the view's top (-1: the
+    /// page), and the cursor of the source written beside it there (Typst: in whichever of its files it is).
+    Q_INVOKABLE void goToHeading(int page, double top, double left);
+    /// The window's list of headings for `source` (its editor's Ctrl+Shift+O; nullptr: the current tab's).
+    Q_INVOKABLE void askHeadings(QObject* source);
     /// The same, showing this part of the page (page points): an item of the Annotations panel.
     Q_INVOKABLE void jumpToPlace(int index, const QRectF& rect);
     // --- annotations of other apps made editable (AppAdopt.cpp; qt/docs/features/adopt-annotations.md) ---
@@ -1681,6 +1686,8 @@ public:
     Q_INVOKABLE void windowClosed();
 
 Q_SIGNALS:
+    /// Open the window's list of headings (askHeadings).
+    void headingsAsked(QObject* source);
     /// This window should be closed (its last document was moved away).
     void closeWindowRequested();
     void documentChanged();

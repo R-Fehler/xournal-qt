@@ -48,7 +48,7 @@ FocusScope {
         case "zoomOut": zoom(-1); return
         case "zoomReset": zoom(0); return
         case "goToLine": lineBox.open(); return
-        case "outline": if (outlined) outlineBox.open(); return
+        case "outline": if (outlined) app.askHeadings(document); return  // (the window's list: HeadingsBox.qml)
         case "definition": document.goToDefinition(area.cursorPosition); return
         case "suggest":
             if (!area.readOnly) { asked = true; document.composing = area.preeditText; document.suggest(area.cursorPosition, true) }
@@ -601,98 +601,6 @@ FocusScope {
     }
     /// The language has headings to go to
     readonly property bool outlined: document && (document.language === "markdown" || document.language === "typst")
-    // The headings and labels; typing filters them, up and down choose, Enter goes there
-    Popup {
-        id: outlineBox
-        objectName: editor.namePrefix + "OutlineBox"
-        background: Rectangle { color: "#ffffff"; border.color: "#d0d4d9"; radius: 6 }
-        property var all: []
-        readonly property var shown: {
-            const words = outlineField.text.toLowerCase().split(/\s+/).filter(w => w !== "")
-            if (words.length === 0) return all
-            return all.filter(h => words.every(w => h.title.toLowerCase().indexOf(w) >= 0))
-        }
-        width: Math.min(460, editor.width - 8)
-        height: Math.min(editor.height - 16, 72 + Math.max(1, shown.length) * outlineList.rowHeight)
-        x: (editor.width - width) / 2
-        y: 8
-        padding: 8
-        focus: true
-        onAboutToShow: {
-            outlineField.text = ""
-            all = editor.document.outline()
-            // The one the cursor is in
-            let at = 0
-            for (let i = 0; i < all.length; ++i) if (all[i].level > 0 && all[i].position <= area.cursorPosition) at = i
-            outlineList.currentIndex = at
-            Qt.callLater(outlineList.positionViewAtIndex, at, ListView.Center)
-        }
-        onOpened: outlineField.forceActiveFocus()
-        onClosed: area.forceActiveFocus()
-        function goTo(row) {
-            const h = shown[row]
-            if (!h) return
-            close()
-            area.deselect()
-            editor.document.jumpTo(h.position)  // (cursorRequested: goTo; Back comes back)
-        }
-        contentItem: Column {
-            spacing: 4
-            TextField {
-                id: outlineField
-                objectName: editor.namePrefix + "OutlineField"
-                width: parent.width
-                height: 48
-                placeholderText: editor.document && editor.document.language === "typst" ? qsTr("Heading or label") : qsTr("Heading")
-                inputMethodHints: Qt.ImhNoPredictiveText
-                onTextChanged: outlineList.currentIndex = 0
-                onAccepted: outlineBox.goTo(outlineList.currentIndex)
-                Keys.onPressed: function(event) {
-                    const by = event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1
-                             : event.key === Qt.Key_PageDown ? 8 : event.key === Qt.Key_PageUp ? -8 : 0
-                    if (by === 0) return
-                    outlineList.currentIndex = Math.max(0, Math.min(outlineList.count - 1, outlineList.currentIndex + by))
-                    event.accepted = true
-                }
-            }
-            ListView {
-                id: outlineList
-                objectName: editor.namePrefix + "OutlineList"
-                readonly property int rowHeight: win.adaptive.touchProfile ? win.adaptive.minTarget : 32
-                width: parent.width
-                height: parent.height - outlineField.height - parent.spacing
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                highlightMoveDuration: 0
-                model: outlineBox.shown
-                ScrollBar.vertical: ScrollBar {}
-                delegate: ItemDelegate {
-                    required property var modelData
-                    required property int index
-                    width: outlineList.width
-                    height: outlineList.rowHeight
-                    highlighted: index === outlineList.currentIndex
-                    focusPolicy: Qt.NoFocus
-                    onClicked: outlineBox.goTo(index)
-                    contentItem: Label {
-                        leftPadding: modelData.level > 1 ? (modelData.level - 1) * 14 : 0
-                        verticalAlignment: Text.AlignVCenter
-                        elide: Text.ElideRight
-                        textFormat: Text.PlainText
-                        text: modelData.level === 0 ? "@" + modelData.title : modelData.title
-                        color: modelData.level === 0 ? "#d01884" : "#202124"
-                        font.weight: modelData.level === 1 ? Font.DemiBold : Font.Normal
-                    }
-                }
-                Label {
-                    visible: outlineList.count === 0
-                    anchors.centerIn: parent
-                    color: "#6b6f75"
-                    text: outlineBox.all.length === 0 ? qsTr("No headings yet") : qsTr("Nothing has this name")
-                }
-            }
-        }
-    }
     // Where the cursor is, and how much is written (or selected)
     Item {
         id: status
@@ -729,7 +637,7 @@ FocusScope {
             font.pixelSize: 11
             color: "#5f6368"
             text: qsTr("Headings")
-            TapHandler { onTapped: outlineBox.open() }
+            TapHandler { onTapped: app.askHeadings(editor.document) }
         }
         Label {
             objectName: editor.namePrefix + "StatusCount"

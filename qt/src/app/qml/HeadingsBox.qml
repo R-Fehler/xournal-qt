@@ -1,0 +1,141 @@
+// xournal-qt: part of the main window (Main.qml). Go to a heading (Ctrl+Shift+O, qt/docs/features/navigation.md): the
+// headings of the whole document, typing filters them, Up and Down choose, Enter goes there (a step of Back).
+//  - Typst: the headings of all its files, as typeset (the outline of its pages); the source's cursor follows.
+//  - Markdown written as its source: the headings of the text (exact places in it).
+//  - Any other document: its table of contents (the PDF's outline, else the chapters written in it).
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+
+Popup {
+    id: box
+    objectName: "headingsBox"
+    /// What it lies over (the canvas)
+    property Item over: null
+    property var all: []
+    /// The source the headings are of (kind "text"), else null (kind "page")
+    property var source: null
+    property Item returnTo: null
+    readonly property var shown: {
+        const words = field.text.toLowerCase().split(/\s+/).filter(w => w !== "")
+        if (words.length === 0) return all
+        return all.filter(h => words.every(w => h.title.toLowerCase().indexOf(w) >= 0))
+    }
+    parent: Overlay.overlay
+    width: Math.min(460, (over ? over.width : 480) - 16)
+    height: Math.min((over ? over.height : 600) - 24, 72 + Math.max(1, shown.length) * list.rowHeight)
+    x: over ? over.mapToItem(null, 0, 0).x + (over.width - width) / 2 : 0
+    y: over ? over.mapToItem(null, 0, 0).y + 12 : 0
+    padding: 8
+    focus: true
+    background: Rectangle { color: "#ffffff"; border.color: "#d0d4d9"; radius: 6 }
+
+    function textHeadings(of) {
+        return of ? of.outline().filter(h => h.level > 0).map(h => ({ title: h.title, level: h.level, position: h.position, kind: "text" })) : []
+    }
+    /// Open with the headings of `asking` (a source's editor), else of the current tab
+    function openFor(asking) {
+        const current = asking || app.typst.current || app.sources.current
+        const language = current ? current.language : ""
+        source = null
+        let list = []
+        if (language === "markdown") {
+            source = current
+            list = textHeadings(current)
+        } else {
+            list = app.outline.headings().map(h => ({ title: h.title, level: h.level + 1, page: h.page, top: h.top, left: h.left, kind: "page" }))
+            if (list.length === 0 && language === "typst") {
+                source = current  // (not typeset yet: the headings of the text)
+                list = textHeadings(current)
+            }
+        }
+        all = list
+        // The one shown now: the last heading on a page up to the current one
+        let at = 0
+        const page = app.pageNumber - 1
+        for (let i = 0; i < list.length; ++i) if (list[i].kind === "page" && list[i].page <= page) at = i
+        returnTo = win.activeFocusItem
+        field.text = ""
+        open()
+        listView.currentIndex = at
+        Qt.callLater(listView.positionViewAtIndex, at, ListView.Center)
+    }
+    function goTo(row) {
+        const h = shown[row]
+        if (!h) return
+        const from = source
+        returnTo = h.kind === "text" ? returnTo : null  // (a page: the pages keep the focus)
+        close()
+        if (h.kind === "text") from.jumpTo(h.position)  // (Back comes back)
+        else app.goToHeading(h.page, h.top, h.left)
+    }
+    onOpened: field.forceActiveFocus()
+    onClosed: if (returnTo) returnTo.forceActiveFocus()
+
+    contentItem: Column {
+        spacing: 4
+        TextField {
+            id: field
+            objectName: "headingsField"
+            width: parent.width
+            height: 48
+            placeholderText: qsTr("Heading")
+            inputMethodHints: Qt.ImhNoPredictiveText
+            onTextChanged: listView.currentIndex = 0
+            onAccepted: box.goTo(listView.currentIndex)
+            Keys.onPressed: function(event) {
+                const by = event.key === Qt.Key_Down ? 1 : event.key === Qt.Key_Up ? -1
+                         : event.key === Qt.Key_PageDown ? 8 : event.key === Qt.Key_PageUp ? -8 : 0
+                if (by === 0) return
+                listView.currentIndex = Math.max(0, Math.min(listView.count - 1, listView.currentIndex + by))
+                event.accepted = true
+            }
+        }
+        ListView {
+            id: listView
+            objectName: "headingsList"
+            readonly property int rowHeight: win.adaptive.touchProfile ? win.adaptive.minTarget : 32
+            width: parent.width
+            height: parent.height - field.height - parent.spacing
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            highlightMoveDuration: 0
+            model: box.shown
+            ScrollBar.vertical: ScrollBar {}
+            delegate: ItemDelegate {
+                required property var modelData
+                required property int index
+                width: listView.width
+                height: listView.rowHeight
+                highlighted: index === listView.currentIndex
+                focusPolicy: Qt.NoFocus
+                onClicked: box.goTo(index)
+                contentItem: Item {
+                    Label {
+                        anchors { left: parent.left; right: pageLabel.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                        leftPadding: (modelData.level - 1) * 14
+                        elide: Text.ElideRight
+                        textFormat: Text.PlainText
+                        text: modelData.title
+                        color: "#202124"
+                        font.weight: modelData.level === 1 ? Font.DemiBold : Font.Normal
+                    }
+                    Label {
+                        id: pageLabel
+                        anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                        visible: modelData.kind === "page"
+                        text: modelData.kind === "page" ? String(modelData.page + 1) : ""
+                        color: "#6b6f75"
+                        font.pixelSize: 12
+                    }
+                }
+            }
+            Label {
+                visible: listView.count === 0
+                anchors.centerIn: parent
+                color: "#6b6f75"
+                text: box.all.length === 0 ? qsTr("No headings yet") : qsTr("Nothing has this name")
+            }
+        }
+    }
+}

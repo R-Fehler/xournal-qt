@@ -4779,6 +4779,20 @@ void AppController::jumpToPage(int index) {
         canvas()->jumpToPage(static_cast<size_t>(index));
     }
 }
+void AppController::goToHeading(int page, double top, double left) {
+    CanvasView* v = canvas();
+    if (!v || page < 0) {
+        return;
+    }
+    if (top < 0) {
+        v->jumpToPage(static_cast<size_t>(page));
+        return;
+    }
+    v->jumpToHeading(static_cast<size_t>(page), top);
+    // The source written beside the pages follows, as after a tap there (TypstControl, SourceControl)
+    Q_EMIT v->typesetTapped(page, QPointF(left >= 0 ? left + 4 : 72, top + 6));
+}
+void AppController::askHeadings(QObject* source) { Q_EMIT headingsAsked(source); }
 void AppController::jumpToPlace(int index, const QRectF& rect) {
     if (canvas() && index >= 0) {
         canvas()->jumpToRect(static_cast<size_t>(index), rect);

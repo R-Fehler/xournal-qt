@@ -891,6 +891,42 @@ TEST_F(TypstRealUiTest, theFrozenPagesAndThePagesNowShowTheSameTextOfAChapter) {
     xqt::SystemApps::setInstance(nullptr);
 }
 
+// Go to a heading (Ctrl+Shift+O, qt/docs/features/navigation.md): the headings of the whole document, those of an
+// included file among them; the chosen one's file is shown with the cursor at it, and Back returns.
+TEST_F(TypstRealUiTest, goToAHeadingListsTheHeadingsOfAllFilesAndOpensTheOneItIsIn) {
+    const fs::path folder = file.parent_path() / "book";
+    writeFile(folder / "main.typ", "#set page(height: 10cm)\n= Start\nTitle page\n#pagebreak()\n#include \"content/one.typ\"\n");
+    const std::string chapter = "= One\nWords.\n#pagebreak()\n#pagebreak()\n== Deep down\nMore words.\n";
+    writeFile(folder / "content" / "one.typ", chapter);
+    file = folder / "main.typ";
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(until([&] { return document()->state() == "ok" && !document()->pending(); }, 30000));
+    const auto headings = [&] {
+        QVariantList h;
+        QMetaObject::invokeMethod(controller->outlineModel(), "headings", Q_RETURN_ARG(QVariantList, h));
+        return h.size();
+    };
+    ASSERT_TRUE(until([&] { return headings() == 3; })) << "also those folded in the contents";
+    area()->forceActiveFocus();
+    key(Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+    ASSERT_TRUE(until([&] { return findItem("headingsField", true) && findItem("headingsField")->hasActiveFocus(); }));
+    QQuickItem* list = findItem("headingsList", true);
+    EXPECT_EQ(list->property("count").toInt(), 3) << "Start, One, Deep down: of both files";
+    type("deep");
+    EXPECT_EQ(list->property("count").toInt(), 1);
+    key(Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return document() && document()->session() &&
+                                   document()->session()->documentFile().filename() == "one.typ"; }));
+    const int heading = static_cast<int>(QString::fromStdString(chapter).indexOf("== Deep down"));
+    EXPECT_TRUE(until([&] {
+        const int at = document()->cursorPosition();
+        return at >= heading && at <= heading + 12;
+    })) << "the cursor at the heading: " << document()->cursorPosition() << ", it is at " << heading;
+    EXPECT_EQ(controller->pageNumber(), 4) << "its page";
+    controller->navigateBack();
+    EXPECT_TRUE(until([&] { return document()->session()->documentFile().filename() == "main.typ"; }));
+}
+
 TEST_F(TypstRealUiTest, theReportIsShownAndItsPlacesAreFoundBothWays) {
     ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
     ASSERT_TRUE(until([&] { return !document()->pending(); }, 30000));

@@ -46,7 +46,8 @@ takes less than a millisecond in a thesis of 150 pages; each question may take a
   label's text).
 - **Where it is defined**: F12 at the cursor or Ctrl+click: in the same file the cursor goes there, in another file of the
   document that file opens at its line. Typst's own functions have no file ("Defined in Typst itself").
-- (Not yet: finding all uses, renaming, an outline of the headings, formatting. Tinymist, which VS Code uses, has them; it
+- Go to a heading (Ctrl+Shift+O): the headings of all files of the document ([navigation.md](navigation.md)).
+- (Not yet: finding all uses, renaming, formatting. Tinymist, which VS Code uses, has them; it
   would come as a program of its own that the app talks to, in place of these questions, see "Decisions" 7.)
 
 ## Figures

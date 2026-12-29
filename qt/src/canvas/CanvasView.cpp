@@ -2192,6 +2192,13 @@ void CanvasView::jumpToRect(size_t page, QRectF rect) {
     viewController.scrollToPageRect(page, rect.adjusted(-20, -40, 20, 40));
 }
 
+void CanvasView::jumpToHeading(size_t page, double top) {
+    const double z = viewController.zoom();
+    // (a rectangle as high as the view, less its bars: centred, its top is near the view's top)
+    const double high = std::max(1.0, (viewController.visibleContentRect().height() - 200) / z);
+    jumpToRect(page, QRectF(0, std::max(0.0, top - 16), 1, high));
+}
+
 void CanvasView::rememberPlaceBefore(size_t page) {
     const NavPoint here = currentPlace();
     if (here.page && here.page != pages[page]->getPage()) {

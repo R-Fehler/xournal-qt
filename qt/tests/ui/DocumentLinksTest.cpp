@@ -269,6 +269,23 @@ TEST_F(DocumentLinksTest, backAndForwardGoThroughOpenedFilesSwitchedTabsAndJumps
     EXPECT_EQ(currentFile(), "todo.txt");
 }
 
+// Go to a heading in a document with pages: its table of contents (here: the chapter written in it), a step of Back
+TEST_F(DocumentLinksTest, goToAHeadingOfADocumentGoesToItsPage) {
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Lectures" / "kalman.xopp").string())));
+    wait(200);
+    controller->goToPage(0);
+    key(Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+    ASSERT_TRUE(until([&] { return findItem("headingsField", true) && findItem("headingsField")->hasActiveFocus(); }));
+    QQuickItem* list = findItem("headingsList", true);
+    ASSERT_TRUE(until([&] { return list->property("count").toInt() >= 1; }));
+    type("predic");
+    key(Qt::Key_Return);
+    EXPECT_TRUE(until([&] { return controller->pageNumber() == 4; })) << controller->pageNumber();
+    ASSERT_TRUE(controller->canGoBack());
+    controller->navigateBack();
+    EXPECT_TRUE(until([&] { return controller->pageNumber() == 1; }));
+}
+
 TEST_F(DocumentLinksTest, openHereReplacesTheDocumentAndTheChoiceIsRemembered) {
     ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "a.md").string())));
     wait(200);

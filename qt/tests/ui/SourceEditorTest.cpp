@@ -503,8 +503,8 @@ TEST_F(TextPanelTest, theOutlineGoesToAHeading) {
     controller->setTextSource(true);
     ASSERT_TRUE(until([&] { return textArea() && textArea()->hasActiveFocus(); }));
     key(Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
-    auto* list = findItem("textOutlineList");
-    ASSERT_TRUE(until([&] { return findItem("textOutlineField", true) && findItem("textOutlineField")->hasActiveFocus(); }));
+    auto* list = findItem("headingsList", true);
+    ASSERT_TRUE(until([&] { return findItem("headingsField", true) && findItem("headingsField")->hasActiveFocus(); }));
     EXPECT_EQ(list->property("count").toInt(), 3);
     shot("outline");
     write("tw");
@@ -515,7 +515,7 @@ TEST_F(TextPanelTest, theOutlineGoesToAHeading) {
     EXPECT_EQ(textArea()->property("cursorPosition").toInt(), static_cast<int>(text.find("## Twenty")));
     // Esc leaves everything as it is
     key(Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
-    ASSERT_TRUE(until([&] { return findItem("textOutlineField", true) && findItem("textOutlineField")->hasActiveFocus(); }));
+    ASSERT_TRUE(until([&] { return findItem("headingsField", true) && findItem("headingsField")->hasActiveFocus(); }));
     key(Qt::Key_Escape);
     ASSERT_TRUE(until([&] { return textArea()->hasActiveFocus(); }));
     EXPECT_EQ(session().currentText(), text);

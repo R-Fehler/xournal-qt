@@ -15,6 +15,7 @@
 
 #include <QAbstractListModel>
 #include <QTimer>
+#include <QVariantList>
 #include <QString>
 
 #include "model/DocumentListener.h"
@@ -60,6 +61,9 @@ public:
     /// Collapse / expand the entry in `row`.
     Q_INVOKABLE void toggle(int row);
     Q_INVOKABLE void expandAll(bool expand);
+    /// Every entry, collapsed or not, in the document's pages (Go to a heading): title, level (0: top), page (0-based),
+    /// top and left (page points of where it is; -1: not known, the page's top).
+    Q_INVOKABLE QVariantList headings() const;
 
     // DocumentListener: the pages of the entries change with the document's pages
     void documentChanged(DocumentChangeType type) override;
@@ -76,6 +80,7 @@ private:
         int level = 0;
         size_t pdfPage = 0;
         int page = -1;
+        double top = -1, left = -1;  ///< where on its page (the PDF's destination)
         bool hasChildren = false;
         bool expanded = true;
         bool synthetic = false;  ///< "Beginning"

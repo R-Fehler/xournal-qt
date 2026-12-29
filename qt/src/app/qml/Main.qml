@@ -771,6 +771,11 @@ ApplicationWindow {
             markdownPanel.openBox(page, x, y)
         }
     }
+    HeadingsBox { id: headingsBox; over: canvas }
+    Connections {
+        target: app
+        function onHeadingsAsked(source) { headingsBox.openFor(source) }
+    }
     ContentsOverview {
         id: contentsOverview
         anchors.fill: canvas

@@ -9,7 +9,7 @@ Only jumps, never scrolling or typing:
 - **a file opened** (library, file manager, the quick switcher, a recent file) and **another tab shown** (a click on its
   tab, the previous / next tab, the tab overview);
 - **a jump in a text written as its source** (Typst, a text file, a `.md` beside its pages): Ctrl+G to a line, a heading
-  of the outline (Ctrl+Shift+O), F12 or Ctrl+click to a definition in the same file. One into another file is a step
+  of the text's outline (Go to a heading, below), F12 or Ctrl+click to a definition in the same file. One into another file is a step
   through its tab.
 
 Not a step: a review copy and its source (Write ⇄ Review of a Typst file are one document in two modes), closing a tab
@@ -25,6 +25,23 @@ Not a step: a review copy and its source (Write ⇄ Review of a Typst file are o
 - **Buttons**: the arrows at the left end of the tab strip, apart from the tabs by a line. They are arrows (←, →), the
   previous / next tab are chevrons (‹, ›) beside the tabs. Where the tab strip is not shown (phone, Zen, presenting) the
   ← → pill over the page lower left has them, with × to forget the places.
+
+## Go to a heading
+Ctrl+Shift+O (changeable: Settings → Shortcuts; in a text its editor's key, "Headings" below it): a list of the
+document's headings, typing filters them, Up / Down choose, Enter or a tap goes there, a step of Back. The heading on
+the page shown is chosen at first; each row says its page.
+- **Typst**: the headings of the whole document, of all its files, as typeset (the outline of its pages: also those
+  folded in the contents sidebar, not those with `outlined: false`). The heading goes near the top of the view, and the
+  source's cursor to it, as after a tap there: one in another file opens that file. Not typeset yet: the headings of
+  the text. In Review, the frozen pages' headings.
+- **Markdown written as its source** (beside its pages): the headings of the text, the cursor goes to the line.
+- **Any other document**: its table of contents, as in the contents sidebar (the PDF's outline, else the chapters
+  written in it, [DocumentChapters](../../src/shell/DocumentChapters.h)).
+- Headings only, no labels or figures (2026-12-29).
+
+`HeadingsBox.qml`, `OutlineModel::headings`, `AppController::goToHeading`. Tests:
+`DocumentLinksTest.goToAHeadingOfADocumentGoesToItsPage`, `TextPanelTest.theOutlineGoesToAHeading`,
+`TypstRealUiTest.goToAHeadingListsTheHeadingsOfAllFilesAndOpensTheOneItIsIn`.
 
 ## How it is built
 `AppController` (`AppLinks.cpp`): `docBack` / `docForward` hold steps from one place to another (`DocPlace`: tab, file,
