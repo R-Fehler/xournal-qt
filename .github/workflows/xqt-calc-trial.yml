@@ -1,0 +1,65 @@
+# xournal-qt: a trial for the calculator, does libqalculate build and calculate on every platform (qt/spikes/qalculate)?
+# Goes away once the app's own workflows build it.
+name: xournal-qt calculator trial
+on:
+  push:
+    branches: ['ci/calculator*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    name: Windows (MSYS2 UCRT64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-toolchain mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-gmp mingw-w64-ucrt-x86_64-mpfr mingw-w64-ucrt-x86_64-libxml2
+      - run: cmake -S qt/spikes/qalculate -B build -G Ninja && cmake --build build && ./build/qalc-probe
+  macos:
+    name: macOS arm64 (Homebrew)
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install --quiet ninja gmp mpfr
+      - run: cmake -S qt/spikes/qalculate -B build -G Ninja -DCMAKE_PREFIX_PATH="$(brew --prefix)" && cmake --build build && ./build/qalc-probe
+  android:
+    name: Android arm64 (vcpkg)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: GMP, MPFR and libxml2 through vcpkg
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q && sudo apt-get install -y -q ninja-build autoconf autoconf-archive automake libtool m4
+          export ANDROID_NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          baseline="$(python3 -c "import json; print(json.load(open('qt/vcpkg.json'))['builtin-baseline'])")"
+          git clone -q https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
+          git -C "$RUNNER_TEMP/vcpkg" checkout -q "$baseline"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+          "$RUNNER_TEMP/vcpkg/vcpkg" install gmp mpfr libxml2 --triplet=arm64-android --host-triplet=x64-linux-release \
+            --overlay-triplets=qt/vcpkg/triplets --x-install-root="$RUNNER_TEMP/installed"
+      - run: |
+          cmake -S qt/spikes/qalculate -B build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake" \
+            -DVCPKG_TARGET_TRIPLET=arm64-android -DVCPKG_OVERLAY_TRIPLETS="$PWD/qt/vcpkg/triplets" -DVCPKG_MANIFEST_MODE=OFF \
+            -DVCPKG_INSTALLED_DIR="$RUNNER_TEMP/installed" -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-28 -DANDROID_STL=c++_shared
+          cmake --build build && file build/qalc-probe && ls -l build
+      - if: failure()
+        run: tail -n 60 "$RUNNER_TEMP"/vcpkg/buildtrees/{gmp,mpfr,libxml2}/*.log 2>/dev/null || true
