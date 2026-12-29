@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -87,7 +88,13 @@ QString Past::written(const QString& format, bool block) const {
     return linedUp(line, given ? side : left.size() + 1);
 }
 
-Session::Session(QString name, QObject* parent): QObject(parent), number(Engine::instance().newSession()), called(std::move(name)) {}
+Session::Session(QString name, QObject* parent): QObject(parent), number(Engine::instance().newSession()), called(std::move(name)) {
+    static const bool ends = [] {
+        qAddPostRoutine([] { Engine::instance().stop(); });  // (with the app: before what is static is gone)
+        return true;
+    }();
+    Q_UNUSED(ends)
+}
 
 Session::~Session() { Engine::instance().close(number); }
 

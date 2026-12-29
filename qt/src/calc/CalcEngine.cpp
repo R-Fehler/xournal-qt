@@ -2068,13 +2068,17 @@ Engine::Engine(): d(std::make_unique<Private>()) {
     d->thread = std::thread([this] { d->run(); });
 }
 
-Engine::~Engine() {
+Engine::~Engine() { stop(); }
+
+void Engine::stop() {
     {
         const std::lock_guard lock(d->mutex);
         d->stopping = true;
     }
     d->wake.notify_all();
-    d->thread.join();
+    if (d->thread.joinable()) {
+        d->thread.join();
+    }
 }
 
 void Engine::names(std::function<void(const std::vector<NameInfo>&)> done) {

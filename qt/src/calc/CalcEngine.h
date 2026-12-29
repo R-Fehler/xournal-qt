@@ -110,6 +110,9 @@ public:
     Result calculateNow(const Request& request);
     /// All functions, constants and units Pro offers, by their names; `done` is called on the engine's thread.
     void names(std::function<void(const std::vector<NameInfo>&)> done);
+    /// Ends the thread, after what it is calculating; nothing is calculated from then on. For the end of the app: tables its thread made
+    /// on first use are gone before a static engine is.
+    void stop();
     /// Letters, functions and Ans of their own, beside those of every other session. 0 is always there.
     int newSession();
     /// Forgets a session.
