@@ -36,13 +36,17 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 
 [calculator.md](qt/docs/features/calculator.md); merged on 2026-12-29.
 
+- [x] ± and Pro (a line in the engine's own language: matrices, statistics, algebra).
 - [ ] A grid to type into, once for three things: statistics (mean, deviation, regression), value tables of f(x), matrices and
-  vectors (results drawn as a matrix).
+  vectors.
 - [ ] Forms for distributions (normal, binomial, t, χ²) and for systems of equations. A Plot key to the function plotter.
 - [ ] **`calc` cells in Markdown** (`qt/calc-cells`): a code block whose lines are calculated by the calculator's engine, with
-  units and vectors, values going on from cell to cell. The output is plain Markdown below the block, so the file makes sense
+  units, vectors and small matrices, values going on from cell to cell. The output is plain Markdown below the block, so the file makes sense
   without xournal-qt; only what the app wrote (an invisible marker) is ever replaced. Always from top to bottom, by itself.
   Also in Markdown boxes on a page, where the output is page content.
+  To build on: `Request::pro` of `calc/CalcEngine` (the language of Pro, results as TeX with `pmatrix`; `understood` is the left side).
+  To solve first: a document's letters must not be the calculator's (a scope of names per run in the engine), a name may
+  be a word there (`sigma_max`, `load`), and a recalculation while typing only starts from the first cell that changed.
 - [ ] Then **`js` cells**: only on Run, with the plugins' limits (no files, no network, 2 s). A plot is a picture beside the file
   and an ordinary image line.
 

@@ -1,0 +1,173 @@
+/*
+ * xournal-qt: the calculator's Pro line (qt/docs/features/calculator.md): the engine's own language.
+ *
+ * @license GNU GPLv2 or later
+ */
+#include <QFile>
+#include <QTemporaryDir>
+#include <QTest>
+#include <gtest/gtest.h>
+
+#include "CalcPro.h"
+#include "Calculator.h"
+
+using namespace xqt::calc;
+
+namespace {
+
+class CalcProTest: public ::testing::Test {
+protected:
+    void SetUp() override {
+        c.setDecimal(".");
+        c.act("reset");
+        p = qobject_cast<ProLine*>(c.proLine());
+    }
+    QVariantMap enter(const QString& text) {
+        p->enter(text);
+        EXPECT_TRUE(QTest::qWaitFor([&] { return !p->busy(); }, 15000)) << text.toStdString();
+        return p->entries().isEmpty() ? QVariantMap() : p->entries().last().toMap();
+    }
+    /// The result as text with its = or ≈, or "! " and what is wrong
+    std::string of(const QString& text) { return shown(text).toStdString(); }
+    QString shown(const QString& text) {
+        const QVariantMap e = enter(text);
+        const QString problem = e["problem"].toString();
+        const QString all = p->written(static_cast<int>(p->entries().size()) - 1, "text");
+        return problem.isEmpty() ? all.mid(e["input"].toString().size() + 1) : "! " + problem;
+    }
+    std::string tex(const QString& text) { return enter(text)["result"].toString().toStdString(); }
+    Calculator c;
+    ProLine* p = nullptr;
+};
+
+}  // namespace
+
+TEST_F(CalcProTest, numbersUnitsAndBases) {
+    EXPECT_EQ(of("1+1"), "= 2");
+    EXPECT_EQ(tex("1/3"), "= \\frac{1}{3} \\approx 0.3333333333");
+    EXPECT_EQ(of("2^0.5"), "= sqrt(2) ≈ 1.414213562");
+    EXPECT_EQ(tex("12 kN / (20 mm^2) to MPa"), "= 600\\,\\mathrm{MPa}");
+    EXPECT_EQ(of("5 ft + 3 in to cm"), "= 160.02 cm");
+    EXPECT_EQ(of("2 pi 5 cm to cm"), "≈ 31.41592654 cm");
+    EXPECT_EQ(of("sqrt(6.25 m^2)"), "= 2.5 m");
+    EXPECT_EQ(of("255 to hex"), "= 0xFF");
+    EXPECT_EQ(of("-10 to bin"), "= -0b1010");
+    EXPECT_EQ(of("0xFF + 1"), "= 256");
+    EXPECT_EQ(of("0b1010"), "= 10");
+    EXPECT_EQ(tex("360 to factors"), "= 2^{3}\\times 3^{2}\\times 5");
+    EXPECT_EQ(tex("5+/-0.2"), "= 5.00\\pm 0.20");
+    EXPECT_EQ(of("mean(1;2;3;4)"), "= 5/2 = 2.5");
+    EXPECT_EQ(of("atan2(1, 1) - pi/4"), "= 0") << "a comma between the values, too";
+}
+
+TEST_F(CalcProTest, algebraAndCalculus) {
+    EXPECT_EQ(tex("diff(x^3+2x)"), "= 3{x}^{2}+2");
+    EXPECT_EQ(tex("integrate(x^2)"), "= \\frac{{x}^{3}}{3}+C");
+    EXPECT_EQ(tex("x^2-5x+6=0"), "\\Rightarrow x=3\\;\\mathrm{or}\\;x=2");
+    EXPECT_EQ(tex("factor(x^2-5x+6)"), "= \\begin{pmatrix}x-2&x-3\\end{pmatrix}");
+    EXPECT_EQ(of("limit(sin(x)/x;0)"), "= 1") << "in radians";
+    EXPECT_EQ(of("sin(30 deg)"), "= 1/2 = 0.5");
+    EXPECT_EQ(of("solve(x^2=-4)"), "= [2i  -2i]") << "complex ones too";
+    // Not the antiderivative where the integral has no value; numbers where there is no antiderivative
+    EXPECT_TRUE(of("integrate(e^x;0;infinity)").starts_with("! No result found for the integral"));
+    EXPECT_TRUE(of("integrate(e^(-x^4);0;infinity)").starts_with("≈ 0.90640247")) << of("integrate(e^(-x^4);0;infinity)");
+    EXPECT_EQ(of("integrate(x^2;0;1)"), "= 1/3 ≈ 0.3333333333");
+}
+
+TEST_F(CalcProTest, matrices) {
+    EXPECT_EQ(tex("[[1;2];[3;4]]*[5;6]"), "= \\begin{pmatrix}17\\\\39\\end{pmatrix}");
+    EXPECT_EQ(tex("[1 2; 3 4]^-1"), "= \\begin{pmatrix}-2&1\\\\\\frac{3}{2}&-\\frac{1}{2}\\end{pmatrix}");
+    EXPECT_EQ(of("det([1 2; 3 4])"), "= -2");
+    EXPECT_EQ(of("ans^2"), "= 4");
+    EXPECT_EQ(p->written(static_cast<int>(p->entries().size()) - 3, "typst").toStdString(), "$mat(1, 2; 3, 4)^(-1) = mat(-2, 1; frac(3, 2), -frac(1, 2))$");
+}
+
+TEST_F(CalcProTest, lettersWithAValue) {
+    EXPECT_EQ(of("F := 12 kN"), "= 12 kN");
+    EXPECT_EQ(of("A_1 := 20 mm^2"), "= 20 mm^2");
+    const QVariantMap e = enter("F/A_1 to MPa");
+    EXPECT_EQ(e["result"].toString(), "= 600\\,\\mathrm{MPa}");
+    EXPECT_EQ(e["understood"].toString().toStdString(), "\\frac{F}{A_{1}}");
+    // The keys know them, and the other way round
+    c.paste("k = 3");
+    c.act("equals");
+    EXPECT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(of("2k + 1"), "= 7");
+    EXPECT_EQ(of("σ := 3 F"), "= 36 kN");
+    // What cannot be kept
+    EXPECT_TRUE(of("x := 5").starts_with("! To keep a value"));
+    EXPECT_TRUE(of("length := 5").starts_with("! To keep a value"));
+    EXPECT_TRUE(of("k := y + 1").starts_with("! Only a result without unknowns"));
+    EXPECT_EQ(of("k"), "= 3");
+}
+
+TEST_F(CalcProTest, nothingReachesFilesOrTheEnginesOwnNames) {
+    for (const char* bad: {"load(/etc/passwd)", "export([1;2];/tmp/xqt-never)", "command(ls)", "plot(x)", "save(5;pi)", "SAVE(5;pi)", "1 + (k:=5)"}) {
+        EXPECT_TRUE(of(bad).starts_with("! ")) << bad;
+    }
+    EXPECT_FALSE(QFile::exists("/tmp/xqt-never"));
+    EXPECT_EQ(of("foo(3)"), "! There is no function foo");
+    EXPECT_EQ(of("2 pi(1+1)"), "= 4 pi ≈ 12.56637061");
+    EXPECT_EQ(of("cos(pi)"), "= -1");
+    EXPECT_TRUE(p->functions("load").isEmpty() || p->functions("load").first().toMap()["name"] != "load");
+}
+
+TEST_F(CalcProTest, systemsStatisticsAndDistributions) {
+    EXPECT_EQ(of("multisolve([x+y=3, x-y=1]; [x, y])"), "= [2  1]");
+    EXPECT_EQ(of("stdev(1; 2; 3; 4)"), "= sqrt(15) / 3 ≈ 1.290994449");
+    EXPECT_EQ(of("normdist(1; 0; 1; 1)"), "≈ 0.8413447461");
+    EXPECT_EQ(of("linearfit([1; 2; 3]; [2; 4; 6])"), "= 2x");
+    EXPECT_EQ(of("[3; 4] mm * 2"), "= [(6 mm); (8 mm)]");
+    EXPECT_EQ(of("cross([1; 0; 0]; [0; 1; 0])"), "= [0  0  1]");
+    EXPECT_EQ(tex("dsolve(diff(y; x) = 2y)"), "= {e}^{2x}C");
+    EXPECT_EQ(tex("integrate(e^(2x))"), "= \\frac{{e}^{2x}}{2}+C");
+    EXPECT_EQ(tex("sqrt(8) + pi"), "= \\pi +2\\sqrt{2} \\approx 5.970019778");
+}
+
+TEST_F(CalcProTest, theDecimalComma) {
+    c.setDecimal(",");
+    EXPECT_EQ(of("3,5 + 1"), "= 9/2 = 4,5");
+    EXPECT_EQ(of("mean(1,5; 2,5)"), "= 2");
+}
+
+TEST_F(CalcProTest, suggestionsAndTheListOfFunctions) {
+    p->suggestions("in", 2);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return p->ready(); }, 15000));
+    EXPECT_GT(p->functions("").size(), 300);
+    const QVariantList some = p->suggestions("2+integ", 7);
+    ASSERT_FALSE(some.isEmpty());
+    EXPECT_EQ(some[0].toMap()["name"], "integrate");
+    const QVariantMap done = p->completed("2+integ", 7, "integrate(");
+    EXPECT_EQ(done["text"], "2+integrate()");
+    EXPECT_EQ(done["cursor"], 12);
+    EXPECT_TRUE(p->signatureAt("2+integrate()", 12).startsWith("integrate(")) << p->signatureAt("2+integrate()", 12).toStdString();
+    EXPECT_EQ(p->signatureAt("2+integrate()", 13), "");
+    // By what it is called
+    const QVariantList deviation = p->functions("standard deviation");
+    EXPECT_TRUE(std::any_of(deviation.begin(), deviation.end(), [](const QVariant& f) { return f.toMap()["name"] == "stdev"; }));
+    enter("F_max := 5");
+    ASSERT_FALSE(p->suggestions("F_", 2).isEmpty());
+    EXPECT_EQ(p->suggestions("F_", 2)[0].toMap()["name"], "F_max");
+}
+
+TEST_F(CalcProTest, keptOverARestart) {
+    QTemporaryDir dir;
+    const QString file = dir.filePath("calculator.json");
+    {
+        Calculator first;
+        first.keepIn(file);
+        first.setDecimal(".");
+        auto* line = qobject_cast<ProLine*>(first.proLine());
+        line->enter("B := [1 2; 3 4]");
+        ASSERT_TRUE(QTest::qWaitFor([&] { return !line->busy(); }, 8000));
+    }
+    Calculator second;
+    second.keepIn(file);
+    second.setDecimal(".");
+    auto* line = qobject_cast<ProLine*>(second.proLine());
+    ASSERT_EQ(line->entries().size(), 1);
+    EXPECT_EQ(line->entries()[0].toMap()["input"], "B := [1 2; 3 4]");
+    line->enter("det(B)");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !line->busy(); }, 8000));
+    EXPECT_EQ(line->written(1, "result"), "-2");
+}

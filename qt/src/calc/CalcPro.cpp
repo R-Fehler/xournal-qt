@@ -1,0 +1,281 @@
+#include "CalcPro.h"
+
+#include <algorithm>
+
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QJsonObject>
+#include <QPointer>
+#include <QRegularExpression>
+#include <QStringList>
+
+namespace xqt::calc {
+
+namespace {
+bool inWord(QChar c) { return c.isLetterOrNumber() || c == u'_'; }
+int wordStart(const QString& text, int cursor) {
+    int i = std::min<int>(cursor, static_cast<int>(text.size()));
+    while (i > 0 && inWord(text[i - 1])) {
+        --i;
+    }
+    // (2sin: the word is sin)
+    while (i < cursor && i < text.size() && text[i].isDigit()) {
+        ++i;
+    }
+    return i;
+}
+QJsonArray saved(const Form& f) { return {QString::fromStdString(f.tex), QString::fromStdString(f.typst), QString::fromStdString(f.text)}; }
+Form formFrom(const QJsonArray& a) { return {a[0].toString().toStdString(), a[1].toString().toStdString(), a[2].toString().toStdString(), false}; }
+}  // namespace
+
+ProLine::ProLine(QObject* parent): QObject(parent) {}
+
+void ProLine::enter(const QString& text) {
+    const QString input = text.simplified();
+    if (input.isEmpty() || input.size() > 4000) {
+        return;
+    }
+    Request r;
+    r.pro = true;
+    r.expression = input.toStdString();
+    r.decimal = decimal ? decimal().toStdString() : ".";
+    ++waiting;
+    Q_EMIT changed();
+    const QPointer<ProLine> self(this);
+    Engine::instance().calculate(r, [self, input](const Result& result) {
+        QMetaObject::invokeMethod(
+                qApp,
+                [self, input, result] {
+                    if (!self) {
+                        return;
+                    }
+                    --self->waiting;
+                    Entry e;
+                    e.input = input;
+                    e.understood = result.understood;
+                    if (!result.ok) {
+                        e.problem = problemOf(result);
+                    } else {
+                        const auto add = [&](const Form& f, bool rounded) {
+                            if (f.empty()) {
+                                return;
+                            }
+                            const bool first = e.result.empty();
+                            if (result.statement) {
+                                e.result = {"\\Rightarrow " + f.tex, "=> " + f.typst, "→ " + f.text, false};
+                                return;
+                            }
+                            e.result.tex += (first ? "" : " ") + std::string(rounded ? "\\approx " : "= ") + f.tex;
+                            e.result.typst += (first ? "" : " ") + std::string(rounded ? "approx " : "= ") + f.typst;
+                            e.result.text += (first ? "" : " ") + std::string(rounded ? "≈ " : "= ") + f.text;
+                        };
+                        add(result.exact, false);
+                        add(result.decimal, result.decimal.rounded);
+                        e.value = QString::fromStdString(result.decimal.empty() ? result.exact.text : result.decimal.text);
+                    }
+                    self->all.push_back(std::move(e));
+                    if (self->all.size() > MAX_ENTRIES) {
+                        self->all.erase(self->all.begin());
+                    }
+                    Q_EMIT self->changed();
+                    if (!result.memories.empty()) {
+                        Q_EMIT self->memoriesChanged(result.memories);
+                    }
+                    Q_EMIT self->toSave();
+                },
+                Qt::QueuedConnection);
+    });
+}
+
+QString ProLine::problemOf(const Result& result) {
+    const QString error = QString::fromStdString(result.error);
+    if (result.problem == Result::Problem::Timeout) {
+        return tr("Takes too long");
+    }
+    if (error.startsWith(QLatin1String("blocked:"))) {
+        return tr("%1 is not available here").arg(error.mid(8));
+    }
+    if (error.startsWith(QLatin1String("function:"))) {
+        return tr("There is no function %1").arg(error.mid(9));
+    }
+    if (error.startsWith(QLatin1String("engine:"))) {
+        return error.mid(7);
+    }
+    return error == QLatin1String("ans")      ? tr("There is no result before this one") :
+           error == QLatin1String("assign")   ? tr("To keep a value: F := 12 kN. A name is one letter, also with an index: F_max, sigma") :
+           error == QLatin1String("notValue") ? tr("Only a result without unknowns can be kept") :
+           error == QLatin1String("integral") ? tr("No result found for the integral: it may be infinite, or too hard to calculate here") :
+                                                tr("No result found");
+}
+
+void ProLine::look() {
+    if (looking || !known.empty()) {
+        return;
+    }
+    looking = true;
+    const QPointer<ProLine> self(this);
+    Engine::instance().functions([self](const std::vector<FunctionInfo>& functions) {
+        QMetaObject::invokeMethod(
+                qApp,
+                [self, functions] {
+                    if (self) {
+                        self->known = functions;
+                        Q_EMIT self->functionsChanged();
+                    }
+                },
+                Qt::QueuedConnection);
+    });
+}
+
+QVariantList ProLine::suggestions(const QString& text, int cursor) {
+    look();
+    const int from = wordStart(text, cursor);
+    const QString word = text.mid(from, cursor - from);
+    if (word.isEmpty() || (cursor < text.size() && inWord(text[cursor]))) {
+        return {};
+    }
+    QVariantList out;
+    if (letters) {
+        for (const std::string& l: letters()) {
+            const QString name = QString::fromStdString(l);
+            if (name.size() > word.size() && name.startsWith(word)) {
+                out.append(QVariantMap{{"insert", name}, {"name", name}, {"about", tr("has a value")}});
+            }
+        }
+    }
+    if (word.size() < 2) {
+        return out;  // (one letter is mostly a unit or an unknown)
+    }
+    // By the name first, then by a word of the title: "deviation" finds stdev
+    std::vector<const FunctionInfo*> byName;
+    std::vector<const FunctionInfo*> byTitle;
+    for (const FunctionInfo& f: known) {
+        const QString name = QString::fromStdString(f.name);
+        if (name.startsWith(word, Qt::CaseInsensitive)) {
+            byName.push_back(&f);
+        } else if (word.size() >= 4 && (u' ' + QString::fromStdString(f.title)).contains(u' ' + word, Qt::CaseInsensitive)) {
+            byTitle.push_back(&f);
+        }
+    }
+    std::stable_sort(byName.begin(), byName.end(), [](const auto* a, const auto* b) { return a->name.size() < b->name.size(); });
+    byName.insert(byName.end(), byTitle.begin(), byTitle.end());
+    for (const FunctionInfo* f: byName) {
+        if (out.size() >= 12) {
+            break;
+        }
+        const QString name = QString::fromStdString(f->name);
+        out.append(QVariantMap{{"insert", name + u'('}, {"name", name}, {"about", QString::fromStdString(f->title)}});
+    }
+    return out;
+}
+
+QVariantMap ProLine::completed(const QString& text, int cursor, const QString& name) const {
+    const int from = wordStart(text, cursor);
+    QString out = text.left(from) + name;
+    const int at = static_cast<int>(out.size());
+    QString rest = text.mid(cursor);
+    if (name.endsWith(u'(')) {
+        rest = rest.startsWith(u'(') ? rest.mid(1) : u')' + rest;
+    }
+    return {{"text", out + rest}, {"cursor", at}};
+}
+
+QString ProLine::signatureAt(const QString& text, int cursor) {
+    look();
+    int depth = 0;
+    for (int i = std::min<int>(cursor, static_cast<int>(text.size())) - 1; i >= 0; --i) {
+        if (text[i] == u')') {
+            ++depth;
+        } else if (text[i] == u'(' && depth-- == 0) {
+            const int from = wordStart(text, i);
+            const std::string name = text.mid(from, i - from).toStdString();
+            const auto f = std::find_if(known.begin(), known.end(), [&](const FunctionInfo& k) { return k.name == name; });
+            if (f != known.end()) {
+                return QString::fromStdString(f->name + "(" + f->arguments + ")");
+            }
+            depth = 0;  // (a plain bracket: the function may be around it)
+        }
+    }
+    return {};
+}
+
+QVariantList ProLine::functions(const QString& search) {
+    look();
+    const QStringList words = search.split(u' ', Qt::SkipEmptyParts);
+    QVariantList out;
+    for (const FunctionInfo& f: known) {
+        const QString where = QString::fromStdString(f.name + " " + f.title + " " + f.category);
+        if (std::all_of(words.begin(), words.end(), [&](const QString& w) { return where.contains(w, Qt::CaseInsensitive); })) {
+            out.append(QVariantMap{{"name", QString::fromStdString(f.name)}, {"title", QString::fromStdString(f.title)},
+                                   {"category", QString::fromStdString(f.category)}, {"arguments", QString::fromStdString(f.arguments)},
+                                   {"about", QString::fromStdString(f.about)}});
+        }
+    }
+    return out;
+}
+
+QString ProLine::written(int entry, const QString& format) const {
+    if (entry < 0 || entry >= static_cast<int>(all.size())) {
+        return {};
+    }
+    const Entry& e = all[static_cast<size_t>(entry)];
+    if (!e.problem.isEmpty()) {
+        return e.input;
+    }
+    if (format == QLatin1String("latex")) {
+        return QString::fromStdString("$" + e.understood.tex + " " + e.result.tex + "$");
+    }
+    if (format == QLatin1String("typst")) {
+        return QString::fromStdString("$" + e.understood.typst + " " + e.result.typst + "$");
+    }
+    return format == QLatin1String("result") ? e.value : e.input + u' ' + QString::fromStdString(e.result.text);
+}
+
+void ProLine::copy(int entry, const QString& format) const {
+    if (const QString text = written(entry, format); !text.isEmpty()) {
+        QGuiApplication::clipboard()->setText(text);
+    }
+}
+
+void ProLine::forget(int entry) {
+    if (entry >= 0 && entry < static_cast<int>(all.size())) {
+        all.erase(all.begin() + entry);
+        Q_EMIT changed();
+        Q_EMIT toSave();
+    }
+}
+
+void ProLine::clear() {
+    all.clear();
+    Q_EMIT changed();
+    Q_EMIT toSave();
+}
+
+QVariantList ProLine::entries() const {
+    QVariantList out;
+    for (const Entry& e: all) {
+        out.append(QVariantMap{{"input", e.input}, {"understood", QString::fromStdString(e.understood.tex)}, {"result", QString::fromStdString(e.result.tex)}, {"problem", e.problem}});
+    }
+    return out;
+}
+
+QJsonArray ProLine::saved() const {
+    QJsonArray out;
+    for (const Entry& e: all) {
+        out.append(QJsonObject{{"input", e.input}, {"understood", calc::saved(e.understood)}, {"result", calc::saved(e.result)}, {"value", e.value}, {"problem", e.problem}});
+    }
+    return out;
+}
+
+void ProLine::load(const QJsonArray& from) {
+    all.clear();
+    for (const auto& v: from) {
+        const QJsonObject o = v.toObject();
+        if (all.size() < MAX_ENTRIES && !o["input"].toString().isEmpty()) {
+            all.push_back({o["input"].toString(), formFrom(o["understood"].toArray()), formFrom(o["result"].toArray()), o["value"].toString(), o["problem"].toString()});
+        }
+    }
+    Q_EMIT changed();
+}
+
+}  // namespace xqt::calc

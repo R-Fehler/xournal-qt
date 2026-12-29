@@ -1,6 +1,7 @@
 #include "CalcFormula.h"
 
 #include <algorithm>
+#include <set>
 #include <cctype>
 #include <charconv>
 #include <cstdio>
@@ -403,6 +404,25 @@ std::string expressionOf(const Row& row, size_t from, size_t to, bool inX) {
         }
         factors.clear();
     };
+    // ± belongs to the values beside it, before × and +: 5 ± 0.2 mm is (5 ± 0.2) mm, 5 mm ± 0.2 mm as it says, ± 2% of the value
+    std::string certain;
+    std::set<std::string> units;
+    const auto isUnit = [&](const std::string& f) { return units.contains(f.substr(f.starts_with("(") ? 1 : 0, f.find('^') - (f.starts_with("(") ? 1 : 0))); };
+    bool withUnit = false;
+    const auto uncertain = [&] {
+        if (certain.empty() || factors.empty()) {
+            return;
+        }
+        size_t n = 1;
+        std::string error = factors[0];
+        const bool percent = error.ends_with("*0.01)");
+        for (; withUnit && !percent && n < factors.size() && isUnit(factors[n]); ++n) {
+            error += "*" + factors[n];
+        }
+        factors.erase(factors.begin(), factors.begin() + static_cast<std::ptrdiff_t>(n));
+        factors.insert(factors.begin(), "uncertainty(" + certain + ";" + error + (percent ? ";1)" : ";0)"));
+        certain.clear();
+    };
     for (size_t i = from; i < to; ++i) {
         const Node& n = row[i];
         if (n.part == Part::Power || isSymbol(n, Role::Postfix)) {
@@ -456,7 +476,10 @@ std::string expressionOf(const Row& row, size_t from, size_t to, bool inX) {
                 break;
             }
             case Role::Value: factors.push_back(n.expr == "x" ? (inX ? "x" : "xqtX") : n.expr); break;
-            case Role::Unit: factors.push_back(n.expr); break;
+            case Role::Unit:
+                units.insert(n.expr);
+                factors.push_back(n.expr);
+                break;
             case Role::Open: {
                 const size_t close = std::min(closeOf(row, i), to);
                 if (n.expr == "pol(" || n.expr == "rec(") {
@@ -478,6 +501,14 @@ std::string expressionOf(const Row& row, size_t from, size_t to, bool inX) {
             }
             case Role::Operator:
             case Role::Separator:
+                uncertain();
+                if (n.expr == "+/-" && !factors.empty() && i + 1 < to) {
+                    withUnit = std::any_of(factors.begin(), factors.end(), isUnit);
+                    std::swap(out, certain);  // (flush() writes to out)
+                    flush();
+                    std::swap(out, certain);
+                    break;
+                }
                 flush();
                 out += n.expr;
                 break;
@@ -487,6 +518,7 @@ std::string expressionOf(const Row& row, size_t from, size_t to, bool inX) {
             case Role::Postfix: break;
         }
     }
+    uncertain();
     flush();
     return out;
 }
@@ -758,6 +790,35 @@ std::string Formula::typst(const std::string& decimal, const Values& values, boo
     return from > 0 && !rightSide ? (root[0].typst.empty() ? root[0].tex : root[0].typst) + " = " + out : out;
 }
 
+namespace {
+/// uncertainty(5;0.2;0) as (5+/-0.2), which can be read here and in Qalculate
+std::string plusMinusSigns(std::string s) {
+    static const std::string WORD = "uncertainty(";
+    for (size_t at = 0; (at = s.rfind(WORD)) != std::string::npos;) {  // (the inner ones first)
+        std::vector<std::string> parts(1);
+        size_t end = at + WORD.size();
+        for (int depth = 0; end < s.size() && (depth > 0 || s[end] != ')'); ++end) {
+            depth += s[end] == '(' ? 1 : s[end] == ')' ? -1 : 0;
+            if (s[end] == ';' && depth == 0) {
+                parts.emplace_back();
+            } else {
+                parts.back() += s[end];
+            }
+        }
+        if (parts.size() != 3) {
+            break;
+        }
+        const auto one = [](const std::string& v) {
+            const bool number = std::all_of(v.begin(), v.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)) || c == '.'; });
+            return number ? v : "(" + v + ")";
+        };
+        const std::string error = parts[2] == "1" ? "(" + one(parts[0]) + "*" + one(parts[1]) + ")" : one(parts[1]);
+        s.replace(at, std::min(end + 1, s.size()) - at, "(" + one(parts[0]) + "+/-" + error + ")");
+    }
+    return s;
+}
+}  // namespace
+
 std::string Formula::qalculate(const Values& values) const {
     const std::string in = expression();
     const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
@@ -789,7 +850,7 @@ std::string Formula::qalculate(const Values& values) const {
         }
         out += in[i++];
     }
-    return out;
+    return plusMinusSigns(std::move(out));
 }
 
 std::string Formula::target() const {

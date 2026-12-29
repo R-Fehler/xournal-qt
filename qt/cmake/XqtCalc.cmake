@@ -16,6 +16,8 @@ add_library(xqt-calc STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcIntegral.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcPro.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcPro.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/Calculator.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/Calculator.cpp)
 target_include_directories(xqt-calc PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src/calc")
@@ -28,6 +30,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/main.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcFormulaTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcIntegralTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcProTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcReaderTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalculatorTest.cpp)
     target_link_libraries(xqt-calc-tests PRIVATE xqt-calc xqt-markdown GTest::gtest Qt6::Test)

@@ -28,6 +28,7 @@ struct Request {
     bool onlyStore = false;      ///< …and not as Ans (a value asked for by CALC)
     int addToMemory = 0;         ///< 1: M+, -1: M−
     bool keep = true;            ///< it becomes Ans (false: a look at the result while typing)
+    bool pro = false;            ///< the engine's own syntax, as typed (Pro): in radians, unknowns stay letters, `name := value`
     bool solve = false;          ///< the values of x for which the equation (or the expression = 0) holds
 };
 
@@ -57,8 +58,19 @@ struct Result {
     Form mixed;    ///< 1 3/4 (a fraction beyond 1)
     Form degrees;  ///< 2° 30′ 15″ (a real number)
     Form factors;  ///< 2² × 3 (a whole number from 2)
+    Form understood;  ///< what was calculated (Pro)
+    bool statement = false;  ///< the result says something by itself: x = 3 (Pro)
     /// Every memory with a value after this calculation (Ans, PreAns, A…; not filled for a look)
     std::map<std::string, Memory> memories;
+};
+
+/// A function of the engine, for the list of Pro.
+struct FunctionInfo {
+    std::string name;
+    std::string title;
+    std::string category;
+    std::string arguments;  ///< "Function; [Lower limit]; [Upper limit]"
+    std::string about;
 };
 
 class Engine {
@@ -74,6 +86,8 @@ public:
     void calculate(Request request, Done done);
     /// The same, waiting for it.
     Result calculateNow(const Request& request);
+    /// All functions Pro offers, by their names; `done` is called on the engine's thread.
+    void functions(std::function<void(const std::vector<FunctionInfo>&)> done);
     /// Ans, PreAns and the variables back to 0.
     void reset();
     /// Sets them from the expressions a Result had (after a restart).

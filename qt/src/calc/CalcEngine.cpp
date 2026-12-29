@@ -1,5 +1,6 @@
 #include "CalcEngine.h"
 #include "CalcIntegral.h"
+#include "CalcSymbols.h"
 
 #include <algorithm>
 #include <cctype>
@@ -33,6 +34,9 @@ struct Style {
     PrintOptions print;
     std::string decimal;
     bool typst = false;  ///< Typst's math, else TeX
+    bool zeros = false;  ///< decimals keep the zeros at their end
+    bool pro = false;    ///< vectors as such, functions and unknowns as in a formula
+    const std::map<const Variable*, std::string>* letters = nullptr;  ///< the memories' names
 
     [[nodiscard]] std::string fraction(const std::string& a, const std::string& b) const {
         return typst ? "frac(" + a + ", " + b + ")" : "\\frac{" + a + "}{" + b + "}";
@@ -51,6 +55,8 @@ struct Style {
     [[nodiscard]] const char* thin() const { return typst ? " thin " : "\\,"; }
     /// Upright letters: a unit, a name
     [[nodiscard]] std::string name(const std::string& n) const;
+    /// An unknown: a single letter is italic
+    [[nodiscard]] std::string unknown(const std::string& n) const { return pro && n.size() == 1 && std::isalpha(static_cast<unsigned char>(n[0])) ? n : name(n); }
 };
 
 std::string replaced(std::string s, const std::string& what, const std::string& with) {
@@ -99,7 +105,19 @@ bool dividesByZero(const MathStructure& m) {
 
 /// A printed number as TeX: 1.5E-6 with its power of ten.
 std::string numberTex(std::string s, const Style& style) {
-    s = withoutZeros(replaced(std::move(s), "−", "-"));
+    if (const size_t at = s.find("±"); at != std::string::npos) {
+        // 5.00±0.20, (5.00±0.20)E-6: the digits say how exact it is, so its zeros stay
+        const size_t end = s.rfind(")E");
+        const std::string power = end == std::string::npos ? "" : s.substr(end + 2);
+        const size_t first = s.starts_with("(") && !power.empty() ? 1 : 0;
+        Style one = style;
+        one.zeros = true;
+        const std::string both = numberTex(s.substr(first, at - first), one) + (style.typst ? " plus.minus " : "\\pm ") +
+                                 numberTex(s.substr(at + std::string("±").size(), (power.empty() ? s.size() : end) - at - std::string("±").size()), one);
+        return power.empty() ? both : style.brackets(both) + style.times() + (style.typst ? "10^(" + power + ")" : "10^{" + power + "}");
+    }
+    s = replaced(std::move(s), "−", "-");
+    s = style.zeros ? s : withoutZeros(s);
     std::string exponent;
     if (const size_t e = s.find_first_of("Ee"); e != std::string::npos) {
         exponent = s.substr(e + 1);
@@ -122,6 +140,7 @@ std::string numberTex(std::string s, const Style& style) {
 }
 
 std::string texOf(const MathStructure& m, const Style& style);
+std::string functionTex(const MathStructure& m, const Style& style);
 
 bool isHalf(const MathStructure& m) {
     return m.isNumber() ? m.number().equals(Number(1, 2)) :
@@ -130,7 +149,10 @@ bool isHalf(const MathStructure& m) {
 
 std::string inBrackets(const MathStructure& m, const Style& style) {
     const std::string t = texOf(m, style);
-    return m.isAddition() || m.type() == STRUCT_NEGATE || (m.isNumber() && m.number().isNegative()) ? style.brackets(t) : t;
+    return m.isAddition() || m.type() == STRUCT_NEGATE || (m.isNumber() && m.number().isNegative()) || t.find("\\pm ") != std::string::npos ||
+                           t.find("plus.minus") != std::string::npos ?
+                   style.brackets(t) :
+                   t;
 }
 
 std::string Style::name(const std::string& n) const {
@@ -187,7 +209,11 @@ std::string texOf(const MathStructure& m, const Style& style) {
             return out;
         }
         case STRUCT_DIVISION: return style.fraction(texOf(m[0], style), texOf(m[1], style));
-        case STRUCT_INVERSE: return style.fraction("1", texOf(m[0], style));
+        case STRUCT_INVERSE:
+            if (m[0].isVector()) {
+                return style.power(texOf(m[0], style), "-1");
+            }
+            return style.fraction("1", texOf(m[0], style));
         case STRUCT_POWER:
             return isHalf(m[1]) ? style.root(texOf(m[0], style)) : style.power(inBrackets(m[0], style), texOf(m[1], style));
         case STRUCT_UNIT:
@@ -203,8 +229,13 @@ std::string texOf(const MathStructure& m, const Style& style) {
             if (m.variable() == CALCULATOR->getVariableById(VARIABLE_ID_I)) {
                 return "i";
             }
-            return style.name(m.variable()->preferredDisplayName(true, true).name);
-        case STRUCT_SYMBOLIC: return style.name(m.symbol());
+            if (style.letters && style.letters->contains(m.variable())) {
+                const std::string& name = style.letters->at(m.variable());
+                const auto letter = letterNode(name);
+                return letter ? style.typst ? letter->typst : letter->tex : style.name(name);
+            }
+            return style.unknown(m.variable()->preferredDisplayName(true, true).name);
+        case STRUCT_SYMBOLIC: return style.unknown(m.symbol());
         case STRUCT_FUNCTION:
             if (m.function()->id() == FUNCTION_ID_SQRT && m.size() == 1) {
                 return style.root(texOf(m[0], style));
@@ -215,10 +246,31 @@ std::string texOf(const MathStructure& m, const Style& style) {
             if (m.function()->id() == FUNCTION_ID_ROOT && m.size() == 2) {
                 return style.root(texOf(m[0], style), texOf(m[1], style));
             }
+            if (style.pro) {
+                return functionTex(m, style);
+            }
             return style.name(m.print(style.print));
         case STRUCT_VECTOR:
         case STRUCT_LOGICAL_OR: {
             std::string out;
+            if (m.isVector() && (style.pro || (m.isMatrix() && m.columns() > 1))) {
+                // A matrix by its rows, a vector as one row
+                const bool matrix = m.isMatrix();
+                for (size_t i = 0; i < (matrix ? m.size() : 1); ++i) {
+                    const MathStructure& row = matrix ? m[i] : m;
+                    out += i ? style.typst ? "; " : "\\\\" : "";
+                    for (size_t j = 0; j < row.size(); ++j) {
+                        out += (j ? style.typst ? ", " : "&" : "") + texOf(row[j], style);
+                    }
+                }
+                return style.typst ? "mat(" + out + ")" : "\\begin{pmatrix}" + out + "\\end{pmatrix}";
+            }
+            if (style.pro) {
+                for (size_t i = 0; i < m.size(); ++i) {
+                    out += (i ? style.typst ? " \" or \" " : "\\;\\mathrm{or}\\;" : "") + texOf(m[i], style);
+                }
+                return out;
+            }
             for (size_t i = 0; i < m.size(); ++i) {
                 out += (i ? style.typst ? "; " : ";\\;" : "") + texOf(m[i], style);
             }
@@ -228,9 +280,38 @@ std::string texOf(const MathStructure& m, const Style& style) {
             if (m.comparisonType() == COMPARISON_EQUALS) {
                 return texOf(m[0], style) + "=" + texOf(m[1], style);
             }
+            if (style.pro) {
+                const auto type = m.comparisonType();
+                const char* sign = type == COMPARISON_LESS           ? "<" :
+                                   type == COMPARISON_GREATER        ? ">" :
+                                   type == COMPARISON_EQUALS_LESS    ? (style.typst ? "<=" : "\\leq ") :
+                                   type == COMPARISON_EQUALS_GREATER ? (style.typst ? ">=" : "\\geq ") :
+                                                                       (style.typst ? "!=" : "\\neq ");
+                return texOf(m[0], style) + sign + texOf(m[1], style);
+            }
             [[fallthrough]];
         default: return style.name(m.print(style.print));
     }
+}
+
+/// sin(2x), dsolve(…): the engine's name and its values, without the unit of an angle in radians
+std::string functionTex(const MathStructure& m, const Style& style) {
+    static const std::set<std::string> KNOWN{"sin", "cos", "tan", "sinh", "cosh", "tanh", "ln", "exp"};
+    const std::string called = m.function()->preferredDisplayName(true, false).name;
+    std::string in;
+    for (size_t i = 0; i < m.size(); ++i) {
+        MathStructure a(m[i]);
+        if (a.isMultiplication()) {
+            for (size_t j = a.size(); j-- > 0;) {
+                if (a[j].isUnit() && a[j].unit() == CALCULATOR->getRadUnit()) {
+                    a.delChild(j + 1, true);
+                    break;
+                }
+            }
+        }
+        in += (i ? style.typst ? "; " : ";\\," : "") + texOf(a, style);
+    }
+    return (KNOWN.contains(called) ? (style.typst ? called : "\\" + called) : style.name(called)) + style.brackets(in);
 }
 
 /// 1/√2 as √2/2, the way it is taught.
@@ -552,6 +633,7 @@ struct Engine::Private {
         Done done;
         bool reset = false;                          ///< no calculation: clears the memories
         std::map<std::string, std::string> restore;  ///< none either: fills them
+        std::function<void(const std::vector<FunctionInfo>&)> list = nullptr;  ///< none either: gives the functions
     };
     std::mutex mutex;
     std::condition_variable wake;
@@ -562,6 +644,19 @@ struct Engine::Private {
     // The engine's thread only
     std::map<std::string, KnownVariable*> variables;
     std::set<std::string> assigned;  ///< those with a value of the user's
+    std::set<std::string> uncertain;  ///< those with a value ± something (any other rounded one is an interval for the engine too)
+
+    [[nodiscard]] bool isUncertain(const std::string& expression) const {
+        return mentions(expression, "uncertainty") || std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& name) { return mentions(expression, "xqt" + name); });
+    }
+
+    void noteUncertain(const std::string& name, bool is) {
+        if (is) {
+            uncertain.insert(name);
+        } else {
+            uncertain.erase(name);
+        }
+    }
 
     void run() {
         std::unique_lock lock(mutex);
@@ -579,6 +674,8 @@ struct Engine::Private {
                     v->set(MathStructure(0, 1, 0));
                 }
                 assigned.clear();
+                uncertain.clear();
+                hasProAnswer = false;
             }
             for (const auto& [name, expression]: job.restore) {
                 if (KnownVariable* v = variable(name); v && expression.size() < 2000) {
@@ -592,11 +689,17 @@ struct Engine::Private {
                     if (good) {
                         v->set(m);
                         assigned.insert(name);
+                        if (expression.find("+/-") != std::string::npos) {
+                            uncertain.insert(name);
+                        }
                     }
                 }
             }
             if (job.done) {
-                job.done(calculate(job.request));
+                job.done(job.request.pro ? calculatePro(job.request) : calculate(job.request));
+            }
+            if (job.list) {
+                job.list(allFunctions());
             }
             lock.lock();
         }
@@ -792,7 +895,8 @@ struct Engine::Private {
             CALCULATOR->stopControl();
             return !aborted;
         };
-        if (byNumbers || !within(exact)) {
+        const bool plusMinus = isUncertain(r.expression);
+        if (byNumbers || plusMinus || !within(exact)) {
             exact.setUndefined();  // (then only the decimal is shown)
         }
         messages();
@@ -852,7 +956,7 @@ struct Engine::Private {
         CALCULATOR->setPrecision(SHOWN_DIGITS);
         Style style;
         style.decimal = r.decimal;
-        style.print.interval_display = INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
+        style.print.interval_display = plusMinus ? INTERVAL_DISPLAY_PLUSMINUS : INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
         style.print.min_exp = r.engineering ? -3 : SHOWN_DIGITS;
         style.print.use_unicode_signs = UNICODE_SIGNS_ON;
         style.print.use_denominator_prefix = false;
@@ -869,7 +973,8 @@ struct Engine::Private {
             plain.decimalpoint_sign = r.decimal;
             for (size_t i = 0; i < (m.isVector() ? m.size() : 1); ++i) {
                 const std::string one = (m.isVector() ? m[i] : m).print(plain);
-                f.text += (i ? "; " : "") + withoutZeros(replaced(one, "−", "-"));
+                const std::string minus = replaced(one, "−", "-");
+                f.text += (i ? "; " : "") + (plusMinus ? minus : withoutZeros(minus));
             }
             if (r.solve) {
                 f.tex.insert(0, "x=");
@@ -916,9 +1021,9 @@ struct Engine::Private {
                 out.factors = factorsOf(std::stoll(size.print()));
             }
         } else {
-            out.decimal.rounded = byNumbers || (!(exact.isNumber() && exact.number().isInteger()) && decimal.isApproximate());
+            out.decimal.rounded = byNumbers || (!plusMinus && !(exact.isNumber() && exact.number().isInteger()) && decimal.isApproximate());
         }
-        if (!r.solve && decimal.isNumber() && decimal.number().isReal() && std::abs(decimal.number().floatValue()) < 1e9) {
+        if (!r.solve && !plusMinus && decimal.isNumber() && decimal.number().isReal() && std::abs(decimal.number().floatValue()) < 1e9) {
             out.degrees = degreesOf(decimal.number().floatValue(), r.decimal);
         }
         CALCULATOR->setPrecision(WORKING_DIGITS);
@@ -937,17 +1042,424 @@ struct Engine::Private {
                 sum.calculateAdd(more, eval);
                 variables["M"]->set(sum);
                 assigned.insert("M");
+                if (plusMinus) {
+                    uncertain.insert("M");
+                }
             }
             if (!r.onlyStore) {
                 variables["PreAns"]->set(MathStructure(variables["Ans"]->get()));
                 variables["Ans"]->set(kept);
+                noteUncertain("PreAns", uncertain.contains("Ans"));
+                noteUncertain("Ans", plusMinus);
             }
             if (KnownVariable* v = r.store.empty() ? nullptr : variable(r.store)) {
                 v->set(kept);
                 assigned.insert(r.store);
+                noteUncertain(r.store, plusMinus);
             }
         }
         if (r.keep) {
+            out.memories = memories(style);
+        }
+        return out;
+    }
+
+    // --- Pro: the engine's own syntax --------------------------------------------------------------------------------
+
+    MathStructure proAnswer;  ///< Pro's own `ans`: also with unknowns
+    bool hasProAnswer = false;
+    KnownVariable* proAns = nullptr;
+
+    /// Functions that reach files or programs, or define things in the engine behind the calculator's back. (libqalculate is
+    /// built without the first ones; here they are not even asked.)
+    static const std::set<std::string>& blocked() {
+        static const std::set<std::string> names = [] {
+            std::set<std::string> out{"load", "export", "plot", "command", "save", "uptime"};
+            for (const int id: {FUNCTION_ID_SAVE, FUNCTION_ID_LOAD, FUNCTION_ID_EXPORT, FUNCTION_ID_PLOT, FUNCTION_ID_COMMAND}) {
+                if (MathFunction* f = CALCULATOR->getFunctionById(id)) {
+                    for (size_t i = 1; i <= f->countNames(); ++i) {
+                        out.insert(lower(f->getName(i).name));
+                    }
+                }
+            }
+            return out;
+        }();
+        return names;
+    }
+    static std::string lower(std::string s) {
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return s;
+    }
+
+    static std::vector<FunctionInfo> allFunctions() {
+        std::vector<FunctionInfo> out;
+        for (MathFunction* f: CALCULATOR->functions) {
+            const std::string name = f->preferredInputName(false, false).name;
+            if (!f->isActive() || f->isHidden() || name.empty() || blocked().contains(lower(name))) {
+                continue;
+            }
+            std::string arguments;
+            const int all = f->maxargs() < 0 ? f->minargs() : f->maxargs();
+            for (int i = 1; i <= all; ++i) {
+                const Argument* a = f->getArgumentDefinition(static_cast<size_t>(i));
+                const std::string one = a && !a->name().empty() ? a->name() : "Value";
+                arguments += (i > 1 ? "; " : "") + (i > f->minargs() ? "[" + one + "]" : one);
+            }
+            out.push_back({name, f->title(false), f->category(), arguments + (f->maxargs() < 0 ? "; …" : ""), f->description()});
+        }
+        std::sort(out.begin(), out.end(), [](const FunctionInfo& a, const FunctionInfo& b) { return lower(a.name) < lower(b.name); });
+        return out;
+    }
+
+    /// As typed → for the engine: the decimal comma, ; between the values of a function, the letters with a value (which win
+    /// over a unit of that name) and ans. `wrong`: what cannot be meant.
+    std::string proExpression(const std::string& typed, const std::string& decimal, std::string& wrong) {
+        std::string out;
+        std::vector<char> open;
+        const auto digit = [&](size_t i) { return i < typed.size() && std::isdigit(static_cast<unsigned char>(typed[i])); };
+        for (size_t i = 0; i < typed.size();) {
+            const char c = typed[i];
+            if (digit(i) || (c == '.' && digit(i + 1))) {
+                if (c == '0' && i + 1 < typed.size() && std::string("xXbBoO").find(typed[i + 1]) != std::string::npos) {
+                    const size_t end = wordEnd(typed, i);
+                    out += typed.substr(i, end - i);
+                    i = end;
+                    continue;
+                }
+                while (digit(i) || (i < typed.size() && typed[i] == '.') || (decimal == "," && i < typed.size() && typed[i] == ',' && digit(i + 1))) {
+                    out += typed[i] == ',' ? '.' : typed[i];
+                    ++i;
+                }
+                if (i < typed.size() && (typed[i] == 'E' || typed[i] == 'e') &&
+                    (digit(i + 1) || (i + 1 < typed.size() && (typed[i + 1] == '-' || typed[i + 1] == '+') && digit(i + 2)))) {
+                    out += "E";
+                    out += typed[i + 1];
+                    for (i += 2; digit(i); ++i) {
+                        out += typed[i];
+                    }
+                }
+                continue;
+            }
+            std::string word;
+            size_t end = i;
+            for (const size_t length: {2, 3}) {
+                if (word.empty() && static_cast<unsigned char>(c) >= 0x80 && i + length <= typed.size()) {
+                    word = greekFromSign(typed.substr(i, length));
+                    end = word.empty() ? i : i + length;
+                }
+            }
+            const size_t to = wordEnd(typed, end);
+            if (word.empty() || (to > end && typed[end] == '_')) {
+                word += typed.substr(end, to - end);
+                end = to;
+            }
+            if (!word.empty()) {
+                if (blocked().contains(lower(word))) {
+                    wrong = "blocked:" + word;
+                } else if (word.size() > 1 && end < typed.size() && typed[end] == '(' && word != "Ans" && word != "ans" && !assigned.contains(word) &&
+                           !CALCULATOR->getActiveFunction(word) && !CALCULATOR->getActiveVariable(word) && !CALCULATOR->getActiveUnit(word)) {
+                    wrong = "function:" + word;  // (else it would be read as units: foo(3) as f·B·B)
+                } else if (word == "ans" || word == "Ans") {
+                    if (!hasProAnswer) {
+                        wrong = "ans";
+                    } else {
+                        if (!proAns) {
+                            proAns = static_cast<KnownVariable*>(CALCULATOR->addVariable(new KnownVariable("", "xqtproans", proAnswer)));
+                        }
+                        out += "(" + proAns->referenceName() + ")";
+                    }
+                } else if (assigned.contains(word)) {
+                    out += "(" + variable(word)->referenceName() + ")";
+                } else {
+                    out += typed.substr(i, end - i);
+                }
+                i = end;
+                continue;
+            }
+            if (c == '(' || c == '[') {
+                open.push_back(c);
+            } else if ((c == ')' || c == ']') && !open.empty()) {
+                open.pop_back();
+            }
+            out += c == ',' && !open.empty() && open.back() == '(' ? ';' : c;
+            ++i;
+        }
+        if (out.find(":=") != std::string::npos) {
+            wrong = "assign";
+        }
+        return out;
+    }
+
+    /// 0.5000000 m as 0.5 m
+    static std::string withoutPadding(const std::string& s, const std::string& decimal) {
+        std::string out;
+        const auto digit = [&](size_t i) { return i < s.size() && std::isdigit(static_cast<unsigned char>(s[i])); };
+        for (size_t i = 0; i < s.size();) {
+            if (s.compare(i, decimal.size(), decimal) != 0 || out.empty() || !digit(i - 1) || !digit(i + decimal.size())) {
+                out += s[i++];
+                continue;
+            }
+            size_t end = i + decimal.size();
+            size_t last = i;  // (behind the last digit that is no 0)
+            for (; digit(end); ++end) {
+                last = s[end] != '0' ? end + 1 : last;
+            }
+            out += s.substr(i, last - i);
+            i = end;
+        }
+        return out;
+    }
+
+    static bool contains(const MathStructure& m, const std::function<bool(const MathStructure&)>& what) {
+        if (what(m)) {
+            return true;
+        }
+        for (size_t i = 0; i < m.size(); ++i) {
+            if (contains(m[i], what)) {
+                return true;
+            }
+        }
+        return false;
+    }
+    /// The engine gave back what it could not do
+    static bool leftOver(const MathStructure& m) {
+        return contains(m, [](const MathStructure& s) {
+            if (!s.isFunction()) {
+                return false;
+            }
+            static const std::set<std::string> DOING{"integrate", "solve", "solve2", "multisolve", "dsolve", "limit", "factor", "diff"};
+            return DOING.contains(s.function()->referenceName());
+        });
+    }
+    static bool hasConstantOfIntegration(const MathStructure& m) {
+        return contains(m, [](const MathStructure& s) { return s.isVariable() && s.variable() == CALCULATOR->getVariableById(VARIABLE_ID_C); });
+    }
+
+    Result calculatePro(const Request& r) {
+        Result out;
+        const auto fail = [&](Result::Problem problem, const std::string& error) {
+            CALCULATOR->setPrecision(WORKING_DIGITS);
+            CALCULATOR->clearMessages();
+            out.ok = false;
+            out.problem = problem;
+            out.error = error;
+            return out;
+        };
+        // name := value
+        std::string typed = r.expression;
+        std::string name;
+        if (const size_t at = typed.find(":="); at != std::string::npos) {
+            const auto trimmed = [](const std::string& s) {
+                const size_t from = s.find_first_not_of(" \t");
+                return from == std::string::npos ? std::string() : s.substr(from, s.find_last_not_of(" \t") - from + 1);
+            };
+            name = trimmed(typed.substr(0, at));
+            typed = trimmed(typed.substr(at + 2));
+            for (const size_t length: {2, 3}) {
+                if (name.size() >= length) {
+                    if (const std::string g = greekFromSign(name.substr(0, length)); !g.empty()) {
+                        name = g + name.substr(length);
+                    }
+                }
+            }
+            if (!letterNode(name) || typed.empty()) {
+                return fail(Result::Problem::NoResult, "assign");
+            }
+        }
+        // … to hex: how the number is written
+        int base = 10;
+        bool factors = false;
+        if (const size_t at = typed.rfind(" to "); at != std::string::npos) {
+            std::string to = lower(typed.substr(at + 4));
+            to.erase(std::remove(to.begin(), to.end(), ' '), to.end());
+            static const std::map<std::string, int> BASES{{"hex", 16}, {"hexadecimal", 16}, {"bin", 2}, {"binary", 2}, {"oct", 8}, {"octal", 8}, {"dec", 10}, {"decimal", 10}};
+            if (const auto b = BASES.find(to); b != BASES.end()) {
+                base = b->second;
+                typed.resize(at);
+            } else if (to == "factors") {
+                factors = true;
+                typed.resize(at);
+            }
+        }
+        std::string wrong;
+        std::string expression = proExpression(typed, r.decimal, wrong);
+        if (!wrong.empty()) {
+            return fail(Result::Problem::NoResult, wrong);
+        }
+        const bool plusMinus = isUncertain(expression) || expression.find("±") != std::string::npos || expression.find("+/-") != std::string::npos ||
+                               std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& u) { return mentions(expression, variable(u)->referenceName()); });
+        EvaluationOptions eval;
+        eval.parse_options.unknowns_enabled = true;
+        eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+        CALCULATOR->clearMessages();
+
+        // What is calculated, before integrals are replaced below
+        MathStructure parsed;
+        CALCULATOR->startControl(LIMIT_MS);
+        CALCULATOR->parse(&parsed, CALCULATOR->unlocalizeExpression(expression.substr(0, expression.find(" to ")), eval.parse_options), eval.parse_options);
+        CALCULATOR->stopControl();
+        CALCULATOR->clearMessages();
+
+        // An integral with limits has to have a value of its own (libqalculate gives the antiderivative of one that is not finite)
+        bool byNumbers = false;
+        for (const std::string& one: integralsIn(expression)) {
+            if (std::count(one.begin(), one.end(), ';') < 2) {
+                continue;
+            }
+            eval.approximation = APPROXIMATION_APPROXIMATE;
+            CALCULATOR->startControl(LIMIT_MS);
+            const MathStructure value = CALCULATOR->calculate(one, eval);
+            const bool aborted = CALCULATOR->aborted();
+            CALCULATOR->stopControl();
+            const std::string said = messages();
+            if (!aborted && said.empty() && !value.isUndefined() && !hasConstantOfIntegration(value) && !leftOver(value) &&
+                !contains(value, [](const MathStructure& s) { return s.isNumber() && s.number().includesInfinity(); })) {
+                continue;
+            }
+            bool late = false;
+            const auto number = aborted || !(mentions(one, "infinity") || mentions(one, "inf")) ? std::nullopt : integralByNumbers(one, eval, LIMIT_MS, late);
+            if (!number) {
+                return fail(aborted || late ? Result::Problem::Timeout : Result::Problem::NoResult, "integral");
+            }
+            for (size_t at = 0; (at = expression.find(one, at)) != std::string::npos; at += number->size()) {
+                expression.replace(at, one.size(), *number);
+            }
+            byNumbers = true;
+        }
+
+        eval.approximation = plusMinus || byNumbers ? APPROXIMATION_APPROXIMATE : APPROXIMATION_EXACT;
+        CALCULATOR->startControl(LIMIT_MS);
+        MathStructure exact = CALCULATOR->calculate(expression, eval);
+        const bool late = CALCULATOR->aborted();
+        CALCULATOR->stopControl();
+        const std::string error = messages();
+        if (late) {
+            return fail(Result::Problem::Timeout, {});
+        }
+        if (!error.empty() || exact.isUndefined() || dividesByZero(exact) || leftOver(exact)) {
+            return fail(Result::Problem::NoResult, error.empty() ? "undefined" : "engine:" + error);
+        }
+        // As typed once more, so that the unit asked for stays; what is thrown by chance only once
+        MathStructure decimal(exact);
+        eval.approximation = APPROXIMATION_APPROXIMATE;
+        CALCULATOR->startControl(LIMIT_MS);
+        if (exact.isNumber() && exact.number().isRational() && !exact.isApproximate()) {
+            // (it is that number)
+        } else if (lower(expression).find("rand") == std::string::npos) {
+            decimal = CALCULATOR->calculate(expression, eval);
+        } else {
+            decimal.eval(eval);
+        }
+        if (CALCULATOR->aborted()) {
+            decimal = exact;
+        }
+        CALCULATOR->stopControl();
+        CALCULATOR->clearMessages();
+        if (!name.empty() && (!finished(decimal) || decimal.containsUnknowns())) {
+            return fail(Result::Problem::NoResult, "notValue");
+        }
+
+        std::map<const Variable*, std::string> letters;
+        for (const auto& [n, v]: variables) {
+            letters[v] = n;
+        }
+        if (proAns) {
+            letters[proAns] = "Ans";
+        }
+        CALCULATOR->startControl(LIMIT_MS);
+        CALCULATOR->setPrecision(SHOWN_DIGITS);
+        Style style;
+        style.pro = true;
+        style.letters = &letters;
+        style.decimal = r.decimal;
+        style.print.interval_display = plusMinus ? INTERVAL_DISPLAY_PLUSMINUS : INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
+        style.print.min_exp = SHOWN_DIGITS;
+        style.print.use_unicode_signs = UNICODE_SIGNS_ON;
+        style.print.use_denominator_prefix = false;
+        style.print.division_sign = DIVISION_SIGN_SLASH;
+        const auto written = [&](MathStructure m) {
+            m.format(style.print);
+            Form f;
+            style.typst = false;
+            f.tex = texOf(m, style);
+            style.typst = true;
+            f.typst = texOf(m, style);
+            PrintOptions plain = style.print;
+            plain.decimalpoint_sign = r.decimal;
+            plain.use_unicode_signs = UNICODE_SIGNS_OFF;
+            f.text = plusMinus ? m.print(plain) : withoutPadding(m.print(plain), r.decimal);
+            return f;
+        };
+        style.print.number_fraction_format = FRACTION_DECIMAL;
+        style.print.place_units_separately = false;  // (F/(20 mm²) as typed)
+        out.understood = written(parsed);
+        style.print.place_units_separately = true;
+        out.statement = exact.isComparison() || exact.isLogicalOr() || exact.isLogicalAnd();
+        if (!name.empty()) {
+            const auto letter = letterNode(name);
+            out.understood.tex.insert(0, letter->tex + "=");
+            out.understood.typst.insert(0, (letter->typst.empty() ? letter->tex : letter->typst) + " = ");
+        }
+        const bool whole = exact.isNumber() && exact.number().isInteger();
+        const bool unknown = !finished(decimal) || decimal.containsUnknowns();
+        int parts = 0;
+        if (base != 10 && decimal.isNumber()) {
+            PrintOptions digits = style.print;
+            digits.base = base;
+            digits.use_unicode_signs = UNICODE_SIGNS_OFF;
+            digits.base_display = BASE_DISPLAY_NONE;
+            digits.twos_complement = false;
+            digits.hexadecimal_twos_complement = false;
+            std::string s = decimal.number().print(digits);
+            s.insert(s.starts_with("-") ? 1 : 0, base == 16 ? "0x" : base == 8 ? "0o" : "0b");
+            out.decimal = {style.name(s), style.name(s), s, false};
+            style.typst = false;
+            out.decimal.tex = style.name(s);
+        } else if (factors && whole && exact.number().isGreaterThan(Number(1, 1)) && exact.number().isLessThan(Number(1, 1, 12))) {
+            out.decimal = factorsOf(std::stoll(exact.number().print()));
+        } else if (unknown || (!plusMinus && !byNumbers && worthShowing(exact, parts) && !whole)) {
+            MathStructure m(exact);
+            if (!unknown) {
+                rootsOutOfDenominators(m);
+            }
+            style.print.number_fraction_format = FRACTION_FRACTIONAL;
+            out.exact = written(m);
+            style.print.number_fraction_format = FRACTION_DECIMAL;
+        }
+        if (out.decimal.empty() && !unknown && !(exact.isVector() && !out.exact.empty())) {
+            out.decimal = written(decimal);
+            const bool rational = exact.isNumber() && exact.number().isRational() && !exact.isApproximate();
+            if (rational) {
+                PrintOptions plain;
+                plain.interval_display = INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
+                Number shown;
+                shown.set(replaced(exact.number().print(plain), "−", "-"));
+                out.decimal.rounded = !shown.equals(exact.number());
+            } else {
+                out.decimal.rounded = byNumbers || (!plusMinus && decimal.isApproximate());
+            }
+            if (out.exact.tex == out.decimal.tex) {
+                out.exact = {};
+            }
+        }
+        const bool slow = CALCULATOR->aborted();
+        CALCULATOR->stopControl();
+        CALCULATOR->setPrecision(WORKING_DIGITS);
+        CALCULATOR->clearMessages();
+        if (slow) {
+            return fail(Result::Problem::Timeout, {});
+        }
+        out.ok = true;
+        proAnswer = plusMinus || byNumbers ? decimal : exact;
+        hasProAnswer = true;
+        if (proAns) {
+            proAns->set(proAnswer);
+        }
+        if (KnownVariable* v = name.empty() ? nullptr : variable(name)) {
+            v->set(proAnswer);
+            assigned.insert(name);
+            noteUncertain(name, plusMinus);
+            style.pro = false;
             out.memories = memories(style);
         }
         return out;
@@ -966,6 +1478,9 @@ struct Engine::Private {
             if (name != "Ans" && name != "PreAns" && !assigned.contains(name)) {
                 continue;
             }
+            const bool plusMinus = uncertain.contains(name);
+            all.interval_display = plusMinus ? INTERVAL_DISPLAY_PLUSMINUS : INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
+            style.print.interval_display = all.interval_display;
             MathStructure m(v->get());
             m.format(all);
             Memory memory{m.print(all), {}, {}};
@@ -1005,6 +1520,14 @@ Engine::~Engine() {
     }
     d->wake.notify_all();
     d->thread.join();
+}
+
+void Engine::functions(std::function<void(const std::vector<FunctionInfo>&)> done) {
+    {
+        const std::lock_guard lock(d->mutex);
+        d->jobs.push_back({.request = {}, .done = nullptr, .reset = false, .restore = {}, .list = std::move(done)});
+    }
+    d->wake.notify_all();
 }
 
 void Engine::calculate(Request request, Done done) {

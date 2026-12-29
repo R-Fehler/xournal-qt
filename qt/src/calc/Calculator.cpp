@@ -58,7 +58,7 @@ constexpr Key KEYS[] = {
         {"log", "log", "fn:log", "$10^x", "tento"},
         {"ln", "ln", "fn:ln", "$e^x", "eto"},
 
-        {"negative", "(−)", "op:neg", "", "", "A", "var:A"},
+        {"negative", "(−)", "op:neg", "$\\pm", "op:pm", "A", "var:A"},
         {"degrees", "° ′ ″", "dms", "FACT", "factors", "B", "var:B"},
         {"hyp", "hyp", "hyp", "$|x|", "part:abs", "C", "var:C"},
         {"sin", "sin", "fn:sin", "$\\sin^{-1}", "fn:asin", "D", "var:D"},
@@ -150,6 +150,7 @@ QString actionOf(int key, const QString& text, int modifiers) {
         case u',': return QStringLiteral("digit:.");
         case u'+': return QStringLiteral("op:+");
         case u'-': return QStringLiteral("op:-");
+        case u'±': return QStringLiteral("op:pm");
         case u'*':
         case u'×': return QStringLiteral("op:*");
         case u'/': return QStringLiteral("part:fraction");
@@ -169,7 +170,24 @@ QString actionOf(int key, const QString& text, int modifiers) {
 
 }  // namespace
 
-Calculator::Calculator(QObject* parent): QObject(parent) { decimalSign = QLocale().decimalPoint(); }
+Calculator::Calculator(QObject* parent): QObject(parent), pro(new ProLine(this)) {
+    decimalSign = QLocale().decimalPoint();
+    pro->decimal = [this] { return decimalSign; };
+    pro->letters = [this] {
+        std::vector<std::string> names;
+        for (const auto& [name, m]: memories) {
+            if (name != "Ans" && name != "PreAns") {
+                names.push_back(name);
+            }
+        }
+        return names;
+    };
+    connect(pro, &ProLine::memoriesChanged, this, [this](const std::map<std::string, Memory>& now) {
+        memories = now;
+        Q_EMIT changed();
+    });
+    connect(pro, &ProLine::toSave, this, [this] { save(); });
+}
 
 QVariantList Calculator::keys() {
     QVariantList rows;
@@ -474,6 +492,7 @@ void Calculator::act(const QString& action) {
         memories.clear();
         before.clear();
         clearHistory();
+        pro->clear();
     } else if (what == QLatin1String("move")) {
         using Move = Formula::Move;
         if (answered) {
@@ -588,6 +607,15 @@ bool Calculator::type(int key, const QString& text, int modifiers) {
         return true;
     }
     const Node* before = answered ? nullptr : entered.before();
+    if (before && text == QLatin1String("/") && before->expr == "+") {
+        // `+/-`, typed: ±
+        entered.backspace();
+        act(QStringLiteral("op:pm"));
+        return true;
+    }
+    if (before && text == QLatin1String("-") && before->expr == "+/-") {
+        return true;
+    }
     if (below && before && !(modifiers & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) && text.size() == 1 &&
         text[0].unicode() < 0x80 && text[0].isLetterOrNumber()) {
         const std::string name = before->expr.substr(before->expr.starts_with("xqt") ? 3 : 0);
@@ -1197,7 +1225,7 @@ void Calculator::save() const {
                                    {"result", QJsonArray{QString::fromStdString(e.result.tex), QString::fromStdString(e.result.typst),
                                                          QString::fromStdString(e.result.text)}}});
     }
-    const QJsonObject all{{"version", 2}, {"angle", angleName()}, {"memories", held}, {"history", entries}};
+    const QJsonObject all{{"version", 2}, {"angle", angleName()}, {"memories", held}, {"history", entries}, {"pro", pro->saved()}};
     QSaveFile out(file);
     if (out.open(QIODevice::WriteOnly)) {
         out.write(QJsonDocument(all).toJson(QJsonDocument::Compact));
@@ -1252,6 +1280,7 @@ void Calculator::keepIn(const QString& path) {
         e.result = {r[0].toString().toStdString(), r[1].toString().toStdString(), r[2].toString().toStdString(), o["rounded"].toBool()};
         past.push_back(std::move(e));
     }
+    pro->load(all["pro"].toArray());
     Q_EMIT historyChanged();
     Q_EMIT changed();
 }

@@ -420,7 +420,7 @@ protected:
             out.push_back(std::move(n));
             return true;
         };
-        for (const auto& [from, to]: {std::pair("+", "+"), std::pair("-", "-"), std::pair("−", "-"), std::pair("*", "*"), std::pair("×", "*"),
+        for (const auto& [from, to]: {std::pair("+/-", "±"), std::pair("±", "±"), std::pair("+", "+"), std::pair("-", "-"), std::pair("−", "-"), std::pair("*", "*"), std::pair("×", "*"),
                                       std::pair("·", "*"), std::pair("⋅", "*"), std::pair("÷", "/"), std::pair(":", "/"), std::pair("=", "=")}) {
             if (one(from, operatorNode(to))) {
                 return true;
@@ -458,7 +458,7 @@ protected:
                 ++end;
             }
             const std::string what = s.substr(p, end - p);
-            fail(what == "±" ? Problem::Unsupported : Problem::Unknown, what);
+            fail(Problem::Unknown, what);
         }
         return false;
     }
@@ -929,6 +929,8 @@ private:
             out.push_back(symbol(Role::Postfix, "\\%", "*0.01", "%"));
         } else if (name == "pi") {
             out.push_back(*valueNode("pi"));
+        } else if (name == "pm") {
+            out.push_back(operatorNode("±"));
         } else if (name == "infty") {
             out.push_back(*valueNode("infinity"));
         } else if (name == "circ" || name == "degree") {
@@ -963,7 +965,7 @@ private:
         } else if (const std::string g = name.starts_with("var") ? name.substr(3) : name; letterNode(g) && g.size() > 1) {
             letter(out, g + below());
         } else {
-            static constexpr std::string_view KNOWN[] = {"begin", "pm", "mp", "lim", "vec", "partial", "nabla", "le", "leq", "ge", "geq", "neq",
+            static constexpr std::string_view KNOWN[] = {"begin", "mp", "lim", "vec", "partial", "nabla", "le", "leq", "ge", "geq", "neq",
                                                          "iint", "oint", "min", "max", "det", "dots", "ldots", "cdots"};
             p = start;
             fail(std::find(std::begin(KNOWN), std::end(KNOWN), name) != std::end(KNOWN) ? Problem::Unsupported : Problem::Unknown, "\\" + name);
@@ -1446,6 +1448,8 @@ private:
             function(out, w);
         } else if (typst && (w == "times" || w == "dot" || w == "dot.op")) {
             out.push_back(operatorNode("*"));
+        } else if (typst && w == "plus.minus") {
+            out.push_back(operatorNode("±"));
         } else if (typst && w == "div") {
             out.push_back(operatorNode("/"));
         } else if (typst && w == "degree") {
@@ -1454,7 +1458,7 @@ private:
             out.push_back(symbol(Role::Sexagesimal, "^{\\circ}", ""));
         } else if (w == "to" || (typst && w == "arrow.r")) {
             out.push_back(operatorNode("to"));
-        } else if (typst && (w == "plus.minus" || w == "mat" || w == "vec" || w == "lim")) {
+        } else if (typst && (w == "mat" || w == "vec" || w == "lim")) {
             fail(Problem::Unsupported, w);
         } else if (!typst && (w == "Ans" || w == "PreAns")) {
             out.push_back(*valueNode(w));

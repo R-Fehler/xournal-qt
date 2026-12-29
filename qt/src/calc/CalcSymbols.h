@@ -17,7 +17,7 @@
 
 namespace xqt::calc {
 
-/// + - * / = and "to" (what follows is what it is converted to)
+/// + - * / = ± and "to" (what follows is what it is converted to)
 Node operatorNode(std::string_view sign);
 /// A function with its bracket, by the engine's name: "sin", "asinh", "perm", "pol"… ("log": to the base of 10)
 std::optional<Node> functionNode(std::string_view name);

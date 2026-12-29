@@ -20,6 +20,7 @@
 #include <QVariantList>
 
 #include "CalcEngine.h"
+#include "CalcPro.h"
 #include "CalcFormula.h"
 
 namespace xqt::calc {
@@ -56,6 +57,8 @@ class Calculator: public QObject {
     Q_PROPERTY(QString note READ note NOTIFY noteChanged)
     /// Pasted formulas still to come after this one
     Q_PROPERTY(int coming READ coming NOTIFY changed)
+    /// The line of the engine's own language (CalcPro.h)
+    Q_PROPERTY(QObject* pro READ proLine CONSTANT)
 
 public:
     explicit Calculator(QObject* parent = nullptr);
@@ -112,6 +115,7 @@ public:
     QString askedValue() const;
     QString askedFor() const;
     QString note() const { return said; }
+    QObject* proLine() const { return pro; }
     int coming() const { return static_cast<int>(queue.size()); }
 
     /// The decimal sign shown ("." or ","; the language's by default)
@@ -184,6 +188,7 @@ private:
     QString said;
     Formula calcFormula;  ///< CALC's formula, while its values are asked for
     QString file;
+    ProLine* pro = nullptr;  ///< (a child)
     quint64 asked = 0;  ///< the newest calculation asked for: an older one's answer is not shown
     quint64 cleared = 0;  ///< what was asked for up to here no longer counts for the memories
 };

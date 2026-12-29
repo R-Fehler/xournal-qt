@@ -332,3 +332,55 @@ TEST_F(CalculatorUiTest, allOfItIsInsideItsPanelAlsoOnAPhone) {
         window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PHONE_SHOT"));
     }
 }
+
+TEST_F(CalculatorUiTest, proIsALineOfTextWithItsResultsAndAllFunctions) {
+    click("calculatorPro");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProField", true) != nullptr; }));
+    EXPECT_FALSE(findInScene("calcKey_7", true));
+    QQuickItem* field = findInScene("calculatorProField", true);
+    ASSERT_TRUE(until([&] { return field->hasActiveFocus(); }));
+    QObject* pro = calc->property("pro").value<QObject*>();
+    const auto typed = [&](const QString& text) {
+        for (const QChar c: text) {
+            QTest::keyClick(window, c.toLatin1());
+        }
+    };
+    // A suggestion, taken with Tab; its values are named
+    typed("integ");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProWord_integrate", true) != nullptr; }));
+    QTest::keyClick(window, Qt::Key_Tab);
+    EXPECT_EQ(field->property("text"), "integrate()");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProSignature", true) && findInScene("calculatorProSignature", true)->property("text").toString().startsWith("integrate("); }));
+    typed("x^2");
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return pro->property("entries").toList().size() == 1; }));
+    EXPECT_EQ(field->property("text"), "");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProResult0", true) != nullptr; }));
+    // The line before again
+    QTest::keyClick(window, Qt::Key_Up);
+    EXPECT_EQ(field->property("text"), "integrate(x^2)");
+    QTest::keyClick(window, Qt::Key_Escape);
+    EXPECT_EQ(field->property("text"), "");
+    for (const char* e: {"[1 2; 3 4]^-1", "x^2 - 5x + 6 = 0", "foo(3)+)", "F := 12 kN", "F/(20 mm^2) to MPa"}) {
+        QMetaObject::invokeMethod(pro, "enter", Q_ARG(QString, e));
+    }
+    ASSERT_TRUE(until([&] { return pro->property("entries").toList().size() == 6; }));
+    if (qEnvironmentVariableIsSet("XQT_CALC_PRO_SHOT")) {
+        wait(400);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PRO_SHOT"));
+    }
+    // All functions: found by their title, a tap writes one
+    click("calculatorProList");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProSearch", true) && findInScene("calculatorProSearch", true)->hasActiveFocus(); }));
+    typed("standard dev");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProFunction_stdev", true) != nullptr; }));
+    if (qEnvironmentVariableIsSet("XQT_CALC_PRO_LIST_SHOT")) {
+        wait(300);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PRO_LIST_SHOT"));
+    }
+    click("calculatorProFunction_stdev");
+    EXPECT_EQ(field->property("text"), "stdev()");
+    // Back to the keys; it is remembered
+    click("calculatorPro");
+    ASSERT_TRUE(until([&] { return findInScene("calcKey_7", true) != nullptr; }));
+}

@@ -536,6 +536,7 @@ The calculator without its window: the formula being entered with its cursor, th
 | [`Formula`](../../src/calc/CalcFormula.h) | rows, parts with boxes, the cursor; written as TeX and as an expression |
 | [`readFormulas`](../../src/calc/CalcReader.h) | LaTeX, Typst or plain text pasted, and what of it was not understood |
 | [`Engine`](../../src/calc/CalcEngine.h) | libqalculate, one thread, a time limit; integrals to infinity it cannot do by Boost.Math |
+| [`ProLine`](../../src/calc/CalcPro.h) | the line of the engine's own language: results, suggestions, the list of functions |
 | [`Calculator`](../../src/calc/Calculator.h) | the keys and what SHIFT makes of them, the history (app.calculator) |
 
 Used by:

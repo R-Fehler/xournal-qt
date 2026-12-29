@@ -31,10 +31,10 @@ Popup {
     readonly property real roomTop: win.contentItem.y + win.layout.canvasControlsTop
     readonly property real roomBottom: win.contentItem.y + win.layout.canvasControlsBottom
     /// How much of it there is: "full", "simple" (the numbers and signs, where the full one has them) or "mini" (the
-    /// display, for the keyboard; not on a phone, which has none)
+    /// display, for the keyboard; not on a phone, which has none); or "pro", the line of the engine's own language
     readonly property string stage: {
         const s = liveStage !== "" ? liveStage : win.layoutChoice("calculator")
-        return s === "simple" || (s === "mini" && sheet) ? "simple" : s === "mini" ? "mini" : "full"
+        return s === "pro" ? "pro" : s === "simple" || (s === "mini" && sheet) ? "simple" : s === "mini" ? "mini" : "full"
     }
     /// The size of each stage: chosen by hand (remembered, "width,height"), or at first by the screen: keys of the
     /// same size for the finger on every screen, as far as there is room
@@ -44,7 +44,8 @@ Popup {
     function firstSize(stage) {
         const mm = Math.max(1, Screen.pixelDensity)
         const w = Math.min(Math.max(372, 78 * mm), win.width * 0.45)
-        return stage === "mini" ? Qt.size(Math.max(300, w * 0.85), 190)
+        return stage === "pro" ? Qt.size(Math.max(360, w), Math.max(420, 80 * mm))
+             : stage === "mini" ? Qt.size(Math.max(300, w * 0.85), 190)
              : stage === "simple" ? Qt.size(Math.max(280, w * 0.75), Math.max(400, 78 * mm)) : Qt.size(Math.max(330, w), Math.max(680, 132 * mm))
     }
     function sizeOf(stage) {
@@ -54,12 +55,14 @@ Popup {
     /// This stage was sized by hand: back to its first size
     readonly property bool sized: !sheet && String(win.layoutChoice("calculatorSize" + stage) || "") !== ""
     function firstSizeAgain() { win.chooseLayout("calculatorSize" + stage, "") }
+    readonly property int headerButton: width < 400 ? 36 : 40
+    readonly property bool pro: stage === "pro" && !pastShown
     function setStage(s) { win.chooseLayout("calculator", s === "full" ? "" : s); list = "" }
     /// An edge dragged by (dx, dy) from `from`: right or left, and down. Small enough, it has fewer keys
     function dragSize(from, dx, dy) {
         const w = Math.max(280, Math.min(win.width - 24, from.width + dx))
         const h = Math.max(150, Math.min(win.height - 24, from.height + dy))
-        liveStage = h < 250 ? "mini" : h < 480 || w < 300 ? "simple" : "full"
+        liveStage = stage === "pro" ? "pro" : h < 250 ? "mini" : h < 480 || w < 300 ? "simple" : "full"
         liveSize = Qt.size(Math.round(w), Math.round(h))
         if (liveStage !== "full") list = ""
     }
@@ -76,10 +79,10 @@ Popup {
     readonly property real grown: Math.max(0.9, Math.min(1.6, width / 372, stage === "full" ? height / 640 : 1.6))
     readonly property real most: Math.max(150, roomBottom - roomTop - 24)
     width: sheet ? win.width : Math.round(Math.min(chosenSize.width, win.width - 24))
-    height: Math.round(sheet ? Math.min(win.height * (stage === "simple" && !pastShown ? 0.52 : 0.72), 640 * Math.max(1, win.width / 480))
+    height: Math.round(sheet ? Math.min(pro ? win.insets.sheetBottom - 60 : win.height, win.height * (stage === "simple" && !pastShown ? 0.52 : 0.72), 640 * Math.max(1, win.width / 480))
                              : Math.min(pastShown ? Math.max(380, chosenSize.height) : chosenSize.height, liveSize ? win.height - 24 : most))
     x: sheet ? 0 : Math.round(Math.max(0, Math.min(win.width - width, win.layout.canvasControlsRight - width - 12 + moved.x)))
-    y: Math.round(sheet ? win.height - height - win.insets.bottom : Math.max(0, Math.min(win.height - 48, roomTop + 12 + moved.y)))
+    y: Math.round(sheet ? (pro ? win.insets.sheetBottom - height - win.insets.sheetBottomPadding : win.height - height - win.insets.bottom) : Math.max(0, Math.min(win.height - 48, roomTop + 12 + moved.y)))
     onOpened: { list = ""; pastShown = false; keysHere.forceActiveFocus() }
 
     function toggle() { visible ? close() : open() }
@@ -111,6 +114,7 @@ Popup {
         id: keysHere
         objectName: "calculatorKeys"
         focus: true
+        onActiveFocusChanged: if (activeFocus && panel.pro) proLine.takeFocus()  // (the line has the keyboard there)
         // (its keys come before the window's shortcuts)
         Keys.onShortcutOverride: function(event) { event.accepted = event.key === Qt.Key_Escape || panel.calc.takes(event.key, event.text, event.modifiers) }
         Keys.onPressed: function(event) {
@@ -143,10 +147,10 @@ Popup {
             spacing: 6
             RowLayout {
                 Layout.fillWidth: true
-                spacing: panel.width < 340 ? 0 : 6
+                spacing: panel.width < 400 ? 0 : 6
                 Label {
                     objectName: "calculatorTitle"
-                    text: !panel.pastShown ? qsTr("Calculator") : panel.chosen.length === 0 ? qsTr("History") : qsTr("%n selected", "", panel.chosen.length)
+                    text: panel.pro ? qsTr("Calculator Pro") : !panel.pastShown ? qsTr("Calculator") : panel.chosen.length === 0 ? qsTr("History") : qsTr("%n selected", "", panel.chosen.length)
                     font.pixelSize: 15; font.weight: Font.DemiBold
                     elide: Text.ElideRight
                     Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
@@ -154,17 +158,17 @@ Popup {
                 Label {
                     objectName: "calculatorModifier"
                     visible: !panel.pastShown
-                    text: ({ shift: "SHIFT", alpha: "ALPHA", hyp: "HYP", sto: "STO", rcl: "RCL" })[panel.calc.modifier] || ""
+                    text: panel.pro ? "" : ({ shift: "SHIFT", alpha: "ALPHA", hyp: "HYP", sto: "STO", rcl: "RCL" })[panel.calc.modifier] || ""
                     color: panel.calc.modifier === "shift" ? "#a35f00" : "#6a4fb3"
                     font.pixelSize: 12; font.bold: true
                 }
-                Label { visible: panel.calc.engineering && !panel.pastShown; text: "ENG"; font.pixelSize: 12; color: "#5f6368" }
+                Label { visible: panel.calc.engineering && !panel.pastShown && !panel.pro; text: "ENG"; font.pixelSize: 12; color: "#5f6368" }
                 Item { Layout.fillWidth: true }
                 Label { visible: panel.pastShown && copiedNote.running; text: qsTr("Copied"); font.pixelSize: 13; color: "#3c4742" }
                 IconButton {
                     objectName: "calculatorForget"
                     visible: panel.pastShown
-                    implicitWidth: 40; implicitHeight: 40
+                    implicitWidth: panel.headerButton; implicitHeight: 40
                     enabled: panel.chosen.length > 0
                     iconName: "xqt-delete"
                     tip: qsTr("Remove from the history")
@@ -174,15 +178,23 @@ Popup {
                 IconButton {
                     objectName: "calculatorFirstSize"
                     visible: panel.sized && !panel.pastShown
-                    implicitWidth: 40; implicitHeight: 40
+                    implicitWidth: panel.headerButton; implicitHeight: 40
                     iconName: "xqt-size-reset"
                     tip: qsTr("Back to the original size")
                     onClicked: { panel.firstSizeAgain(); keysHere.forceActiveFocus() }
                 }
                 IconButton {
-                    objectName: "calculatorStage"
+                    objectName: "calculatorPro"
                     visible: !panel.pastShown
-                    implicitWidth: 40; implicitHeight: 40
+                    implicitWidth: panel.headerButton; implicitHeight: 40
+                    iconName: panel.pro ? "xqt-calculator" : "xqt-code"
+                    tip: panel.pro ? qsTr("Back to the keys") : qsTr("Pro: type expressions, with all functions")
+                    onClicked: { panel.setStage(panel.pro ? "full" : "pro"); keysHere.forceActiveFocus(); if (panel.pro) proLine.takeFocus() }
+                }
+                IconButton {
+                    objectName: "calculatorStage"
+                    visible: !panel.pastShown && !panel.pro
+                    implicitWidth: panel.headerButton; implicitHeight: 40
                     // (one button, the stages in turn: full, simple, only the display)
                     iconName: panel.stage === "full" ? "xqt-calculator-simple" : panel.stage === "simple" && !panel.sheet ? "xqt-calculator-mini" : "xqt-calculator"
                     tip: panel.stage === "full" ? qsTr("Fewer keys") : panel.stage === "simple" && !panel.sheet ? qsTr("Only the display (for the keyboard)") : qsTr("All keys")
@@ -190,8 +202,8 @@ Popup {
                 }
                 IconButton {
                     objectName: "calculatorPaste"
-                    visible: !panel.pastShown
-                    implicitWidth: 40; implicitHeight: 40
+                    visible: !panel.pastShown && !panel.pro
+                    implicitWidth: panel.headerButton; implicitHeight: 40
                     iconName: "xqt-paste"
                     tip: qsTr("Paste a formula (LaTeX, Typst, Qalculate or plain)")
                     onClicked: { panel.list = ""; keysHere.forceActiveFocus(); panel.calc.paste() }
@@ -199,7 +211,8 @@ Popup {
                 IconButton {
                     id: copyButton
                     objectName: "calculatorCopy"
-                    implicitWidth: 40; implicitHeight: 40
+                    visible: !panel.pro
+                    implicitWidth: panel.headerButton; implicitHeight: 40
                     enabled: panel.pastShown ? panel.chosen.length > 0 : !panel.calc.empty && panel.calc.asking === ""
                     iconName: "xqt-copy"
                     tip: qsTr("Copy as…")
@@ -212,7 +225,8 @@ Popup {
                 }
                 IconButton {
                     objectName: "calculatorPastButton"
-                    implicitWidth: 40; implicitHeight: 40
+                    visible: !panel.pro
+                    implicitWidth: panel.headerButton; implicitHeight: 40
                     enabled: panel.pastShown || panel.calc.history.length > 0
                     iconName: panel.pastShown ? "xqt-calculator" : "xqt-history"
                     tip: panel.pastShown ? qsTr("Back to the keys") : qsTr("History")
@@ -220,7 +234,7 @@ Popup {
                 }
                 IconButton {
                     objectName: "calculatorClose"
-                    implicitWidth: 40; implicitHeight: 40
+                    implicitWidth: panel.headerButton; implicitHeight: 40
                     iconName: "xqt-close"
                     tip: qsTr("Close")
                     onClicked: panel.close()
@@ -319,7 +333,7 @@ Popup {
             // What was not understood of what was pasted
             Rectangle {
                 objectName: "calculatorNote"
-                visible: !panel.pastShown && panel.calc.note !== ""
+                visible: !panel.pastShown && !panel.pro && panel.calc.note !== ""
                 Layout.fillWidth: true
                 implicitHeight: Math.max(36, noteText.implicitHeight + 14)
                 radius: 8
@@ -349,10 +363,20 @@ Popup {
                 }
             }
 
+            CalculatorPro {
+                id: proLine
+                visible: panel.pro
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                pro: panel.calc.pro
+                grown: panel.grown
+                onCloseAsked: panel.close()
+            }
+
             // The display: the calculations before, the formula being entered, its result
             Rectangle {
                 id: display
-                visible: !panel.pastShown
+                visible: !panel.pastShown && !panel.pro
                 objectName: "calculatorDisplay"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -484,7 +508,7 @@ Popup {
             // The keys
             Item {
                 id: pad
-                visible: !panel.pastShown && panel.stage !== "mini"
+                visible: !panel.pastShown && !panel.pro && panel.stage !== "mini"
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.round(panel.height * (panel.stage === "simple" ? 0.56 : panel.sheet ? 0.62 : 0.6))
                 readonly property bool full: panel.stage === "full"

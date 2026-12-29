@@ -623,6 +623,60 @@ TEST_F(CalculatorTest, infinity) {
     EXPECT_EQ(c.resultText(), "0");
 }
 
+TEST_F(CalculatorTest, valuesWithAnUncertainty) {
+    const auto text = [&](const QString& formula) {
+        c.act("clear");
+        c.paste(formula);
+        press("equals");
+        EXPECT_TRUE(QTest::qWaitFor([&] { return c.place() < 0 || !c.problem().isEmpty(); }, 8000)) << formula.toStdString();
+        return (c.problem().isEmpty() ? c.resultText() : "! " + c.problem()).toStdString();
+    };
+    EXPECT_EQ(of("5 s:negative 0 decimal 2 times 3"), "15.00\\pm 0.60");
+    EXPECT_EQ(c.relation(), "=");
+    EXPECT_EQ(c.written("latex").toStdString(), "$5\\pm 0.2\\times 3 = 15.00\\pm 0.60$");
+    // Independent ones add as squares; it belongs to the value beside it
+    EXPECT_EQ(text("(5 ± 0.2) * (3 ± 0.1)"), "15.00±0.78");
+    EXPECT_EQ(text("2 + 5 ± 0.2"), "7.00±0.20");
+    EXPECT_EQ(text("5 ± 2%"), "5.00±0.10");
+    // Units: behind both, or at each
+    const std::string both = text("$5 \\pm 0.2\\,\\mathrm{mm}$");
+    EXPECT_EQ(both, "5.00±0.20 mm");
+    EXPECT_EQ(text("$5\\,\\mathrm{mm} \\pm 0.2\\,\\mathrm{mm}$"), both);
+    EXPECT_EQ(text("$\\frac{12\\,\\mathrm{kN} \\pm 0.1\\,\\mathrm{kN}}{20\\,\\mathrm{mm}^2 \\pm 0.5\\,\\mathrm{mm}^2}$"), "600±16 MPa");
+    EXPECT_EQ(c.result(), "\\left(600\\pm 16\\right)\\,\\mathrm{MPa}");
+    // Kept with it; a letter is one value wherever it stands
+    for (const char* format: {"latex", "typst", "qalculate"}) {
+        text("5 ± 0.2 mm");
+        const QString copied = c.written(format);
+        EXPECT_EQ(text(copied), "5.00±0.20 mm") << copied.toStdString();
+        text("5 ± 2%");
+        EXPECT_EQ(text(c.written(format)), "5.00±0.10") << format;
+    }
+    text("F = 5 ± 0.2");
+    c.act("clear");
+    c.paste("F - F");
+    press("equals");  // (asks for F: it is kept)
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.resultText().toStdString(), "0");
+    text("5 ± 0.2");
+    EXPECT_EQ(text("2 Ans"), "10.00±0.40");
+    EXPECT_EQ(of("s:clear 7 equals"), "7");
+    c.act("clear");
+    c.paste("5 ± 0.2");
+    press("sto A");
+    // Without any: as before
+    EXPECT_EQ(of("1 fraction 3"), "\\frac{1}{3}");
+    // Typed
+    c.act("clear");
+    for (const QChar k: QStringLiteral("5+/-0.2")) {
+        c.type(0, QString(k), 0);
+    }
+    c.type(Qt::Key_Return, "\r", 0);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.resultText(), "5.00±0.20");
+}
+
 TEST_F(CalculatorTest, unitsAndConversions) {
     press("clear 1 2");
     c.act("unit:kN");

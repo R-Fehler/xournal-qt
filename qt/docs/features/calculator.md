@@ -57,6 +57,10 @@ letters get a little more weight, as TeX's thin lines fade on a screen at 100 %.
   peak far out can be missed (1 wide at 1000). For an integral that is not finite it may give the antiderivative instead of an error, and
   two of them cancel out: each integral is checked by itself, and nothing with ∞, x or a constant of integration left in it is
   a result. Sums to ∞ have none.
+- **±** (SHIFT (−), typed as `±` or `+/-`) gives a value its uncertainty: `(5 ± 0.2) · 3` is 15.00 ± 0.60. It belongs to the value beside it,
+  before × and +, and counts for a unit behind both (`5 ± 0.2 mm`, also `5 mm ± 0.2 mm`, `5 ± 2%`). Uncertainties of different values are
+  independent (they add as squares); a letter is one value wherever it stands: F − F is 0. The result keeps the digits that say how
+  exact it is. Copied and pasted as `\pm`, `plus.minus` and `+/-`.
 - **x** is the variable of ∫, d/dx, Σ and Π. A formula with a `=` of its own (ALPHA x) is an **equation** and `=` solves it for x;
   SHIFT x solves the expression = 0. Only real solutions.
 - **Pol / Rec** (SHIFT + and −): `Pol(x; y)` gives r and θ, `Rec(r; θ)` x and y; Ans is the first of them.
@@ -80,7 +84,7 @@ Ans is written as the value it had, and for Qalculate all letters are.
   another value can be entered. The ones after it use the new values. AC stops and drops the rest.
 - A single formula without a `=` goes to the cursor when something is being entered.
 - **What is not understood is said** above the display, by its name, and that formula is left out: a command it does not know, one that
-  cannot be calculated (∞, matrices, ±, <), a missing bracket or limit, a number with two decimal signs (`1.234,5`). Nothing is guessed.
+  cannot be calculated (matrices, <), a missing bracket or limit, a number with two decimal signs (`1.234,5`). Nothing is guessed.
 - Degrees in an angle (`sin 30°`) change the calculator to DEG and it says so; a π in an angle while it is set to something else than
   RAD is only pointed out.
 
@@ -88,9 +92,30 @@ Ans is written as the value it had, and for Qalculate all letters are.
 chooses calculations; copied, they are one block below each other, lined up at their `=` (`aligned` in LaTeX), in the order they
 were calculated. The bin removes them, "Use again" puts one back into the display.
 
-The letters' values, the last 100 calculations and the angle's unit are kept over a restart (`calculator.json` in the app's config folder).
+The letters' values, the last 100 calculations (as many of Pro) and the angle's unit are kept over a restart (`calculator.json` in the app's config folder).
 
 `6÷2(1+2)` is 1: a multiplication without its sign comes before × and ÷, as on most school calculators.
+
+## Pro: a line of text
+
+The button `< >` at the top changes the keys for a line in **libqalculate's own language**, with its results above it: derivatives,
+antiderivatives, equations with several unknowns, matrices, statistics, some 400 functions. It is one more stage of the panel, with a size of
+its own.
+
+- **While typing** the words it may become are above the line (Tab takes the first), and inside a function's brackets the values it
+  takes. The magnifier lists all functions, searched by name, title and category.
+- **Up and Down** bring back the lines before; a tap on a result does it too. Held or right-clicked, it is copied as LaTeX, Typst or text.
+- Above each result is **how the line was understood**, as a formula. That matters: `ab` may be a unit.
+- **Always in radians**: `sin(30 deg)` for degrees. (The limit of sin(x)/x would be π/180 otherwise.)
+- `F := 12 kN` keeps a value; the letters are the calculator's (a letter with a value comes before a unit of its name). `ans` is
+  Pro's own last result, also with unknowns.
+- `… to MPa` converts, `… to hex` (bin, oct) writes a whole number in that base, `… to factors` takes it apart.
+- `;` or `,` between values. Where the language has a decimal comma, a comma between two digits is one: write `;` there.
+- `[1 2; 3 4]` is a matrix, `[1; 2]` or `[[1]; [2]]` a column.
+- An integral with limits that has no value says so (libqalculate would give the antiderivative); one to ∞ without an antiderivative is
+  calculated by Boost.Math as with the keys.
+- Not there: what reaches files or programs (`load`, `export`, `plot`, `command`) and `save` or a `:=` inside a formula, which would change
+  libqalculate's own names for the calculator too (`ProLine`, `Engine::Private::blocked`).
 
 ## How it works
 
@@ -100,9 +125,10 @@ The letters' values, the last 100 calculations and the angle's unit are kept ove
 | `calc/CalcSymbols` | the pieces formulas are made of: signs, functions, units, constants, letters. For the keys and for what is pasted |
 | `calc/CalcReader` | reads LaTeX, Typst and plain expressions into formulas, and says what it could not read. No Qt |
 | `calc/CalcEngine` | libqalculate, the only file that includes it: one calculator per process, on a thread of its own, with a time limit |
+| `calc/CalcPro` | the line of Pro: its results, suggestions, the list of functions |
 | `calc/Calculator` | the keys (one table), SHIFT and the others, the history: `app.calculator` |
 | `quick/FormulaItem` | a TeX formula in the scene (MicroTeX), with a cursor |
-| `CalculatorPanel.qml`, `CalculatorKey.qml` | the panel |
+| `CalculatorPanel.qml`, `CalculatorKey.qml`, `CalculatorPro.qml` | the panel |
 
 **The cursor in a formula.** MicroTeX does not say where a part of a formula ends up. So at every place the cursor can be, the TeX
 has a rule without width in a colour of its own (`#e00000` + the place's number). The laid out formula is a list of shapes with their
@@ -125,13 +151,14 @@ libqalculate's own time check: its other way starts a thread and kills it, which
 - A multiplication without a sign ends at a function, as in books: `\sin 2x \cos x` is sin(2x) · cos(x). `ab` is a · b.
 - Missing: integrals to ∞ that swing and fade slowly (∫ sin(x)/x; Boost.Math has Ooura's method, but it also gives numbers for
   some that are not finite), infinite sums.
-- Missing: matrices, vectors, statistics, tables, distributions, complex numbers beyond `i` (no angle form).
+- With the keys there are no matrices, vectors, statistics, tables and distributions (Pro has them, except tables); no complex numbers beyond `i` (no angle form).
 - A copied Qalculate expression has no angle unit: `sin(30)` depends on what Qalculate is set to.
 
 ## On the device
 
 - [ ] Pasting formulas from real notes: which are not understood?
 - [ ] On a 13 inch screen at 100 %: is the first size right, is every label sharp, do the corners size it with a finger?
+- [ ] Pro on a phone: does the sheet stay above the keyboard, and are the suggestions reachable?
 - [ ] Two thumbs, fast: is every tap a key, and is holding for SHIFT not hit by accident?
 - [ ] The sheet on a phone: are the keys big enough, and is enough of the page left?
 - [ ] The pen: a tap into a small exponent puts the cursor there.

@@ -51,6 +51,7 @@ const Greek* greek(std::string_view name) {
 Node operatorNode(std::string_view sign) {
     return sign == "*"  ? symbol(Role::Operator, "\\times ", "*", "times") :
            sign == "/"  ? symbol(Role::Operator, "\\div ", "/", "div") :
+           sign == "±" || sign == "pm" ? symbol(Role::Operator, "\\pm ", "+/-", "plus.minus") :
            sign == "to" ? symbol(Role::Operator, "\\blacktriangleright ", " to ") :
                           symbol(Role::Operator, std::string(sign), std::string(sign));
 }
