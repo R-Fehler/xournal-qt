@@ -13,6 +13,9 @@ constexpr size_t MOST = 8;
 
 MarkdownSource::MarkdownSource(QObject* parent): SourceDocument(std::make_unique<MarkdownLanguage>(), parent) {}
 
+MarkdownSource::MarkdownSource(DocumentSession& session, QObject* parent):
+        SourceDocument(session, std::make_unique<MarkdownLanguage>(), parent) {}
+
 void MarkdownSource::suggest(int position, bool) {
     // What is on the line before the cursor, with what the on-screen keyboard is still writing
     const qsizetype line = position > 0 ? text.lastIndexOf(u'\n', position - 1) + 1 : 0;

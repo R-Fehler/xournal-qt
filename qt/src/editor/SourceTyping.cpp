@@ -246,7 +246,7 @@ Selection newLine(QTextDocument& document, Selection s, int step, const QRegular
         return {c.position(), c.position()};
     }
     if (!trimmed.isEmpty() && deeperAfter.contains(trimmed.back())) {
-        next += QString(step, u' ');
+        next += source::stepOf(step);
         const QChar after = document.characterAt(c.position());
         if (after == u')' || after == u']' || after == u'}') {
             // Between a pair of brackets: the closing one gets a line of its own

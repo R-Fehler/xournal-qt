@@ -40,7 +40,7 @@ void removeFile(const fs::path& file) {
 bool DocumentSession::isTypst() const { return text && text->kind() == TextFile::Kind::Typst && !hasFilePath(); }
 
 void DocumentSession::setSourceText(std::string source) {
-    if (!isTypst() || source == sourceText) {
+    if (!keepsSource() || source == sourceText) {
         return;
     }
     sourceText = std::move(source);

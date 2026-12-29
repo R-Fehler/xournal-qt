@@ -15,6 +15,8 @@ class MarkdownSource final: public SourceDocument {
 public:
     /// A text without a document (a box or a page's text, which the panel beside it keeps)
     explicit MarkdownSource(QObject* parent);
+    /// A .md file
+    MarkdownSource(DocumentSession& session, QObject* parent);
 
     void suggest(int position, bool asked) override;
 };

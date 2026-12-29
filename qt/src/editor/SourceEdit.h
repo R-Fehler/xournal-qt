@@ -15,6 +15,11 @@ class QTextDocument;
 namespace xqt::source {
 
 constexpr int INDENT = 2;  ///< spaces of a step, if nothing else is said
+constexpr int TAB = 0;     ///< in place of a number of spaces: a tab
+/// A step as text
+QString stepOf(int step);
+/// The steps a text has: how many spaces, or TAB. Nothing: no line of it is indented
+std::optional<int> indentIn(const QString& text);
 
 /// The selection after a change (anchor == caret: none).
 struct Selection {

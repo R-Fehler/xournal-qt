@@ -171,9 +171,11 @@ One editor for Typst, Markdown source, `.txt` and code; the focus is prose and t
 - [x] Writing prose: lists, pairs around a selection, an address pasted on a selection, words counted.
 - [x] Lines moved, doubled, deleted; matching bracket; go to line; all hits marked; code blocks by their language.
 - [x] The Markdown beside a page in it.
-- [ ] `.txt` and code files in it, filling the window (typing in a 2 MB file stays smooth).
-- [ ] The source of a `.md` in it, beside the formatted pages; then the typing of source on A4 pages goes. **Before that
-  goes: the author tries touch on Android** (selecting, the on-screen keyboard, the pen).
+- [x] `.txt` and code files in it, filling the window (typing in a 2 MB file stays smooth).
+- [x] The source of a `.md` in it, beside the formatted pages.
+- [?] The typing of source on A4 pages is not used any more; its code goes (`MdRaw`'s markers, `MarkdownFile::showSource`,
+  `CanvasView::showTextSource`, the raw and plain ways in `MarkdownEditor`) **once the author has tried touch on Android**:
+  source-editor.md, "On the device".
 - [ ] An outline (Ctrl+Shift+O): headings, Typst's labels.
 - [?] **Vim motions** in it: at all (those who use Vim may well stay in it, with the compiler in a terminal), and how
   much: motions and operators, or also text objects, `.`, registers, macros, `:`? Prepared is only the place for a layer

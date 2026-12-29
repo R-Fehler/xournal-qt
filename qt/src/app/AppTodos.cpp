@@ -13,6 +13,7 @@
 #include <QTimer>
 
 #include "AppController.h"
+#include "SourceControl.h"
 #include "AppServices.h"
 #include "control/ScrollHandler.h"
 #include "control/ToolHandler.h"
@@ -102,7 +103,7 @@ bool AppController::changeLibraryNote(const fs::path& file, const todolists::Cha
     const QString title = tr("Not changed");
     if (const auto open = appServices->openDocuments().find(file, {.textFiles = true}); !open.empty()) {
         auto [window, s] = open.front();
-        if (s->isReadOnly()) {
+        if (s->isReadOnly() && !s->keepsSource()) {
             Q_EMIT message(title, tr("%1 is open read-only.").arg(qstr(file.filename())), false);
             return false;
         }
@@ -154,6 +155,7 @@ void AppController::openLinkOf(const QString& file, const QString& uri) {
 bool AppController::setTodoIn(DocumentSession& s, const QString& rawText, int occurrence, bool done) {
     Document* doc = s.getDocument();
     std::optional<todos::Place> place;
+    sourceControl->layPages(s);  // (a .md written as its source: found on its pages)
     {
         std::shared_lock lock(*doc);
         place = todos::find(*doc, rawText, occurrence);
@@ -168,6 +170,17 @@ bool AppController::setTodoIn(DocumentSession& s, const QString& rawText, int oc
         return false;  // (being written: its text is the editor's)
     }
     const bool wasModified = s.isModified();
+    if (s.keepsSource()) {
+        const auto at = MarkdownFile::offsetOf(s, place->pageIndex, place->mark);
+        if (!at) {
+            return false;
+        }
+        s.setSourceText(md::tasks::withTask(s.currentText(), *at, done));  // (a step of its editor)
+        if (!wasModified && !s.isSaving()) {
+            startSave(SaveWay::Save, {}, [](bool) {}, &s);
+        }
+        return true;
+    }
     // The box again with the task set (the same length: pages and other boxes stay as they are), as a tap on its
     // check box does (CanvasView::toggleMarkdownCheckBox)
     auto changed = place->box->cloneText();
@@ -203,7 +216,7 @@ bool AppController::setTodoDone(const QString& path, const QString& rawText, int
     // Open in a tab: there, one undo step
     if (const auto open = appServices->openDocuments().find(file, {.textFiles = true}); !open.empty()) {
         auto [window, s] = open.front();
-        if (s->isReadOnly()) {
+        if (s->isReadOnly() && !s->keepsSource()) {
             Q_EMIT message(title, tr("%1 is open read-only.").arg(QString::fromStdString(file.filename().string())),
                            false);
             return false;

@@ -85,12 +85,7 @@ Pane {
     /// Find and replace on the source (the search bar's replace row, qt/docs/features/md-editor.md): `all`, or the selection if it
     /// is a match, then the next one selected (the keys stay in the bar). One undo step of the source each.
     function replaceInSource(withText, all) {
-        Qt.inputMethod.commit()
-        const r = app.replaceInSource(area.textDocument, area.selectionStart, area.selectionEnd, withText, all)
-        if (r && r.anchor !== undefined) {
-            editor.select(r)
-        }
-        return r
+        return editor.replace(withText, all)
     }
     function editTable() {
         const anchor = editor.anchorPosition(), caret = area.cursorPosition
@@ -203,15 +198,7 @@ Pane {
             onEscaped: panel.close(true)
             placeholder: qsTr("Markdown: # heading, **bold**, *italic*, - list, 1. list, > quote, ``` code")
             suggestsAfter: function(before, open) { return /:[A-Za-z0-9_+-]{2,}$|@[^\s@]*$/.test(before) }
-            pasteOwn: function() {
-                // A copied link (Copy link): as a Markdown link relative to this document
-                const link = app.clipboardLinkMarkdown()
-                if (link !== "") panel.insert(link)
-                // Pictures, and formulas as chat apps write them, \( \) and \[ \]: pasted as $ $ and $$ $$ (one undo step)
-                if (link !== "" || app.pasteMarkdown(area.textDocument, area.selectionStart, area.selectionEnd))
-                    return { anchor: area.cursorPosition, caret: area.cursorPosition }
-                return null
-            }
+            pasteOwn: function() { return pasteMarkdown() }
         }
         Connections {
             target: app.sources.beside

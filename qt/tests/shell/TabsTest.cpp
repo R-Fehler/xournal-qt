@@ -319,7 +319,7 @@ TEST(Shortcuts, theSourceEditorHasKeysOfItsOwn) {
     auto& editor = *qobject_cast<EditorSettings*>(c.editorObject());
     EXPECT_EQ(editor.commandOn(Qt::Key_Slash, Qt::ControlModifier), "comment") << "the shortcuts' sheet, elsewhere";
     EXPECT_EQ(editor.commandOn(Qt::Key_Slash, Qt::ControlModifier | Qt::ShiftModifier), "comment") << "German keyboards";
-    EXPECT_EQ(editor.commandOn(Qt::Key_K, Qt::ControlModifier), "");
+    EXPECT_EQ(editor.commandOn(Qt::Key_J, Qt::ControlModifier), "");
     EXPECT_EQ(editor.commandOn(Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier), "zoomIn");
     EXPECT_EQ(editor.commandOn(Qt::Key_B, Qt::NoModifier), "") << "typing stays typing";
     for (const char* map: {"jetbrains", "standard"}) {

@@ -131,42 +131,33 @@ ranges). `XQT_BENCH_TEXT=1 xqt-canvas-tests --gtest_filter='TextDocumentTest.ben
 md4c's parse and the layout pass over the whole text.
 
 ## The source
-A `.md` can be shown as its **source**: every line as it is in the file, in a monospaced font, with the Markdown in
-colours, as in a code editor. **Markdown source** (the Markdown sign on the page / zoom pill, beside the mode; on a phone
-⋮ → Document) or **Ctrl+Shift+M** switches, and switches back. It works while writing and in read only.
+**Markdown source** (the Markdown sign on the page / zoom pill, beside the mode; on a phone ⋮ → Document) or **Ctrl+Shift+M**
+shows the source of a `.md` in the [source editor](source-editor.md), at the left of its formatted pages; again, and it goes. Where
+there is no room for both (under 720 px) it covers the pages. It works while writing and, not to be changed, in read only.
 
-- **Nothing is formatted**: no pictures, formulas, check boxes or tables drawn, and the app's own comments (bookmarks)
-  are lines as any other. Headings, bold and italic text, links, code (in its language's colours), formulas, HTML and
-  front matter have their colours; Markdown's marks are grey. A link is
-  followed with Ctrl + click on any part of it (its text, its address, a `[name]: address` line), read only with a
-  click or a tap; while writing, a click or a finger's tap puts the cursor into it.
-- **Writing**: the formatting bar and its keys work as in the formatted text, and so do pasted pictures, find and replace
-  and undo. Enter is one line break, without the two spaces of the formatted text, and keeps the line's indentation; in a
-  list or a quote it starts the next item.
-- **Read only**: the text is selected and copied as on any `.md` ([zen.md](zen.md), "Selecting text with the mouse"),
-  here with its marks: Ctrl+A, Ctrl+C is the whole Markdown.
-- The part of the text in view stays in view, the cursor where it is in the text. Switching does not change the file. It
-  is **a step of undo**, so what was written before it can still be undone (the pages of a step are those it was made on).
-- It is the tab's, not a setting: a file opens formatted. Pages or one continuous page work in both. Contents, bookmarks
-  and to-dos are those of the Markdown. Print and PDF export give what is shown, so the source here; "Edit as notes" and
-  "Open as PDF document" make formatted text.
+- **The pages follow the text** a moment after typing (a long text a little later, one of over 300,000 letters when they are
+  printed or read). They are not written on meanwhile. A click or a tap on them puts the cursor into what is there; the cursor's
+  place is kept in view on them. A check box on them can be ticked, a link followed.
+- **Writing**: the formatting bar works in the source, and so do pasted pictures and links, find and replace, bookmarks and to-dos.
+- **The cursor** goes along, both ways. Switching does not change the file.
+- **Undo** goes step by step in the source while it is shown. Formatted again, one step takes back what was written in it.
+- It is the tab's, not a setting: a file opens formatted. **Print and PDF export give the formatted pages.** The divider between
+  the source and the pages is remembered for the size of the window.
 - Not for a file that opens read-only (over 2 MB, not UTF-8, not writable).
 
-In the engine (`MdRaw.h`) the source is a plain text (below) with a marker of its own, `<!-- xqt:plain markdown -->`, on a
-continuing page `<!-- xqt:cont plain markdown -->`; a page that starts in a code block says so (`` fence=```cpp ``), so
-each page is coloured alone. `raw::drawn` takes the colours and the links from the parsed Markdown, so they are those of
-the formatted text. `raw::parseContent` is for everything that asks for a page's headings, tasks or bookmarks.
-`MarkdownFile::showSource` switches (one `SourceUndoAction`), `CanvasView::showTextSource` keeps the place. Tests:
-`MdRaw.*` (`-L markdown`), `TextDocumentTest.*Source*` and `LinkMouseTest.*Source*` (`-L canvas`),
-`LibraryFilesTest.*Source*` (`-L shell`),
-`HomeScreenMarkdownTest.aMarkdownFileIsWrittenAndCopiedAsItsSource` (`-L ui`).
+`DocumentSession::setSourceBeside` makes the session keep the text itself (`keepsSource`); `SourceControl` (`app.sources`) has its
+editor's document and lets the pages follow (`TextSource`, through a `MarkdownSession`); `TextPanel.qml` shows it.
+
+**The way before this** wrote the source on the A4 pages: `MdRaw.h`, `MarkdownFile::showSource`, `CanvasView::showTextSource`. The app does not
+use it any more; the code and its tests stay until the author has tried the new one with touch ([TODO.md](../../../TODO.md)).
+`raw::drawn` still gives the editor its colours. Tests of the new one: `TextPanelTest.*` and
+`HomeScreenMarkdownTest.aMarkdownFileIsWrittenAndCopiedAsItsSource` (`-L ui`), `LibraryFilesTest.*Source*` (`-L shell`).
 
 ## Plain text (`.txt`)
-A `.txt` opens as plain text, like a notepad: no Markdown, no highlighting. Every line is shown as it is, in a
-monospaced font (10 pt, so columns line up and code or LaTeX reads as written), wrapped at the page's width, and
-the pages follow the text as for a `.md`. Enter starts a line indented as the one before; Tab types a tab
-(Shift+Tab takes one tab or up to four spaces of indentation away); Ctrl+B / I / E / K and the heading keys do
-nothing. Saving has the same guarantees as for a `.md`.
+A `.txt` opens in the [source editor](source-editor.md), which fills the window: no Markdown, no colours, but lists that go on and
+pairs. Saving has the same guarantees as for a `.md`. **Its pages** are made of the text for the sidebar, for print and PDF, and for
+read only, which shows them: every line as it is, in a monospaced font (10 pt, so columns line up), wrapped at the page's
+width.
 
 In the engine, a plain text is a page's slice that starts with the line `<!-- xqt:plain -->` (a continuing page:
 `<!-- xqt:cont plain -->`), a Markdown comment that Xournal++ shows as it is: `md::parse` then makes a paragraph of
@@ -177,7 +168,7 @@ the last line break takes room only while the cursor is on it.
 ## Other text files (code, LaTeX, JSON, …)
 They open read-only (one code block, highlighted by its extension), with a note that offers **Edit
 anyway** (also in ⋮ → Document). The first time for a file it warns: "This file is edited as plain text; the app does
-not know its format…" (OK / Cancel). OK edits it as plain text (as a `.txt`, in the same tab), and the file opens for
+not know its format…" (OK / Cancel). OK opens it in the source editor (in the same tab), with its language's colours and the indentation it has, and the file opens for
 editing from then on without asking; the accepted files are listed in the config folder
 (`~/.config/xournal-qt/edit-as-text.json`, the last 500). A file that is not UTF-8, is over 2 MB or cannot be
 written says why and stays read-only.

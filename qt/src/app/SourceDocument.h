@@ -68,7 +68,7 @@ public:
 
     // --- the editor's keys and buttons: one undo step each, and the selection after it as {anchor, caret} ---
     /// A command of the language (SourceLanguage::run)
-    Q_INVOKABLE void setIndent(int spaces) { speaks->setIndent(spaces); }
+    Q_INVOKABLE void setIndent(int spaces);
     Q_INVOKABLE QVariantMap edit(int anchor, int caret, const QString& command);
     /// A sign was typed, or Backspace ("\b"), where the setting for pairs is on: {} if it is typed as it is
     Q_INVOKABLE QVariantMap typed(int anchor, int caret, const QString& sign);
@@ -101,8 +101,13 @@ public:
     /// To where the thing at `position` is defined: selectionRequested, or nothing: definitionNotFound
     Q_INVOKABLE virtual void goToDefinition(int position);
 
+    /// Where the cursor is (setCursor)
+    int cursorPosition() const { return cursor; }
+
 Q_SIGNALS:
     void editableChanged();
+    /// The cursor moved. `follow`: what is shown beside the text goes there too.
+    void cursorMoved(bool follow);
     /// The text of one without a document was changed in the editor.
     void written();
     void undoRedoChanged();

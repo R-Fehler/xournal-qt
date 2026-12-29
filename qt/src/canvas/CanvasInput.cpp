@@ -529,8 +529,8 @@ bool CanvasInput::mouseEvent(QMouseEvent* e, QPointF viewPos) {
 
 bool CanvasInput::readsWithMouse(QPointF viewPos) const {
     const DocumentSession& s = view.getSession();
-    // (the pages of a Typst file are only read, whatever the tool)
-    if (!s.isTypst() && (!view.isReadingOnly() || s.isReadOnly() || view.textMode())) {
+    // (the pages of a text written beside them are only read, whatever the tool)
+    if (!s.keepsSource() && (!view.isReadingOnly() || s.isReadOnly() || view.textMode())) {
         return false;  // (a read-only file: as before)
     }
     if (view.replay()) {
@@ -1185,8 +1185,8 @@ bool CanvasInput::actionEnd(const Event& event) {
                          tt == TOOL_SELECT_MULTILAYER_RECT || tt == TOOL_SELECT_MULTILAYER_REGION ||
                          tt == TOOL_SELECT_OBJECT || tt == TOOL_SELECT_PDF_TEXT_LINEAR ||
                          tt == TOOL_SELECT_PDF_TEXT_RECT ||
-                         // (a Typst file's pages: the laser points while it is moved, a click goes to the text)
-                         (view.getSession().isTypst() &&
+                         // (pages whose text is beside them: the laser points while it is moved, a click goes to the text)
+                         (view.getSession().keepsSource() &&
                           (tt == TOOL_LASER_POINTER_PEN || tt == TOOL_LASER_POINTER_HIGHLIGHTER));
     if (tapTool && !toggle && !view.hasAnySelection() && isClick(event) && !view.tapAt(event.viewPos)) {
         view.edgeTap(event.viewPos);  // (reading: the edges turn the pages)

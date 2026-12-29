@@ -203,6 +203,11 @@ void SourceDocument::goToLine(int line) {
     Q_EMIT cursorRequested(static_cast<int>(at));
 }
 
+void SourceDocument::setIndent(int spaces) {
+    // (a file of code goes on with the steps it has: another project's, or a Makefile's tabs)
+    speaks->setIndent(speaks->name() == QLatin1String("code") ? source::indentIn(text).value_or(spaces) : spaces);
+}
+
 QVariantMap SourceDocument::edit(int anchor, int caret, const QString& command) {
     if (!editor) {
         return {};
@@ -335,7 +340,10 @@ bool SourceDocument::goToPlace(const QString& place) {
     return true;
 }
 
-void SourceDocument::setCursor(int position, bool) { cursor = position; }
+void SourceDocument::setCursor(int position, bool follow) {
+    cursor = position;
+    Q_EMIT cursorMoved(follow);
+}
 void SourceDocument::suggest(int, bool) {}
 void SourceDocument::stopSuggesting() {}
 void SourceDocument::describe(int) {}

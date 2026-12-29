@@ -64,7 +64,7 @@ class AppServices;
 class AudioControl;
 class SourceControl;
 class TypstControl;
-class TypstDocument;
+class SourceDocument;
 class TimelineControl;
 class PluginControl;
 class AppContext;
@@ -2027,7 +2027,7 @@ private:
     std::unique_ptr<xqt::SourceControl> sourceControl;
     std::unique_ptr<xqt::TypstControl> typstControl;  ///< (qt/docs/features/typst.md; made with the audio's)
     /// The Typst file whose text undo() and redo() are about (nullptr: another document, or read only)
-    xqt::TypstDocument* undoneTypst() const;
+    xqt::SourceDocument* undoneSource() const;
     std::unique_ptr<xqt::TimelineControl> timelineControl;  ///< (qt/docs/features/timeline.md; made with the audio's)
     std::unique_ptr<xqt::PluginControl> pluginsControl;      ///< (qt/docs/features/plugins.md; made with the audio's)
     bool replacePristine = true;  ///< opening a file replaces an untouched new document (not for a reference)

@@ -301,6 +301,8 @@ set(XQT_QML_FILES
     src/app/qml/TabDragHint.qml
     src/app/qml/SourceDivider.qml
     src/app/qml/TypstPanel.qml
+    src/app/qml/TextPanel.qml
+    src/app/qml/PanelEdge.qml
     src/app/qml/SourceEditor.qml
     src/app/qml/TypstEditor.qml
     src/app/qml/TypstReviewList.qml

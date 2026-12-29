@@ -331,7 +331,15 @@ public:
     /// It is a text file that is edited (not read-only).
     bool isEditableText() const;
     /// Its text is written on its pages (a .md, a .txt; not a .typ, whose pages are what it makes).
-    bool isTextOnPages() const { return isEditableText() && !isTypst(); }
+    bool isTextOnPages() const { return isEditableText() && !keepsSource(); }
+    /// Its text is written as its source beside the pages (the source editor, qt/docs/features/source-editor.md): a
+    /// Typst file always, a .md or a plain text while `setSourceBeside` says so. The pages are read-only then
+    /// (isReadOnly), and follow the text (SourceControl).
+    bool keepsSource() const { return isTypst() || (sourceBeside && isEditableText()); }
+    /// The text is kept beside the pages from now on (what is on them, now), or on them again (they have it: the
+    /// caller saw to that). Not for a Typst file.
+    void setSourceBeside(bool on);
+    bool isSourceBeside() const { return sourceBeside; }
     /// The text now: the pages' (the parts of the page's Markdown text joined), or of a Typst file its source.
     /// `lock`: under the document's read lock (not in a crash handler).
     std::string currentText(bool lock = true) const;
@@ -358,7 +366,7 @@ public:
     // --- a Typst file (qt/docs/features/typst.md): its text is written beside the pages, and the pages are the PDF that
     // came of it (TypesetPages.cpp). Nothing is written on them: they are read-only (isReadOnly), the text is not.
     bool isTypst() const;
-    /// The source as it is written now: the modified state, saving and the autosave follow it.
+    /// The source as it is written now (keepsSource): the modified state, saving and the autosave follow it.
     void setSourceText(std::string source);
     struct TypesetPage {
         double width = 0, height = 0;  ///< points
@@ -719,12 +727,13 @@ private:
     md::images::RootHandle imageRoot;
     md::images::RootHandle folderImageRoot;  ///< (a PDF with notes: the folder it is in)
     void updateImageRoot();
-    std::string sourceText;                  ///< of a Typst file, as it is written now
+    std::string sourceText;                  ///< of a text kept beside its pages, as it is written now
     std::vector<quint64> typesetHashes;      ///< setTypesetPages: of the pages shown
     unsigned typesetCount = 0;               ///< (names its PDFs)
     bool textModified = false;
     bool textContinuous = false;
     bool textSource = false;
+    bool sourceBeside = false;
     fs::path madeSuggestion;  ///< setMadeFrom
     std::string untitled;     ///< setUntitledName
     bool madeUnsaved = false;  ///< something in it changed that is no undo step (setMadeFrom, setUnsaved)

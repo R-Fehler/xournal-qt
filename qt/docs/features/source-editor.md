@@ -1,8 +1,9 @@
 # The source editor
 
 One editor for every text that is shown as its source ([ADR 0010](../decisions/0010-one-source-editor.md)). It is made for
-prose with markup and the code blocks in it. **Used by**: Typst files ([typst.md](typst.md)), and the Markdown
-written beside a page ([markdown-boxes.md](markdown-boxes.md)). Formatted Markdown and text
+prose with markup and the code blocks in it. **Used by**: Typst files ([typst.md](typst.md)); the source of a `.md`, beside its
+pages; `.txt` and code files, filling the window ([md-editor.md](md-editor.md)); and the Markdown written beside a page
+([markdown-boxes.md](markdown-boxes.md)). Formatted Markdown and text
 boxes written on the page are not source: [markdown-boxes.md](markdown-boxes.md).
 
 ## The text
@@ -60,15 +61,20 @@ size" have no keys at first. Vim's modes are undecided ([TODO.md](../../../TODO.
 ## Settings → Source editor
 Applied at once in every open editor: font (the system's monospaced, sans serif or serif one, or an installed monospaced
 font), size, line numbers, wrapping (off: the text scrolls sideways), a longest line (in letters; the text then stands in the
-middle of a wide window), the spaces of an indentation, pairs, suggestions while typing (off: only with their key).
+middle of a wide window), the spaces of an indentation (a file of code goes on with those it has, or with its tabs), pairs, suggestions while typing (off: only with their key).
 
 ## Code
 `qt/src/app/qml/SourceEditor.qml` (the editor), `SettingsEditor.qml`; `qt/src/app/SourceDocument.*` (its text and the document's
 kept together, undo, commands, find), `SourceBackdrop.*` (hits and brackets behind the letters), `LineGutter.*`; `qt/src/editor` (languages, code in a text, changes of a text, typing, marks); `qt/src/shell/EditorSettings.*`
 (`app.editor`; its `keys` are a `ShortcutsModel` of their own, `commandOn` finds the command for a key). A kind of file adds what it has of its own from outside, as
-`TypstEditor.qml` and `MarkdownPanel.qml` do; `SourceControl` (`app.sources`) has the texts that are not Typst's, `MarkdownSource` suggests
+`TypstEditor.qml` and `MarkdownPanel.qml` do; `SourceControl` (`app.sources`, `TextPanel.qml`) has the texts that are not Typst's, `MarkdownSource` suggests
 in Markdown. Tests: `-L editor`,
-`SourceEditorTest.*` (`-L ui`; `XQT_EDITOR_SHOTS=<folder>` for pictures).
+`SourceEditorTest.*`, `TextPanelTest.*` (`-L ui`; `XQT_EDITOR_SHOTS=<folder>` for pictures).
+
+A key takes 3 ms (median) in a text of 200 kB and 21 ms in one of 2 MB, the largest that is edited (`TextPanelTest.bench*` with
+`XQT_BENCH_TEXT=<kB>`; a laptop with 8 cores, 2026-12-29).
 
 ## On the device
+- [ ] A `.txt` and a `.md`'s source with fingers and the on-screen keyboard: put the cursor, select, copy, scroll; the format bar above
+  the keyboard; the pen's taps. (Then the typing of source on the pages goes.)
 - [ ] Two fingers on the text change its size, one finger scrolls it (tablet, phone).

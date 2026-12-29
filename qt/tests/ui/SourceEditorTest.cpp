@@ -1,6 +1,7 @@
 // The source editor in the window (SourceEditor.qml, qt/docs/features/source-editor.md), on a Typst file without the
 // compiler. XQT_EDITOR_SHOTS=<folder>: pictures of it and of its settings.
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QQuickTextDocument>
 #include <QTemporaryDir>
@@ -15,6 +16,13 @@
 #include "support/TestSupport.h"
 #include "session/AppContext.h"
 #include "session/DocumentSession.h"
+#include "model/Document.h"
+#include "model/Text.h"
+#include "canvas/ViewController.h"
+#include "MdBox.h"
+#include "CanvasView.h"
+#include "MarkdownFile.h"
+#include "session/TextDocument.h"
 #include "shell/EditorSettings.h"
 #include "shell/TabManager.h"
 
@@ -309,4 +317,213 @@ TEST_F(SourceEditorTest, theMarkdownBesideAPageIsWrittenInIt) {
     EXPECT_EQ(now(), "");
     key(Qt::Key_Z, Qt::ControlModifier);
     EXPECT_EQ(now(), "");
+}
+
+// --- text files in the editor (TextPanel.qml, SourceControl.h) -------------------------------------------------------
+
+namespace {
+class TextPanelTest: public SourceEditorTest {
+protected:
+    void open(const char* name, const std::string& bytes, QSize size = {1300, 850}) {
+        file = fs::path(tmp.path().toStdString()) / "Library" / name;
+        writeFile(file, bytes);
+        makeController();
+        controller->setLibraryRoot(file.parent_path());
+        ASSERT_NO_FATAL_FAILURE(loadWindow({.size = size, .activate = true}));
+        ASSERT_TRUE(controller->openPath(test::qstr(file)));
+    }
+    QQuickItem* textArea() const { return findItem("textArea", true); }
+    DocumentSession& session() const { return *controller->tabManager().currentSession(); }
+    CanvasView& view() const { return *controller->tabManager().currentView(); }
+    /// What the pages show
+    std::string onPages() const { return TextDocument::flowText(*session().getDocument()); }
+    void write(const QString& words) {
+        for (const QChar c: words) {
+            QTest::keyClick(window, c.toLatin1());
+        }
+    }
+    fs::path file;
+};
+}  // namespace
+
+TEST_F(TextPanelTest, aTextFileFillsTheWindowAndIsSavedByteForByte) {
+    ASSERT_NO_FATAL_FAILURE(open("todo.txt", "# not a heading\r\n**as it is**\r\n"));
+    ASSERT_TRUE(until([&] { return textArea() && textArea()->hasActiveFocus(); })) << "to be written in at once";
+    auto* panel = findItem("textPanel", true);
+    auto* canvas = findItem("canvas");
+    EXPECT_GE(panel->width() + 1, canvas->width()) << "in place of the pages";
+    key(Qt::Key_End, Qt::ControlModifier);
+    write("done");
+    EXPECT_TRUE(session().isModified());
+    EXPECT_TRUE(until([&] { return onPages() == "# not a heading\n**as it is**\ndone"; })) << "its pages follow";
+    ASSERT_TRUE(controller->save());
+    EXPECT_EQ(test::readFile(file), "# not a heading\r\n**as it is**\r\ndone");
+    EXPECT_FALSE(session().isModified());
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_EQ(session().currentText(), "# not a heading\n**as it is**\n");
+    EXPECT_TRUE(session().isModified());
+    // Another program writes the file, with nothing to lose here: it is shown as it is now, one step to undo
+    ASSERT_TRUE(controller->save());
+    writeFile(file, "from outside\r\n");
+    EXPECT_TRUE(until([&] { controller->checkTextFiles(); return textArea()->property("text") == "from outside\n"; }));
+    EXPECT_FALSE(session().isModified());
+    controller->undo();
+    EXPECT_EQ(session().currentText(), "# not a heading\n**as it is**\n");
+    // To be read: its pages
+    window->setProperty("readOnly", true);
+    ASSERT_TRUE(until([&] { return !findItem("textPanel", true); }));
+    EXPECT_EQ(onPages(), session().currentText());
+    window->setProperty("readOnly", false);
+    ASSERT_TRUE(until([&] { return findItem("textPanel", true) != nullptr; }));
+}
+
+TEST_F(TextPanelTest, aMarkdownFilesSourceIsBesideItsFormattedPages) {
+    ASSERT_NO_FATAL_FAILURE(open("a.md", "# Title\n\nSome words\n"));
+    EXPECT_FALSE(findItem("textPanel", true)) << "formatted, on its pages";
+    key(Qt::Key_M, Qt::ControlModifier | Qt::ShiftModifier);
+    ASSERT_TRUE(until([&] { return textArea() && textArea()->hasActiveFocus(); }));
+    auto* panel = findItem("textPanel", true);
+    auto* canvas = findItem("canvas");
+    EXPECT_NEAR(canvas->x(), panel->x() + panel->width(), 2);
+    EXPECT_FALSE(session().isModified());
+    key(Qt::Key_End, Qt::ControlModifier);
+    write("- [ ] task");
+    EXPECT_TRUE(until([&] { return onPages() == "# Title\n\nSome words\n- [ ] task"; }));
+    // The formatting bar works on it
+    ASSERT_TRUE(QMetaObject::invokeMethod(panel, "applyFormat", Q_ARG(QVariant, "heading2"), Q_ARG(QVariant, "")));
+    EXPECT_NE(session().currentText().find("## "), std::string::npos) << session().currentText();
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_EQ(session().currentText().find("## "), std::string::npos);
+    // A bookmark, and a to-do ticked on the pages, are changes of the source
+    const std::string text = session().currentText();
+    controller->toggleBookmark(0);
+    EXPECT_NE(session().currentText().find("xqt:bookmark"), std::string::npos);
+    EXPECT_NE(textArea()->property("text").toString().indexOf("xqt:bookmark"), -1);
+    controller->undo();
+    EXPECT_EQ(session().currentText(), text);
+    // Formatted again: written on the pages as before, and one step takes back what was written in the source
+    key(Qt::Key_M, Qt::ControlModifier | Qt::ShiftModifier);
+    ASSERT_TRUE(until([&] { return !findItem("textPanel", true); }));
+    EXPECT_EQ(session().currentText(), text);
+    EXPECT_EQ(onPages(), text);
+    EXPECT_FALSE(session().isReadOnly());
+    view().endTextEditing();
+    ASSERT_TRUE(controller->canUndo());
+    while (controller->canUndo()) {
+        controller->undo();
+    }
+    EXPECT_EQ(session().currentText(), "# Title\n\nSome words\n");
+    EXPECT_FALSE(session().isModified());
+}
+
+TEST_F(TextPanelTest, aTapOnThePagesGoesToItsPlaceInTheSourceAndTheCursorIsInView) {
+    std::string text = "# Title\n\n";
+    for (int i = 0; i < 90; ++i) {
+        text += "Paragraph " + std::to_string(i) + " with some words.\n\n";
+    }
+    ASSERT_NO_FATAL_FAILURE(open("long.md", text));
+    controller->setTextSource(true);
+    ASSERT_TRUE(until([&] { return textArea() && textArea()->hasActiveFocus(); }));
+    wait(300);
+    // The cursor at the end: the last page
+    key(Qt::Key_End, Qt::ControlModifier);
+    const auto place = [&](const std::string& what) {
+        const size_t page = MarkdownFile::pageOf(*session().getDocument(), text.find(what));
+        const Text* box = TextDocument::pageBoxOf(session().getDocument()->getPage(page));
+        const auto r = md::sourceRects(*box, box->getText().find(what), box->getText().find(what) + what.size()).front();
+        return std::pair(page, QRectF(r.x, r.y, r.width, r.height));
+    };
+    const auto end = place("Paragraph 89");
+    const size_t last = end.first;
+    const QRectF lastRect = end.second;
+    ASSERT_GT(last, 1u);
+    EXPECT_TRUE(until([&] { return view().showsPlace(last, lastRect); }));
+    // A tap on a paragraph of the pages
+    const auto [page, rect] = place("Paragraph 87");
+    ASSERT_TRUE(view().showsPlace(page, rect));
+    const QPointF at = view().pageViewRect(page).topLeft() + rect.center() * view().getViewController().zoom();
+    QTest::mouseClick(window, Qt::LeftButton, {}, findItem("canvas")->mapToScene(at).toPoint());
+    const int from = static_cast<int>(text.find("Paragraph 87"));
+    EXPECT_TRUE(until([&] {
+        const int p = textArea()->property("cursorPosition").toInt();
+        return p >= from && p <= from + 13;
+    })) << textArea()->property("cursorPosition").toInt() << " " << from;
+}
+
+TEST_F(TextPanelTest, codeOpensInTheEditorAfterEditAnyway) {
+    ASSERT_NO_FATAL_FAILURE(open("a.py", "def f():\n    pass\n"));
+    EXPECT_FALSE(findItem("textPanel", true));
+    ASSERT_TRUE(controller->editAnyway(true));
+    ASSERT_TRUE(until([&] { return textArea() && textArea()->hasActiveFocus(); }));
+    key(Qt::Key_End);
+    key(Qt::Key_Return);
+    write("x = 1");
+    EXPECT_EQ(session().currentText(), "def f():\n    x = 1\n    pass\n") << "deeper after the colon";
+    key(Qt::Key_Slash, Qt::ControlModifier);
+    EXPECT_NE(session().currentText().find("    # x = 1"), std::string::npos) << session().currentText();
+}
+
+TEST_F(TextPanelTest, picturesOfTheTextPanel) {
+    if (!qEnvironmentVariableIsSet("XQT_EDITOR_SHOTS")) {
+        GTEST_SKIP() << "XQT_EDITOR_SHOTS not set";
+    }
+    const std::string text = "# Kalman filter\n\nA *linear* estimator, see [the paper](https://example.org).\n\n"
+                             "- [ ] prove it\n- [x] read it\n\n1. predict\n2. update\n\n```python\ndef f(x):\n"
+                             "    return x + 1  # one more\n```\n";
+    ASSERT_NO_FATAL_FAILURE(open("kalman.md", text));
+    controller->setTextSource(true);
+    wait(600);
+    shot("md-source-wide");
+    window->resize(412, 915);
+    wait(500);
+    shot("md-source-phone");
+    window->resize(900, 700);
+    wait(500);
+    shot("md-source-narrow");
+    window->resize(1300, 850);
+    writeFile(file.parent_path() / "todo.txt", "Things to do\n\n1. buy milk\n2. write the report\n\n" + text);
+    ASSERT_TRUE(controller->openPath(test::qstr(file.parent_path() / "todo.txt")));
+    wait(600);
+    shot("txt-wide");
+    window->resize(412, 915);
+    wait(500);
+    shot("txt-phone");
+}
+
+// XQT_BENCH_TEXT=<kB>: how long a key takes in the largest file that is edited
+TEST_F(TextPanelTest, benchTypingInALargeFile) {
+    if (!qEnvironmentVariableIsSet("XQT_BENCH_TEXT")) {
+        GTEST_SKIP() << "XQT_BENCH_TEXT not set";
+    }
+    const size_t bytes = static_cast<size_t>(std::max(1, qEnvironmentVariableIntValue("XQT_BENCH_TEXT"))) * 1000;
+    const std::string name = qEnvironmentVariable("XQT_BENCH_NAME", "big.txt").toStdString();
+    std::string text;
+    while (text.size() < bytes) {
+        text += "A paragraph with *some* words and `code`, as long as one is on most days of the week.\n\n";
+    }
+    QElapsedTimer t;
+    t.start();
+    ASSERT_NO_FATAL_FAILURE(open(name.c_str(), text));
+    controller->setTextSource(true);
+    ASSERT_TRUE(until([&] { return textArea() && textArea()->hasActiveFocus(); }, 60000));
+    const qint64 opened = t.restart();
+    wait(1500);
+    QMetaObject::invokeMethod(textArea(), "select", Q_ARG(int, int(bytes / 2)), Q_ARG(int, int(bytes / 2)));
+    wait(300);
+    std::vector<qint64> keys;
+    for (int i = 0; i < 30; ++i) {
+        t.restart();
+        QTest::keyClick(window, 'x');
+        QCoreApplication::processEvents();
+        window->grabWindow();
+        keys.push_back(t.elapsed());
+    }
+    std::sort(keys.begin(), keys.end());
+    t.restart();
+    wait(900);
+    const qint64 pages = t.elapsed() - 900;
+    t.restart();
+    controller->undo();
+    std::cerr << name << " " << bytes / 1000 << " kB: open " << opened << " ms, key median " << keys[15] << " ms, worst "
+              << keys.back() << " ms, pages after it " << pages << " ms, undo " << t.elapsed() << " ms\n";
 }

@@ -45,6 +45,28 @@ QString textOf(const QTextDocument& document) {
     return text;
 }
 
+QString stepOf(int step) { return step == TAB ? QStringLiteral("\t") : QString(step, u' '); }
+
+std::optional<int> indentIn(const QString& text) {
+    // The smallest one of the lines (a single space is of a comment's * or an alignment)
+    int least = 0, looked = 0;
+    for (qsizetype at = 0; at < text.size() && looked < 2000; ++looked) {
+        if (text[at] == u'\t') {
+            return TAB;
+        }
+        qsizetype end = at;
+        while (end < text.size() && text[end] == u' ') {
+            ++end;
+        }
+        if (const int n = static_cast<int>(end - at); n > 1 && end < text.size() && text[end] != u'\n') {
+            least = least == 0 ? n : std::min(least, n);
+        }
+        const qsizetype next = text.indexOf(u'\n', end);
+        at = next < 0 ? text.size() : next + 1;
+    }
+    return least > 0 ? std::optional<int>(std::min(least, 8)) : std::nullopt;
+}
+
 Selection indent(QTextDocument& document, Selection s, int step) {
     const std::vector<QTextBlock> lines = linesOf(document, s);
     QTextCursor c(&document);
@@ -52,7 +74,7 @@ Selection indent(QTextDocument& document, Selection s, int step) {
         c.setPosition(s.anchor);
         c.setPosition(s.caret, QTextCursor::KeepAnchor);
         const int column = c.selectionStart() - document.findBlock(c.selectionStart()).position();
-        c.insertText(QString(step - column % step, u' '));
+        c.insertText(step == TAB ? stepOf(step) : QString(step - column % step, u' '));
         return {c.position(), c.position()};
     }
     Kept kept(document, s);
@@ -60,7 +82,7 @@ Selection indent(QTextDocument& document, Selection s, int step) {
     for (const QTextBlock& line: lines) {
         if (line.length() > 1) {  // (an empty line stays empty)
             c.setPosition(line.position());
-            c.insertText(QString(step, u' '));
+            c.insertText(stepOf(step));
         }
     }
     c.endEditBlock();

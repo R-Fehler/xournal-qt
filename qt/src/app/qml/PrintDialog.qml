@@ -44,6 +44,7 @@ AdaptiveDialog {
     }
 
     onAboutToShow: {
+        app.sources.layPages()  // (a text written beside its pages: they are as it is now)
         withAnnotations = true
         pages = "all"
         rangeField.text = "1-" + app.pageCount

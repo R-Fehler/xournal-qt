@@ -201,6 +201,10 @@ public:
     /// elements (lifted out of its page, the text would be missing from the file for as long); the select tools are the
     /// hand. Its text is selected as PDF text is, to copy it (textSelection)
     bool readsTextFile() const;
+    /// A byte of a text file's text is in view, scrolled to if it is not.
+    void keepTextInView(size_t offset);
+    /// The byte of a text file's text drawn nearest to a point of the page.
+    std::optional<size_t> textOffsetAt(size_t page, QPointF at) const;
     /// Show the Markdown file as its source, or formatted again (MarkdownFile::showSource): the same part of the text
     /// stays in view, and the cursor where it is in it.
     void showTextSource(bool source);

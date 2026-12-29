@@ -404,6 +404,7 @@ AppController::~AppController() {
     pluginsControl.reset();   // (a plugin's live dialog closes)
     audioControl.reset();  // (a recording ends, and its document is told, before the sessions go)
     typstControl.reset();  // (the pages being made are given up)
+    sourceControl.reset();
     pages->setSession(nullptr);
     outline->setSession(nullptr);
     annotations->setSession(nullptr);
@@ -638,6 +639,7 @@ void AppController::setReadingMode(bool on) {
     readingMode = on;
     referenceMode->setLocked(on);  // (both sides are read)
     typstControl->setLocked(on);
+    sourceControl->setLocked(on);
     // The tool in hand before comes back with the ink: what was taken to read (the hand, a select tool, the laser)
     // ends with the reading
     if (on) {
@@ -819,6 +821,7 @@ void AppController::currentTabChanged() {
     }
     if (typstControl) {
         typstControl->tabsChanged();
+        sourceControl->tabsChanged();
     }
     updatePresentedView();  // (another tab: it presents now)
     if (session() && session()->textFile()) {
@@ -1425,8 +1428,8 @@ bool AppController::canUndo() const {
     if (readingMode) {
         return false;  // (read only: nothing changes, and nothing is taken back)
     }
-    if (const TypstDocument* typst = undoneTypst()) {
-        return typst->canUndo();
+    if (const SourceDocument* source = undoneSource()) {
+        return source->canUndo();
     }
     const MarkdownEditor* editor = undoneMarkdown();
     const DocumentSession* s = undoneSession();
@@ -1436,8 +1439,8 @@ bool AppController::canRedo() const {
     if (readingMode) {
         return false;
     }
-    if (const TypstDocument* typst = undoneTypst()) {
-        return typst->canRedo();
+    if (const SourceDocument* source = undoneSource()) {
+        return source->canRedo();
     }
     const MarkdownEditor* editor = undoneMarkdown();
     const DocumentSession* s = undoneSession();
@@ -2914,7 +2917,8 @@ void AppController::makeAudioControl() {
     audioControl = std::make_unique<AudioControl>(windowContext());
     timelineControl = std::make_unique<TimelineControl>(windowContext(), audioControl.get());
     pluginsControl = std::make_unique<PluginControl>(windowContext(), *this);
-    sourceControl = std::make_unique<SourceControl>();
+    sourceControl = std::make_unique<SourceControl>(windowContext());
+    connect(sourceControl.get(), &SourceControl::undoRedoChanged, this, &AppController::undoRedoChanged);
     typstControl = std::make_unique<TypstControl>(windowContext());
     connect(typstControl.get(), &TypstControl::undoRedoChanged, this, &AppController::undoRedoChanged);
     connect(typstControl.get(), &TypstControl::fileRequested, this, [this](const QString& path) { openPath(path); });
@@ -4371,9 +4375,12 @@ MarkdownEditor* AppController::undoneMarkdown() const {
     return v ? v->getMarkdownEditor() : nullptr;
 }
 
-TypstDocument* AppController::undoneTypst() const {
+SourceDocument* AppController::undoneSource() const {
     if (!typstControl || editedReference()) {
         return nullptr;
+    }
+    if (SourceDocument* d = sourceControl->current()) {
+        return d;  // (a .txt, a .md while its source is shown)
     }
     // (review: the notes on the frozen pages, unless the source is being written)
     if (typstControl->reviewing() && !typstControl->sourceFocused()) {
@@ -4393,8 +4400,8 @@ void AppController::undo() {
     if (pluginsControl && pluginsControl->busy()) {
         return;  // (a plugin's command gathers its steps now: qt/docs/features/plugins.md)
     }
-    if (TypstDocument* typst = undoneTypst()) {
-        typst->undo();
+    if (SourceDocument* source = undoneSource()) {
+        source->undo();
         return;
     }
     if (MarkdownEditor* editor = undoneMarkdown(); editor && editor->canUndo()) {
@@ -4422,8 +4429,8 @@ void AppController::redo() {
     if (pluginsControl && pluginsControl->busy()) {
         return;
     }
-    if (TypstDocument* typst = undoneTypst()) {
-        typst->redo();
+    if (SourceDocument* source = undoneSource()) {
+        source->redo();
         return;
     }
     if (MarkdownEditor* editor = undoneMarkdown(); editor && editor->canRedo()) {
@@ -5221,6 +5228,7 @@ bool AppController::exportPdf(const QUrl& url) {
     }
     session()->clearSelectionEndText();  // everything back in the document
     session()->waitForMerges();          // (pages pasted just now: their PDF pages)
+    sourceControl->layPages();
     fs::path target(url.toLocalFile().toStdString());
     if (target.extension() != ".pdf") {
         target += ".pdf";
@@ -5325,6 +5333,7 @@ bool AppController::printDocument(bool withAnnotations, const QString& range) {
     }
     s->clearSelectionEndText();
     s->waitForMerges();  // (pages pasted just now: their PDF pages)
+    sourceControl->layPages();
     // What is printed: the document as a PDF, or the PDF it annotates as it is (a protected document's without its
     // password: the printer cannot open it). The temporary folder goes when this returns, unless the spooler gets the
     // file (then as soon as it took it)

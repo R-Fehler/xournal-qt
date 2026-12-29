@@ -208,7 +208,7 @@ void relayout(DocumentSession& session, bool continuous) {
 }
 
 void setText(DocumentSession& session, const std::string& text) {
-    if (session.isTypst()) {
+    if (session.keepsSource()) {
         session.setSourceText(text);  // (a step of its editor's undo history)
         return;
     }
@@ -315,6 +315,19 @@ std::vector<size_t> pageStarts(Document& doc) {
         starts.push_back(p.begin);
     }
     return starts;
+}
+
+std::optional<size_t> offsetOf(DocumentSession& session, size_t page, size_t inBox) {
+    std::vector<md::Part> parts;
+    std::string drawn;
+    {
+        std::shared_lock lock(*session.getDocument());
+        drawn = TextDocument::flowText(*session.getDocument(), 0, nullptr, &parts);
+    }
+    if (page >= parts.size() || inBox < parts[page].prefix || drawn != session.currentText()) {
+        return std::nullopt;
+    }
+    return parts[page].begin + (inBox - parts[page].prefix);
 }
 
 size_t pageOf(Document& doc, size_t offset) {

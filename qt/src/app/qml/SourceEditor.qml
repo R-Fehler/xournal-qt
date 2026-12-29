@@ -188,6 +188,35 @@ FocusScope {
         f.contentY = Math.max(0, Math.min(area.positionToRectangle(at).y + off, Math.max(0, f.contentHeight - f.height)))
         if (area.activeFocus) Qt.callLater(showCursor)
     }
+    // --- the search bar's (SearchBar.qml, `sourcePanel`) ---
+    /// The next hit of `query` from the cursor, or the one before; `stay`: the one at the cursor counts. It is selected
+    function find(query, backward, stay) {
+        const options = app.replacing
+        const r = document.find(query, options && app.searchCaseSensitive, options && app.searchWholeWord,
+                                options && app.searchRegex, backward || stay ? area.selectionStart : area.selectionEnd,
+                                backward)
+        if (r.count > 0) select(r)
+        return r
+    }
+    /// `all`, or the selection if it is a hit, then the next one is selected. One step to undo each
+    function replace(withText, all) {
+        Qt.inputMethod.commit()
+        const r = app.replaceInSource(area.textDocument, area.selectionStart, area.selectionEnd, withText, all)
+        if (r) select(r)
+        return r
+    }
+    /// Pasted into Markdown: a copied link relative to this document, pictures, formulas as chat apps write them; null:
+    /// as it is (one step to undo)
+    function pasteMarkdown() {
+        const link = app.clipboardLinkMarkdown()
+        if (link !== "") {
+            if (area.selectedText !== "") area.remove(area.selectionStart, area.selectionEnd)
+            area.insert(area.cursorPosition, link)
+        } else if (!app.pasteMarkdown(area.textDocument, area.selectionStart, area.selectionEnd)) {
+            return null
+        }
+        return { anchor: area.cursorPosition, caret: area.cursorPosition }
+    }
     function goTo(position) {
         area.cursorPosition = Math.max(0, Math.min(position, area.length))
         Qt.callLater(showCursor)

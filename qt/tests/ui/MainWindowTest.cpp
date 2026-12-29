@@ -10015,15 +10015,19 @@ TEST_F(HomeScreenMarkdownTest, aMarkdownFileIsWrittenAndCopiedAsItsSource) {
     wait(100);
     EXPECT_TRUE(controller->textSource());
     EXPECT_TRUE(button->property("checked").toBool());
-    EXPECT_EQ(lines().front(), first) << "the line with its mark";
+    // (in the source editor, beside the pages, which stay formatted: TextPanel.qml)
+    auto* source = findItem("textArea", true);
+    ASSERT_NE(source, nullptr);
+    EXPECT_EQ(source->property("text").toString().toStdString(), before);
+    EXPECT_EQ(lines().front(), first.substr(2));
     EXPECT_EQ(text(), before);
     EXPECT_FALSE(controller->modified());
     ASSERT_TRUE(bar->isVisible()) << "the formatting works in the source";
-    click(canvas);
+    source->forceActiveFocus();
     key(Qt::Key_Home, Qt::ControlModifier);
-    ASSERT_TRUE(controller->formatMarkdown("bulletList", ""));
+    QMetaObject::invokeMethod(bar, "formatRequested", Q_ARG(QString, "bulletList"), Q_ARG(QString, ""));
     EXPECT_EQ(text().substr(0, 4), "- " + first.substr(2, 2)) << "the list button, in place of the heading's mark";
-    EXPECT_TRUE(controller->markdownFormat().value("list").toString() == "bullet");
+    EXPECT_EQ(bar->property("format").toMap().value("list").toString(), "bullet");
     key(Qt::Key_Z, Qt::ControlModifier);
     EXPECT_EQ(text(), before);
 
@@ -10033,7 +10037,9 @@ TEST_F(HomeScreenMarkdownTest, aMarkdownFileIsWrittenAndCopiedAsItsSource) {
     wait(300);
     EXPECT_TRUE(controller->textSource());
     ASSERT_TRUE(button->isVisible());
-    canvas->forceActiveFocus();
+    source->forceActiveFocus();
+    type("x");
+    EXPECT_EQ(text(), before) << "read only";
     key(Qt::Key_A, Qt::ControlModifier);
     key(Qt::Key_C, Qt::ControlModifier);
     std::string all = before;

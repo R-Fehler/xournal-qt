@@ -134,3 +134,15 @@ TEST(SourceHighlighter, marksStayWithTheirText) {
     EXPECT_EQ(highlighter.positionOf(4), 19);
     EXPECT_EQ(highlighter.positionOf(1), -1);
 }
+
+TEST(SourceEdit, aFilesOwnIndentationIsFound) {
+    EXPECT_EQ(source::indentIn("a\nb\n"), std::nullopt);
+    EXPECT_EQ(source::indentIn("def f():\n    if x:\n        y\n"), 4);
+    EXPECT_EQ(source::indentIn("/*\n * a\n */\n{\n  b\n}\n"), 2) << "not a comment's one space";
+    EXPECT_EQ(source::indentIn("all: a\n\tcc a.c\n"), source::TAB);
+    EXPECT_EQ(source::indentIn("a\n   \n    b"), 4) << "not of an empty line";
+    QTextDocument d;
+    d.setPlainText("all:");
+    source::indent(d, {4, 4}, source::TAB);
+    EXPECT_EQ(source::textOf(d), "all:\t");
+}
