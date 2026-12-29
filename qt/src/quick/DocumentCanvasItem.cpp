@@ -1010,7 +1010,7 @@ void DocumentCanvasItem::setView(QObject* object) {
             }
             return toView(mapFromScene(hoverScenePos));
         });
-        input = std::make_unique<xqt::CanvasInput>(*canvasView);
+        input = std::make_shared<xqt::CanvasInput>(*canvasView);
         connect(input.get(), &xqt::CanvasInput::touchpadLifted, this,
                 [](QPointF velocity) { xqt::inputlog::lifted("the canvas", velocity); });
         connect(canvasView, &xqt::CanvasView::updateRequested, this, &QQuickItem::update);
@@ -1340,6 +1340,7 @@ void DocumentCanvasItem::takeKeyboardFocus() {
 }
 
 bool DocumentCanvasItem::eventFilter(QObject* watched, QEvent* e) {
+    const auto input = this->input;  // (kept until this event is handled, also when it replaces the view)
     if (!input) {
         return false;
     }

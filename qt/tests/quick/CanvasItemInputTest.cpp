@@ -25,6 +25,9 @@
 #include <QTest>
 #include <gtest/gtest.h>
 #include <qpa/qwindowsysteminterface.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 #include "control/ToolEnums.h"
 #include "control/ToolHandler.h"
@@ -389,6 +392,36 @@ QPointF addWebLink(DocumentSession& session, CanvasView& view, DocumentCanvasIte
     return canvas.mapToScene(inView);
 }
 }  // namespace
+
+// A tap may open another document (a link, the text of an included Typst file), so the canvas shows another view before
+// the tap is over: what handles the tap lives until it is. (The memory of what is deleted is overwritten here, so
+// using it crashes; it was a crash now and then.)
+TEST_F(CanvasItemInputTest, aTapThatShowsAnotherDocumentIsHandledToItsEnd) {
+#ifdef __GLIBC__
+    mallopt(M_PERTURB, 0x5a);
+#endif
+    DocumentSession other(*app);
+    CanvasView otherView(other);
+    otherView.setClock(clock);
+    app->getToolHandler()->selectTool(TOOL_HAND);
+    view->setSourceLinked(true);  // (as the pages of a Typst file: a tap goes to the text)
+    wait(100);
+    int opened = 0;
+    QObject::connect(view.get(), &CanvasView::typesetTapped, canvas, [&] {
+        ++opened;
+        canvas->setView(nullptr);  // (in between, as when the window lays out the other document)
+    });
+    const QPointF onPage = view->pageViewRect(0).topLeft() + QPointF(150, 150);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, canvas->mapToScene(onPage).toPoint());
+    EXPECT_EQ(opened, 1);
+    canvas->setView(&otherView);
+    wait(50);
+    EXPECT_EQ(canvas->view(), &otherView);
+    canvas->setView(nullptr);
+#ifdef __GLIBC__
+    mallopt(M_PERTURB, 0);
+#endif
+}
 
 // Links with the mouse (qt/docs/features/links.md): resting on a link shows where it leads after a moment, the cursor
 // is a pointing hand where a click follows it, and a click follows it (the pen tool draws nothing there).

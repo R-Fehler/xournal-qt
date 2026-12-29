@@ -311,7 +311,9 @@ private:
     void giveBackWindowCursor();
 
     QPointer<xqt::CanvasView> canvasView;
-    std::unique_ptr<xqt::CanvasInput> input;
+    /// Shared with eventFilter while it handles an event: a tap may open another document, and so replace the view and its
+    /// input before the tap is handled to its end.
+    std::shared_ptr<xqt::CanvasInput> input;
     QQuickWindow* filteredWindow = nullptr;
     /// The window moved to another screen: 100 % follows that screen's calibration
     QMetaObject::Connection screenConnection;
