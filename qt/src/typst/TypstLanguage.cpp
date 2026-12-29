@@ -1,0 +1,47 @@
+#include "TypstLanguage.h"
+
+#include <QHash>
+#include <algorithm>
+
+#include "TypstHighlighter.h"
+
+namespace xqt::typst {
+
+QString TypstLanguage::name() const { return QStringLiteral("typst"); }
+
+QString TypstLanguage::commentMark() const { return QStringLiteral("//"); }
+
+std::optional<source::Selection> TypstLanguage::run(const QString& command, QTextDocument& d,
+                                                    source::Selection s) const {
+    static const QHash<QString, QString> signs = {{QStringLiteral("strong"), QStringLiteral("*")},
+                                                  {QStringLiteral("emphasis"), QStringLiteral("_")},
+                                                  {QStringLiteral("raw"), QStringLiteral("`")},
+                                                  {QStringLiteral("formula"), QStringLiteral("$")}};
+    if (const auto sign = signs.constFind(command); sign != signs.constEnd()) {
+        return source::surround(d, s, *sign);
+    }
+    if (command == QLatin1String("heading")) {
+        return source::heading(d, s, u'=');
+    }
+    if (command == QLatin1String("bulletList")) {
+        return source::toggleList(d, s, QStringLiteral("- "));
+    }
+    if (command == QLatin1String("numberedList")) {
+        return source::toggleList(d, s, QStringLiteral("+ "));
+    }
+    const int from = std::min(s.anchor, s.caret), to = std::max(s.anchor, s.caret);
+    if (command == QLatin1String("table")) {
+        return source::insertSnippet(
+                d, to, to,
+                source::onOwnLine(d, to,
+                                  QStringLiteral("#table(\n  columns: 2,\n  [${Header}], [Header],\n  [Cell], [Cell],\n)\n")));
+    }
+    if (command == QLatin1String("reference")) {
+        return source::insertSnippet(d, from, to, QStringLiteral("@"));
+    }
+    return SourceLanguage::run(command, d, s);
+}
+
+SourceHighlighter* TypstLanguage::highlight(QTextDocument* document) const { return new TypstHighlighter(document); }
+
+}  // namespace xqt::typst

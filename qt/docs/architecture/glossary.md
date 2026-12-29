@@ -101,7 +101,7 @@ The words for the pictures the app keeps ([image-caches.md](image-caches.md) has
 | --- | --- |
 | **block** | one piece of work on a branch `qt/<block>` in its own worktree, done by an agent with [the brief](../agents/block-brief.md) ([workflow.md](../development/workflow.md)). |
 | **integrator** | who plans the blocks, merges them into `master-qt` and releases. |
-| **label** | a ctest label, one per test binary: `unit session canvas markdown audio hwr quick shell ui golden` ([testing](../testing/README.md)). |
+| **label** | a ctest label, one per test binary: `unit session canvas markdown audio hwr editor typst quick shell ui golden` ([testing](../testing/README.md)). |
 | **FAST_DEV** | `-DXQT_FAST_DEV=ON`: a development build (QML not compiled ahead of time, less debug info, lld). |
 | **device checklist** | the checks only a real device can make, walked before a release ([device-checklist.md](../testing/device-checklist.md)). |
 | **refactoring** | a change of structure, not of behaviour: the tests that passed before pass after ([review/2026-10](../review/2026-10/README.md)). |

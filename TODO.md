@@ -165,7 +165,7 @@ All four waves are merged (2026-10-07). The architecture overview:
 ## One source editor (`qt/source-editor`; the author, 2026-12-29; [ADR 0010](qt/docs/decisions/0010-one-source-editor.md))
 
 One editor for Typst, Markdown source, `.txt` and code; the focus is prose and the code blocks in it. In this order:
-- [ ] The editor as a part of its own (`qt/src/editor`, `SourceEditor.qml`), Typst on it; nothing changes to the eye.
+- [x] The editor as a part of its own (`qt/src/editor`, `SourceEditor.qml`), Typst on it; nothing changes to the eye.
 - [ ] Text size (Ctrl + `+` / `-`, wheel, pinch), and Settings → Source editor.
 - [ ] Changeable keys: the editor's shortcuts and a keymap to start from (Standard, JetBrains) in that page.
 - [ ] Writing prose: lists, pairs around a selection, an address pasted on a selection, words counted.

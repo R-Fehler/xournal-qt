@@ -1,6 +1,6 @@
 /*
- * xournal-qt: what the keys of a source editor do beyond typing (qt/docs/features/typst.md, "Writing"): indenting, the
- * next line of a list, signs around the selection, comments. Each change is one undo step of the document.
+ * xournal-qt: changes of a source text beyond typing: indenting, the next line of a list, signs around the selection,
+ * comments. Each is one undo step of the document. What a language calls them with is in its SourceLanguage.
  *
  * @license GNU GPLv2 or later
  */
@@ -10,7 +10,7 @@
 
 class QTextDocument;
 
-namespace xqt::typst::edit {
+namespace xqt::source {
 
 constexpr int INDENT = 2;  ///< spaces
 
@@ -33,15 +33,17 @@ Selection unindent(QTextDocument& document, Selection selection);
 Selection newLine(QTextDocument& document, Selection selection);
 /// The selection between `sign`s ("*", "_", "`", "$"), or without them if it is; no selection: the caret between two.
 Selection surround(QTextDocument& document, Selection selection, const QString& sign);
-/// The lines as comments ("// "), or no comments any more if all of them are.
-Selection toggleComment(QTextDocument& document, Selection selection);
-/// The lines as headings, one level deeper each time ("= " to "=== "), then plain again.
-Selection heading(QTextDocument& document, Selection selection);
+/// The lines as comments (`mark` and a space before them), or no comments any more if all of them are.
+Selection toggleComment(QTextDocument& document, Selection selection, const QString& mark);
+/// The lines as headings of `sign`s, one level deeper each time ("= " to "=== "), then plain again.
+Selection heading(QTextDocument& document, Selection selection, QChar sign);
 /// The lines as items of a list with `mark` ("- " or "+ "), or plain again if all of them are.
 Selection toggleList(QTextDocument& document, Selection selection, const QString& mark);
 /// `snippet` in place of the text from `from` to `to`: `${name}` in it marks a place to fill in, written as `name`. The
 /// first such place is selected after it (or the cursor is there if it has no name); without one the cursor is at the
 /// end. Its lines after the first are as far in as the line it goes into.
 Selection insertSnippet(QTextDocument& document, int from, int to, const QString& snippet);
+/// `snippet` as a block of its own at `at`: on a new line if there is text before it on its line.
+QString onOwnLine(const QTextDocument& document, int at, const QString& snippet);
 
-}  // namespace xqt::typst::edit
+}  // namespace xqt::source

@@ -13,6 +13,7 @@ in `qml/` (the QML module `xqt-ui`, URI `XournalQt`; `qt/cmake/XqtApp.cmake` lis
 | `AudioControl`, `TimelineControl` | recording and playing (`app.audio`), the replay (`app.timeline`) |
 | `PluginControl` | plugins in the window (`app.plugins`, [plugins.md](../../docs/features/plugins.md)): their commands, the window's operations (selection, tool, view, files), the permission question, dialogs, the live dialog and its preview |
 | `TypstControl`, `TypstDocument` | Typst files (`app.typst`, [typst.md](../../docs/features/typst.md)): each open one's editor, pages, errors and the way between them; the PDF's export |
+| `SourceDocument` | a text file in the source editor (`SourceEditor.qml`): its text and the document's kept together, undo, commands, find; `TypstDocument` is one |
 | `LineGutter` | the line numbers beside a source, with its errors' marks (a QML item) |
 | `AndroidSetup`, `AndroidActivity`, `WindowsSetup`, `WindowsFonts` | what the app needs on Android and Windows before the core starts |
 | `qml/Main.qml` | the window (`win`, about 1,100 lines): it holds the window's state objects and instantiates its parts, each a file of its own |

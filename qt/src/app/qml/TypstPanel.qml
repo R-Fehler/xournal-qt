@@ -89,7 +89,7 @@ Pane {
         const a = editor.area
         const from = backward || stay ? a.selectionStart : a.selectionEnd
         const options = app.replacing
-        const r = app.typst.find(a.textDocument, query, options && app.searchCaseSensitive, options && app.searchWholeWord,
+        const r = document.find(query, options && app.searchCaseSensitive, options && app.searchWholeWord,
                                  options && app.searchRegex, from, backward)
         if (r.count > 0) editor.select(r)
         return r

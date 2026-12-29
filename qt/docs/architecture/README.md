@@ -240,6 +240,7 @@ Depends on:
 - [audio](#audio) (`calls`): AudioControl records and plays (app.audio)
 - [control](#control) (`calls`): upstream's Settings (the xournalQt part) and the ToolHandler
 - [typst](#typst) (`links`): xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)
+- [editor](#editor) (`links`): xqt-shell links xqt-editor: SourceDocument keeps the editor's text and the document's together
 - [plugins](#plugins) (`links`): xqt-shell links xqt-plugins: PluginControl runs a window's plugin commands, AppServices holds the host
 
 Used by:
@@ -404,7 +405,8 @@ A document shown in a view (canvas), the view in the Qt Quick scene graph (quick
 | [quick](#quick) | The bridge between a CanvasView and the Qt Quick scene graph: page tiles as scene graph nodes, an event filter that takes all canvas input, dark pages on the GPU, the window's size class. | `xqt-quick` |
 | [canvas](#canvas) | A DocumentSession shown in a view: the visible pages and their rendering, the input on them (pen, touch, mouse, palm rejection), and the tools and editors that work on a page. | `xqt-canvas` |
 | [hwr](#hwr) | Reads handwriting in the background (ONNX Runtime, loaded at run time) so the search finds it; the ink is never converted. | `xqt-hwr` |
-| [typst](#typst) | What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be missing), the worker that makes the pages of the newest text, the source's colours and keys. | `xqt-typst` |
+| [typst](#typst) | What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be missing), the worker that makes the pages of the newest text, and Typst as a language of the source editor. | `xqt-typst` |
+| [editor](#editor) | What the one editor for source (Typst, Markdown source, text, code) does without a window: changes of a text, what a language's commands and colours are, marks of errors. | `xqt-editor` |
 
 #### quick
 
@@ -496,7 +498,7 @@ Used by:
 
 #### typst
 
-What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be missing), the worker that makes the pages of the newest text, the source's colours and keys.
+What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be missing), the worker that makes the pages of the newest text, and Typst as a language of the source editor.
 
 **Where**: [`qt/src/typst/`](../../src/typst/). **Target**: `xqt-typst`. **Kind**: xournal-qt module.
 
@@ -507,16 +509,36 @@ What the app needs of Typst: the compiler behind an interface (a Rust library, l
 | [`Typesetter`](../../src/typst/Typesetter.h) | a text in; pages, errors and places out |
 | [`TypesetQueue`](../../src/typst/TypesetQueue.h) | one worker, the newest text of each document, limits |
 | [`RustTypesetter`](../../src/typst/RustTypesetter.h) | the adapter to the Rust library's C API |
-| [`SourceEdit`](../../src/typst/SourceEdit.h) | the keys of an editor for source |
+| [`TypstLanguage`](../../src/typst/TypstLanguage.h) | its commands and colours in the source editor |
 
 Depends on:
 
+- [editor](#editor) (`links`): xqt-typst links xqt-editor: TypstLanguage, TypstHighlighter
 - [util](#util) (`links`): xqt-typst links xoj-util: paths
 - [Rust library](#rust-library) (`calls`): the compiler, through its C API; loaded at run time
 
 Used by:
 
 - [AppController](#appcontroller) (`links`): xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)
+
+#### editor
+
+What the one editor for source (Typst, Markdown source, text, code) does without a window: changes of a text, what a language's commands and colours are, marks of errors. The editor itself is QML (SourceEditor.qml) on a SourceDocument of the app.
+
+**Where**: [`qt/src/editor/`](../../src/editor/). **Target**: `xqt-editor`. **Kind**: xournal-qt module.
+
+**Docs**: [editor/README.md](../../src/editor/README.md), [0010-one-source-editor.md](../decisions/0010-one-source-editor.md).
+
+| Key class or file | What |
+| --- | --- |
+| [`SourceLanguage`](../../src/editor/SourceLanguage.h) | a language's commands by name, its colours |
+| [`SourceEdit`](../../src/editor/SourceEdit.h) | changes of a text, one undo step each |
+| [`SourceHighlighter`](../../src/editor/SourceHighlighter.h) | colours line by line, marks that stay with their text |
+
+Used by:
+
+- [AppController](#appcontroller) (`links`): xqt-shell links xqt-editor: SourceDocument keeps the editor's text and the document's together
+- [typst](#typst) (`links`): xqt-typst links xqt-editor: TypstLanguage, TypstHighlighter
 
 ### Documents, headless
 
@@ -1035,7 +1057,7 @@ The headless CLI, the tests, the developer tools, the vendored libraries, the pl
 | Block | Responsibility | Target |
 | --- | --- | --- |
 | [CLI](#cli) | Headless export with upstream's flags (PNG, SVG, PDF, the PDF with notes); the golden tests' driver. | `xournal-qt-cli` |
-| [Tests](#tests) | One GoogleTest binary per module and label (unit session canvas markdown audio hwr typst quick shell ui), shared helpers, the UI fixture that drives the real window off-screen, the golden tests. | `xqt-*-tests` |
+| [Tests](#tests) | One GoogleTest binary per module and label (unit session canvas markdown audio hwr editor typst quick shell ui), shared helpers, the UI fixture that drives the real window off-screen, the golden tests. | `xqt-*-tests` |
 | [Upstream tests](#upstream-tests) | Upstream's unit tests, run against the Qt-free core, and its fixtures (read only: tests never write into test/files). | `xoj-unit-tests` |
 | [Build and tools](#build-and-tools) | The build (which upstream sources become which library), the environment and CI scripts, the upstream merge and developer tools. |  |
 | [Vendored libraries](#vendored-libraries) | Libraries compiled in: md4c and MicroTeX (Markdown), libogg and libvorbis (audio), ONNX Runtime's C headers (hwr), gemoji. |  |
@@ -1067,7 +1089,7 @@ Depends on:
 
 #### Tests
 
-One GoogleTest binary per module and label (unit session canvas markdown audio hwr typst quick shell ui), shared helpers, the UI fixture that drives the real window off-screen, the golden tests.
+One GoogleTest binary per module and label (unit session canvas markdown audio hwr editor typst quick shell ui), shared helpers, the UI fixture that drives the real window off-screen, the golden tests.
 
 **Where**: [`qt/tests/`](../../tests/). **Target**: `xqt-*-tests`. **Kind**: tests.
 

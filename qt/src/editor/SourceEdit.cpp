@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <vector>
 
-namespace xqt::typst::edit {
+namespace xqt::source {
 
 namespace {
 /// The lines the selection touches (not one that it only ends at the beginning of).
@@ -157,12 +157,12 @@ Selection surround(QTextDocument& document, Selection s, const QString& sign) {
     return now;
 }
 
-Selection toggleComment(QTextDocument& document, Selection s) {
+Selection toggleComment(QTextDocument& document, Selection s, const QString& sign) {
     const std::vector<QTextBlock> lines = linesOf(document, s);
-    static const QRegularExpression mark(QStringLiteral("^(\\s*)// ?"));
+    const QRegularExpression mark(QStringLiteral("^(\\s*)%1 ?").arg(QRegularExpression::escape(sign)));
     const bool all =
             std::all_of(lines.begin(), lines.end(),
-                        [](const QTextBlock& b) {
+                        [&](const QTextBlock& b) {
                             return b.text().trimmed().isEmpty() || mark.match(b.text()).hasMatch();
                         }) &&
             std::any_of(lines.begin(), lines.end(), [](const QTextBlock& b) { return !b.text().trimmed().isEmpty(); });
@@ -185,16 +185,16 @@ Selection toggleComment(QTextDocument& document, Selection s) {
             }
         } else if (!b.text().trimmed().isEmpty() || lines.size() == 1) {
             c.setPosition(b.position() + std::min(column, static_cast<int>(b.text().size())));
-            c.insertText(QStringLiteral("// "));
+            c.insertText(sign + u' ');
         }
     }
     c.endEditBlock();
     return kept.now();
 }
 
-Selection heading(QTextDocument& document, Selection s) {
+Selection heading(QTextDocument& document, Selection s, QChar sign) {
     const std::vector<QTextBlock> lines = linesOf(document, s);
-    static const QRegularExpression mark(QStringLiteral("^(\\s*)(=+) "));
+    const QRegularExpression mark(QStringLiteral("^(\\s*)(%1+) ").arg(sign));
     // (the level of the first line decides for all)
     int level = 0;
     for (const QTextBlock& b: lines) {
@@ -217,7 +217,7 @@ Selection heading(QTextDocument& document, Selection s) {
         if (m.hasMatch()) {
             c.setPosition(b.position() + static_cast<int>(m.capturedLength(0)), QTextCursor::KeepAnchor);
         }
-        c.insertText(next == 0 ? QString() : QString(next, u'=') + u' ');
+        c.insertText(next == 0 ? QString() : QString(next, sign) + u' ');
     }
     c.endEditBlock();
     return kept.now();
@@ -291,4 +291,9 @@ Selection insertSnippet(QTextDocument& document, int from, int to, const QString
     return {from + first, from + firstEnd};
 }
 
-}  // namespace xqt::typst::edit
+QString onOwnLine(const QTextDocument& document, int at, const QString& snippet) {
+    const QTextBlock b = document.findBlock(at);
+    return at > b.position() && !b.text().left(at - b.position()).trimmed().isEmpty() ? u'\n' + snippet : snippet;
+}
+
+}  // namespace xqt::source

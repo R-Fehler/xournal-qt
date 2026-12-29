@@ -36,16 +36,16 @@ void LineGutter::setSource(QQuickTextDocument* source) {
     Q_EMIT changed();
 }
 
-void LineGutter::setDocument(TypstDocument* document) {
-    if (typst == document) {
+void LineGutter::setDocument(SourceDocument* document) {
+    if (marked == document) {
         return;
     }
-    if (typst) {
-        disconnect(typst, nullptr, this, nullptr);
+    if (marked) {
+        disconnect(marked, nullptr, this, nullptr);
     }
-    typst = document;
-    if (typst) {
-        connect(typst, &TypstDocument::resultChanged, this, [this] { update(); });
+    marked = document;
+    if (marked) {
+        connect(marked, &SourceDocument::marksChanged, this, [this] { update(); });
     }
     update();
     Q_EMIT changed();
@@ -122,7 +122,7 @@ void LineGutter::paint(QPainter* p) {
     if (!d) {
         return;
     }
-    const QHash<int, int> marks = typst ? typst->markedLines() : QHash<int, int>();
+    const QHash<int, int> marks = marked ? marked->markedLines() : QHash<int, int>();
     const int current = d->findBlock(position).blockNumber();
     p->setFont(face);
     const QFontMetricsF metrics(face);

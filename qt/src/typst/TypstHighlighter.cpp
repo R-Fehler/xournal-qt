@@ -1,12 +1,11 @@
 #include "TypstHighlighter.h"
 
-#include <QTextBlock>
 #include <QTextDocument>
 #include <algorithm>
 
 namespace xqt::typst {
 
-TypstHighlighter::TypstHighlighter(QTextDocument* document): QSyntaxHighlighter(document) {}
+TypstHighlighter::TypstHighlighter(QTextDocument* document): SourceHighlighter(document) {}
 
 QTextCharFormat TypstHighlighter::formatOf(TokenKind kind) {
     // (each at least 4.5:1 on the editor's white)
@@ -77,7 +76,7 @@ int TypstHighlighter::stateOf(const OpenModes& open) {
     return number;
 }
 
-void TypstHighlighter::highlightBlock(const QString& text) {
+void TypstHighlighter::colour(const QString& text) {
     const int before = previousBlockState();
     OpenModes open = before > 0 && before <= static_cast<int>(states.size()) ? states[static_cast<size_t>(before - 1)] :
                                                                                OpenModes();
@@ -96,73 +95,19 @@ void TypstHighlighter::highlightBlock(const QString& text) {
         }
     }
     setCurrentBlockState(stateOf(open));
-    const int start = currentBlock().position();
-    for (const Mark& mark: marks) {
-        // (an empty place, "expected …": the letter before it)
-        int from = mark.cursor.selectionStart() - start, to = mark.cursor.selectionEnd() - start;
-        if (from == to) {
-            --from;
-        }
-        from = std::max(from, 0);
-        to = std::min(to, static_cast<int>(text.size()));
-        for (int i = from; i < to; ++i) {
-            QTextCharFormat f = format(i);
-            f.setBackground(QColor(mark.error ? 0xffd9d6 : 0xffecc2));
-            setFormat(i, 1, f);
-        }
-    }
 }
 
-void TypstHighlighter::setDiagnostics(const std::vector<Diagnostic>& diagnostics) {
-    std::vector<int> lines;
-    const auto blocksOf = [&] {
-        for (const Mark& mark: marks) {
-            const QTextBlock last = document()->findBlock(mark.cursor.selectionEnd());
-            for (QTextBlock b = document()->findBlock(mark.cursor.selectionStart()); b.isValid(); b = b.next()) {
-                lines.push_back(b.blockNumber());
-                if (b == last) {
-                    break;
-                }
-            }
-        }
-    };
-    blocksOf();
-    marks.clear();
-    const int length = document()->characterCount() - 1;
+std::vector<SourceMark> TypstHighlighter::marksOf(const std::vector<Diagnostic>& diagnostics) {
+    std::vector<SourceMark> marks;
     for (size_t i = 0; i < diagnostics.size(); ++i) {
         const Diagnostic& d = diagnostics[i];
-        if (d.start < 0 || !d.file.isEmpty()) {
-            continue;
-        }
-        QTextCursor cursor(document());
-        cursor.setPosition(std::min(static_cast<int>(d.start), length));
-        cursor.setPosition(std::min(static_cast<int>(d.end), length), QTextCursor::KeepAnchor);
-        marks.push_back({cursor, d.error, static_cast<int>(i)});
-    }
-    blocksOf();
-    std::sort(lines.begin(), lines.end());
-    lines.erase(std::unique(lines.begin(), lines.end()), lines.end());
-    for (const int line: lines) {
-        rehighlightBlock(document()->findBlockByNumber(line));
-    }
-}
-
-QHash<int, int> TypstHighlighter::markedLines() const {
-    QHash<int, int> lines;
-    for (const Mark& mark: marks) {
-        int& level = lines[document()->findBlock(mark.cursor.selectionStart()).blockNumber()];
-        level = std::max(level, mark.error ? 2 : 1);
-    }
-    return lines;
-}
-
-int TypstHighlighter::positionOf(int index) const {
-    for (const Mark& mark: marks) {
-        if (mark.index == index) {
-            return mark.cursor.selectionStart();
+        if (d.start >= 0 && d.file.isEmpty()) {
+            marks.push_back({static_cast<int>(d.start), static_cast<int>(d.end), d.error, static_cast<int>(i)});
         }
     }
-    return -1;
+    return marks;
 }
+
+void TypstHighlighter::setDiagnostics(const std::vector<Diagnostic>& diagnostics) { setMarks(marksOf(diagnostics)); }
 
 }  // namespace xqt::typst
