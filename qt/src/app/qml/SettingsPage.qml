@@ -35,8 +35,14 @@ Popup {
     readonly property real parentWidth: parent ? parent.width - safeLeft - safeRight : 900
     x: safeLeft + (phone ? 0 : Math.round((parentWidth - width) / 2))
     y: phone ? safeTop : Math.round(Math.max(safeTop + 24, ((parent ? parent.height : 700) - height) / 2))
-    width: phone ? parentWidth : Math.min(parentWidth - 32, 920)
+    width: phone ? parentWidth : Math.min(parentWidth - 32, Math.max(920, tabsWidth + 24))
     height: Math.max(0, roomBottom - safeTop - (phone ? 0 : 48))
+    /// What all the tabs need beside each other: it depends on the font (in a narrower window they scroll)
+    readonly property real tabsWidth: {
+        let sum = 0
+        for (let i = 0; i < tabs.count; ++i) sum += tabs.itemAt(i).implicitWidth + tabs.spacing
+        return Math.ceil(sum)
+    }
     padding: 0
     // (on a phone in a section, Esc and the back key go back to the list first: below)
     closePolicy: phone && sectionShown ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -184,8 +190,8 @@ Popup {
                     objectName: modelData.key + "Tab"
                     text: modelData.title
                     width: implicitWidth
-                    leftPadding: 6  // (all of them are to be seen on a laptop)
-                    rightPadding: 6
+                    leftPadding: 8  // (all of them are to be seen on a laptop)
+                    rightPadding: 8
                 }
             }
         }
