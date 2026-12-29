@@ -101,10 +101,14 @@ public:
     /// function takesKey(key, modifiers) says. (Qt 6.8 takes all of them then, and never asks Keys.onShortcutOverride.)
     Q_INVOKABLE void leaveKeysToWindow(QObject* textField);
     void layPages(const DocumentSession& session);
+    /// The text of this session written as its source (nullptr: none).
+    SourceDocument* of(const DocumentSession* session) const;
 
 Q_SIGNALS:
     void currentChanged();
     void undoRedoChanged();
+    /// A jump in one of the texts (SourceDocument::jumped)
+    void jumped(xqt::SourceDocument* document, int from);
 
 private:
     void add(DocumentSession& session);

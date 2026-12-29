@@ -17,6 +17,7 @@ certain way is in [decisions/](../decisions/README.md); what changed in a releas
 | [stickers.md](stickers.md) | reusable content per library |
 | [adopt-annotations.md](adopt-annotations.md) | annotations of other apps made editable |
 | [links.md](links.md) | links between documents, pages and chapters |
+| [navigation.md](navigation.md) | Back and Forward through files, tabs and jumps in a text |
 | [bookmarks.md](bookmarks.md) | favourites (documents) and bookmarks (pages) |
 | [tags.md](tags.md) | `#tags`, PDF keywords, the Tags tab |
 | [todos.md](todos.md) | to-do lists of one's own, linked to documents; to-dos from Markdown task lines, the check-box stamp, the calendar |

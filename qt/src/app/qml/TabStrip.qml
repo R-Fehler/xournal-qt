@@ -41,6 +41,42 @@ Rectangle {
         anchors.rightMargin: strip.rightInset
         spacing: 0
 
+        // Back and forward through the places visited (jumps, files, tabs), like a browser's: arrows, unlike the
+        // chevrons of the previous / next tab (qt/docs/features/navigation.md)
+        IconButton {
+            objectName: "historyBack"
+            iconName: "xopp-navigate-back"
+            tip: qsTr("Back to where you were") + win.keyNote("back")
+            enabled: app.canGoBack && !app.homeVisible
+            implicitWidth: strip.target
+            implicitHeight: strip.target
+            icon.width: 20
+            icon.height: 20
+            Layout.alignment: Qt.AlignVCenter
+            onClicked: app.navigateBack()
+        }
+        IconButton {
+            objectName: "historyForward"
+            iconName: "xopp-navigate-forward"
+            tip: qsTr("Forward") + win.keyNote("forward")
+            enabled: app.canGoForward && !app.homeVisible
+            implicitWidth: strip.target
+            implicitHeight: strip.target
+            icon.width: 20
+            icon.height: 20
+            Layout.alignment: Qt.AlignVCenter
+            onClicked: app.navigateForward()
+        }
+        Rectangle {
+            // (apart from the tabs)
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: strip.target * 0.6
+            Layout.leftMargin: 4
+            Layout.rightMargin: 6
+            Layout.alignment: Qt.AlignVCenter
+            color: "#9aa0a6"
+        }
+
         // The home screen (library, recent documents): always the first tab (not in a window of its own).
         AbstractButton {
             id: homeTab

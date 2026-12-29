@@ -900,7 +900,7 @@ ApplicationWindow {
         onAccepted: app.edit.insertImage(selectedFile)
     }
     StartupFlow { id: startupFlow }
-    Component.onCompleted: startupFlow.start()
+    Component.onCompleted: { app.takeSideButtons(win); startupFlow.start() }
     OpenedFileDialogs { startup: startupFlow }
     FullScreenTabs { id: fullScreenTabs }
     TabToast { id: tabToast }

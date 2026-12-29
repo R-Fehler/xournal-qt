@@ -1936,7 +1936,7 @@ TEST_F(MainWindowTest, tabStripUsesTheWholeWidthForManyTabs) {
     EXPECT_GT(list->property("contentWidth").toDouble(), window->width()) << "more tabs than room";
     EXPECT_GT(plus->mapToScene(QPointF(plus->width(), 0)).x(), window->width() - 60)
             << "the + button follows the tabs to the right end";
-    EXPECT_GT(list->width(), window->width() * 0.75);
+    EXPECT_GT(list->width(), window->width() * 0.7);  // (beside: back and forward, the library, the tab buttons, +)
 }
 
 TEST_F(MainWindowTest, shortSearchTextsWaitForEnter) {

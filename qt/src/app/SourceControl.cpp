@@ -190,6 +190,7 @@ void SourceControl::add(DocumentSession& session) {
     }
     d->setLocked(lockedNow);
     connect(d.get(), &SourceDocument::undoRedoChanged, this, &SourceControl::undoRedoChanged);
+    connect(d.get(), &SourceDocument::jumped, this, [this, d = d.get()](int from) { Q_EMIT jumped(d, from); });
     if (markdown) {
         connect(d.get(), &SourceDocument::cursorMoved, this, [this, d = d.get()](bool follow) {
             if (follow && d == current()) {
@@ -306,6 +307,11 @@ void SourceControl::pageTapped(int page, QPointF at) {
     if (const auto place = v->textOffsetAt(static_cast<size_t>(page), at)) {
         Q_EMIT d->cursorRequested(positionAt(window.session()->currentText(), *place));
     }
+}
+
+SourceDocument* SourceControl::of(const DocumentSession* session) const {
+    const TextSource* source = documents.of(session);
+    return source ? source->document() : nullptr;
 }
 
 }  // namespace xqt

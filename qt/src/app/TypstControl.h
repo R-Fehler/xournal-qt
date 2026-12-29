@@ -76,6 +76,8 @@ public:
     ~TypstControl() override;
 
     QObject* documentsObject() const { return documents.get(); }
+    /// The Typst file of this tab (nullptr: none).
+    TypstDocument* of(const DocumentSession* session) const { return documents->of(session); }
     QObject* currentObject() const { return current(); }
     TypstDocument* current() const;
     bool locked() const { return lockedNow; }
@@ -130,6 +132,8 @@ public:
 
 Q_SIGNALS:
     void currentChanged();
+    /// A jump in one of the texts (SourceDocument::jumped)
+    void jumped(xqt::SourceDocument* document, int from);
     void lockedChanged();
     void reviewsChanged();
     void undoRedoChanged();

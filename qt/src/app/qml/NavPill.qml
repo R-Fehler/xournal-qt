@@ -5,11 +5,11 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 
-// Back / forward after jumps (links, page grid, sidebar)
+// Back / forward after jumps, where the tab strip with its arrows is not shown (phone, Zen, presenting)
 Pane {
     id: navPill
     objectName: "navPill"
-    visible: (app.canGoBack || app.canGoForward) && !pageGrid.visible && !win.modes.hudHidden
+    visible: (app.canGoBack || app.canGoForward) && !pageGrid.visible && !win.modes.hudHidden && !tabStrip.visible
     anchors.left: canvas.left
     anchors.leftMargin: 20 + win.layout.canvasControlsLeft - canvas.x
     readonly property real clearY: win.layout.clearOfPills(navPill, win.layout.canvasControlsBottom - 24 - height, [viewPill])

@@ -105,6 +105,8 @@ public:
 
     /// Where the cursor is (setCursor)
     int cursorPosition() const { return cursor; }
+    /// The cursor goes to `position` as a jump (the outline, a line, a definition): Back comes back to where it was.
+    Q_INVOKABLE void jumpTo(int position);
 
 Q_SIGNALS:
     void editableChanged();
@@ -117,6 +119,8 @@ Q_SIGNALS:
     void hitsChanged();
     /// The editor's cursor is to go there (the position in the text)
     void cursorRequested(int position);
+    /// A jump in the text (jumpTo) leaves `from` (the window's Back and Forward, qt/docs/features/navigation.md)
+    void jumped(int from);
     /// Suggestions for `position` (suggest): they replace the text from `from` to it. Each item: label, apply (`${name}`
     /// marks places to fill in), detail, kind ("function", "label", ...).
     void suggested(int position, int from, const QVariantList& items);

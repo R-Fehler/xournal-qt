@@ -1335,6 +1335,9 @@ public:
     /// annotationsExported.
     Q_INVOKABLE void exportAnnotations(const QUrl& file);
     Q_INVOKABLE void navigateBack();
+    /// The mouse's side buttons (back, forward) in `window` go back and forward, whatever is under the pointer.
+    Q_INVOKABLE void takeSideButtons(QObject* window);
+    bool eventFilter(QObject* watched, QEvent* event) override;
     Q_INVOKABLE void navigateForward();
     Q_INVOKABLE void clearNavigation();
     /// The files of the documents shown (the tab's, the reference's): the paper of a reference is not looked for in
@@ -2155,6 +2158,7 @@ private:
         QPointer<xqt::DocumentSession> session;
         fs::path file;
         int page = 0;
+        int cursor = -1;  ///< in the text written as its source (-1: none)
     };
     /// A link followed from one document to another (`here`: in place of it). `depth`: how many places Back had in
     /// the view it arrived in (going back beyond them goes back to `from`).
@@ -2173,6 +2177,17 @@ private:
     /// no unsaved changes). False when it cannot be shown.
     bool showPlace(const DocPlace& place, bool replacing);
     bool navigateDocuments(bool back);
+    /// Where a tab is now: its page, and its source's cursor.
+    DocPlace placeOf(xqt::DocumentSession* s) const;
+    /// The text of a tab written as its source (Typst, a text file, a .md beside its pages); nullptr: none.
+    xqt::SourceDocument* sourceOf(const xqt::DocumentSession* s) const;
+    /// A step of the history: from `from` to where the window is now (the newest of the way back; forward is gone).
+    void rememberJump(DocPlace from, DocPlace to);
+    /// Another tab is shown (a click on its tab, a file opened, the switcher): a step from the one shown before. A
+    /// moment later, so that what goes through tabs on its way (a review's chapter) is one step, or none.
+    void tabStep();
+    QTimer tabStepSoon;
+    QPointer<xqt::DocumentSession> settledTab;  ///< the tab the history was at last
     /// A link whose file was gone: where it was followed from, as written, and the file found or chosen instead.
     struct Relink {
         QPointer<xqt::DocumentSession> source;

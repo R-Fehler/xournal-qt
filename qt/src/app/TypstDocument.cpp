@@ -256,6 +256,7 @@ void TypstDocument::goToDefinition(int position) {
              }
              if (found->file == d.currentName()) {
                  if (found->start >= 0) {
+                     Q_EMIT d.jumped(d.cursorPosition());
                      Q_EMIT d.selectionRequested(static_cast<int>(found->start), static_cast<int>(found->end));
                  }
                  return;

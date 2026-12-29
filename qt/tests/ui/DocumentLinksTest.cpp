@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QMouseEvent>
 #include <QMimeData>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
@@ -28,6 +29,8 @@
 #include "model/Text.h"
 #include "model/XojPage.h"
 #include "canvas/CanvasView.h"
+#include "app/SourceControl.h"
+#include "app/SourceDocument.h"
 #include "canvas/MarkdownEditor.h"
 #include "control/tools/EditSelection.h"
 #include "session/DocumentLink.h"
@@ -95,6 +98,10 @@ protected:
     }
 
     xqt::DocumentSession* current() const { return controller->tabManager().currentSession(); }
+    xqt::SourceDocument* sourceDoc() const {
+        auto* c = qobject_cast<xqt::SourceControl*>(controller->property("sources").value<QObject*>());
+        return c ? c->current() : nullptr;
+    }
     std::string currentFile() const { return current() ? current()->documentFile().filename().string() : ""; }
 
     /// Ctrl + click on the words `text` of the current text document's page (text mode follows links so).
@@ -186,6 +193,80 @@ TEST_F(DocumentLinksTest, aTappedLinkAsksWhereAndBackAndForwardGoAcrossDocuments
     click(find<QQuickItem>("linkNewTab"));
     until([&] { return currentFile() == "kalman.xopp"; });
     EXPECT_EQ(controller->tabCount(), 2);
+}
+
+// The window's history (qt/docs/features/navigation.md): files opened, tabs switched and jumps in a text are steps
+// too; Alt+Left also while the cursor is in a text, the mouse's side buttons, the arrows in the tab strip.
+TEST_F(DocumentLinksTest, backAndForwardGoThroughOpenedFilesSwitchedTabsAndJumpsInAText) {
+    std::string lines;
+    for (int i = 1; i <= 120; ++i) {
+        lines += "Line " + std::to_string(i) + "\n";
+    }
+    writeFile(root / "Notes" / "todo.txt", lines);
+    auto* back = find<QQuickItem>("historyBack");
+    ASSERT_NE(back, nullptr) << "back and forward are in the tab strip";
+    ASSERT_NE(find<QQuickItem>("historyForward"), nullptr);
+    EXPECT_FALSE(back->isEnabled());
+
+    // Opening a file is a step
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "a.md").string())));
+    wait(100);
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Lectures" / "kalman.xopp").string())));
+    until([&] { return controller->canGoBack(); });
+    ASSERT_TRUE(controller->canGoBack()) << "opened from a.md";
+    EXPECT_TRUE(back->isEnabled());
+    EXPECT_FALSE(find<QQuickItem>("navPill")->isVisible()) << "the tab strip has them: no pill besides";
+
+    // A tab switched to is a step: Back goes to the tab before, Forward again
+    controller->setCurrentTab(0);
+    until([&] { return currentFile() == "a.md"; });
+    wait(50);
+    controller->navigateBack();
+    until([&] { return currentFile() == "kalman.xopp"; });
+    EXPECT_EQ(currentFile(), "kalman.xopp");
+    ASSERT_TRUE(controller->canGoForward());
+    controller->navigateForward();
+    until([&] { return currentFile() == "a.md"; });
+    EXPECT_EQ(currentFile(), "a.md");
+
+    // A jump in a text: Ctrl+G to line 100, then Back to where the cursor was
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "todo.txt").string())));
+    until([&] { return sourceDoc(); });
+    auto* text = sourceDoc();
+    ASSERT_NE(text, nullptr);
+    wait(100);
+    const int start = text->cursorPosition();
+    ASSERT_TRUE(text->goToPlace("100"));
+    until([&] { return text->cursorPosition() > 500; });
+    const int far = text->cursorPosition();
+    EXPECT_GT(far, 500);
+    QQuickItem* area = nullptr;  // (the shown one: each open text has its editor)
+    until([&] { return (area = findItem("textArea", true)) != nullptr; });
+    ASSERT_NE(area, nullptr);
+    area->forceActiveFocus();
+    ASSERT_TRUE(area->hasActiveFocus());
+    key(Qt::Key_Left, Qt::AltModifier);  // (in the text: Back, not a key of the text)
+    until([&] { return text->cursorPosition() == start; });
+    EXPECT_EQ(text->cursorPosition(), start) << "Alt+Left in the text goes back to where the cursor was";
+    EXPECT_EQ(currentFile(), "todo.txt");
+
+    // The mouse's side buttons, the arrows of the tab strip
+    controller->navigateForward();
+    until([&] { return text->cursorPosition() == far; });
+    EXPECT_EQ(text->cursorPosition(), far);
+    const QPointF middle(window->width() / 2.0, window->height() / 2.0);
+    QMouseEvent press(QEvent::MouseButtonPress, middle, middle, Qt::BackButton, Qt::BackButton, Qt::NoModifier);
+    QMouseEvent release(QEvent::MouseButtonRelease, middle, middle, Qt::BackButton, Qt::NoButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(window, &press);
+    QCoreApplication::sendEvent(window, &release);
+    until([&] { return text->cursorPosition() == start; });
+    EXPECT_EQ(text->cursorPosition(), start) << "the side button goes back: first the jump in the text";
+    click(back);
+    until([&] { return currentFile() == "a.md"; });
+    EXPECT_EQ(currentFile(), "a.md") << "then the file before it";
+    click(find<QQuickItem>("historyForward"));
+    until([&] { return currentFile() == "todo.txt"; });
+    EXPECT_EQ(currentFile(), "todo.txt");
 }
 
 TEST_F(DocumentLinksTest, openHereReplacesTheDocumentAndTheChoiceIsRemembered) {

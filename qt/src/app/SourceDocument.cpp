@@ -333,6 +333,11 @@ QVariantList SourceDocument::outline() const {
     return list;
 }
 
+void SourceDocument::jumpTo(int position) {
+    Q_EMIT jumped(cursor);
+    Q_EMIT cursorRequested(position);
+}
+
 int SourceDocument::homeOf(int position) const { return editor ? source::homeOf(*editor, position) : position; }
 
 bool SourceDocument::goToPlace(const QString& place) {
@@ -344,7 +349,7 @@ bool SourceDocument::goToPlace(const QString& place) {
     int line = m.captured(1).toInt();
     line = std::clamp(line < 0 ? editor->blockCount() + 1 + line : line, 1, editor->blockCount());
     const QTextBlock b = editor->findBlockByNumber(line - 1);
-    Q_EMIT cursorRequested(b.position() + std::clamp(m.captured(2).toInt() - 1, 0, b.length() - 1));
+    jumpTo(b.position() + std::clamp(m.captured(2).toInt() - 1, 0, b.length() - 1));
     return true;
 }
 

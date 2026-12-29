@@ -19,6 +19,9 @@
 #include <QVariantMap>
 
 #include "AppController.h"
+#include "SourceControl.h"
+#include "TypstControl.h"
+#include "TypstReviews.h"
 #include "AppServices.h"
 #include "CanvasView.h"
 #include "control/ScrollHandler.h"
@@ -243,12 +246,15 @@ bool AppController::followDocumentLinkFrom(const QString& uri, const QString& ho
     jump.to = {opened, target, place.page};
     jump.depth = canvas() ? canvas()->backDepth() : 0;
     if (!jump.from.file.empty() || jump.from.session) {
+        jump.from.cursor = jump.from.session ? placeOf(jump.from.session).cursor : -1;
         docBack.push_back(std::move(jump));
-        if (docBack.size() > 50) {
+        if (docBack.size() > 100) {
             docBack.erase(docBack.begin());
         }
         docForward.clear();
     }
+    settledTab = session();  // (this jump is the step, not the tab that came with it)
+    tabStepSoon.stop();
     Q_EMIT navigationChanged();
     if (!place.note.isEmpty()) {
         Q_EMIT pageActionDone(place.note, false);
@@ -287,9 +293,13 @@ const AppController::DocJump* AppController::forwardJump() const {
 bool AppController::showPlace(const DocPlace& place, bool replacing) {
     DocumentSession* current = session();
     if (place.session && tabs->indexOf(place.session) >= 0) {
+        const bool same = place.session == current;
         tabs->setCurrentIndex(tabs->indexOf(place.session));
         setHomeVisible(false);
-        return true;  // (its view is where it was left)
+        if (xqt::SourceDocument* d = sourceOf(place.session); d && same && place.cursor >= 0) {
+            Q_EMIT d->cursorRequested(place.cursor);  // (a jump in its text; another tab is where it was left)
+        }
+        return true;
     }
     if (place.file.empty() || !openPath(QString::fromStdString(place.file.string())) || !session()) {
         return false;
@@ -311,11 +321,14 @@ bool AppController::navigateDocuments(bool back) {
     (back ? docBack : docForward).pop_back();
     // Where the reader is now is where the way back (or forward) returns to
     DocPlace& here = back ? jump.to : jump.from;
-    here.session = session();
-    here.page = session() ? static_cast<int>(session()->getCurrentPageNo()) : here.page;
+    if (session()) {
+        here = placeOf(session());
+    }
     const bool shown = showPlace(back ? jump.from : jump.to, jump.here);
     DocPlace& there = back ? jump.from : jump.to;
     there.session = session();
+    settledTab = session();
+    tabStepSoon.stop();
     if (back) {
         jump.depth = 0;
         docForward.push_back(std::move(jump));
@@ -325,6 +338,54 @@ bool AppController::navigateDocuments(bool back) {
     }
     Q_EMIT navigationChanged();
     return shown;
+}
+
+AppController::DocPlace AppController::placeOf(xqt::DocumentSession* s) const {
+    DocPlace place{s, s ? s->documentFile() : fs::path(), s ? static_cast<int>(s->getCurrentPageNo()) : 0};
+    if (const xqt::SourceDocument* d = sourceOf(s)) {
+        place.cursor = d->cursorPosition();
+    }
+    return place;
+}
+
+xqt::SourceDocument* AppController::sourceOf(const xqt::DocumentSession* s) const {
+    if (!s) {
+        return nullptr;
+    }
+    if (typstControl) {
+        if (xqt::SourceDocument* d = typstControl->of(s)) {
+            return d;
+        }
+    }
+    return sourceControl ? sourceControl->of(s) : nullptr;
+}
+
+void AppController::rememberJump(DocPlace from, DocPlace to) {
+    docBack.push_back({std::move(from), std::move(to), false, canvas() ? canvas()->backDepth() : 0});
+    if (docBack.size() > 100) {
+        docBack.erase(docBack.begin());
+    }
+    docForward.clear();
+    Q_EMIT navigationChanged();
+}
+
+void AppController::tabStep() {
+    xqt::DocumentSession* now = home ? nullptr : session();
+    if (!now || now == settledTab) {
+        return;  // (the library: the step comes with the tab opened from it)
+    }
+    xqt::DocumentSession* before = settledTab;
+    settledTab = now;
+    if (!before || tabs->indexOf(before) < 0) {
+        return;  // (the first tab, or the one before was closed: no step)
+    }
+    // A review copy and its source are one document in two modes (qt/docs/features/typst.md, "Review")
+    fs::path main;
+    if ((xqt::typst::review::isCopy(before->documentFile(), &main) && main == now->documentFile()) ||
+        (xqt::typst::review::isCopy(now->documentFile(), &main) && main == before->documentFile())) {
+        return;
+    }
+    rememberJump(placeOf(before), placeOf(now));
 }
 
 // --- making links: Copy link -----------------------------------------------------------------------------------

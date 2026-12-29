@@ -282,8 +282,9 @@ Item {
     }
     Shortcut { sequences: win.keysOf("export"); enabled: docKeys; onActivated: exportFlow.openExportDialog() }
     Shortcut { sequences: win.keysOf("print"); enabled: docKeys; onActivated: printDialog.open() }
-    Shortcut { sequences: win.keysOf("back"); enabled: docKeys; onActivated: app.navigateBack() }
-    Shortcut { sequences: win.keysOf("forward"); enabled: docKeys; onActivated: app.navigateForward() }
+    // (also while writing Markdown on the page: Alt+Left/Right are no keys of the text)
+    Shortcut { sequences: win.keysOf("back"); enabled: !app.homeVisible && !win.modes.replaying; onActivated: app.navigateBack() }
+    Shortcut { sequences: win.keysOf("forward"); enabled: !app.homeVisible && !win.modes.replaying; onActivated: app.navigateForward() }
     Shortcut { sequences: win.keysOf("pageGrid"); enabled: docKeys; onActivated: pageGrid.visible ? pageGrid.close() : pageGrid.open() }
     Shortcut { sequences: win.keysOf("contents"); enabled: docKeys; onActivated: contentsOverview.visible ? contentsOverview.close() : contentsOverview.open() }
     Shortcut {

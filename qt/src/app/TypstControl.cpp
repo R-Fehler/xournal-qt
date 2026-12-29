@@ -397,6 +397,7 @@ void TypstControl::tabsChanged() {
                 return v && v->showsPlace(static_cast<size_t>(page), box);
             };
             connect(d.get(), &TypstDocument::undoRedoChanged, this, &TypstControl::undoRedoChanged);
+            connect(d.get(), &SourceDocument::jumped, this, [this, d = d.get()](int from) { Q_EMIT jumped(d, from); });
             d->openTexts = [this](const TypstDocument& asking) {
                 std::vector<std::pair<fs::path, QString>> texts;
                 for (const auto& other: documents->all()) {

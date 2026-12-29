@@ -275,6 +275,10 @@ void AppController::makeTabs() {
     connectCurrentDocument();
     tabs = std::make_unique<TabManager>(context());
     connect(tabs.get(), &TabManager::currentTabChanged, this, &AppController::currentTabChanged);
+    tabStepSoon.setSingleShot(true);
+    tabStepSoon.setInterval(0);
+    connect(&tabStepSoon, &QTimer::timeout, this, &AppController::tabStep);
+    connect(tabs.get(), &TabManager::currentTabChanged, &tabStepSoon, qOverload<>(&QTimer::start));
     connect(tabs.get(), &TabManager::currentTabChanged, this, &AppController::syncHandwriting);
     connect(tabs.get(), &TabManager::countChanged, this, &AppController::syncHandwriting);
     // What an open document's indexer read goes to the library's cache once it is read (not only on saving)
@@ -2922,6 +2926,17 @@ void AppController::makeAudioControl() {
     typstControl = std::make_unique<TypstControl>(windowContext());
     connect(typstControl.get(), &TypstControl::undoRedoChanged, this, &AppController::undoRedoChanged);
     connect(typstControl.get(), &TypstControl::fileRequested, this, [this](const QString& path) { openPath(path); });
+    // A jump in a text is a step of the window's history (qt/docs/features/navigation.md)
+    const auto jumped = [this](SourceDocument* d, int from) {
+        DocumentSession* s = d ? d->session() : nullptr;
+        if (s && s == session() && !home) {
+            DocPlace before = placeOf(s);
+            before.cursor = from;
+            rememberJump(std::move(before), placeOf(s));
+        }
+    };
+    connect(sourceControl.get(), &SourceControl::jumped, this, jumped);
+    connect(typstControl.get(), &TypstControl::jumped, this, jumped);
     connect(typstControl.get(), &TypstControl::message, this,
             [this](const QString& title, const QString& text, bool error) {
                 if (error) {
@@ -4786,6 +4801,25 @@ void AppController::navigateForward() {
         edits->navigateForward();
     }
 }
+void AppController::takeSideButtons(QObject* window) {
+    if (window) {
+        window->installEventFilter(this);
+    }
+}
+
+bool AppController::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::MouseButtonRelease) {
+        const auto button = static_cast<QMouseEvent*>(event)->button();
+        if (button == Qt::BackButton || button == Qt::ForwardButton) {
+            if (event->type() == QEvent::MouseButtonPress && !home) {
+                button == Qt::BackButton ? navigateBack() : navigateForward();
+            }
+            return true;  // (nothing under the pointer takes it as a click)
+        }
+    }
+    return QObject::eventFilter(watched, event);
+}
+
 void AppController::clearNavigation() {
     docBack.clear();
     docForward.clear();

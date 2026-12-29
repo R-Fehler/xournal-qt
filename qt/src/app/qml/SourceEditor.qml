@@ -634,7 +634,7 @@ FocusScope {
             if (!h) return
             close()
             area.deselect()
-            editor.goTo(h.position)
+            editor.document.jumpTo(h.position)  // (cursorRequested: goTo; Back comes back)
         }
         contentItem: Column {
             spacing: 4

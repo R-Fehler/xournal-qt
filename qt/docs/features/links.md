@@ -64,7 +64,7 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
   PDF links; for the mouse see "Links with the mouse" at the end) shows a small popup: **"Open in a new tab" · "Open
   as reference" · "Open here"** (the last replaces the current view, with Back to return). "Remember my choice" makes it the default, which can be changed
   in Settings → Documents.
-- Back and forward (Alt+Left/Right, the ← → pill) work across documents.
+- Back and forward (Alt+Left/Right, the arrows of the tab strip) work across documents ([navigation.md](navigation.md)).
 - An open document is switched to, not opened twice.
 
 ## Keeping links working
@@ -132,7 +132,7 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
   was not found.
 - "Open here" opens the document in place of the current one, which closes if it has no unsaved changes (with
   changes it stays open behind). Back opens it again, at the page it was left at, in place of the other.
-- Back and Forward (Alt+Left/Right, the ← → pill) go across documents: a followed link is remembered with where it
+- Back and Forward (Alt+Left/Right, the arrows of the tab strip; all steps in [navigation.md](navigation.md)) go across documents: a followed link is remembered with where it
   came from; Back first goes through the places jumped to in the document since the link was followed, then back to
   the document the link was in (its tab, or its file opened again), and Forward returns.
 - A link in the reference opens in a new tab (resolved from the reference's own file). When the reference is the
