@@ -2,6 +2,7 @@
 #include "AppServices.h"
 #include "CurrentDocument.h"
 #include "AudioControl.h"
+#include "SourceControl.h"
 #include "TypstControl.h"
 #include "audio/AudioFiles.h"
 #include "TimelineControl.h"
@@ -2904,6 +2905,7 @@ QObject* AppController::compareObject() const { return compareMode.get(); }
 QObject* AppController::presenterObject() const { return presenter.get(); }
 QObject* AppController::citationsObject() const { return citations.get(); }
 QObject* AppController::audioObject() const { return audioControl.get(); }
+QObject* AppController::sourcesObject() const { return sourceControl.get(); }
 QObject* AppController::typstObject() const { return typstControl.get(); }
 QObject* AppController::timelineObject() const { return timelineControl.get(); }
 QObject* AppController::pluginsObject() const { return pluginsControl.get(); }
@@ -2912,6 +2914,7 @@ void AppController::makeAudioControl() {
     audioControl = std::make_unique<AudioControl>(windowContext());
     timelineControl = std::make_unique<TimelineControl>(windowContext(), audioControl.get());
     pluginsControl = std::make_unique<PluginControl>(windowContext(), *this);
+    sourceControl = std::make_unique<SourceControl>();
     typstControl = std::make_unique<TypstControl>(windowContext());
     connect(typstControl.get(), &TypstControl::undoRedoChanged, this, &AppController::undoRedoChanged);
     connect(typstControl.get(), &TypstControl::fileRequested, this, [this](const QString& path) { openPath(path); });

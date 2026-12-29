@@ -65,6 +65,9 @@ std::optional<source::Selection> SourceLanguage::run(const QString& command, QTe
     if (command == QLatin1String("newLine")) {
         return source::newLine(document, selection, step, items(), deeperAfter());
     }
+    if (command == QLatin1String("plainLine")) {
+        return source::newLine(document, selection, step, QRegularExpression(), {});
+    }
     if (command == QLatin1String("comment") && !commentMark().isEmpty()) {
         return source::toggleComment(document, selection, commentMark(), commentEnd());
     }

@@ -170,7 +170,7 @@ One editor for Typst, Markdown source, `.txt` and code; the focus is prose and t
 - [x] Changeable keys: the editor's shortcuts and a keymap to start from (Standard, JetBrains) in that page.
 - [x] Writing prose: lists, pairs around a selection, an address pasted on a selection, words counted.
 - [x] Lines moved, doubled, deleted; matching bracket; go to line; all hits marked; code blocks by their language.
-- [ ] The Markdown beside a page in it.
+- [x] The Markdown beside a page in it.
 - [ ] `.txt` and code files in it, filling the window (typing in a 2 MB file stays smooth).
 - [ ] The source of a `.md` in it, beside the formatted pages; then the typing of source on A4 pages goes. **Before that
   goes: the author tries touch on Android** (selecting, the on-screen keyboard, the pen).

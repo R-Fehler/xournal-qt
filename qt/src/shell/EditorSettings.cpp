@@ -27,6 +27,7 @@ std::vector<ShortcutsModel::Action> actionsOf(const QString& map) {
             {"emphasis", EditorSettings::tr("Italic"), format, {"Ctrl+I"}},
             {"raw", EditorSettings::tr("Code"), format, {"Ctrl+E"}},
             {"formula", EditorSettings::tr("Formula"), format, {}},
+            {"link", EditorSettings::tr("Link"), format, {"Ctrl+K"}},
             {"heading1", EditorSettings::tr("Heading 1"), format, {"Ctrl+1"}},
             {"heading2", EditorSettings::tr("Heading 2"), format, {"Ctrl+2"}},
             {"heading3", EditorSettings::tr("Heading 3"), format, {"Ctrl+3"}},

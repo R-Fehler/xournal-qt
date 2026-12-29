@@ -13,6 +13,10 @@
 
 namespace xqt {
 
+namespace md {
+struct CodeSpan;
+}
+
 /// Code of one language ("python", "cpp", "js", …; unknown ones: only what is the same in most).
 class CodeLanguage final: public SourceLanguage {
 public:
@@ -49,6 +53,10 @@ struct Span {
     QTextCharFormat format;
     bool operator==(const Span&) const = default;
 };
+/// Colours in bytes of UTF-8 (`text`, which begins at byte `begin` of what they count) as spans of the text; `at` is
+/// added to the places
+void addSpans(std::vector<Span>& spans, const std::vector<md::CodeSpan>& colours, size_t begin, const QString& text,
+              int at = 0);
 /// Built with KSyntaxHighlighting
 bool coloursAvailable();
 /// The colours of code (none: an unknown language, or built without KSyntaxHighlighting); `at` is added to the places

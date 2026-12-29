@@ -227,6 +227,10 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstReviews.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceDocument.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceDocument.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceBackdrop.h

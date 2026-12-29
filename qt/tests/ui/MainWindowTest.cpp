@@ -10483,11 +10483,9 @@ TEST_F(MainWindowTest, labelsInTheMarkdownEditorBesideThePage) {
     const QString labels = "# Method {#sec:method}\n\n![A gear](gear.png){#fig:gear}\n\n![Its shaft](shaft.png){#fig:shaft}\n\n";
     area->setProperty("text", labels);
     area->setProperty("cursorPosition", labels.size());
-    auto* list = findItem("markdownEmojiSuggestions");
-    ASSERT_NE(list, nullptr);
+    const auto offered = [&] { return findInScene("markdownSuggestions", true) != nullptr; };
     type("See @fig");
-    until([&] { return list->isVisible(); });
-    ASSERT_TRUE(list->isVisible());
+    ASSERT_TRUE(until(offered));
     wait(50);
     if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
         window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT"));
@@ -10495,7 +10493,7 @@ TEST_F(MainWindowTest, labelsInTheMarkdownEditorBesideThePage) {
     key(Qt::Key_Down);
     key(Qt::Key_Return);
     EXPECT_EQ(area->property("text").toString(), labels + "See @fig:shaft");
-    EXPECT_FALSE(list->isVisible());
+    EXPECT_FALSE(offered());
     key(Qt::Key_Return);
     EXPECT_EQ(area->property("text").toString(), labels + "See @fig:shaft\n") << "typed whole: Enter is a new line";
 }
@@ -10518,15 +10516,13 @@ TEST_F(MainWindowTest, emojiInTheMarkdownEditorBesideThePage) {
     until([&] { return panel->isVisible(); });
     ASSERT_TRUE(area->hasActiveFocus());
 
-    auto* list = findItem("markdownEmojiSuggestions");
-    ASSERT_NE(list, nullptr);
+    const auto offered = [&] { return findInScene("markdownSuggestions", true) != nullptr; };
     type("Hi :smi");
-    until([&] { return list->isVisible(); });
-    ASSERT_TRUE(list->isVisible());
+    ASSERT_TRUE(until(offered));
     key(Qt::Key_Down);
     key(Qt::Key_Return);
     EXPECT_EQ(area->property("text").toString(), "Hi " + smiley) << "no new line: Enter took the emoji";
-    EXPECT_FALSE(list->isVisible());
+    EXPECT_FALSE(offered());
 
     area->setProperty("text", "a" + flag + "b");
     area->setProperty("cursorPosition", 5);  // (after the flag: 2 UTF-16 units per regional indicator)

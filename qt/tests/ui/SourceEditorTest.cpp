@@ -270,3 +270,43 @@ TEST_F(SourceEditorTest, hitsAndBracketsAreMarkedBehindTheText) {
     type("x ");
     EXPECT_TRUE(until([&] { return document->hits().size() == 4 && document->hits()[1].first == 31; }));
 }
+
+TEST_F(SourceEditorTest, theMarkdownBesideAPageIsWrittenInIt) {
+    makeController();
+    ASSERT_NO_FATAL_FAILURE(loadWindow({.size = {1300, 850}, .activate = true}));
+    controller->newDocument();
+    auto* panel = find<QQuickItem>("markdownPanel");
+    QMetaObject::invokeMethod(panel, "open", Q_ARG(QVariant, QVariant(0)));
+    QQuickItem* text = nullptr;
+    ASSERT_TRUE(until([&] { return (text = findItem("markdownArea", true)) && text->hasActiveFocus(); }));
+    const auto now = [&] { return text->property("text").toString(); };
+    EXPECT_TRUE(findItem("markdownPlaceholder", true));
+    type("1. one");
+    EXPECT_FALSE(findItem("markdownPlaceholder", true));
+    key(Qt::Key_Return);
+    type("two");
+    key(Qt::Key_Up, Qt::AltModifier);
+    EXPECT_EQ(now(), "1. two\n2. one");
+    key(Qt::Key_End, Qt::ControlModifier);
+    type(" (:");
+    EXPECT_EQ(now(), "1. two\n2. one (:)") << "pairs";
+    // Closed with Escape, the suggestions stay away for this name; a second Escape is Done
+    type("smi");
+    ASSERT_TRUE(until([&] { return findInScene("markdownSuggestions", true) != nullptr; }));
+    shot("panel");
+    key(Qt::Key_Escape);
+    EXPECT_TRUE(panel->isVisible());
+    type("l");
+    wait(250);
+    EXPECT_FALSE(findInScene("markdownSuggestions", true));
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_NE(now(), "1. two\n2. one (:smil)") << "undone";
+    key(Qt::Key_Escape);
+    EXPECT_FALSE(panel->isVisible());
+    // The next one has nothing of it to undo
+    QMetaObject::invokeMethod(panel, "openBox", Q_ARG(QVariant, 0), Q_ARG(QVariant, 60.0), Q_ARG(QVariant, 500.0));
+    ASSERT_TRUE(until([&] { return panel->isVisible(); }));
+    EXPECT_EQ(now(), "");
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_EQ(now(), "");
+}

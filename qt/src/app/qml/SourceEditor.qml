@@ -4,6 +4,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
+import XournalQt.Canvas
 import XournalQt.Shell
 
 FocusScope {
@@ -25,6 +26,13 @@ FocusScope {
     property var pasteOwn: function() { return null }
     /// Suggestions are asked for after this text before the cursor (`open`: they are shown now)
     property var suggestsAfter: function(before, open) { return false }
+    /// Text to be read: an on-screen keyboard may correct it and begin sentences with a capital
+    property bool prose: false
+    /// Escape in the text (nothing else to close there) is `escaped`; else it is the window's
+    property bool takesEscape: false
+    signal escaped()
+    /// Shown while there is no text
+    property string placeholder: ""
 
     function anchorPosition() { return area.cursorPosition === area.selectionStart ? area.selectionEnd : area.selectionStart }
     function select(selection) {
@@ -41,7 +49,9 @@ FocusScope {
         case "zoomReset": zoom(0); return
         case "goToLine": lineBox.open(); return
         case "definition": document.goToDefinition(area.cursorPosition); return
-        case "suggest": if (!area.readOnly) document.suggest(area.cursorPosition, true); return
+        case "suggest":
+            if (!area.readOnly) { asked = true; document.composing = area.preeditText; document.suggest(area.cursorPosition, true) }
+            return
         }
         if (area.readOnly && action !== "selectLine") return
         Qt.inputMethod.commit()
@@ -64,14 +74,34 @@ FocusScope {
         return true
     }
 
+    /// Left, Right, Backspace and Delete over a whole sign of several letters (👩‍💻, 🇩🇪): Qt 6.7 splits flags
+    function wholeSign(event) {
+        if (event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)) return false
+        const erases = event.key === Qt.Key_Backspace || event.key === Qt.Key_Delete
+        if (!erases && event.key !== Qt.Key_Left && event.key !== Qt.Key_Right) return false
+        const shift = event.modifiers & Qt.ShiftModifier
+        if (area.selectionStart !== area.selectionEnd && (erases || !shift)) return false
+        const forward = event.key === Qt.Key_Right || event.key === Qt.Key_Delete
+        const p = area.cursorPosition, begin = Math.max(0, p - 64)
+        const near = area.getText(begin, Math.min(area.length, p + 64))
+        const to = begin + Emoji.graphemeStep(near, p - begin, forward)
+        if (Math.abs(to - p) < 2) return false  // (one letter: as always)
+        if (erases) area.remove(Math.min(p, to), Math.max(p, to))
+        else if (shift) area.moveCursorSelection(to, TextEdit.SelectCharacters)
+        else area.cursorPosition = to
+        return true
+    }
+
     // --- suggestions and descriptions (SourceDocument::suggest, describe) ---
     /// The suggestions asked for last, and where they replace the text from
     property var suggestions: []
     property int suggestFrom: -1
     property int lastLength: 0
+    property int dismissedAt: -1
+    property bool asked: false
     function wantsSuggestions() {
         const p = area.cursorPosition
-        return editor.suggestsAfter(area.getText(Math.max(0, p - 80), p), suggestionList.visible)
+        return editor.suggestsAfter(area.getText(Math.max(0, p - 80), p) + area.preeditText, suggestionList.visible)
     }
     function closeSuggestions() {
         suggestTimer.stop()
@@ -84,17 +114,18 @@ FocusScope {
         if (!item) return
         const from = suggestFrom
         closeSuggestions()
+        Qt.inputMethod.commit()
         select(editor.document.applySuggestion(from, area.cursorPosition, item.apply))
     }
     /// The suggestions that fit what was typed of the name: those that begin with it first
     function filtered() {
         if (suggestFrom < 0 || suggestFrom > area.cursorPosition) return []
-        const typed = area.getText(suggestFrom, area.cursorPosition).toLowerCase()
+        const typed = (area.getText(suggestFrom, area.cursorPosition) + area.preeditText).toLowerCase()
         if (!typed) return suggestions
         const first = [], then = []
         for (const s of suggestions) {
             const l = s.label.toLowerCase()
-            if (l.startsWith(typed)) first.push(s)
+            if (s.fits || l.startsWith(typed)) first.push(s)  // (`fits`: chosen for just what is typed)
             else if (l.indexOf(typed) >= 0) then.push(s)
         }
         return first.concat(then)
@@ -102,12 +133,20 @@ FocusScope {
     Timer {
         id: suggestTimer
         interval: 90
-        onTriggered: if (editor.document) editor.document.suggest(area.cursorPosition, false)
+        onTriggered: {
+            if (!editor.document) return
+            editor.document.composing = area.preeditText
+            editor.document.suggest(area.cursorPosition, false)
+        }
     }
     Connections {
         target: editor.document
         function onSuggested(position, from, items) {
             if (position !== area.cursorPosition || !area.activeFocus) return
+            // (closed with Escape for what is written there)
+            if (from === editor.dismissedAt && !editor.asked) return
+            editor.dismissedAt = -1
+            editor.asked = false
             editor.suggestFrom = from
             editor.suggestions = items
             suggestionList.index = 0
@@ -218,7 +257,7 @@ FocusScope {
             persistentSelection: true
             readOnly: !editor.document || !editor.document.editable
             // (a source: no capitals and no words the keyboard finds better)
-            inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+            inputMethodHints: editor.prose ? Qt.ImhNone : Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
             font.family: app.editor.font
             font.pixelSize: app.editor.fontSize
             leftPadding: 6
@@ -235,6 +274,18 @@ FocusScope {
                 width: parent.width
                 height: area.cursorRectangle.height
                 color: "#eef3fd"
+            }
+            // (Material's own placeholder would stay over the text as a title)
+            Label {
+                objectName: editor.namePrefix + "Placeholder"
+                x: area.leftPadding
+                y: area.topPadding
+                width: area.width - area.leftPadding - area.rightPadding
+                visible: area.length === 0 && area.preeditText === "" && text !== ""
+                text: editor.placeholder
+                font: area.font
+                color: "#80868b"
+                wrapMode: Text.Wrap
             }
             SourceBackdrop {
                 z: -1
@@ -262,6 +313,12 @@ FocusScope {
                 else if (suggestionList.visible) {
                     if (editor.wantsSuggestions()) suggestTimer.restart(); else editor.closeSuggestions()
                 }
+            }
+
+            // (an on-screen keyboard writes a word at the cursor before it puts it into the text)
+            onPreeditTextChanged: {
+                if (readOnly || !app.editor.suggestions) return
+                if (preeditText !== "" && editor.wantsSuggestions()) suggestTimer.restart()
             }
 
             // Ctrl + the wheel, or two fingers: the text's size (here, or the scrolling takes the wheel first)
@@ -377,13 +434,15 @@ FocusScope {
                                 width: 18
                                 anchors.verticalCenter: parent.verticalCenter
                                 horizontalAlignment: Text.AlignHCenter
-                                font.pixelSize: 12
-                                font.bold: true
+                                font.pixelSize: modelData.kind === "emoji" ? 16 : 12
+                                font.bold: modelData.kind !== "emoji"
+                                // (the app's own, EmojiFont.h)
+                                font.family: modelData.kind === "emoji" ? "Xournal Qt Emoji" : Qt.application.font.family
                                 readonly property var marks: ({ syntax: ["#", "#7b8794"], "function": ["f", "#1a73e8"],
                                     type: ["T", "#0b8043"], parameter: ["p", "#b06000"], constant: ["c", "#8430ce"],
                                     path: ["/", "#5f6368"], "package": ["P", "#c5221f"], label: ["@", "#d01884"],
                                     font: ["A", "#5f6368"], symbol: ["\u03a9", "#00838f"] })
-                                text: (marks[modelData.kind] || ["?"])[0]
+                                text: modelData.kind === "emoji" ? modelData.apply : (marks[modelData.kind] || ["?"])[0]
                                 color: (marks[modelData.kind] || ["", "#5f6368"])[1]
                             }
                             Label {
@@ -436,7 +495,8 @@ FocusScope {
                 const command = app.editor.commandOn(event.key, event.modifiers)
                 return plainKeys || ["zoomIn", "zoomOut", "zoomReset", "definition", "selectLine", "goToLine"].indexOf(command) >= 0 ? command : ""
             }
-            Keys.onShortcutOverride: function(event) { event.accepted = typing(event) || commandOf(event) !== "" }
+            Keys.onShortcutOverride: function(event) { event.accepted = typing(event) || commandOf(event) !== ""
+                                                     || (editor.takesEscape && event.key === Qt.Key_Escape) }
             Keys.onPressed: function(event) {
                 const ctrl = event.modifiers & Qt.ControlModifier
                 if (suggestionList.visible && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
@@ -450,9 +510,10 @@ FocusScope {
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Tab) {
                         editor.acceptSuggestion(suggestionList.index); event.accepted = true; return
                     } else if (event.key === Qt.Key_Escape) {
-                        editor.closeSuggestions(); event.accepted = true; return
+                        editor.dismissedAt = editor.suggestFrom; editor.closeSuggestions(); event.accepted = true; return
                     }
                 }
+                if (editor.takesEscape && event.key === Qt.Key_Escape) { editor.escaped(); event.accepted = true; return }
                 const command = commandOf(event)
                 if (command !== "") { editor.act(command); event.accepted = true; return }
                 // Home: to the line's text, again: before its spaces (in a wrapped line's later rows: as always)
@@ -472,8 +533,9 @@ FocusScope {
                     return
                 }
                 if (app.editor.pairs && editor.typePair(event)) { event.accepted = true; return }
+                if (editor.wholeSign(event)) { event.accepted = true; return }
                 if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !ctrl) {
-                    editor.act("newLine"); event.accepted = true
+                    editor.act(event.modifiers & Qt.ShiftModifier ? "plainLine" : "newLine"); event.accepted = true
                 } else if (event.key === Qt.Key_Tab && !ctrl) {
                     editor.act("indent"); event.accepted = true
                 } else if (event.key === Qt.Key_Backtab) {

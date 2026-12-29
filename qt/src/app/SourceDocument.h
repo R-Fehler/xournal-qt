@@ -38,13 +38,19 @@ class SourceDocument: public QObject {
 
 public:
     SourceDocument(DocumentSession& session, std::unique_ptr<SourceLanguage> language, QObject* parent);
+    /// A text of its own, without a document: `begin` gives it, `currentText` has it, `edited` says that it changed.
+    SourceDocument(std::unique_ptr<SourceLanguage> language, QObject* parent);
     ~SourceDocument() override;
+    /// Another text to write (without a document), its undo history begins here
+    Q_INVOKABLE void begin(const QString& text);
 
     DocumentSession* session() const;
     bool editable() const;
     QString language() const { return speaks->name(); }
     /// The window's read-only switch changed.
     void setLocked(bool on);
+    /// What an on-screen keyboard is writing at the cursor and has not put into the text yet
+    Q_PROPERTY(QString composing MEMBER composed)
     /// The text now (perhaps not saved)
     const QString& currentText() const { return text; }
 
@@ -97,6 +103,8 @@ public:
 
 Q_SIGNALS:
     void editableChanged();
+    /// The text of one without a document was changed in the editor.
+    void written();
     void undoRedoChanged();
     void marksChanged();
     void hitsChanged();
@@ -130,9 +138,14 @@ protected:
     QPointer<DocumentSession> shown;
     QString text;    ///< the text now
     int cursor = 0;
+    QString composed;
 
 private:
     void follow();
+    /// The editor's text is `text`, without a step to undo
+    void fill();
+    /// The text is `now`
+    void take(const QString& now);
     void step(bool back);
     /// What is searched for, in the text now
     void findHits();
@@ -151,6 +164,7 @@ private:
     QPointer<SourceHighlighter> highlighter;
     bool following = false;  ///< (the editor takes the session's text, or gives it)
     bool locked = false;
+    const bool own = false;  ///< (a text without a document)
     bool kept = true;  ///< the editor has the text as it is
 };
 

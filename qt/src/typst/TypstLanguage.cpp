@@ -1,6 +1,7 @@
 #include "TypstLanguage.h"
 
 #include <QHash>
+#include <QTextCursor>
 #include <algorithm>
 
 #include "editor/SourceCode.h"
@@ -58,6 +59,12 @@ std::optional<source::Selection> TypstLanguage::run(const QString& command, QTex
                 d, to, to,
                 source::onOwnLine(d, to,
                                   QStringLiteral("#table(\n  columns: 2,\n  [${Header}], [Header],\n  [Cell], [Cell],\n)\n")));
+    }
+    if (command == QLatin1String("link")) {
+        QTextCursor c(&d);
+        c.setPosition(from);
+        c.setPosition(to, QTextCursor::KeepAnchor);
+        return source::insertSnippet(d, from, to, link(QStringLiteral("${https://}"), c.selectedText()));
     }
     if (command == QLatin1String("reference")) {
         return source::insertSnippet(d, from, to, QStringLiteral("@"));

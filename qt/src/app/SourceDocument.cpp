@@ -37,11 +37,23 @@ SourceDocument::SourceDocument(DocumentSession& session, std::unique_ptr<SourceL
     connect(&findAgain, &QTimer::timeout, this, &SourceDocument::findHits);
 }
 
+SourceDocument::SourceDocument(std::unique_ptr<SourceLanguage> language, QObject* parent):
+        QObject(parent), speaks(std::move(language)), own(true) {
+    findAgain.setSingleShot(true);
+    connect(&findAgain, &QTimer::timeout, this, &SourceDocument::findHits);
+}
+
 SourceDocument::~SourceDocument() = default;
+
+void SourceDocument::begin(const QString& now) {
+    text = now;
+    composed.clear();
+    fill();
+}
 
 DocumentSession* SourceDocument::session() const { return shown; }
 
-bool SourceDocument::editable() const { return shown && shown->isEditableText() && !locked && kept; }
+bool SourceDocument::editable() const { return (own || (shown && shown->isEditableText())) && !locked && kept; }
 
 void SourceDocument::setLocked(bool on) {
     if (locked != on) {
@@ -64,15 +76,8 @@ void SourceDocument::attach(QQuickTextDocument* quick) {
     if (auto* field = qobject_cast<QQuickItem*>(quick->parent())) {
         field->setFlag(QQuickItem::ItemObservesViewport, true);
     }
+    fill();
     following = true;
-    {
-        // (without a step to undo)
-        editor->setUndoRedoEnabled(false);
-        QTextCursor all(editor);
-        all.select(QTextCursor::Document);
-        all.insertText(text);
-        editor->setUndoRedoEnabled(true);
-    }
     // A text with characters the editor cannot keep as they are (U+2029) is not written to
     if (const bool as = source::textOf(*editor) == text; as != kept) {
         kept = as;
@@ -85,7 +90,14 @@ void SourceDocument::attach(QQuickTextDocument* quick) {
     connect(editor, &QTextDocument::redoAvailable, this, &SourceDocument::undoRedoChanged);
     connect(editor, &QTextDocument::contentsChanged, this, [this] {
         // (also told when only the colours changed: setSourceText does nothing then)
-        if (!following && kept && shown && editor) {
+        if (own && !following && editor) {
+            if (const QString now = source::textOf(*editor); now != text) {
+                following = true;
+                take(now);
+                following = false;
+                Q_EMIT written();
+            }
+        } else if (!following && kept && shown && editor) {
             following = true;
             shown->setSourceText(source::textOf(*editor).toStdString());
             following = false;
@@ -113,11 +125,26 @@ void SourceDocument::redo() {
     }
 }
 
-void SourceDocument::follow() {
-    if (!shown) {
+void SourceDocument::fill() {
+    if (!editor) {
         return;
     }
-    const QString now = QString::fromStdString(shown->currentText());
+    following = true;
+    editor->setUndoRedoEnabled(false);
+    QTextCursor all(editor);
+    all.select(QTextCursor::Document);
+    all.insertText(text);
+    editor->setUndoRedoEnabled(true);
+    following = false;
+}
+
+void SourceDocument::follow() {
+    if (shown) {
+        take(QString::fromStdString(shown->currentText()));
+    }
+}
+
+void SourceDocument::take(const QString& now) {
     // The part in which they differ
     const qsizetype most = std::min(text.size(), now.size());
     qsizetype front = 0, back = 0;

@@ -115,11 +115,9 @@ std::vector<CodeBlock> codeBlocks(const QString& text, bool inLine) {
 
 bool coloursAvailable() { return md::highlightingAvailable(); }
 
-void addColours(std::vector<Span>& spans, const QString& code, const QString& language, int at) {
-    if (language.isEmpty() || code.isEmpty() || !md::highlightingAvailable()) {
-        return;
-    }
-    const std::string utf8 = code.toStdString();
+void addSpans(std::vector<Span>& spans, const std::vector<md::CodeSpan>& colours, size_t begin, const QString& text,
+              int at) {
+    const std::string utf8 = text.toStdString();
     // From bytes to places of the QString, going on from the last one
     size_t byte = 0;
     int place = 0;
@@ -130,9 +128,10 @@ void addColours(std::vector<Span>& spans, const QString& code, const QString& la
         }
         return place;
     };
-    for (const md::CodeSpan& s: md::highlight(utf8, language.toStdString())) {
-        if (static_cast<size_t>(s.start) < byte) {
-            continue;  // (they come in order)
+    for (const md::CodeSpan& s: colours) {
+        const auto from = static_cast<size_t>(s.start);
+        if (from < begin + byte) {
+            continue;  // (they come in order; before the text)
         }
         QTextCharFormat f;
         f.setForeground(QColor(s.color.red, s.color.green, s.color.blue));
@@ -142,8 +141,14 @@ void addColours(std::vector<Span>& spans, const QString& code, const QString& la
         if (s.italic) {
             f.setFontItalic(true);
         }
-        const int from = placeOf(static_cast<size_t>(s.start));
-        spans.push_back({at + from, placeOf(static_cast<size_t>(s.start + s.length)) - from, f});
+        const int start = placeOf(from - begin);
+        spans.push_back({at + start, placeOf(from - begin + static_cast<size_t>(s.length)) - start, f});
+    }
+}
+
+void addColours(std::vector<Span>& spans, const QString& code, const QString& language, int at) {
+    if (!language.isEmpty() && !code.isEmpty() && md::highlightingAvailable()) {
+        addSpans(spans, md::highlight(code.toStdString(), language.toStdString()), 0, code, at);
     }
 }
 
