@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace xqt::calc {
 
@@ -64,12 +65,16 @@ struct Result {
     std::map<std::string, Memory> memories;
 };
 
-/// A function of the engine, for the list of Pro.
-struct FunctionInfo {
-    std::string name;
+/// A function, constant or unit of the engine, for the lists and suggestions of Pro.
+struct NameInfo {
+    enum class Kind { Function, Constant, Unit };
+    Kind kind = Kind::Function;
+    bool common = true;   ///< not one of the many rare units and constants
+    std::string name;     ///< as it is written
+    std::vector<std::string> others;  ///< its other names
     std::string title;
     std::string category;
-    std::string arguments;  ///< "Function; [Lower limit]; [Upper limit]"
+    std::string arguments;  ///< "Function; [Lower limit]; [Upper limit]"; what a constant or unit is worth ("0.3048 m")
     std::string about;
 };
 
@@ -86,8 +91,8 @@ public:
     void calculate(Request request, Done done);
     /// The same, waiting for it.
     Result calculateNow(const Request& request);
-    /// All functions Pro offers, by their names; `done` is called on the engine's thread.
-    void functions(std::function<void(const std::vector<FunctionInfo>&)> done);
+    /// All functions, constants and units Pro offers, by their names; `done` is called on the engine's thread.
+    void names(std::function<void(const std::vector<NameInfo>&)> done);
     /// Ans, PreAns and the variables back to 0.
     void reset();
     /// Sets them from the expressions a Result had (after a restart).

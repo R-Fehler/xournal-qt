@@ -399,13 +399,32 @@ TEST_F(CalculatorUiTest, proIsALineOfTextWithItsResultsAndAllFunctions) {
     click("calculatorProList");
     ASSERT_TRUE(until([&] { return findInScene("calculatorProSearch", true) && findInScene("calculatorProSearch", true)->hasActiveFocus(); }));
     typed("standard dev");
-    ASSERT_TRUE(until([&] { return findInScene("calculatorProFunction_stdev", true) != nullptr; }));
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProName_stdev", true) != nullptr; }));
     if (qEnvironmentVariableIsSet("XQT_CALC_PRO_LIST_SHOT")) {
         wait(300);
         window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PRO_LIST_SHOT"));
     }
-    click("calculatorProFunction_stdev");
+    click("calculatorProName_stdev");
     EXPECT_EQ(field->property("text"), "stdev()");
+    // Units, the rare ones by a switch; apart from the number before
+    field->setProperty("text", "5");
+    field->setProperty("cursorPosition", 1);
+    click("calculatorProList");
+    click("calculatorProKind_units");
+    findInScene("calculatorProSearch", true)->setProperty("text", "length");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProName_ft", true) != nullptr; }));
+    QQuickItem* names = findInScene("calculatorProNames", true);
+    const int common = names->property("count").toInt();
+    if (qEnvironmentVariableIsSet("XQT_CALC_PRO_UNITS_SHOT")) {
+        wait(300);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PRO_UNITS_SHOT"));
+    }
+    click("calculatorProRare");
+    ASSERT_TRUE(until([&] { return names->property("count").toInt() > common; }));
+    click("calculatorProRare");
+    ASSERT_TRUE(until([&] { return names->property("count").toInt() == common; }));
+    click("calculatorProName_ft");
+    EXPECT_EQ(field->property("text"), "5 ft");
     // Back to the keys; it is remembered
     click("calculatorPro");
     ASSERT_TRUE(until([&] { return findInScene("calcKey_7", true) != nullptr; }));

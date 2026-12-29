@@ -15,6 +15,11 @@ Item {
     property real grown: 1
     /// The list of the functions is shown instead of the results
     property bool listed: false
+    /// What the list has: "functions", "constants", "units"
+    property string kind: "functions"
+    /// Rare units and constants are offered too (remembered)
+    readonly property bool rare: win.layoutChoice("calculatorRare") === "yes"
+    Binding { target: line.pro; property: "rare"; value: line.rare; when: line.pro !== undefined && line.pro !== null }
     /// Which of the lines typed before is shown (Up, Down); -1: the one being typed
     property int again: -1
     /// …and what was being typed
@@ -35,10 +40,12 @@ Item {
         field.cursorPosition = done.cursor
         field.forceActiveFocus()
     }
+    /// From the list: "mean(" with its other bracket, "ft" apart from a word before it
     function insert(name) {
         const at = field.cursorPosition
-        field.insert(at, name + "()")
-        field.cursorPosition = at + name.length + 1
+        const apart = !name.endsWith("(") && at > 0 && /[\w)\]]/.test(field.text[at - 1]) ? " " : ""
+        field.insert(at, apart + name + (name.endsWith("(") ? ")" : ""))
+        field.cursorPosition = at + apart.length + name.length
         listed = false
         field.forceActiveFocus()
     }
@@ -74,7 +81,7 @@ Item {
                 textFormat: Text.PlainText
                 text: qsTr("Type an expression and press Enter. For example:") + "\n\n"
                       + "diff(x^3 + 2x)\nintegrate(x^2; 0; 1)\nx^2 - 5x + 6 = 0\n[[1; 2]; [3; 4]] * [5; 6]\nF := 12 kN\nF / (20 mm^2) to MPa\n255 to hex\n\n"
-                      + qsTr("This is the language of Qalculate, which calculates here: its functions are behind the magnifier.") + "\n"
+                      + qsTr("This is the language of Qalculate, which calculates here: its functions, constants and units are behind the magnifier.") + "\n"
                       + qsTr("Shift+Enter starts another line, calculated after the one before.") + "\n"
                       + qsTr("Angles are in radians: write sin(30 deg) for degrees.")
             }
@@ -163,40 +170,70 @@ Item {
                 }
             }
 
-            // All functions
+            // All functions, constants, units
             ColumnLayout {
                 visible: line.listed
                 anchors { fill: parent; margins: 6 }
                 spacing: 4
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 4
+                    Repeater {
+                        model: [{ kind: "functions", text: qsTr("Functions") }, { kind: "constants", text: qsTr("Constants") }, { kind: "units", text: qsTr("Units") }]
+                        AbstractButton {
+                            id: tab
+                            required property var modelData
+                            readonly property bool on: line.kind === modelData.kind
+                            objectName: "calculatorProKind_" + modelData.kind
+                            implicitHeight: 36
+                            leftPadding: 12; rightPadding: 12
+                            focusPolicy: Qt.NoFocus
+                            onClicked: { line.kind = modelData.kind; names.positionViewAtBeginning() }
+                            background: Rectangle { radius: 18; color: tab.on ? "#cfe0fb" : tab.pressed ? "#d5dfda" : "transparent" }
+                            contentItem: Label { text: tab.modelData.text; font.pixelSize: 13; font.weight: tab.on ? Font.DemiBold : Font.Normal; color: "#202124"; verticalAlignment: Text.AlignVCenter }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
+                    Switch {
+                        objectName: "calculatorProRare"
+                        visible: line.kind !== "functions"
+                        implicitHeight: 36
+                        focusPolicy: Qt.NoFocus
+                        text: qsTr("Also rare ones")
+                        font.pixelSize: 13
+                        checked: line.rare
+                        onToggled: win.chooseLayout("calculatorRare", checked ? "yes" : "")
+                    }
+                }
                 TextField {
                     id: search
                     objectName: "calculatorProSearch"
                     Layout.fillWidth: true
-                    placeholderText: qsTr("Search the functions: mean, matrix, integral…")
+                    placeholderText: line.kind === "units" ? qsTr("Search the units: pressure, inch…") : line.kind === "constants" ? qsTr("Search the constants: light, mass…") : qsTr("Search the functions: mean, matrix, integral…")
                     font.pixelSize: 14
                     Keys.onEscapePressed: { line.listed = false; field.forceActiveFocus() }
                 }
                 ListView {
-                    id: functions
-                    objectName: "calculatorProFunctions"
+                    id: names
+                    objectName: "calculatorProNames"
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar {}
-                    model: line.listed && line.pro ? (line.pro.ready, line.pro.functions(search.text)) : []
+                    model: line.listed && line.pro ? (line.pro.ready, line.pro.rare, line.pro.names(line.kind, search.text)) : []
                     delegate: ItemDelegate {
                         id: one
                         required property var modelData
-                        objectName: "calculatorProFunction_" + modelData.name
-                        width: functions.width - 8
+                        objectName: "calculatorProName_" + modelData.name
+                        width: names.width - 8
                         padding: 6; topInset: 0; bottomInset: 0
                         focusPolicy: Qt.NoFocus
-                        onClicked: line.insert(modelData.name)
+                        onClicked: line.insert(modelData.insert)
                         contentItem: Column {
                             spacing: 1
                             Label { width: parent.width; elide: Text.ElideRight; text: one.modelData.title; font.pixelSize: 14; textFormat: Text.PlainText }
-                            Label { width: parent.width; elide: Text.ElideRight; text: one.modelData.name + "(" + one.modelData.arguments + ")"; font.family: "monospace"; font.pixelSize: 12; color: "#3c4742"; textFormat: Text.PlainText }
+                            Label { width: parent.width; elide: Text.ElideRight; text: one.modelData.detail; font.family: "monospace"; font.pixelSize: 12; color: "#3c4742"; textFormat: Text.PlainText }
                             Label { visible: text !== ""; width: parent.width; elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.Wrap; text: one.modelData.about; font.pixelSize: 12; color: "#5f6b65"; textFormat: Text.PlainText }
                         }
                     }
@@ -226,7 +263,7 @@ Item {
                 orientation: ListView.Horizontal
                 spacing: 6
                 clip: true
-                model: line.pro && field.text !== "" ? (line.pro.ready, line.pro.suggestions(field.text, field.cursorPosition)) : []
+                model: line.pro && field.text !== "" ? (line.pro.ready, line.pro.rare, line.pro.suggestions(field.text, field.cursorPosition)) : []
                 delegate: AbstractButton {
                     id: word
                     required property int index
@@ -256,7 +293,7 @@ Item {
                 objectName: "calculatorProList"
                 implicitWidth: 40; implicitHeight: 44
                 iconName: line.listed ? "xqt-close" : "xqt-search"
-                tip: line.listed ? qsTr("Back to the results") : qsTr("All functions")
+                tip: line.listed ? qsTr("Back to the results") : qsTr("All functions, constants and units")
                 onClicked: { line.listed = !line.listed; line.listed ? search.forceActiveFocus() : field.forceActiveFocus() }
             }
             // Wraps and grows with what is typed, up to six lines

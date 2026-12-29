@@ -3,6 +3,7 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <QElapsedTimer>
 #include <QFile>
 #include <QTemporaryDir>
 #include <QTest>
@@ -136,7 +137,7 @@ TEST_F(CalcProTest, nothingReachesFilesOrTheEnginesOwnNames) {
     EXPECT_EQ(of("foo(3)"), "! There is no function foo");
     EXPECT_EQ(of("2 pi(1+1)"), "= 4 pi ≈ 12.56637061");
     EXPECT_EQ(of("cos(pi)"), "= -1");
-    EXPECT_TRUE(p->functions("load").isEmpty() || p->functions("load").first().toMap()["name"] != "load");
+    EXPECT_TRUE(p->names("functions", "load").isEmpty() || p->names("functions", "load").first().toMap()["name"] != "load");
 }
 
 TEST_F(CalcProTest, systemsStatisticsAndDistributions) {
@@ -160,7 +161,7 @@ TEST_F(CalcProTest, theDecimalComma) {
 TEST_F(CalcProTest, suggestionsAndTheListOfFunctions) {
     p->suggestions("in", 2);
     ASSERT_TRUE(QTest::qWaitFor([&] { return p->ready(); }, 15000));
-    EXPECT_GT(p->functions("").size(), 300);
+    EXPECT_GT(p->names("functions", "").size(), 300);
     const QVariantList some = p->suggestions("2+integ", 7);
     ASSERT_FALSE(some.isEmpty());
     EXPECT_EQ(some[0].toMap()["name"], "integrate");
@@ -170,11 +171,51 @@ TEST_F(CalcProTest, suggestionsAndTheListOfFunctions) {
     EXPECT_TRUE(p->signatureAt("2+integrate()", 12).startsWith("integrate(")) << p->signatureAt("2+integrate()", 12).toStdString();
     EXPECT_EQ(p->signatureAt("2+integrate()", 13), "");
     // By what it is called
-    const QVariantList deviation = p->functions("standard deviation");
+    const QVariantList deviation = p->names("functions", "standard deviation");
     EXPECT_TRUE(std::any_of(deviation.begin(), deviation.end(), [](const QVariant& f) { return f.toMap()["name"] == "stdev"; }));
     enter("F_max := 5");
     ASSERT_FALSE(p->suggestions("F_", 2).isEmpty());
     EXPECT_EQ(p->suggestions("F_", 2)[0].toMap()["name"], "F_max");
+}
+
+TEST_F(CalcProTest, constantsAndUnitsAreSuggested) {
+    QElapsedTimer clock;
+    clock.start();
+    p->suggestions("in", 2);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return p->ready(); }, 15000));
+    std::printf("common units: known after %d ms\n", static_cast<int>(clock.elapsed()));
+    const auto offered = [&](const QString& word) {
+        QStringList out;
+        for (const QVariant& s: p->suggestions(word, static_cast<int>(word.size()))) {
+            out << s.toMap()["insert"].toString();
+        }
+        return out;
+    };
+    EXPECT_TRUE(offered("5 inch").contains("in")) << offered("inch").join(" ").toStdString();
+    EXPECT_TRUE(offered("speed").contains("speed_of_light")) << offered("speed").join(" ").toStdString();
+    EXPECT_TRUE(offered("plan").contains("planck")) << offered("plan").join(" ").toStdString();
+    EXPECT_TRUE(offered("newt").contains("N")) << offered("newt").join(" ").toStdString();
+    EXPECT_FALSE(offered("ps").contains("ps"));
+    // The rare ones only when asked for
+    EXPECT_FALSE(offered("cicero").contains("cicero"));
+    const auto units = p->names("units", "").size();
+    const auto constants = p->names("constants", "").size();
+    p->setRare(true);
+    EXPECT_TRUE(offered("cicer").contains("cicero")) << offered("cicer").join(" ").toStdString();
+    EXPECT_GT(p->names("units", "").size(), units + 80);
+    EXPECT_GT(p->names("constants", "").size(), constants + 40);
+    p->setRare(false);
+    std::printf("%d common units, %d constants\n", static_cast<int>(units), static_cast<int>(constants));
+    // Each is what it says when it is written: alone, and behind a number
+    for (const char* kind: {"units", "constants"}) {
+        for (const QVariant& n: p->names(kind, "")) {
+            const QString name = n.toMap()["insert"].toString();
+            std::printf("%s: %s\n", kind, n.toMap()["detail"].toString().toStdString().c_str());
+            const QVariantMap e = enter("2 " + name);
+            EXPECT_EQ(e["problem"].toString().toStdString(), "") << name.toStdString();
+        }
+    }
+    EXPECT_EQ(of("5 ft to in"), "= 60 in");
 }
 
 TEST_F(CalcProTest, keptOverARestart) {

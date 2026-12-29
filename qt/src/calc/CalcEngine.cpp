@@ -668,7 +668,7 @@ struct Engine::Private {
         Done done;
         bool reset = false;                          ///< no calculation: clears the memories
         std::map<std::string, std::string> restore;  ///< none either: fills them
-        std::function<void(const std::vector<FunctionInfo>&)> list = nullptr;  ///< none either: gives the functions
+        std::function<void(const std::vector<NameInfo>&)> list = nullptr;  ///< none either: gives the functions
     };
     std::mutex mutex;
     std::condition_variable wake;
@@ -734,7 +734,7 @@ struct Engine::Private {
                 job.done(job.request.pro ? calculatePro(job.request) : calculate(job.request));
             }
             if (job.list) {
-                job.list(allFunctions());
+                job.list(allNames());
             }
             lock.lock();
         }
@@ -1126,8 +1126,62 @@ struct Engine::Private {
         return s;
     }
 
-    static std::vector<FunctionInfo> allFunctions() {
-        std::vector<FunctionInfo> out;
+    /// Units one meets; with every SI unit. The other three hundred are the rare ones.
+    static const std::vector<const char*>& commonUnits() {
+        static const std::vector<const char*> all{"deg", "gra", "arcmin", "arcsec", "rpm", "ha", "acre", "min", "h", "d", "week", "month", "year",
+                                                  "t", "lb", "oz", "u", "L", "gal", "in", "ft", "yd", "mi", "nmi", "Å", "au", "ly", "cal", "Btu", "eV",
+                                                  "hp", "PS", "bar", "atm", "psi", "mmHg", "Torr", "lbf", "°F", "knot", "mph", "gee",
+                                                  "bit", "B", "dB", "P", "St", "pt", "tsp", "tbsp", "cup", "gauss", "Ci"};
+        return all;
+    }
+
+    static std::vector<std::string> otherNames(const ExpressionItem& item, const std::string& but) {
+        std::vector<std::string> out;
+        for (size_t i = 1; i <= item.countNames(); ++i) {
+            const std::string& n = item.getName(i).name;
+            if (n != but && std::find(out.begin(), out.end(), n) == out.end()) {
+                out.push_back(n);
+            }
+        }
+        return out;
+    }
+    /// What a constant or one of a unit is, in SI units ("" when that says nothing more)
+    static std::string worthOf(const std::string& expression, const std::string& name) {
+        const auto in = [&](AutoPostConversion units) -> std::string {
+            EvaluationOptions eval;
+            eval.approximation = APPROXIMATION_APPROXIMATE;
+            eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+            eval.auto_post_conversion = units;
+            eval.mixed_units_conversion = MIXED_UNITS_CONVERSION_NONE;
+            CALCULATOR->startControl(100);
+            MathStructure m = CALCULATOR->calculate(expression, eval);
+            std::string out;
+            if (!CALCULATOR->aborted() && messages().empty() && finished(m)) {
+                PrintOptions print;
+                print.interval_display = INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
+                print.number_fraction_format = FRACTION_DECIMAL;
+                print.use_unicode_signs = UNICODE_SIGNS_ON;
+                print.multiplication_sign = MULTIPLICATION_SIGN_DOT;
+                print.division_sign = DIVISION_SIGN_SLASH;
+                print.use_unit_prefixes = false;
+                m.format(print);
+                out = withoutPadding(m.print(print), ".");
+            }
+            CALCULATOR->stopControl();
+            CALCULATOR->clearMessages();
+            return out == name || out == "1 " + name || out.size() > 60 ? "" : out;
+        };
+        CALCULATOR->setPrecision(SHOWN_DIGITS);
+        std::string out = in(POST_CONVERSION_OPTIMAL_SI);
+        if (out.empty()) {
+            out = in(POST_CONVERSION_BASE);  // (a newton is a newton: kg·m/s²)
+        }
+        CALCULATOR->setPrecision(WORKING_DIGITS);
+        return out;
+    }
+
+    static std::vector<NameInfo> allNames() {
+        std::vector<NameInfo> out;
         for (MathFunction* f: CALCULATOR->functions) {
             const std::string name = f->preferredInputName(false, false).name;
             if (!f->isActive() || f->isHidden() || name.empty() || blocked().contains(lower(name))) {
@@ -1140,9 +1194,37 @@ struct Engine::Private {
                 const std::string one = a && !a->name().empty() ? a->name() : "Value";
                 arguments += (i > 1 ? "; " : "") + (i > f->minargs() ? "[" + one + "]" : one);
             }
-            out.push_back({name, f->title(false), f->category(), arguments + (f->maxargs() < 0 ? "; …" : ""), f->description()});
+            out.push_back({NameInfo::Kind::Function, true, name, otherNames(*f, name), f->title(false), f->category(),
+                           arguments + (f->maxargs() < 0 ? "; …" : ""), f->description()});
         }
-        std::sort(out.begin(), out.end(), [](const FunctionInfo& a, const FunctionInfo& b) { return lower(a.name) < lower(b.name); });
+
+        static const std::set<std::string> NO_CONSTANTS{"Unknowns", "Utilities"};
+        static const std::set<std::string> RARE_CONSTANTS{"Large Numbers", "Traditional Numbers", "Matrices & Vectors", "Date & Time",
+                                                          "Physical Constants/Conversion factors for energy equivalents", "Physical Constants/Compton Wavelength",
+                                                          "Physical Constants/Particle Mass in MeV*c^(-2)", "Physical Constants/Particle Mass in u"};
+        for (Variable* v: CALCULATOR->variables) {
+            const std::string name = v->preferredInputName(false, false).name;
+            if (!v->isActive() || v->isHidden() || !v->isKnown() || name.empty() || name.starts_with("xqt") || name == "undefined" || name == "true" || name == "false" ||
+                NO_CONSTANTS.contains(v->category()) || blocked().contains(lower(name))) {
+                continue;
+            }
+            out.push_back({NameInfo::Kind::Constant, !RARE_CONSTANTS.contains(v->category()), name, otherNames(*v, name), v->title(false),
+                           v->category(), worthOf(name, name), v->description()});
+        }
+
+        std::map<const ::Unit*, std::string> common;  // by the name one writes: year, not a_j
+        for (const char* name: commonUnits()) {
+            common.emplace(CALCULATOR->getActiveUnit(name), name);
+        }
+        for (::Unit* u: CALCULATOR->units) {
+            // (km/h is written as such; money needs the rates of the day)
+            if (!u->isActive() || u->isHidden() || u->subtype() == SUBTYPE_COMPOSITE_UNIT || u->isCurrency()) {
+                continue;
+            }
+            const std::string name = common.contains(u) ? common.at(u) : u->preferredInputName(true, true).name;
+            out.push_back({NameInfo::Kind::Unit, u->isSIUnit() || common.contains(u), name, otherNames(*u, name), u->title(false), u->category(), worthOf("1 " + name, name), u->description()});
+        }
+        std::sort(out.begin(), out.end(), [](const NameInfo& a, const NameInfo& b) { return lower(a.name) < lower(b.name); });
         return out;
     }
 
@@ -1557,7 +1639,7 @@ Engine::~Engine() {
     d->thread.join();
 }
 
-void Engine::functions(std::function<void(const std::vector<FunctionInfo>&)> done) {
+void Engine::names(std::function<void(const std::vector<NameInfo>&)> done) {
     {
         const std::lock_guard lock(d->mutex);
         d->jobs.push_back({.request = {}, .done = nullptr, .reset = false, .restore = {}, .list = std::move(done)});

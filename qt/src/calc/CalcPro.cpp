@@ -114,13 +114,13 @@ void ProLine::look() {
     }
     looking = true;
     const QPointer<ProLine> self(this);
-    Engine::instance().functions([self](const std::vector<FunctionInfo>& functions) {
+    Engine::instance().names([self](const std::vector<NameInfo>& names) {
         QMetaObject::invokeMethod(
                 qApp,
-                [self, functions] {
+                [self, names] {
                     if (self) {
-                        self->known = functions;
-                        Q_EMIT self->functionsChanged();
+                        self->known = names;
+                        Q_EMIT self->namesChanged();
                     }
                 },
                 Qt::QueuedConnection);
@@ -146,25 +146,40 @@ QVariantList ProLine::suggestions(const QString& text, int cursor) {
     if (word.size() < 2) {
         return out;  // (one letter is mostly a unit or an unknown)
     }
-    // By the name first, then by a word of the title: "deviation" finds stdev
-    std::vector<const FunctionInfo*> byName;
-    std::vector<const FunctionInfo*> byTitle;
-    for (const FunctionInfo& f: known) {
+    // By a name first, then by a word of the title: "deviation" finds stdev, "inch" in, "speed" speed_of_light
+    std::vector<std::pair<const NameInfo*, QString>> byName;
+    std::vector<std::pair<const NameInfo*, QString>> byTitle;
+    for (const NameInfo& f: known) {
+        if ((!f.common && !withRare)) {
+            continue;
+        }
+        const bool function = f.kind == NameInfo::Kind::Function;
         const QString name = QString::fromStdString(f.name);
-        if (name.startsWith(word, Qt::CaseInsensitive)) {
-            byName.push_back(&f);
+        if (!function && name == word) {
+            continue;  // (it is written already)
+        }
+        // (the case matters for a short unit: Pa is not pa)
+        const auto begins = [&](const QString& n) { return n.startsWith(word, function || word.size() > 2 ? Qt::CaseInsensitive : Qt::CaseSensitive); };
+        const auto other = std::find_if(f.others.begin(), f.others.end(), [&](const std::string& n) { return n.size() > 2 && begins(QString::fromStdString(n)); });
+        if (begins(name)) {
+            byName.emplace_back(&f, name);
+        } else if (other != f.others.end()) {
+            byName.emplace_back(&f, function ? QString::fromStdString(*other) : name);
         } else if (word.size() >= 4 && (u' ' + QString::fromStdString(f.title)).contains(u' ' + word, Qt::CaseInsensitive)) {
-            byTitle.push_back(&f);
+            byTitle.emplace_back(&f, name);
         }
     }
-    std::stable_sort(byName.begin(), byName.end(), [](const auto* a, const auto* b) { return a->name.size() < b->name.size(); });
+    std::stable_sort(byName.begin(), byName.end(), [](const auto& a, const auto& b) { return a.second.size() < b.second.size(); });
     byName.insert(byName.end(), byTitle.begin(), byTitle.end());
-    for (const FunctionInfo* f: byName) {
+    for (const auto& [f, name]: byName) {
         if (out.size() >= 12) {
             break;
         }
-        const QString name = QString::fromStdString(f->name);
-        out.append(QVariantMap{{"insert", name + u'('}, {"name", name}, {"about", QString::fromStdString(f->title)}});
+        const QString title = QString::fromStdString(f->title);
+        out.append(QVariantMap{{"insert", f->kind == NameInfo::Kind::Function ? name + u'(' : name}, {"name", name},
+                               {"about", f->kind == NameInfo::Kind::Function ? title :
+                                         f->kind == NameInfo::Kind::Unit     ? tr("Unit: %1").arg(title) :
+                                                                               tr("Constant: %1").arg(title)}});
     }
     return out;
 }
@@ -189,9 +204,11 @@ QString ProLine::signatureAt(const QString& text, int cursor) {
         } else if (text[i] == u'(' && depth-- == 0) {
             const int from = wordStart(text, i);
             const std::string name = text.mid(from, i - from).toStdString();
-            const auto f = std::find_if(known.begin(), known.end(), [&](const FunctionInfo& k) { return k.name == name; });
+            const auto f = std::find_if(known.begin(), known.end(), [&](const NameInfo& k) {
+                return k.kind == NameInfo::Kind::Function && (k.name == name || std::find(k.others.begin(), k.others.end(), name) != k.others.end());
+            });
             if (f != known.end()) {
-                return QString::fromStdString(f->name + "(" + f->arguments + ")");
+                return QString::fromStdString(name + "(" + f->arguments + ")");
             }
             depth = 0;  // (a plain bracket: the function may be around it)
         }
@@ -199,17 +216,41 @@ QString ProLine::signatureAt(const QString& text, int cursor) {
     return {};
 }
 
-QVariantList ProLine::functions(const QString& search) {
+void ProLine::setRare(bool on) {
+    if (withRare != on) {
+        withRare = on;
+        Q_EMIT namesChanged();
+    }
+}
+
+QVariantList ProLine::names(const QString& kind, const QString& search) {
     look();
+    const auto wanted = kind == QLatin1String("units")     ? NameInfo::Kind::Unit :
+                        kind == QLatin1String("constants") ? NameInfo::Kind::Constant :
+                                                             NameInfo::Kind::Function;
     const QStringList words = search.split(u' ', Qt::SkipEmptyParts);
     QVariantList out;
-    for (const FunctionInfo& f: known) {
-        const QString where = QString::fromStdString(f.name + " " + f.title + " " + f.category);
-        if (std::all_of(words.begin(), words.end(), [&](const QString& w) { return where.contains(w, Qt::CaseInsensitive); })) {
-            out.append(QVariantMap{{"name", QString::fromStdString(f.name)}, {"title", QString::fromStdString(f.title)},
-                                   {"category", QString::fromStdString(f.category)}, {"arguments", QString::fromStdString(f.arguments)},
-                                   {"about", QString::fromStdString(f.about)}});
+    for (const NameInfo& f: known) {
+        if (f.kind != wanted || (!f.common && !withRare)) {
+            continue;
         }
+        QString where = QString::fromStdString(f.name + " " + f.title + " " + f.category);
+        for (const std::string& n: f.others) {
+            where += u' ' + QString::fromStdString(n);
+        }
+        if (!std::all_of(words.begin(), words.end(), [&](const QString& w) { return where.contains(w, Qt::CaseInsensitive); })) {
+            continue;
+        }
+        const QString name = QString::fromStdString(f.name);
+        const QString detail = QString::fromStdString(f.arguments);
+        const bool function = wanted == NameInfo::Kind::Function;
+        out.append(QVariantMap{{"name", name}, {"insert", function ? name + QStringLiteral("(") : name}, {"title", QString::fromStdString(f.title)},
+                               {"category", QString::fromStdString(f.category)},
+                               {"detail", function          ? name + u'(' + detail + u')' :
+                                          detail.isEmpty()  ? name :
+                                          wanted == NameInfo::Kind::Unit ? QStringLiteral("1 ") + name + QStringLiteral(" = ") + detail :
+                                                                           name + QStringLiteral(" = ") + detail},
+                               {"about", QString::fromStdString(f.about)}});
     }
     return out;
 }

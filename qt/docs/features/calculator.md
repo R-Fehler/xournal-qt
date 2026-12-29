@@ -103,7 +103,10 @@ antiderivatives, equations with several unknowns, matrices, statistics, some 400
 its own. The header says "with Qalculate"; that opens Qalculate's manual in the browser.
 
 - **While typing** the words it may become are above the line (Tab takes the first), and inside a function's brackets the values it
-  takes. The magnifier lists all functions, searched by name, title and category.
+  takes. Functions, constants and units are offered, by name or by a word of the title: `inch` finds `in`, `speed` finds `speed_of_light`.
+- The magnifier lists all **functions, constants and units**, searched by name, title and category, with what each is worth in SI units. Some
+  80 common units and 80 constants are shown; **Also rare ones** adds the rest, for the suggestions too (remembered). Rare units can always
+  be typed. Prefixes (`mm`, `kPa`) and compound units (`km/h`) are written, not listed; currencies are left out.
 - A long expression **wraps** and the field grows with it, up to six lines. **Shift+Enter** starts another line; each is calculated by itself, in
   their order. The panel is wider than the keys, and sized wider it has room for more, not larger letters.
 - **Up and Down** (at the first and last line) bring back the lines before; a tap on a result does it too. Held or right-clicked, it is copied as LaTeX, Typst or text.
@@ -127,7 +130,7 @@ its own. The header says "with Qalculate"; that opens Qalculate's manual in the 
 | `calc/CalcSymbols` | the pieces formulas are made of: signs, functions, units, constants, letters. For the keys and for what is pasted |
 | `calc/CalcReader` | reads LaTeX, Typst and plain expressions into formulas, and says what it could not read. No Qt |
 | `calc/CalcEngine` | libqalculate, the only file that includes it: one calculator per process, on a thread of its own, with a time limit |
-| `calc/CalcPro` | the line of Pro: its results, suggestions, the list of functions |
+| `calc/CalcPro` | the line of Pro: its results, suggestions, the lists of functions, constants and units |
 | `calc/Calculator` | the keys (one table), SHIFT and the others, the history: `app.calculator` |
 | `quick/FormulaItem` | a TeX formula in the scene (MicroTeX), with a cursor |
 | `CalculatorPanel.qml`, `CalculatorKey.qml`, `CalculatorPro.qml` | the panel |
