@@ -20,6 +20,7 @@ the button in its title goes through the same three stages:
 | simple | the numbers and signs where the full one has them, fraction, square, brackets, S⇌D |
 | only the display | for the keyboard, which can enter everything; not on a phone |
 
+A stage sized by hand has a button in its title that brings its first size back; the other stages keep theirs.
 The stage and each stage's size are remembered per window size class (`layout/<class>/calculator…`).
 
 **Sharp**: the panel, its rows and keys lie on whole pixels. A formula with too little room is laid out smaller
@@ -47,6 +48,12 @@ letters get a little more weight, as TeX's thin lines fade on a screen at 100 %.
 - `F = 12 kN` (`=` typed after a letter alone) gives the letter its value, `σ = F/A` the result of the formula.
 - `=` **asks** for letters that have no value. **CALC** (SHIFT =) asks for all of them; `=` alone keeps the old value, and CALC
   again starts over with others. M is 0 until something is in it.
+- **Integrals** are calculated in radians, whatever the angle's unit: an arc tangent by which ∫ 1/(1+x²) is found is no angle.
+  Angles in sin, cos, tan and from their inverses keep the unit chosen (`inRadians` in `CalcEngine.cpp`).
+- **∞** is SHIFT 9, or `inf` typed. An integral to ∞ has a result where libqalculate finds its antiderivative (∫ e^(−x²) = √π); it does not
+  integrate numerically to ∞. For an integral that is not finite it may give the antiderivative instead of an error, and
+  two of them cancel out: each integral is checked by itself, and nothing with ∞, x or a constant of integration left in it is
+  a result. Sums to ∞ have none.
 - **x** is the variable of ∫, d/dx, Σ and Π. A formula with a `=` of its own (ALPHA x) is an **equation** and `=` solves it for x;
   SHIFT x solves the expression = 0. Only real solutions.
 - **Pol / Rec** (SHIFT + and −): `Pol(x; y)` gives r and θ, `Rec(r; θ)` x and y; Ans is the first of them.
@@ -116,6 +123,8 @@ libqalculate's own time check: its other way starts a thread and kills it, which
   `qt/spikes/qalculate`).
 - libqalculate (GPL 2 or later), GMP and MPFR (LGPL) in the list of licences.
 - A multiplication without a sign ends at a function, as in books: `\sin 2x \cos x` is sin(2x) · cos(x). `ab` is a · b.
+- Missing: finite integrals to ∞ without an antiderivative (∫ e^(−x⁴), ∫ sin(x)/x), infinite sums. No numerical method of our own:
+  Boost.Math has tested ones (`exp_sinh`, `sinh_sinh`, Ooura's for oscillating functions), header only, to be decided.
 - Missing: matrices, vectors, statistics, tables, distributions, complex numbers beyond `i` (no angle form), its texts in German.
 - A copied Qalculate expression has no angle unit: `sin(30)` depends on what Qalculate is set to.
 

@@ -3,6 +3,7 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <cmath>
 #include <QSet>
 #include <QClipboard>
 #include <QGuiApplication>
@@ -529,6 +530,88 @@ TEST_F(CalculatorTest, integralsSumsAndEquations) {
     press("clear x square minus 2 s:x");
     ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
     EXPECT_EQ(c.result(), "x=\\sqrt{2};\\;-\\sqrt{2}");
+}
+
+// The arc tangent an integral is found by is no angle: ∫ 1/(1+x²) from 0 to 1 was 45 in DEG
+TEST_F(CalculatorTest, anIntegralIsTheSameNumberInDegrees) {
+    const auto decimal = [&](const QString& formula) {
+        c.act("clear");
+        c.paste(formula);
+        press("equals");
+        EXPECT_TRUE(QTest::qWaitFor([&] { return c.place() < 0 || !c.problem().isEmpty(); }, 8000)) << formula.toStdString();
+        if (!c.problem().isEmpty()) {
+            return std::nan("");
+        }
+        bool number = false;
+        double value = c.resultText().toDouble(&number);
+        if (!number) {
+            press("form");
+            value = c.resultText().toDouble(&number);
+            EXPECT_TRUE(number) << formula.toStdString() << ": " << c.resultText().toStdString();
+        }
+        return value;
+    };
+    ASSERT_EQ(c.property("angle").toString(), "DEG");
+    const double pi = std::acos(-1.0);
+    for (const char* angle: {"DEG", "RAD", "GRA"}) {
+        SCOPED_TRACE(angle);
+        ASSERT_EQ(c.property("angle").toString(), angle);
+        const double turn = std::string(angle) == "DEG" ? 180 : std::string(angle) == "GRA" ? 200 : pi;  // (half a turn)
+        const double unit = pi / turn;
+        c.act("clear");
+        EXPECT_NEAR(decimal("\\int_0^1 \\frac{1}{1+x^2} dx"), pi / 4, 1e-8);
+        EXPECT_NEAR(decimal("\\int_0^2 \\frac{1}{x^2+4} dx + 1"), pi / 8 + 1, 1e-8);
+        // Angles in it are still in the unit chosen
+        EXPECT_NEAR(decimal("\\int_0^1 \\sin(x) dx"), (1 - std::cos(unit)) / unit, 1e-8);
+        EXPECT_NEAR(decimal("\\int_0^1 \\sin^{-1}(x) dx"), (pi / 2 - 1) / unit, 1e-6);
+        EXPECT_NEAR(decimal("\\int_0^1 x dx + \\sin(\\frac{1}{2}) + \\tan^{-1}(2)"), 0.5 + std::sin(0.5 * unit) + std::atan(2) / unit, 1e-8);
+        press("angle");
+    }
+}
+
+TEST_F(CalculatorTest, infinity) {
+    const auto decimal = [&](const QString& formula) {
+        c.act("clear");
+        c.paste(formula);
+        press("equals");
+        EXPECT_TRUE(QTest::qWaitFor([&] { return c.place() < 0 || !c.problem().isEmpty(); }, 8000)) << formula.toStdString();
+        if (!c.problem().isEmpty()) {
+            return std::nan("");
+        }
+        bool number = false;
+        double value = c.resultText().toDouble(&number);
+        if (!number) {
+            press("form");
+            value = c.resultText().toDouble(&number);
+            EXPECT_TRUE(number) << formula.toStdString() << ": " << c.resultText().toStdString();
+        }
+        return value;
+    };
+    const double pi = std::acos(-1.0);
+    EXPECT_NEAR(decimal("\\int_{-\\infty}^{\\infty} e^{-x^2} dx"), std::sqrt(pi), 1e-8);
+    EXPECT_NEAR(decimal("\\int_{-\\infty}^{\\infty} \\frac{1}{1+x^2} dx"), pi, 1e-8) << "also in degrees";
+    EXPECT_NEAR(decimal("\\int_1^{\\infty} \\frac{1}{x^2} dx + 1"), 2, 1e-8);
+    EXPECT_NEAR(decimal("\\int_0^{\\infty} x e^{-2x} dx"), 0.25, 1e-8);
+    // Not finite: never a number, nor the antiderivative libqalculate gives for some
+    for (const char* f: {"\\int_0^{\\infty} e^x dx", "\\int_1^{\\infty} \\frac{1}{x} dx", "\\int_0^{\\infty} 1 dx",
+                         "\\int_{-\\infty}^{\\infty} x dx", "\\int_0^{\\infty} \\cos(x) dx", "\\int_0^{\\infty} \\frac{1}{x^2} dx",
+                         "\\int_0^{\\infty} e^x dx - \\int_0^{\\infty} e^x dx", "0 \\cdot \\int_0^{\\infty} e^x dx",
+                         "\\frac{1}{\\int_0^{\\infty} e^x dx}", "\\int_0^1 \\frac{1}{x} dx \\cdot 0", "\\infty - \\infty",
+                         "\\frac{\\infty}{\\infty}", "0 \\cdot \\infty", "\\infty", "1 + \\infty"}) {
+        EXPECT_TRUE(std::isnan(decimal(f))) << f << " gave " << c.resultText().toStdString();
+    }
+    EXPECT_EQ(c.problem(), "No result found: it may be infinite, or too hard to calculate here");
+    // Its key, and typed
+    press("clear shift 9");
+    EXPECT_EQ(c.written("latex"), "$\\infty$");
+    EXPECT_EQ(c.written("typst"), "$infinity$");
+    c.act("clear");
+    for (const QChar k: QStringLiteral("1/inf")) {
+        c.type(0, QString(k), 0);
+    }
+    c.type(Qt::Key_Return, "\r", 0);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.resultText(), "0");
 }
 
 TEST_F(CalculatorTest, unitsAndConversions) {

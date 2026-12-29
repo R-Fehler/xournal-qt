@@ -130,7 +130,7 @@ TEST(CalcReader, resultsAreNotTakenAndLinesAreKept) {
 
 TEST(CalcReader, whatItDoesNotKnowIsNamed) {
     EXPECT_EQ(of("\\foo{3}"), "!\\foo");
-    EXPECT_EQ(of("1 + \\infty"), "!\\infty");
+    EXPECT_EQ(of("1 \\pm 2"), "!\\pm");
     EXPECT_EQ(of("\\begin{pmatrix} 1 & 2 \\end{pmatrix}"), "!\\begin");
     EXPECT_EQ(of("3 furlongings"), "!furlongings");
     EXPECT_EQ(of("1.234,56 + 1"), "!1.234,56");

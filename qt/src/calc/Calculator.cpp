@@ -74,7 +74,7 @@ constexpr Key KEYS[] = {
 
         {"7", "7", "digit:7", "CONST", "list:constants", "", "", "digit"},
         {"8", "8", "digit:8", "CONV", "convert", "", "", "digit"},
-        {"9", "9", "digit:9", "", "", "", "", "digit"},
+        {"9", "9", "digit:9", "$\\infty", "var:infinity", "", "", "digit"},
         {"delete", "DEL", "delete", "", "", "", "", "delete"},
         {"clear", "AC", "clear", "CLR ALL", "reset", "", "", "delete"},
 
@@ -574,7 +574,7 @@ namespace {
 /// A letter of the keyboard (or _): not a shortcut of the window
 bool isLetter(const QString& text, int modifiers) {
     return text.size() == 1 && !(modifiers & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) &&
-           ((text[0].unicode() < 0x80 && text[0].isLetter()) || text[0] == u'_' || !greekFromSign(text.toStdString()).empty() || text[0] == u'π');
+           ((text[0].unicode() < 0x80 && text[0].isLetter()) || text[0] == u'_' || !greekFromSign(text.toStdString()).empty() || text[0] == u'π' || text[0] == u'∞');
 }
 }  // namespace
 
@@ -660,6 +660,20 @@ bool Calculator::typeLetter(const QString& text) {
         }
         act(QStringLiteral("var:pi"));
         return true;
+    }
+    if (text == QStringLiteral("∞") || (text == QLatin1String("f") && before && before->expr == "xqtn")) {
+        // `inf`, typed
+        bool typed = text != QLatin1String("f");
+        if (!typed) {
+            const Formula was = entered;
+            entered.backspace();
+            typed = entered.before() && entered.before()->expr == "i";
+            typed ? entered.backspace() : void(entered = was);
+        }
+        if (typed) {
+            act(QStringLiteral("var:infinity"));
+            return true;
+        }
     }
     const std::string name = greek.empty() ? text.toStdString() : greek;
     if (store && letterNode(name)) {
@@ -759,6 +773,8 @@ void Calculator::calculate(bool solve, const std::string& store, int addToMemory
         wrong = result.ok                            ? QString() :
                 result.problem == Problem::Timeout   ? tr("This takes too long to calculate") :
                 result.problem == Problem::Complex   ? tr("This has no real result") :
+               entered.expression().find("infinity") != std::string::npos ?
+                                                       tr("No result found: it may be infinite, or too hard to calculate here") :
                                                        tr("This has no result");
         if (result.ok) {
             Entry e = entryOf(entered, solve);

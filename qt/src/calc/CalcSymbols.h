@@ -21,7 +21,7 @@ namespace xqt::calc {
 Node operatorNode(std::string_view sign);
 /// A function with its bracket, by the engine's name: "sin", "asinh", "perm", "pol"… ("log": to the base of 10)
 std::optional<Node> functionNode(std::string_view name);
-/// π, e, i, x (the variable), Ans, PreAns, rand
+/// π, e, i, infinity, x (the variable), Ans, PreAns, rand
 std::optional<Node> valueNode(std::string_view name);
 
 struct Unit {

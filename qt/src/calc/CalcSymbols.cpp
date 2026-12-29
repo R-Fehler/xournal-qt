@@ -76,6 +76,7 @@ std::optional<Node> valueNode(std::string_view name) {
     static const std::map<std::string, Name, std::less<>> all{
             {"pi", {"\\pi ", "pi", "pi"}},
             {"e", {"e", "e", "e"}},
+            {"infinity", {"\\infty ", "infinity", "infinity"}},
             {"i", {"i", "i", "i"}},
             {"x", {"x", "x", "x"}},
             {"Ans", {"\\mathrm{Ans}", "xqtAns", "\"Ans\""}},

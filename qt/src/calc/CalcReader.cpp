@@ -426,7 +426,7 @@ protected:
                 return true;
             }
         }
-        if (one("!", symbol(Role::Postfix, "!", "!")) || one("π", *valueNode("pi"))) {
+        if (one("!", symbol(Role::Postfix, "!", "!")) || one("π", *valueNode("pi")) || one("∞", *valueNode("infinity"))) {
             return true;
         }
         for (const auto& [from, n]: {std::pair("²", "2"), std::pair("³", "3")}) {
@@ -458,7 +458,7 @@ protected:
                 ++end;
             }
             const std::string what = s.substr(p, end - p);
-            fail(what == "∞" || what == "±" ? Problem::Unsupported : Problem::Unknown, what);
+            fail(what == "±" ? Problem::Unsupported : Problem::Unknown, what);
         }
         return false;
     }
@@ -929,6 +929,8 @@ private:
             out.push_back(symbol(Role::Postfix, "\\%", "*0.01", "%"));
         } else if (name == "pi") {
             out.push_back(*valueNode("pi"));
+        } else if (name == "infty") {
+            out.push_back(*valueNode("infinity"));
         } else if (name == "circ" || name == "degree") {
             degrees(out);
         } else if (name == "int") {
@@ -961,7 +963,7 @@ private:
         } else if (const std::string g = name.starts_with("var") ? name.substr(3) : name; letterNode(g) && g.size() > 1) {
             letter(out, g + below());
         } else {
-            static constexpr std::string_view KNOWN[] = {"infty", "begin", "pm", "mp", "lim", "vec", "partial", "nabla", "le", "leq", "ge", "geq", "neq",
+            static constexpr std::string_view KNOWN[] = {"begin", "pm", "mp", "lim", "vec", "partial", "nabla", "le", "leq", "ge", "geq", "neq",
                                                          "iint", "oint", "min", "max", "det", "dots", "ldots", "cdots"};
             p = start;
             fail(std::find(std::begin(KNOWN), std::end(KNOWN), name) != std::end(KNOWN) ? Problem::Unsupported : Problem::Unknown, "\\" + name);
@@ -1438,6 +1440,8 @@ private:
             out.push_back(*valueNode("rand"));
         } else if (w == "pi") {
             out.push_back(*valueNode("pi"));
+        } else if (w == "infinity" || w == "inf" || (typst && w == "oo")) {
+            out.push_back(*valueNode("infinity"));
         } else if (!functionName(w).empty()) {
             function(out, w);
         } else if (typst && (w == "times" || w == "dot" || w == "dot.op")) {
@@ -1450,7 +1454,7 @@ private:
             out.push_back(symbol(Role::Sexagesimal, "^{\\circ}", ""));
         } else if (w == "to" || (typst && w == "arrow.r")) {
             out.push_back(operatorNode("to"));
-        } else if (typst && (w == "infinity" || w == "oo" || w == "plus.minus" || w == "mat" || w == "vec" || w == "lim")) {
+        } else if (typst && (w == "plus.minus" || w == "mat" || w == "vec" || w == "lim")) {
             fail(Problem::Unsupported, w);
         } else if (!typst && (w == "Ans" || w == "PreAns")) {
             out.push_back(*valueNode(w));

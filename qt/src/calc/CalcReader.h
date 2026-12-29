@@ -21,7 +21,7 @@ namespace xqt::calc {
 struct Reading {
     enum class Problem {
         Unknown,      ///< a word or sign that is none of the calculator's
-        Unsupported,  ///< known, but it cannot be calculated here (∞, a matrix)
+        Unsupported,  ///< known, but it cannot be calculated here (±, a matrix)
         Incomplete,   ///< a bracket, a limit or a value is missing
         Number,       ///< which is the decimal sign? (1.234,5), or two numbers beside each other
         TooLong,

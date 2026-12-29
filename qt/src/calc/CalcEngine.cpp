@@ -276,13 +276,18 @@ void rootsOutOfDenominators(MathStructure& m) {
     }
 }
 
-/// Nothing is left that could not be calculated: tan 90°, 0⁰, a factorial of 3.5.
-bool finished(const MathStructure& m) {
-    if (m.isFunction() || m.isSymbolic() || (m.isPower() && m[0].isZero())) {
+/// Nothing is left that could not be calculated: tan 90°, 0⁰, a factorial of 3.5, ∞/∞. For an integral that is not finite
+/// libqalculate may give the antiderivative instead (eˣ + C): no result either.
+bool finished(const MathStructure& m, bool solved = false) {
+    if (m.isFunction() || m.isSymbolic() || (m.isPower() && m[0].isZero()) || (m.isNumber() && m.number().includesInfinity())) {
+        return false;
+    }
+    if (m.isVariable() && (m.variable() == CALCULATOR->getVariableById(VARIABLE_ID_C) ||
+                           (!solved && m.variable() == CALCULATOR->getVariableById(VARIABLE_ID_X)))) {
         return false;
     }
     for (size_t i = 0; i < m.size(); ++i) {
-        if (!finished(m[i])) {
+        if (!finished(m[i], solved)) {
             return false;
         }
     }
@@ -299,6 +304,71 @@ bool isComplex(const MathStructure& m) {
         }
     }
     return false;
+}
+
+/// The end of the word that starts at `at`
+size_t wordEnd(const std::string& s, size_t at) {
+    while (at < s.size() && (std::isalnum(static_cast<unsigned char>(s[at])) || s[at] == '_')) {
+        ++at;
+    }
+    return at;
+}
+/// Behind the bracket that closes the one at `at`
+size_t bracketEnd(const std::string& s, size_t at) {
+    int depth = 0;
+    for (; at < s.size(); ++at) {
+        depth += s[at] == '(' ? 1 : s[at] == ')' ? -1 : 0;
+        if (depth == 0) {
+            return at + 1;
+        }
+    }
+    return s.size();
+}
+
+/// The same in radians: sin(A) as sin((A)*pi/180), asin(A) as (asin(A)*180/pi), for angles of which `half` is half a turn.
+/// Integrals are calculated so: libqalculate finds ∫ 1/(1+x²) by an arc tangent, which is no angle, but it would give it in
+/// degrees.
+std::string inRadians(const std::string& s, const std::string& half) {
+    std::string out;
+    for (size_t i = 0; i < s.size();) {
+        const size_t end = wordEnd(s, i);
+        if (end == i) {
+            out += s[i++];
+            continue;
+        }
+        const std::string word = s.substr(i, end - i);
+        const bool takes = word == "sin" || word == "cos" || word == "tan";
+        const bool gives = word == "asin" || word == "acos" || word == "atan" || word == "atan2";
+        if ((takes || gives) && end < s.size() && s[end] == '(') {
+            const size_t close = bracketEnd(s, end);
+            const std::string in = inRadians(s.substr(end, close - end), half);
+            out += takes ? word + "(" + in + "*pi/" + half + ")" : "(" + word + in + "*" + half + "/pi)";
+            i = close;
+        } else {
+            out += word;
+            i = end;
+        }
+    }
+    return out;
+}
+
+/// The integrals in an expression that stand for a value of their own (not those inside another function of x)
+std::vector<std::string> integralsIn(const std::string& s) {
+    std::vector<std::string> found;
+    for (size_t i = 0; i < s.size();) {
+        const size_t end = wordEnd(s, i);
+        const std::string word = s.substr(i, end - i);
+        if (end < s.size() && s[end] == '(' && (word == "integrate" || word == "sum" || word == "product" || word == "diff")) {
+            const size_t close = bracketEnd(s, end);
+            if (word == "integrate") {
+                found.push_back(s.substr(i, close - i));
+            }
+            i = close;
+        } else {
+            i = std::max(end, i + 1);
+        }
+    }
+    return found;
 }
 
 /// `name` stands in the expression as a word of its own.
@@ -535,7 +605,28 @@ struct Engine::Private {
             }
             expression = "solve(" + expression + ";x)";
         }
+        if (r.angle != Angle::Radians && mentions(expression, "integrate")) {
+            expression = inRadians(expression, r.angle == Angle::Degrees ? "180" : "200");
+            eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+        }
         CALCULATOR->clearMessages();
+        // Each integral has to have a value: two that have none could cancel out
+        for (const std::string& one: integralsIn(expression)) {
+            if (one == expression || r.solve) {
+                continue;  // (seen by its result)
+            }
+            eval.approximation = APPROXIMATION_APPROXIMATE;
+            CALCULATOR->startControl(limit);
+            const MathStructure value = CALCULATOR->calculate(one, eval);
+            const bool aborted = CALCULATOR->aborted();
+            CALCULATOR->stopControl();
+            const std::string said = messages();
+            if (aborted || !said.empty() || value.isUndefined() || !finished(value)) {
+                out.error = said.empty() ? "undefined" : said;
+                out.problem = aborted ? Result::Problem::Timeout : Result::Problem::NoResult;
+                return out;
+            }
+        }
         MathStructure exact;
         eval.approximation = APPROXIMATION_EXACT;
         // (on this thread: libqalculate's own way with a time limit starts another and may kill it)
@@ -587,8 +678,7 @@ struct Engine::Private {
             out.problem = Result::Problem::Timeout;
             return out;
         }
-        if (!error.empty() || decimal.isUndefined() || dividesByZero(decimal) || !finished(decimal) ||
-            (decimal.isNumber() && decimal.number().isInfinite())) {
+        if (!error.empty() || decimal.isUndefined() || dividesByZero(decimal) || !finished(decimal, r.solve)) {
             out.error = error.empty() ? "undefined" : error;
             out.problem = Result::Problem::NoResult;
             return out;
