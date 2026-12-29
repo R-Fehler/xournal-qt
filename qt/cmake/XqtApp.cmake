@@ -96,6 +96,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryInkJob.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/ModelDownload.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/ModelDownload.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/EditorSettings.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/EditorSettings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/HandwritingSettings.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/HandwritingSettings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/Library.h
@@ -223,8 +225,16 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstDocument.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstReviews.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstReviews.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceDocument.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceDocument.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceBackdrop.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceBackdrop.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TimelineControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TimelineControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/PluginControl.h
@@ -244,7 +254,7 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/EngineSetup.cpp)
 target_include_directories(xqt-shell PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../src ${CMAKE_CURRENT_LIST_DIR}/../src/app)
 target_link_libraries(xqt-shell PUBLIC Qt6::Network Qt6::PrintSupport Qt6::Widgets Qt6::Quick xqt-canvas xqt-hwr
-    xqt-plugins xqt-typst)
+    xqt-plugins xqt-editor xqt-typst)
 set_target_properties(xqt-shell PROPERTIES AUTOMOC ON)
 # The color palettes of the color chooser (qt/resources/palettes/README.md): :/xqt-palettes/palettes.json
 qt_add_resources(xqt-shell xqt_palettes PREFIX /xqt-palettes BASE "${CMAKE_CURRENT_LIST_DIR}/../resources/palettes"
@@ -291,6 +301,9 @@ set(XQT_QML_FILES
     src/app/qml/TabDragHint.qml
     src/app/qml/SourceDivider.qml
     src/app/qml/TypstPanel.qml
+    src/app/qml/TextPanel.qml
+    src/app/qml/PanelEdge.qml
+    src/app/qml/SourceEditor.qml
     src/app/qml/TypstEditor.qml
     src/app/qml/TypstReviewList.qml
     src/app/qml/TypstMessages.qml
@@ -342,9 +355,11 @@ set(XQT_QML_FILES
     src/app/qml/SettingsNewPages.qml
     src/app/qml/SettingsStorage.qml
     src/app/qml/SettingsShortcuts.qml
+    src/app/qml/ShortcutList.qml
     src/app/qml/SettingsPlugins.qml
     src/app/qml/SettingsHelp.qml
     src/app/qml/SettingsMarkdown.qml
+    src/app/qml/SettingsEditor.qml
     src/app/qml/ModelLicenceDialog.qml
     src/app/qml/TabOverview.qml
     src/app/qml/SearchBar.qml
@@ -589,6 +604,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/ToolboxTest.cpp
 
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AudioUiTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/SourceEditorTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TypstUiTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TimelineUiTest.cpp
 

@@ -1,5 +1,5 @@
-// The source editor's parts without the compiler: the colours (TypstTokens.h, TypstHighlighter.h) and what the keys do
-// (SourceEdit.h).
+// The source editor's parts without the compiler: the colours (TypstTokens.h, TypstHighlighter.h) and Typst's commands
+// (TypstLanguage.h).
 #include <QStringList>
 #include <QTextBlock>
 #include <QTextCursor>
@@ -7,8 +7,8 @@
 
 #include <gtest/gtest.h>
 
-#include "typst/SourceEdit.h"
 #include "typst/TypstHighlighter.h"
+#include "typst/TypstLanguage.h"
 #include "typst/TypstTokens.h"
 
 using namespace xqt::typst;
@@ -94,6 +94,27 @@ TEST(TypstTokens, aFunctionWithContentInsideCodeEndsWhereItEnds) {
     EXPECT_EQ(kindAt(text, "A heading"), "heading");
 }
 
+TEST(TypstLanguage, itsCommandsChangeTheText) {
+    const TypstLanguage typst;
+    QTextDocument doc;
+    const auto after = [&](const char* command, const char* text) {
+        doc.setPlainText(text);
+        const int end = doc.characterCount() - 1;
+        return typst.run(command, doc, {0, end}) ? doc.toPlainText() : QStringLiteral("(not known)");
+    };
+    EXPECT_EQ(after("strong", "word"), "*word*");
+    EXPECT_EQ(after("emphasis", "word"), "_word_");
+    EXPECT_EQ(after("raw", "word"), "`word`");
+    EXPECT_EQ(after("formula", "x"), "$x$");
+    EXPECT_EQ(after("heading", "word"), "= word");
+    EXPECT_EQ(after("bulletList", "word"), "- word");
+    EXPECT_EQ(after("numberedList", "word"), "+ word");
+    EXPECT_EQ(after("comment", "word"), "// word");
+    EXPECT_EQ(after("indent", "one\ntwo"), "  one\n  two");
+    EXPECT_TRUE(after("table", "word").startsWith("word\n#table("));
+    EXPECT_EQ(after("nothing", "word"), "(not known)");
+}
+
 TEST(TypstHighlighter, theMarksStayWithTheirText) {
     QTextDocument doc;
     doc.setPlainText("one\ntwo wrong\nthree");
@@ -118,86 +139,23 @@ TEST(TypstHighlighter, theMarksStayWithTheirText) {
     EXPECT_TRUE(highlighter.markedLines().isEmpty());
 }
 
-namespace {
-struct SourceEditTest: ::testing::Test {
-    QTextDocument doc;
-    edit::Selection set(const QString& marked) {
-        // "|" the caret, "<" the anchor
-        QString text = marked;
-        const qsizetype caret = text.indexOf(u'|');
-        const qsizetype anchor = text.indexOf(u'<');
-        const auto before = [&](qsizetype at, qsizetype other) { return at - (other >= 0 && other < at ? 1 : 0); };
-        const edit::Selection s{static_cast<int>(before(anchor < 0 ? caret : anchor, anchor < 0 ? -1 : caret)),
-                                static_cast<int>(before(caret, anchor))};
-        text.remove(u'|').remove(u'<');
-        doc.setPlainText(text);
-        return s;
-    }
-    QString shown(const edit::Selection& s) const {
-        QString text = doc.toPlainText();
-        if (s.anchor == s.caret) {
-            return text.insert(s.caret, u'|');
-        }
-        const bool forward = s.anchor < s.caret;
-        text.insert(std::max(s.anchor, s.caret), forward ? u'|' : u'<');
-        return text.insert(std::min(s.anchor, s.caret), forward ? u'<' : u'|');
-    }
-};
-}  // namespace
-
-TEST_F(SourceEditTest, tabGoesToTheNextStopAndMovesSelectedLines) {
-    EXPECT_EQ(shown(edit::indent(doc, set("a|b"))), "a |b");
-    EXPECT_EQ(shown(edit::indent(doc, set("|ab"))), "  |ab");
-    EXPECT_EQ(shown(edit::indent(doc, set("<one\n\ntwo|"))), "  <one\n\n  two|");
-    EXPECT_EQ(shown(edit::unindent(doc, set("<  one\n two|"))), "<one\ntwo|");
-    doc.undo();  // (one step for all lines)
-    EXPECT_EQ(doc.toPlainText(), "  one\n two");
+TEST(TypstLanguage, listsPairsAndLinks) {
+    xqt::typst::TypstLanguage typst;
+    QTextDocument doc("+ one");
+    EXPECT_EQ(typst.run("newLine", doc, {5, 5})->caret, 8);
+    EXPECT_EQ(doc.toPlainText(), "+ one\n+ ");
+    doc.setPlainText("word");
+    typst.typed(u'*', doc, {0, 4});
+    EXPECT_EQ(doc.toPlainText(), "*word*");
+    EXPECT_EQ(typst.link("https://typst.app", "Typst"), "#link(\"https://typst.app\")[Typst]");
 }
 
-TEST_F(SourceEditTest, enterKeepsTheIndentAndGoesOnWithAList) {
-    EXPECT_EQ(shown(edit::newLine(doc, set("  text|"))), "  text\n  |");
-    EXPECT_EQ(shown(edit::newLine(doc, set("- item|"))), "- item\n- |");
-    EXPECT_EQ(shown(edit::newLine(doc, set("- item\n- |"))), "- item\n|");
-    EXPECT_EQ(shown(edit::newLine(doc, set("#table(|"))), "#table(\n  |");
-}
-
-TEST_F(SourceEditTest, signsAroundTheSelectionAndAwayAgain) {
-    EXPECT_EQ(shown(edit::surround(doc, set("a <word| b"), "*")), "a *<word|* b");
-    EXPECT_EQ(shown(edit::surround(doc, set("a *<word|* b"), "*")), "a <word| b");
-    EXPECT_EQ(shown(edit::surround(doc, set("a | b"), "$")), "a $|$ b");
-}
-
-TEST_F(SourceEditTest, commentsAndBack) {
-    EXPECT_EQ(shown(edit::toggleComment(doc, set("<one\n  two|"))), "// <one\n//   two|");
-    EXPECT_EQ(shown(edit::toggleComment(doc, set("// one|"))), "one|");
-}
-
-TEST_F(SourceEditTest, headingsGoDeeperAndBackToText) {
-    EXPECT_EQ(shown(edit::heading(doc, set("Intro|"))), "= Intro|");
-    EXPECT_EQ(shown(edit::heading(doc, set("= Intro|"))), "== Intro|");
-    EXPECT_EQ(shown(edit::heading(doc, set("=== Intro|"))), "Intro|");
-}
-
-TEST_F(SourceEditTest, listsAndBack) {
-    EXPECT_EQ(shown(edit::toggleList(doc, set("<one\n\ntwo|"), "- ")), "- <one\n\n- two|");
-    EXPECT_EQ(shown(edit::toggleList(doc, set("<- one\n- two|"), "- ")), "<one\ntwo|");
-    EXPECT_EQ(shown(edit::toggleList(doc, set("- one|"), "+ ")), "+ one|") << "the other kind of list";
-}
-
-TEST_F(SourceEditTest, aSnippetSelectsItsFirstPlaceToFillIn) {
-    set("Text #hea| more");
-    EXPECT_EQ(shown(edit::insertSnippet(doc, 6, 9, "heading[${body}]")), "Text #heading[<body|] more");
-    doc.undo();  // (one step)
-    EXPECT_EQ(doc.toPlainText(), "Text #hea more");
-    set("  x|");
-    EXPECT_EQ(shown(edit::insertSnippet(doc, 3, 3, "#figure(\n  image(\"${}\"),\n)")),
-              "  x#figure(\n    image(\"|\"),\n  )")
-            << "its lines as far in as the line, the cursor where there is nothing to fill in";
-    set("|");
-    EXPECT_EQ(shown(edit::insertSnippet(doc, 0, 0, "@key")), "@key|");
-}
-
-TEST_F(SourceEditTest, theTextKeepsItsNoBreakSpaces) {
-    doc.setPlainText(QStringLiteral("a\u00a0b\nc"));
-    EXPECT_EQ(edit::textOf(doc), QStringLiteral("a\u00a0b\nc"));
+TEST(TypstOutline, headingsAndLabelsButNotThoseInCodeOrComments) {
+    const QString text = "= One <sec:one>\n// = no\n$ x $ <eq:x>\n```typ\n= no\n```\n== Two // why\n";
+    const xqt::typst::TypstLanguage language;
+    using L = xqt::source::Landmark;
+    EXPECT_EQ(language.outline(text), (std::vector<L>{{"One", 1, 0},
+                                                       {"sec:one", 0, 6},
+                                                       {"eq:x", 0, static_cast<int>(text.indexOf("<eq:x>"))},
+                                                       {"Two", 2, static_cast<int>(text.indexOf("== Two"))}}));
 }

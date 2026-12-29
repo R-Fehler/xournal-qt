@@ -17,7 +17,8 @@ working directory.
 | `session` | `xqt-session-tests` | `qt/tests/session` | 285 | ~26 s | `DocumentSession`, the PDF formats, file formats |
 | `canvas` | `xqt-canvas-tests` | `qt/tests/canvas` | 302 | ~65 s | views, input replay, editors, tools |
 | `hwr` | `xqt-hwr-tests` | `qt/tests/hwr` | 84 | | layout, recognisers (tiny stand-in models in `qt/tests/hwr/data`), search |
-| `typst` | `xqt-typst-tests` | `qt/tests/typst` | 32 | ~12 s | the compiler's library and its absence, the worker, the source's colours and keys; 9 need the Rust library |
+| `typst` | `xqt-typst-tests` | `qt/tests/typst` | 32 | ~12 s | the compiler's library and its absence, the worker, Typst's colours and commands in the source editor; 9 need the Rust library |
+| `editor` | `xqt-editor-tests` | `qt/tests/editor` | 12 | <1 s | the source editor without a window: changes of a text, languages, marks |
 | `quick` | `xqt-quick-tests` | `qt/tests/quick` | 64 | ~74 s | `DocumentCanvasItem`: rendering, input, fractional scales |
 | `shell` | `xqt-shell-tests` | `qt/tests/shell` | 434 | ~62 s | library, tabs, models, settings, CLI |
 | `ui` | `xqt-ui-tests` | `qt/tests/ui` | 435 | ~1700 s | the real window (`Main.qml` + `AppController`) driven off-screen |

@@ -62,8 +62,9 @@ struct InkStroke;
 namespace xqt {
 class AppServices;
 class AudioControl;
+class SourceControl;
 class TypstControl;
-class TypstDocument;
+class SourceDocument;
 class TimelineControl;
 class PluginControl;
 class AppContext;
@@ -149,6 +150,8 @@ class AppController: public QObject {
     QObject* penHover() const;
     /// The library of this window (a folder of documents) and the recently opened documents (home screen)
     Q_PROPERTY(QObject* library READ libraryModel CONSTANT)
+    /// The source editor's settings (EditorSettings)
+    Q_PROPERTY(QObject* editor READ editorObject CONSTANT)
     /// The handwriting search: its switch, model, download and progress (HandwritingSettings)
     Q_PROPERTY(QObject* handwriting READ handwritingSettings CONSTANT)
     /// The handwriting language of the current document (⋮ → Document → Handwriting language; hwr/LanguagePlan.h):
@@ -350,6 +353,8 @@ class AppController: public QObject {
     Q_PROPERTY(QObject* citations READ citationsObject CONSTANT)
     /// Recording and playing (AudioControl.h, qt/docs/features/audio.md)
     Q_PROPERTY(QObject* audio READ audioObject CONSTANT)
+    /// The other texts written as their source (SourceControl.h, qt/docs/features/source-editor.md)
+    Q_PROPERTY(QObject* sources READ sourcesObject CONSTANT)
     /// Typst files: their editor and their pages (TypstControl.h, qt/docs/features/typst.md)
     Q_PROPERTY(QObject* typst READ typstObject CONSTANT)
     /// The replay of the document's timeline (TimelineControl.h, qt/docs/features/timeline.md)
@@ -396,6 +401,7 @@ public:
     QObject* shortcutsModel() const;
     QObject* settingsModel() const;
     QObject* libraryModel() const;
+    QObject* editorObject() const;
     QObject* handwritingSettings() const;
     QString handwritingLanguage() const;
     void setHandwritingLanguage(const QString& language);
@@ -1059,6 +1065,7 @@ public:
     QObject* presenterObject() const;
     QObject* citationsObject() const;
     QObject* audioObject() const;
+    QObject* sourcesObject() const;
     QObject* typstObject() const;
     QObject* timelineObject() const;
     QObject* pluginsObject() const;
@@ -2017,9 +2024,10 @@ private:
     std::unique_ptr<xqt::Citations> citations;
     std::unique_ptr<xqt::AudioControl> audioControl;  ///< (one recording per window; qt/docs/features/audio.md)
     void makeAudioControl();
+    std::unique_ptr<xqt::SourceControl> sourceControl;
     std::unique_ptr<xqt::TypstControl> typstControl;  ///< (qt/docs/features/typst.md; made with the audio's)
     /// The Typst file whose text undo() and redo() are about (nullptr: another document, or read only)
-    xqt::TypstDocument* undoneTypst() const;
+    xqt::SourceDocument* undoneSource() const;
     std::unique_ptr<xqt::TimelineControl> timelineControl;  ///< (qt/docs/features/timeline.md; made with the audio's)
     std::unique_ptr<xqt::PluginControl> pluginsControl;      ///< (qt/docs/features/plugins.md; made with the audio's)
     bool replacePristine = true;  ///< opening a file replaces an untouched new document (not for a reference)

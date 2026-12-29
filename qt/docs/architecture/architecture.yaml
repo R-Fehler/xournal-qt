@@ -551,7 +551,7 @@ blocks:
     paths: [qt/src/typst/]
     responsibility: >-
       What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be
-      missing), the worker that makes the pages of the newest text, the source's colours and keys.
+      missing), the worker that makes the pages of the newest text, and Typst as a language of the source editor.
     key:
       - name: Typesetter
         path: qt/src/typst/Typesetter.h
@@ -562,10 +562,32 @@ blocks:
       - name: RustTypesetter
         path: qt/src/typst/RustTypesetter.h
         what: the adapter to the Rust library's C API
-      - name: SourceEdit
-        path: qt/src/typst/SourceEdit.h
-        what: the keys of an editor for source
+      - name: TypstLanguage
+        path: qt/src/typst/TypstLanguage.h
+        what: its commands and colours in the source editor
     docs: [qt/src/typst/README.md, qt/docs/features/typst.md, qt/docs/decisions/0009-rust-library.md]
+  - id: editor
+    name: editor
+    layer: view
+    kind: qt
+    label: source editor
+    target: xqt-editor
+    paths: [qt/src/editor/]
+    responsibility: >-
+      What the one editor for source (Typst, Markdown source, text, code) does without a window: changes of a text, what
+      a language's commands and colours are, marks of errors. The editor itself is QML (SourceEditor.qml) on a
+      SourceDocument of the app.
+    key:
+      - name: SourceLanguage
+        path: qt/src/editor/SourceLanguage.h
+        what: a language's commands by name, its colours
+      - name: SourceEdit
+        path: qt/src/editor/SourceEdit.h
+        what: changes of a text, one undo step each
+      - name: SourceHighlighter
+        path: qt/src/editor/SourceHighlighter.h
+        what: colours line by line, marks that stay with their text
+    docs: [qt/src/editor/README.md, qt/docs/decisions/0010-one-source-editor.md]
 
   # --- Documents --------------------------------------------------------------------------------------------------
   - id: audio
@@ -1049,7 +1071,7 @@ blocks:
     target: xqt-*-tests
     paths: [qt/tests/]
     responsibility: >-
-      One GoogleTest binary per module and label (unit session canvas markdown audio hwr typst quick shell ui), shared
+      One GoogleTest binary per module and label (unit session canvas markdown audio hwr editor typst quick shell ui), shared
       helpers, the UI fixture that drives the real window off-screen, the golden tests.
     key:
       - name: support/TestSupport.h
@@ -1451,6 +1473,18 @@ edges:
     to: typst
     kind: links
     what: "xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)"
+  - from: app-controller
+    to: editor
+    kind: links
+    what: "xqt-shell links xqt-editor: SourceDocument keeps the editor's text and the document's together"
+  - from: editor
+    to: markdown
+    kind: links
+    what: "xqt-editor links xqt-markdown: the colours of code (MdHighlight)"
+  - from: typst
+    to: editor
+    kind: links
+    what: "xqt-typst links xqt-editor: TypstLanguage, TypstHighlighter"
   - from: typst
     to: core-util
     kind: links

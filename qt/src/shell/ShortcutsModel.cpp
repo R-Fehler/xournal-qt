@@ -24,7 +24,7 @@ QStringList withoutBackKey(QStringList keys) {
 }
 }  // namespace
 
-ShortcutsModel::ShortcutsModel(Settings& settings, QObject* parent): QAbstractListModel(parent), settings(settings) {
+ShortcutsModel::ShortcutsModel(Settings& settings, QObject* parent): QAbstractListModel(parent), settings(settings), storedAs("shortcuts") {
     const QString document = tr("Document");
     const QString pages = tr("Pages");
     const QString edit = tr("Editing");
@@ -137,6 +137,26 @@ ShortcutsModel::ShortcutsModel(Settings& settings, QObject* parent): QAbstractLi
             {"findPrevious", tr("Previous hit"), search, standard(QKeySequence::FindPrevious)},
     };
 
+    unique();
+    load();
+}
+
+ShortcutsModel::ShortcutsModel(Settings& settings, std::vector<Action> list, std::string storedAs, QObject* parent):
+        QAbstractListModel(parent), settings(settings), storedAs(std::move(storedAs)), actions(std::move(list)) {
+    unique();
+    load();
+}
+
+void ShortcutsModel::setDefaults(std::vector<Action> list) {
+    beginResetModel();
+    actions = std::move(list);
+    unique();
+    endResetModel();
+    ++rev;
+    Q_EMIT changed();
+}
+
+void ShortcutsModel::unique() {
     // No keys twice: Qt calls a shortcut that two actions want "ambiguous" and then does nothing at all. The
     // action that comes first in this list keeps the keys.
     QStringList taken;
@@ -151,9 +171,11 @@ ShortcutsModel::ShortcutsModel(Settings& settings, QObject* parent): QAbstractLi
         }
         action.defaults = kept;
     }
+}
 
+void ShortcutsModel::load() {
     std::string stored;
-    settings.getCustomElement(CUSTOM).getString("shortcuts", stored);
+    settings.getCustomElement(CUSTOM).getString(storedAs.c_str(), stored);
     for (const QString& entry: QString::fromStdString(stored).split(';', Qt::SkipEmptyParts)) {
         const QString id = entry.section('=', 0, 0).trimmed();
         if (find(id) || id.startsWith(QLatin1String("plugin:"))) {  // (a plugin's: before its command is known)
@@ -252,7 +274,7 @@ void ShortcutsModel::store() {
     for (const auto& [id, keys]: custom) {
         entries << id + "=" + keys;
     }
-    settings.getCustomElement(CUSTOM).setString("shortcuts", entries.join(';').toStdString());
+    settings.getCustomElement(CUSTOM).setString(storedAs.c_str(), entries.join(';').toStdString());
     settings.customSettingsChanged();
     ++rev;
     beginResetModel();

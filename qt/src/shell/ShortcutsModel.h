@@ -11,6 +11,7 @@
 #pragma once
 
 #include <map>
+#include <string>
 #include <vector>
 
 #include <QAbstractListModel>
@@ -39,7 +40,21 @@ public:
         ConflictRole
     };
 
+    /// What has keys: its id, its name and group as they are shown, its default keys.
+    struct Action {
+        QString id;
+        QString name;
+        QString group;
+        QStringList defaults;
+    };
+
+    /// The window's shortcuts
     explicit ShortcutsModel(Settings& settings, QObject* parent = nullptr);
+    /// Keys that mean something in one place only (the source editor), so that they may be the window's as well: the
+    /// user's changes are kept under `storedAs`.
+    ShortcutsModel(Settings& settings, std::vector<Action> actions, std::string storedAs, QObject* parent = nullptr);
+    /// The same actions with other default keys (another keymap); the user's own changes stay.
+    void setDefaults(std::vector<Action> actions);
 
     int revision() const { return rev; }
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;
@@ -72,16 +87,14 @@ Q_SIGNALS:
     void changed();
 
 private:
-    struct Action {
-        QString id;
-        QString name;
-        QString group;
-        QStringList defaults;
-    };
+    /// No keys twice: the action that comes first in the list keeps them.
+    void unique();
+    void load();
     const Action* find(const QString& id) const;
     void store();
 
     Settings& settings;
+    const std::string storedAs;
     std::vector<Action> actions;
     std::map<QString, QString> custom;  ///< id -> keys of the user
     int rev = 0;

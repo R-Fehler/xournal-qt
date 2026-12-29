@@ -4,17 +4,14 @@
 #include <QFileInfo>
 #include <QPointer>
 #include <QThreadPool>
-#include <QQuickItem>
-#include <QTextCursor>
-#include <QTextDocument>
 #include <algorithm>
 #include <atomic>
 
 #include "session/DocumentSession.h"
 #include "session/TextFile.h"
 #include "typst/TextMap.h"
-#include "typst/SourceEdit.h"
 #include "typst/TypstHighlighter.h"
+#include "typst/TypstLanguage.h"
 #include "typst/TypstPackages.h"
 #include "shell/NetFetch.h"
 
@@ -31,32 +28,14 @@ quint64 nextNumber() {
     return ++last;
 }
 
-struct Difference {
-    qsizetype at = 0, removed = 0, added = 0;
-};
-/// The part in which two texts differ.
-Difference difference(QStringView before, QStringView after) {
-    const qsizetype most = std::min(before.size(), after.size());
-    qsizetype front = 0;
-    while (front < most && before[front] == after[front]) {
-        ++front;
-    }
-    qsizetype back = 0;
-    while (back < most - front && before[before.size() - 1 - back] == after[after.size() - 1 - back]) {
-        ++back;
-    }
-    return {front, before.size() - front - back, after.size() - front - back};
-}
 }  // namespace
 
 void TypstDocument::setPause(int ms) { pauseMs = ms; }
 
 TypstDocument::TypstDocument(DocumentSession& session, typst::TypesetQueue& queue, QObject* parent):
-        QObject(parent),
-        shown(&session),
+        SourceDocument(session, std::make_unique<typst::TypstLanguage>(), parent),
         queue(&queue),
-        number(nextNumber()),
-        text(QString::fromStdString(session.currentText())) {
+        number(nextNumber()) {
     pause.setSingleShot(true);
     connect(&pause, &QTimer::timeout, this, &TypstDocument::ask);
     slowTimer.setSingleShot(true);
@@ -74,9 +53,7 @@ TypstDocument::TypstDocument(DocumentSession& session, typst::TypesetQueue& queu
     connect(&filesChanged, &QTimer::timeout, this, &TypstDocument::refresh);
     connect(&files, &QFileSystemWatcher::fileChanged, this, [this] { filesChanged.start(); });
     connect(&files, &QFileSystemWatcher::directoryChanged, this, [this] { filesChanged.start(); });
-    connect(&session, &DocumentSession::sourceTextChanged, this, &TypstDocument::textChanged);
     connect(&session, &DocumentSession::filePathChanged, this, [this] {
-        Q_EMIT editableChanged();
         if (begun) {
             pause.start(pauseMs);  // (renamed or moved: other files are beside it now)
         }
@@ -89,100 +66,12 @@ TypstDocument::~TypstDocument() {
     }
 }
 
-DocumentSession* TypstDocument::session() const { return shown; }
+void TypstDocument::attached() { setMarks(typst::TypstHighlighter::marksOf(found)); }
 
-bool TypstDocument::editable() const { return shown && shown->isEditableText() && !locked && kept; }
+void TypstDocument::stepped() { typed.stop(); }
 
-void TypstDocument::setLocked(bool on) {
-    if (locked != on) {
-        locked = on;
-        Q_EMIT editableChanged();
-    }
-}
-
-void TypstDocument::attach(QQuickTextDocument* quick) {
-    if (editor) {
-        disconnect(editor, nullptr, this, nullptr);
-        delete highlighter;
-    }
-    editor = quick ? quick->textDocument() : nullptr;
-    if (!editor) {
-        return;
-    }
-    // Only the lines in view are drawn (Qt's text field does this by itself for a long text it is given as its `text`;
-    // this one comes into its document): else a key in 100 pages takes some 70 ms
-    if (auto* field = qobject_cast<QQuickItem*>(quick->parent())) {
-        field->setFlag(QQuickItem::ItemObservesViewport, true);
-    }
-    following = true;
-    {
-        // (without a step to undo)
-        editor->setUndoRedoEnabled(false);
-        QTextCursor all(editor);
-        all.select(QTextCursor::Document);
-        all.insertText(text);
-        editor->setUndoRedoEnabled(true);
-    }
-    // A text with characters the editor cannot keep as they are (U+2029) is not written to
-    if (const bool as = typst::edit::textOf(*editor) == text; as != kept) {
-        kept = as;
-        Q_EMIT editableChanged();
-    }
-    highlighter = new typst::TypstHighlighter(editor);
-    highlighter->setDiagnostics(found);
-    following = false;
-    connect(editor, &QTextDocument::undoAvailable, this, &TypstDocument::undoRedoChanged);
-    connect(editor, &QTextDocument::redoAvailable, this, &TypstDocument::undoRedoChanged);
-    connect(editor, &QTextDocument::contentsChanged, this, [this] {
-        // (also told when only the colours changed: setSourceText does nothing then)
-        if (!following && kept && shown && editor) {
-            following = true;
-            shown->setSourceText(typst::edit::textOf(*editor).toStdString());
-            following = false;
-        }
-    });
-}
-
-void TypstDocument::undo() {
-    if (canUndo()) {
-        QTextCursor c(editor);
-        editor->undo(&c);
-        typed.stop();
-        Q_EMIT cursorRequested(c.position());
-        setCursor(c.position(), true);
-    }
-}
-
-void TypstDocument::redo() {
-    if (canRedo()) {
-        QTextCursor c(editor);
-        editor->redo(&c);
-        typed.stop();
-        Q_EMIT cursorRequested(c.position());
-        setCursor(c.position(), true);
-    }
-}
-
-void TypstDocument::textChanged() {
-    if (!shown) {
-        return;
-    }
-    const QString now = QString::fromStdString(shown->currentText());
-    const Difference d = difference(text, now);
-    if (d.removed == 0 && d.added == 0) {
-        return;
-    }
+void TypstDocument::textChanged(const Difference& d) {
     changes.push_back({asked, d.at, d.removed, d.added});
-    if (editor && !following) {
-        // Changed elsewhere (read again from the file, recovered): one step of the editor's undo history
-        following = true;
-        QTextCursor c(editor);
-        c.setPosition(static_cast<int>(d.at));
-        c.setPosition(static_cast<int>(d.at + d.removed), QTextCursor::KeepAnchor);
-        c.insertText(now.mid(d.at, d.added));
-        following = false;
-    }
-    text = now;
     Q_EMIT edited();
     // The cursor moves with it (told before or after): the pages stay
     typed.start(0);
@@ -707,11 +596,7 @@ void TypstDocument::setResult(const QString& state, const QString& message,
     found = std::move(diagnostics);
     errors = static_cast<int>(
             std::count_if(found.begin(), found.end(), [](const typst::Diagnostic& d) { return d.error; }));
-    if (highlighter) {
-        const bool was = std::exchange(following, true);
-        highlighter->setDiagnostics(found);
-        following = was;
-    }
+    setMarks(typst::TypstHighlighter::marksOf(found));
     Q_EMIT resultChanged();
 }
 
@@ -728,10 +613,6 @@ QVariantList TypstDocument::diagnostics() const {
     return list;
 }
 
-QHash<int, int> TypstDocument::markedLines() const {
-    return highlighter ? highlighter->markedLines() : QHash<int, int>();
-}
-
 bool TypstDocument::goToDiagnostic(int index) {
     if (index < 0 || index >= static_cast<int>(found.size())) {
         return false;
@@ -744,22 +625,14 @@ bool TypstDocument::goToDiagnostic(int index) {
     if (d.start < 0) {
         return false;
     }
-    const int at = highlighter ? highlighter->positionOf(index) : -1;
+    const int at = positionOfMark(index);
     Q_EMIT cursorRequested(at >= 0 ? at : static_cast<int>(d.start));
     return true;
 }
 
 void TypstDocument::goToLine(int line) {
-    qsizetype at = 0;
-    for (int i = 1; i < line; ++i) {
-        const qsizetype end = text.indexOf(u'\n', at);
-        if (end < 0) {
-            break;
-        }
-        at = end + 1;
-    }
     followSpot = true;  // (the pages go there, also when they are still to come)
-    Q_EMIT cursorRequested(static_cast<int>(at));
+    SourceDocument::goToLine(line);
 }
 
 // --- places ------------------------------------------------------------------------------

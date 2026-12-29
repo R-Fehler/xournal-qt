@@ -1,0 +1,55 @@
+#include "MarkdownSource.h"
+
+#include "editor/MarkdownLanguage.h"
+
+#include "EmojiData.h"
+#include "MdReferences.h"
+
+namespace xqt {
+
+namespace {
+constexpr size_t MOST = 8;
+}
+
+MarkdownSource::MarkdownSource(QObject* parent): SourceDocument(std::make_unique<MarkdownLanguage>(), parent) {}
+
+MarkdownSource::MarkdownSource(DocumentSession& session, QObject* parent):
+        SourceDocument(session, std::make_unique<MarkdownLanguage>(), parent) {}
+
+void MarkdownSource::suggest(int position, bool) {
+    // What is on the line before the cursor, with what the on-screen keyboard is still writing
+    const qsizetype line = position > 0 ? text.lastIndexOf(u'\n', position - 1) + 1 : 0;
+    const std::string before = (text.mid(line, position - line) + composed).toStdString();
+    const auto fromOf = [&](std::string_view typed, int signs) {
+        const auto length = QString::fromUtf8(typed.data(), static_cast<qsizetype>(typed.size())).size();
+        return position + static_cast<int>(composed.size() - length) - signs;
+    };
+    QVariantList items;
+    if (const std::string_view name = emoji::typedShortcode(before); !name.empty()) {
+        for (const auto& c: emoji::complete(std::string(name), MOST)) {
+            items.append(QVariantMap{
+                    {"label", u':' + QString::fromUtf8(c.name.data(), static_cast<qsizetype>(c.name.size())) + u':'},
+                    {"apply", QString::fromUtf8(c.emoji->emoji)},
+                    {"detail", QString()},
+                    {"kind", "emoji"},
+                    {"fits", true}});
+        }
+        Q_EMIT suggested(position, fromOf(name, 1), items);
+        return;
+    }
+    if (const std::string_view typed = md::refs::typedReference(before); !typed.empty()) {
+        for (const auto& s: md::refs::complete(text.toStdString(), std::string(typed), MOST)) {
+            const QString shown = QString::fromStdString(s.shown), caption = QString::fromStdString(s.text);
+            items.append(QVariantMap{{"label", QString::fromStdString("@" + s.id)},
+                                     {"apply", QString::fromStdString("@" + s.id)},
+                                     {"detail", caption.isEmpty() ? shown : shown + QStringLiteral(": ") + caption},
+                                     {"kind", "label"},
+                                     {"fits", true}});
+        }
+        Q_EMIT suggested(position, fromOf(typed, 0), items);
+        return;
+    }
+    Q_EMIT suggested(position, position, items);
+}
+
+}  // namespace xqt

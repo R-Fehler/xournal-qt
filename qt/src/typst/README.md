@@ -1,7 +1,7 @@
 # typst: Typst text into pages
 
 Target `xqt-typst` (`qt/cmake/XqtTypst.cmake`). What the app needs of Typst, without the app: the compiler behind an
-interface, the worker, and the source's colours and keys. The files in the window are `src/app/TypstDocument`,
+interface, the worker, and Typst as a language of the source editor. The files in the window are `src/app/TypstDocument`,
 `TypstControl`; the document is a `DocumentSession` (`session/TypesetPages.cpp`).
 
 | Class | Job |
@@ -10,10 +10,9 @@ interface, the worker, and the source's colours and keys. The files in the windo
 | `TypstLibrary` | the Rust library opened at run time (`qt/rust`), looked for where the build and a package put it |
 | `RustTypesetter` | the adapter to its C API (`qt/rust/include/xqt_rust.h`), the only one that includes it; UTF-8 to UTF-16 |
 | `TypesetQueue` | the one worker of a window: the newest text of each document, limits, giving up |
-| `TypstTokens`, `TypstHighlighter` | the source's colours, line by line; the errors' and warnings' marks |
-| `SourceEdit` | the keys of an editor for source: indent, a new line's indent and list mark, comment, surround |
+| `TypstLanguage`, `TypstHighlighter`, `TypstTokens` | Typst in the source editor: its commands, its colours line by line, the compiler's errors as marks |
 
-**May depend on**: `xoj-util` (paths) and Qt Gui. Not on the session, the canvas or the app.
+**May depend on**: `xoj-util` (paths), `xqt-editor` and Qt Gui. Not on the session, the canvas or the app.
 
 **Threads**: `TypesetQueue` has one of its own; the library's threads are its own and are abandoned when their work
 does not end ([ADR 0009](../../docs/decisions/0009-rust-library.md)).

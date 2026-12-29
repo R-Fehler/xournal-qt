@@ -14,11 +14,11 @@
 #include <QTextDocument>
 #include <algorithm>
 
+#include "editor/SourceEdit.h"
 #include "model/Document.h"
 #include "session/DocumentSession.h"
 #include "session/FileIo.h"
 #include "session/TextFile.h"
-#include "session/TextReplace.h"
 #include "shell/DocumentFiles.h"
 #include "shell/LibraryModel.h"
 #include "shell/LocalUrl.h"
@@ -26,7 +26,7 @@
 #include "shell/SystemApps.h"
 #include "shell/TabManager.h"
 #include "typst/RustTypesetter.h"
-#include "typst/SourceEdit.h"
+
 #include "typst/TypstFigures.h"
 #include "TypstReviews.h"
 
@@ -45,10 +45,6 @@ namespace {
 typst::Factory& factoryInUse() {
     static typst::Factory factory;
     return factory;
-}
-/// One Unicode text in two countings: bytes of UTF-8 (TextReplace) and positions of a QString.
-int positionOf(const std::string& utf8, size_t bytes) {
-    return static_cast<int>(QString::fromUtf8(utf8.data(), static_cast<qsizetype>(bytes)).size());
 }
 }  // namespace
 
@@ -615,61 +611,6 @@ void TypstControl::otherFile(const TypstDocument& from, const QString& file, int
 
 // --- the editor ------------------------------------------------------------------------------------------------------
 
-QVariantMap TypstControl::edit(QQuickTextDocument* editor, int anchor, int caret, const QString& action) const {
-    QTextDocument* d = editor ? editor->textDocument() : nullptr;
-    if (!d) {
-        return {};
-    }
-    const typst::edit::Selection s{anchor, caret};
-    typst::edit::Selection now = s;
-    if (action == QLatin1String("indent")) {
-        now = typst::edit::indent(*d, s);
-    } else if (action == QLatin1String("unindent")) {
-        now = typst::edit::unindent(*d, s);
-    } else if (action == QLatin1String("newLine")) {
-        now = typst::edit::newLine(*d, s);
-    } else if (action == QLatin1String("comment")) {
-        now = typst::edit::toggleComment(*d, s);
-    } else if (action == QLatin1String("strong")) {
-        now = typst::edit::surround(*d, s, QStringLiteral("*"));
-    } else if (action == QLatin1String("emphasis")) {
-        now = typst::edit::surround(*d, s, QStringLiteral("_"));
-    } else if (action == QLatin1String("raw")) {
-        now = typst::edit::surround(*d, s, QStringLiteral("`"));
-    } else if (action == QLatin1String("formula")) {
-        now = typst::edit::surround(*d, s, QStringLiteral("$"));
-    } else if (action == QLatin1String("heading")) {
-        now = typst::edit::heading(*d, s);
-    } else if (action == QLatin1String("bulletList")) {
-        now = typst::edit::toggleList(*d, s, QStringLiteral("- "));
-    } else if (action == QLatin1String("numberedList")) {
-        now = typst::edit::toggleList(*d, s, QStringLiteral("+ "));
-    } else if (action == QLatin1String("table")) {
-        const int at = std::max(s.anchor, s.caret);
-        now = typst::edit::insertSnippet(*d, at, at, onOwnLine(*d, at,
-                QStringLiteral("#table(\n  columns: 2,\n  [${Header}], [Header],\n  [Cell], [Cell],\n)\n")));
-    } else if (action == QLatin1String("reference")) {
-        const int from = std::min(s.anchor, s.caret), to = std::max(s.anchor, s.caret);
-        now = typst::edit::insertSnippet(*d, from, to, QStringLiteral("@"));
-    }
-    return {{"anchor", now.anchor}, {"caret", now.caret}};
-}
-
-QString TypstControl::onOwnLine(const QTextDocument& d, int at, const QString& snippet) {
-    // (a block of its own: a line before it if the cursor is not at the start of one)
-    const QTextBlock b = d.findBlock(at);
-    return at > b.position() && !b.text().left(at - b.position()).trimmed().isEmpty() ? u'\n' + snippet : snippet;
-}
-
-QVariantMap TypstControl::applySuggestion(QQuickTextDocument* editor, int from, int to, const QString& apply) const {
-    QTextDocument* d = editor ? editor->textDocument() : nullptr;
-    if (!d || from < 0) {
-        return {};
-    }
-    const typst::edit::Selection now = typst::edit::insertSnippet(*d, from, to, apply);
-    return {{"anchor", now.anchor}, {"caret", now.caret}};
-}
-
 QVariantMap TypstControl::insertFigure(QQuickTextDocument* editor, int anchor, int caret, const QUrl& picture) {
     QTextDocument* d = editor ? editor->textDocument() : nullptr;
     TypstDocument* typst = current();
@@ -683,8 +624,8 @@ QVariantMap TypstControl::insertFigure(QQuickTextDocument* editor, int anchor, i
         return {};
     }
     const int at = std::max(anchor, caret);
-    const typst::edit::Selection now =
-            typst::edit::insertSnippet(*d, at, at, onOwnLine(*d, at, typst::figures::figureOf(*name)));
+    const source::Selection now =
+            source::insertSnippet(*d, at, at, source::onOwnLine(*d, at, typst::figures::figureOf(*name)));
     return {{"anchor", now.anchor}, {"caret", now.caret}};
 }
 
@@ -708,38 +649,8 @@ QVariantMap TypstControl::pasteFigures(QQuickTextDocument* editor, int anchor, i
         snippet += typst::figures::figureOf(n);
     }
     const int from = std::min(anchor, caret), to = std::max(anchor, caret);
-    const typst::edit::Selection now = typst::edit::insertSnippet(*d, from, to, onOwnLine(*d, from, snippet));
+    const source::Selection now = source::insertSnippet(*d, from, to, source::onOwnLine(*d, from, snippet));
     return {{"anchor", now.anchor}, {"caret", now.caret}};
-}
-
-QVariantMap TypstControl::find(QQuickTextDocument* editor, const QString& query, bool caseSensitive, bool wholeWord,
-                               bool regex, int from, bool backward) const {
-    const QTextDocument* d = editor ? editor->textDocument() : nullptr;
-    if (!d || query.isEmpty()) {
-        return {{"count", 0}, {"index", -1}};
-    }
-    replace::Options options;
-    options.caseSensitive = caseSensitive;
-    options.wholeWord = wholeWord;
-    options.regex = regex;
-    const QString text = typst::edit::textOf(*d);
-    const std::string utf8 = text.toStdString();
-    const auto matches = replace::find(utf8, query, QString(), options);
-    if (matches.empty()) {
-        return {{"count", 0}, {"index", -1}};
-    }
-    const size_t at = static_cast<size_t>(QStringView(text).left(std::max(0, from)).toUtf8().size());
-    // The first one from there on (then from the top again), or the last one before it (then from the end)
-    auto it = std::find_if(matches.begin(), matches.end(), [&](const replace::Match& m) { return m.begin >= at; });
-    if (backward) {
-        it = it == matches.begin() ? matches.end() - 1 : it - 1;
-    } else if (it == matches.end()) {
-        it = matches.begin();
-    }
-    return {{"count", static_cast<int>(matches.size())},
-            {"index", static_cast<int>(it - matches.begin())},
-            {"anchor", positionOf(utf8, it->begin)},
-            {"caret", positionOf(utf8, it->end)}};
 }
 
 // --- export ----------------------------------------------------------------------------------------------------------

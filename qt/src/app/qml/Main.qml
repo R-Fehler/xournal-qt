@@ -113,7 +113,7 @@ ApplicationWindow {
     /// A .md that can be shown as its source (qt/docs/features/md-editor.md, "The source")
     readonly property bool sourceOffered: app.textDocument === "markdown" && app.textEditable
     /// A .md or .txt that is written on its pages (not a Typst file: written beside them)
-    readonly property bool textOnPages: textDoc && app.textEditable && app.textDocument !== "typst"
+    readonly property bool textOnPages: textDoc && app.textEditable && app.textDocument !== "typst" && !textPanel.covers
     /// The cycling buttons' groups (ToolGroups.qml): the fixed tools of the toolbox (select, snip, setsquare, text)
     readonly property ToolGroups toolGroups: ToolGroups {}
     /// A button's tip with the keys of its action as they are set ("Redo (Ctrl+Shift+Z, Ctrl+Y)")
@@ -273,7 +273,8 @@ ApplicationWindow {
         // On a phone, while the soft keyboard is open for the page's Markdown, right above the keyboard (in the
         // footer: the keyboard accessory bar of Obsidian, iA Writer and Google Docs), within reach of the thumbs
         parent: docked ? footerColumn : headerColumn
-        readonly property bool docked: shown && win.layout.phoneLayout && win.insets.keyboardOpen && canvas.activeFocus
+        readonly property bool docked: shown && win.layout.phoneLayout && win.insets.keyboardOpen
+                                       && (canvas.activeFocus || (textPanel.editor !== null && textPanel.editor.focused))
         width: parent ? parent.width : 0
         leftInset: win.insets.left
         rightInset: win.insets.right
@@ -283,12 +284,14 @@ ApplicationWindow {
         visible: shown
         // (a text document: its commands at the end of the row, the top bar; nothing folds, the row scrolls)
         holdsCommands: win.layout.toolsInFormatBar
-        format: app.markdownFormat
+        format: textPanel.visible ? textPanel.format : app.markdownFormat
         onFormatRequested: function(action, arg) {
+            if (textPanel.visible) { textPanel.applyFormat(action, arg); return }
             app.formatMarkdown(action, arg)
             canvas.forceActiveFocus()
         }
         onTableRequested: {
+            if (textPanel.visible) { textPanel.editTable(tableEditor); return }
             tableEditor.openFor(app.markdownTable(), function(cells, aligns) { app.writeMarkdownTable(cells, aligns) })
         }
       }
@@ -671,6 +674,7 @@ ApplicationWindow {
                        : win.layout.dockRail ? phoneDock.left
                        : (win.layout.sideEdge === "right" ? sideTools.left : parent.right)
         anchors.left: typstPanel.visible && typstPanel.beside ? typstPanel.right
+                      : textPanel.visible && textPanel.beside ? textPanel.right
                       : sidebar.visible && win.layout.sidebarDocked ? sidebar.right
                       : (win.layout.sideEdge === "left" ? sideTools.right : parent.left)
     }
@@ -697,6 +701,20 @@ ApplicationWindow {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: win.layout.toolboxBottom
         // (its text and buttons clear of the navigation bar and a cut-out at the window's edges)
+        bottomPadding: win.insets.contentBottomInset
+        leftPadding: x < 0.5 ? win.insets.left : 0
+        rightPadding: x + width >= win.contentItem.width - 0.5 ? win.insets.right : 0
+    }
+
+    // The source of a .md beside its pages, a .txt or code in their place (qt/docs/features/source-editor.md)
+    TextPanel {
+        id: textPanel
+        areaLeft: typstPanel.areaLeft
+        areaWidth: typstPanel.areaWidth
+        anchors.top: parent.top
+        anchors.topMargin: win.layout.toolboxTop
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: win.layout.toolboxBottom
         bottomPadding: win.insets.contentBottomInset
         leftPadding: x < 0.5 ? win.insets.left : 0
         rightPadding: x + width >= win.contentItem.width - 0.5 ? win.insets.right : 0
@@ -825,8 +843,9 @@ ApplicationWindow {
         // Find and replace (qt/docs/features/md-editor.md): not while reading; on the source beside the page while it
         // is open
         replaceAllowed: !win.modes.readOnlyOn
-        sourcePanel: markdownPanel.visible ? markdownPanel : typstPanel.visible ? typstPanel : null
-        z: typstPanel.covers ? 46 : 0  // (over the source where that covers the pages)
+        sourcePanel: markdownPanel.visible ? markdownPanel : typstPanel.visible ? typstPanel
+                     : textPanel.visible ? textPanel : null
+        z: typstPanel.covers || textPanel.covers ? 46 : 0  // (over the source where that covers the pages)
         // Replacing is about the source of a Typst file: it comes, where only one of them is shown
         onReplaceOpenChanged: if (replaceOpen && typstPanel.offered && !typstPanel.visible) typstPanel.showSource()
         onNotice: function(text, undo) {

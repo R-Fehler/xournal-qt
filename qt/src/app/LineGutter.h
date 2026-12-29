@@ -15,15 +15,15 @@
 #include <QQuickTextDocument>
 #include <QTextDocument>
 
-#include "TypstDocument.h"
+#include "SourceDocument.h"
 
 namespace xqt {
 
 class LineGutter: public QQuickPaintedItem {
     Q_OBJECT
-    /// The source (a TextArea's textDocument), and what the compiler said of it
+    /// The source (a TextArea's textDocument), and its marked lines
     Q_PROPERTY(QQuickTextDocument* source READ source WRITE setSource NOTIFY changed)
-    Q_PROPERTY(xqt::TypstDocument* document READ document WRITE setDocument NOTIFY changed)
+    Q_PROPERTY(xqt::SourceDocument* document READ document WRITE setDocument NOTIFY changed)
     /// How far the source is scrolled, and the room above its first line
     Q_PROPERTY(qreal scrolled READ scrolled WRITE setScrolled NOTIFY changed)
     Q_PROPERTY(qreal topPadding READ topPadding WRITE setTopPadding NOTIFY changed)
@@ -39,8 +39,8 @@ public:
 
     QQuickTextDocument* source() const { return quick; }
     void setSource(QQuickTextDocument* source);
-    TypstDocument* document() const { return typst; }
-    void setDocument(TypstDocument* document);
+    SourceDocument* document() const { return marked; }
+    void setDocument(SourceDocument* document);
     qreal scrolled() const { return offset; }
     void setScrolled(qreal y);
     qreal topPadding() const { return top; }
@@ -64,7 +64,7 @@ private:
     void measure();
 
     QPointer<QQuickTextDocument> quick;
-    QPointer<TypstDocument> typst;
+    QPointer<SourceDocument> marked;
     qreal offset = 0, top = 0, width = 0;
     int position = 0;
     QFont face;

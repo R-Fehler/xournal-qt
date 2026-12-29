@@ -751,7 +751,7 @@ puts a keyboard of that height at the bottom.
 - **The text cursor stays in view.** The canvas scrolls it into view when the canvas becomes shorter (the keyboard
   came: `DocumentCanvasItem::geometryChange`), after each key and each input method event (`showTextCursor()`,
   `CanvasView::scrollToTextCursor`; the Markdown editor followed its cursor already, an ordinary text did not). The
-  source panel's text scrolls its cursor into view when its view becomes shorter (`MarkdownPanel.showCursor`).
+  source panel's text scrolls its cursor into view when its view becomes shorter (`SourceEditor.showCursor`).
 - The emoji picker's search does not take the keys when it opens as a sheet (that would open the keyboard over the
   emoji); a tap on it does.
 

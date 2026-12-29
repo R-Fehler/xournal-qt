@@ -18,7 +18,6 @@
 #include <QFileSystemWatcher>
 #include <QObject>
 #include <QPointer>
-#include <QQuickTextDocument>
 #include <QRectF>
 #include <QTimer>
 #include <QVariantList>
@@ -28,20 +27,13 @@
 #include <optional>
 #include <vector>
 
+#include "SourceDocument.h"
 #include "typst/TypesetQueue.h"
 
 namespace xqt {
 
-class DocumentSession;
-
-namespace typst {
-class TypstHighlighter;
-}
-
-class TypstDocument final: public QObject {
+class TypstDocument final: public SourceDocument {
     Q_OBJECT
-    /// The text can be changed (the file can be written, and the window is not read-only)
-    Q_PROPERTY(bool editable READ editable NOTIFY editableChanged)
     /// "waiting" (nothing made yet), "ok", "errors" (the pages are those before the error, if any), "stopped" (it took
     /// too long, too much memory, or was stopped by hand; `message` says which) or "missing" (Typst is not available
     /// here: `message` says why)
@@ -84,10 +76,8 @@ public:
     TypstDocument(DocumentSession& session, typst::TypesetQueue& queue, QObject* parent);
     ~TypstDocument() override;
 
-    DocumentSession* session() const;
     quint64 id() const { return number; }
 
-    bool editable() const;
     QString state() const { return stateName; }
     QString message() const { return stateMessage; }
     bool stale() const { return staleNow; }
@@ -120,16 +110,14 @@ public:
     // Writing help (qt/docs/features/typst.md, "Writing help"): asked on a thread of its own, about the text as it is
     // now, over the last pages there are. The answers come as signals; an answer to an older question is dropped.
     /// What may be written at `position`: suggested. `asked`: Ctrl+Space (also where nothing was typed)
-    Q_INVOKABLE void suggest(int position, bool asked);
+    void suggest(int position, bool asked) override;
     /// No suggestions wanted any more (the answer that is still to come is dropped)
-    Q_INVOKABLE void stopSuggesting();
+    void stopSuggesting() override;
     /// What the thing at `position` is: described
-    Q_INVOKABLE void describe(int position);
+    void describe(int position) override;
     /// To where the thing at `position` is defined: in this file the cursor goes there (cursorRequested, selected), in
     /// another the window opens it at its line; nothing: definitionNotFound
-    Q_INVOKABLE void goToDefinition(int position);
-    /// The text now (perhaps not saved)
-    const QString& currentText() const { return text; }
+    void goToDefinition(int position) override;
     /// The files of its folder the last compilation read (absolute)
     const std::vector<QString>& readFiles() const { return lastFiles; }
     /// Make the pages again after the usual pause (another file of it changed)
@@ -161,18 +149,9 @@ public:
     /// Where a package of `otherPackages` came from before ("": nowhere known)
     Q_INVOKABLE QString rememberedRepository(const QString& spec) const;
 
-    /// The editor's document from now on: it gets the text, its colours and marks. nullptr: none.
-    Q_INVOKABLE void attach(QQuickTextDocument* editor);
-    bool canUndo() const { return editor && editable() && editor->isUndoAvailable(); }
-    bool canRedo() const { return editor && editable() && editor->isRedoAvailable(); }
-    /// A step of the text; the cursor goes there.
-    void undo();
-    void redo();
-    /// The lines (from 0) with an error (2) or a warning (1), for the line numbers. (`resultChanged`, or an edit)
-    QHash<int, int> markedLines() const;
     /// The cursor is here in the text. `follow`: the pages scroll to it if they do not show it (the cursor was put
     /// there; while typing they only do if they showed the place before).
-    Q_INVOKABLE void setCursor(int position, bool follow);
+    void setCursor(int position, bool follow) override;
     /// Scroll the pages to the cursor's place. False: it is nowhere on them.
     Q_INVOKABLE bool showInPages();
     /// The cursor goes to what stands at a point of a page (cursorRequested), or the window is told that it comes from
@@ -181,15 +160,13 @@ public:
     /// The cursor goes to error or warning `index` (one in another file: that file is opened there).
     Q_INVOKABLE bool goToDiagnostic(int index);
     /// The cursor goes to the start of a line (from 1).
-    void goToLine(int line);
+    void goToLine(int line) override;
     /// End the work that runs.
     Q_INVOKABLE void stop();
     /// Make the pages now, whether the text changed or not.
     Q_INVOKABLE void refresh();
     /// The first time it is shown: the pages are made.
     void begin();
-    /// The window's read-only switch changed.
-    void setLocked(bool on);
 
     /// Review (qt/docs/features/typst.md, "Review"): the window shows a review copy of the document, frozen pages,
     /// in place of the pages now. The cursor's place, a tap on a page and the scrolling to the cursor go to them: made
@@ -229,12 +206,10 @@ public:
     static void setPause(int ms);
 
 Q_SIGNALS:
-    void editableChanged();
     void resultChanged();
     void slowChanged();
     void workingChanged();
     void spotChanged();
-    void undoRedoChanged();
     void packagesChanged();
     void mainChanged();
     /// The text was changed (the others of the same document make their pages again)
@@ -245,23 +220,15 @@ Q_SIGNALS:
     void firstPages();
     /// New pages were shown
     void pagesUpdated();
-    /// The editor's cursor is to go there (the position in the text)
-    void cursorRequested(int position);
-    /// Suggestions for `position` (suggest): they replace the text from `from` to it. Each item: label, apply (`${name}`
-    /// marks places to fill in), detail, kind ("function", "label", ...).
-    void suggested(int position, int from, const QVariantList& items);
-    /// What the thing at `position` is (describe); text "": nothing to say
-    void described(int position, const QString& text, bool code);
-    /// The selection `start` to `end` in this file (goToDefinition)
-    void selectionRequested(int start, int end);
-    void definitionNotFound();
     /// It is in a file that this one includes (from its folder; the line from 1, 0: unknown). `open`: go there.
     void placeInOtherFile(const QString& file, int line, bool open);
     /// The newest text has its answer
     void settled();
 
 private:
-    void textChanged();
+    void textChanged(const Difference& change) override;
+    void attached() override;
+    void stepped() override;
     void ask();
     void show(const typst::TypesetQueue::Done& done);
     void setResult(const QString& state, const QString& message, std::vector<typst::Diagnostic> diagnostics);
@@ -283,7 +250,6 @@ private:
     qsizetype toNow(qsizetype position) const;
     qsizetype toShown(qsizetype position) const;
 
-    QPointer<DocumentSession> shown;
     QPointer<typst::TypesetQueue> queue;
     std::shared_ptr<Frozen> frozenPages;
     /// Of the frozen pages: those of file `name` (its text then: `old`), or nullptr
@@ -296,13 +262,7 @@ private:
     std::optional<typst::PagePlace> frozenSpot() const;
     bool frozenSource(int page, const QPointF& at);
     const quint64 number;
-    QPointer<QTextDocument> editor;
-    QPointer<typst::TypstHighlighter> highlighter;
-    bool following = false;  ///< (the editor takes the session's text, or gives it)
     bool begun = false;
-    bool locked = false;
-    bool kept = true;  ///< the editor has the text as it is
-    QString text;      ///< the text now
 
     QTimer pause;
     quint64 asked = 0;            ///< the number of the text asked for last
@@ -320,7 +280,6 @@ private:
     std::vector<typst::Diagnostic> found;
     int errors = 0;
 
-    int cursor = 0;
     std::optional<typst::PagePlace> spot;
     QTimer spotTimer;
     QTimer typed;  ///< runs until the event that changed the text is over: the cursor moved with it

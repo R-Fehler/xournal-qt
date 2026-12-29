@@ -1,5 +1,5 @@
 # Typst files (qt/docs/features/typst.md): the interface to what makes their pages, the adapter to the Rust library
-# (qt/rust, opened at run time: only its C header is used here), the worker, and the editor's colours and keys. The
+# (qt/rust, opened at run time: only its C header is used here), the worker, and Typst as a language of the source editor. The
 # library is built apart (qt/scripts/rust-build.sh, or the target xqt-rust below); without it everything builds and
 # runs, and the app says that Typst is not available.
 
@@ -18,14 +18,14 @@ add_library(xqt-typst STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstTokens.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstHighlighter.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstHighlighter.cpp
-    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/SourceEdit.h
-    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/SourceEdit.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstLanguage.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstLanguage.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstFigures.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TypstFigures.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TextMap.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/typst/TextMap.cpp)
 target_include_directories(xqt-typst PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src" "${CMAKE_CURRENT_LIST_DIR}/../rust/include")
-target_link_libraries(xqt-typst PUBLIC xoj-util Qt6::Core Qt6::Gui)
+target_link_libraries(xqt-typst PUBLIC xqt-editor xoj-util Qt6::Core Qt6::Gui)
 set_target_properties(xqt-typst PROPERTIES AUTOMOC ON)
 
 # "cmake --build <dir> --target xqt-rust": the Rust library, next to the app of this build, which finds

@@ -10,6 +10,7 @@
 #include <QVariantMap>
 
 #include "AppController.h"
+#include "SourceControl.h"
 #include "MarkdownBookmarks.h"
 #include "model/Document.h"
 #include "model/DocumentOutline.h"
@@ -40,7 +41,7 @@ QObject* AppController::libraryBookmarksModel() const { return libraryBookmarks;
 bool AppController::canBookmark() const {
     DocumentSession* s = session();
     // (a .md: its bookmarks are comments in its text; a plain text file has none)
-    return s && !s->isReadOnly() && (!s->textFile() || s->textFile()->kind() == TextFile::Kind::Markdown);
+    return s && (!s->isReadOnly() || (s->keepsSource() && !s->isReplaying())) && (!s->textFile() || s->textFile()->kind() == TextFile::Kind::Markdown);
 }
 
 QVariantList AppController::bookmarks() const {
@@ -126,10 +127,12 @@ bool AppController::editTextBookmark(int page, int change, const QString& label,
         return false;  // (a page of its own: its bookmark is the page's, PageBookmarks.h)
     }
     endMarkdown(true);  // (the source beside the page ends, kept: the text is changed on the pages)
+    sourceControl->layPages();  // (a .md written as its source: the bookmark is a change of that)
     using MarkdownBookmarks::Change;
     const auto r = MarkdownBookmarks::edit(*s, canvas(), static_cast<size_t>(page),
                                            change > 0 ? Change::Add : change < 0 ? Change::Remove : Change::Rename,
                                            label.simplified().toStdString());
+    sourceControl->layPages();
     if (change > 0 && r.changed) {
         Q_EMIT pageActionDone(r.earlier ? tr("Bookmark added on page %1, where the text of this page begins")
                                                   .arg(static_cast<int>(r.page) + 1)

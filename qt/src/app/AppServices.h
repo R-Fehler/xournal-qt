@@ -30,6 +30,7 @@ class PluginHost;
 namespace xqt {
 
 class AppContext;
+class EditorSettings;
 class HandwritingSettings;
 class LibraryBookmarksModel;
 class LibraryInkJob;
@@ -56,6 +57,8 @@ public:
     SettingsModel& settingsView() const { return *settings; }
     ToolboxModel& toolbox() const { return *tools; }
     ShortcutsModel& shortcuts() const { return *keys; }
+    /// The source editor's look, behaviour and keys
+    EditorSettings& editor() const { return *editorSettings; }
     LibraryModel& library() const { return *lib; }
     LibraryBookmarksModel& libraryBookmarks() const { return *bookmarks; }
     LibraryTagsModel& libraryTags() const { return *tags; }
@@ -88,6 +91,7 @@ private:
     std::unique_ptr<SettingsModel> settings;
     std::unique_ptr<ToolboxModel> tools;
     std::unique_ptr<ShortcutsModel> keys;
+    std::unique_ptr<EditorSettings> editorSettings;
     std::unique_ptr<hwr::HandwritingSearch> ink;
     std::unique_ptr<LibraryModel> lib;
     std::unique_ptr<LibraryBookmarksModel> bookmarks;

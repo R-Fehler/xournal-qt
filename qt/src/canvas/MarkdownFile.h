@@ -12,6 +12,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <cstddef>
 #include <memory>
 #include <string>
@@ -90,5 +91,9 @@ std::unique_ptr<Document> notesDocument(const std::string& source);
 std::vector<size_t> pageStarts(Document& doc);
 /// The page of a document made by document() that shows byte `offset` of its text (0 if it shows none).
 size_t pageOf(Document& doc, size_t offset);
+
+/// Where byte `inBox` of the page's text box is in the text of the file this session edits; nothing while the pages do
+/// not show its text as it is now (it is written beside them, and they follow a moment later).
+std::optional<size_t> offsetOf(DocumentSession& session, size_t page, size_t inBox);
 
 }  // namespace xqt::MarkdownFile
