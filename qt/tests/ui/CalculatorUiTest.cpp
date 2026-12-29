@@ -361,10 +361,36 @@ TEST_F(CalculatorUiTest, proIsALineOfTextWithItsResultsAndAllFunctions) {
     EXPECT_EQ(field->property("text"), "integrate(x^2)");
     QTest::keyClick(window, Qt::Key_Escape);
     EXPECT_EQ(field->property("text"), "");
+    // What was being typed comes back
+    typed("12");
+    QTest::keyClick(window, Qt::Key_Up);
+    QTest::keyClick(window, Qt::Key_Down);
+    EXPECT_EQ(field->property("text"), "12");
+    // Long: it wraps, and the line grows; the letters are not larger in a wider panel
+    const qreal one = field->property("contentHeight").toReal();
+    QMetaObject::invokeMethod(field, "insert", Q_ARG(int, 2), Q_ARG(QString, QString(" + 1234567890").repeated(14)));
+    ASSERT_TRUE(until([&] { return field->property("contentHeight").toReal() > 1.9 * one; }))
+            << one << " " << field->property("contentHeight").toReal() << " " << field->width() << " " << field->property("text").toString().toStdString();
+    EXPECT_LE(field->property("contentWidth").toReal(), field->width());
+    QTest::keyClick(window, Qt::Key_Up);
+    EXPECT_TRUE(field->property("text").toString().startsWith("12 + ")) << "Up inside a text of several lines moves in it";
+    if (qEnvironmentVariableIsSet("XQT_CALC_PRO_LONG_SHOT")) {
+        wait(300);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PRO_LONG_SHOT"));
+    }
+    EXPECT_GT(panel->property("width").toReal(), 1.25 * panel->property("height").toReal());
+    field->setProperty("text", "");
+    // Two lines: one after the other
+    typed("k:=3");
+    QTest::keyClick(window, Qt::Key_Return, Qt::ShiftModifier);
+    typed("2k+1");
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return pro->property("entries").toList().size() == 3; }));
+    EXPECT_EQ(pro->property("entries").toList()[2].toMap()["result"], "= 7");
     for (const char* e: {"[1 2; 3 4]^-1", "x^2 - 5x + 6 = 0", "foo(3)+)", "F := 12 kN", "F/(20 mm^2) to MPa"}) {
         QMetaObject::invokeMethod(pro, "enter", Q_ARG(QString, e));
     }
-    ASSERT_TRUE(until([&] { return pro->property("entries").toList().size() == 6; }));
+    ASSERT_TRUE(until([&] { return pro->property("entries").toList().size() == 8; }));
     if (qEnvironmentVariableIsSet("XQT_CALC_PRO_SHOT")) {
         wait(400);
         window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PRO_SHOT"));

@@ -17,12 +17,15 @@ Item {
     property bool listed: false
     /// Which of the lines typed before is shown (Up, Down); -1: the one being typed
     property int again: -1
+    /// …and what was being typed
+    property string draft: ""
     /// Escape, with nothing left to close
     signal closeAsked()
     function takeFocus() { field.forceActiveFocus() }
     function enter() {
         if (field.text.trim() === "") return
-        pro.enter(field.text)
+        // (each line by itself, one after the other: they can use the letters of those before)
+        field.text.split("\n").forEach(one => pro.enter(one))
         field.text = ""
         again = -1
     }
@@ -41,9 +44,10 @@ Item {
     }
     function before(step) {
         const n = pro.entries.length
-        if (n === 0) return
+        if (n === 0 || (again < 0 && step > 0)) return
+        if (again < 0) draft = field.text
         again = again < 0 ? (step < 0 ? n - 1 : -1) : again + step >= n ? -1 : Math.max(0, again + step)
-        field.text = again < 0 ? "" : pro.entries[again].input
+        field.text = again < 0 ? draft : pro.entries[again].input
         field.cursorPosition = field.text.length
     }
 
@@ -70,6 +74,8 @@ Item {
                 textFormat: Text.PlainText
                 text: qsTr("Type an expression and press Enter. For example:") + "\n\n"
                       + "diff(x^3 + 2x)\nintegrate(x^2; 0; 1)\nx^2 - 5x + 6 = 0\n[[1; 2]; [3; 4]] * [5; 6]\nF := 12 kN\nF / (20 mm^2) to MPa\n255 to hex\n\n"
+                      + qsTr("This is the language of Qalculate, which calculates here: its functions are behind the magnifier.") + "\n"
+                      + qsTr("Shift+Enter starts another line, calculated after the one before.") + "\n"
                       + qsTr("Angles are in radians: write sin(30 deg) for degrees.")
             }
             ListView {
@@ -253,31 +259,55 @@ Item {
                 tip: line.listed ? qsTr("Back to the results") : qsTr("All functions")
                 onClicked: { line.listed = !line.listed; line.listed ? search.forceActiveFocus() : field.forceActiveFocus() }
             }
-            TextField {
-                id: field
-                objectName: "calculatorProField"
+            // Wraps and grows with what is typed, up to six lines
+            Rectangle {
                 Layout.fillWidth: true
-                font.family: "monospace"
-                font.pixelSize: Math.round(15 * line.grown)
-                placeholderText: qsTr("Expression")
-                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-                selectByMouse: true
-                onAccepted: line.enter()
-                Keys.onPressed: function(event) {
-                    if (event.key === Qt.Key_Tab && words.count > 0) {
-                        line.take(words.model[0].insert)
-                    } else if (event.key === Qt.Key_Up) {
-                        line.before(-1)
-                    } else if (event.key === Qt.Key_Down) {
-                        line.before(1)
-                    } else if (event.key === Qt.Key_Escape) {
-                        if (line.listed) line.listed = false
-                        else if (field.text !== "") field.text = ""
-                        else line.closeAsked()
-                    } else {
-                        return
+                implicitHeight: Math.max(44, Math.min(field.implicitHeight, 6 * lineHeight.height + 16) + 4)
+                radius: 8
+                color: "#ffffff"
+                border.width: field.activeFocus ? 2 : 1
+                border.color: field.activeFocus ? "#1a73e8" : "#b9c0c7"
+                FontMetrics { id: lineHeight; font: field.font }
+                Flickable {
+                    id: typing
+                    anchors { fill: parent; margins: 2 }
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    TextArea.flickable: TextArea {
+                        id: field
+                        objectName: "calculatorProField"
+                        wrapMode: TextEdit.Wrap
+                        textFormat: TextEdit.PlainText
+                        font.family: "monospace"
+                        font.pixelSize: Math.round(12 * line.grown)
+                        topPadding: Math.max(8, (40 - lineHeight.height) / 2); bottomPadding: topPadding
+                        leftPadding: 10; rightPadding: 10
+                        background: null
+                        inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                        selectByMouse: true
+                        // (changed: a new line, no longer the one of before)
+                        onTextChanged: if (line.again >= 0 && (!line.pro.entries[line.again] || text !== line.pro.entries[line.again].input)) line.again = -1
+                        Label { x: field.leftPadding; y: field.topPadding; visible: field.text === "" && field.preeditText === ""; text: qsTr("Expression"); font: field.font; color: "#8a9099" }
+                        Keys.onPressed: function(event) {
+                            if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !(event.modifiers & Qt.ShiftModifier)) {
+                                line.enter()
+                            } else if (event.key === Qt.Key_Tab) {
+                                if (words.count > 0) line.take(words.model[0].insert)
+                            } else if (event.key === Qt.Key_Up && field.cursorRectangle.y < field.topPadding + 2) {
+                                line.before(-1)
+                            } else if (event.key === Qt.Key_Down && field.cursorRectangle.y + field.cursorRectangle.height > field.topPadding + field.contentHeight - 2) {
+                                line.before(1)
+                            } else if (event.key === Qt.Key_Escape) {
+                                if (line.listed) line.listed = false
+                                else if (field.text !== "") field.text = ""
+                                else line.closeAsked()
+                            } else {
+                                return
+                            }
+                            event.accepted = true
+                        }
                     }
-                    event.accepted = true
                 }
             }
             Button {

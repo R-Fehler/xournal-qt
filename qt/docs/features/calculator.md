@@ -100,11 +100,13 @@ The letters' values, the last 100 calculations (as many of Pro) and the angle's 
 
 The button `< >` at the top changes the keys for a line in **libqalculate's own language**, with its results above it: derivatives,
 antiderivatives, equations with several unknowns, matrices, statistics, some 400 functions. It is one more stage of the panel, with a size of
-its own.
+its own. The header says "with Qalculate"; that opens Qalculate's manual in the browser.
 
 - **While typing** the words it may become are above the line (Tab takes the first), and inside a function's brackets the values it
   takes. The magnifier lists all functions, searched by name, title and category.
-- **Up and Down** bring back the lines before; a tap on a result does it too. Held or right-clicked, it is copied as LaTeX, Typst or text.
+- A long expression **wraps** and the field grows with it, up to six lines. **Shift+Enter** starts another line; each is calculated by itself, in
+  their order. The panel is wider than the keys, and sized wider it has room for more, not larger letters.
+- **Up and Down** (at the first and last line) bring back the lines before; a tap on a result does it too. Held or right-clicked, it is copied as LaTeX, Typst or text.
 - Above each result is **how the line was understood**, as a formula. That matters: `ab` may be a unit.
 - **Always in radians**: `sin(30 deg)` for degrees. (The limit of sin(x)/x would be π/180 otherwise.)
 - `F := 12 kN` keeps a value; the letters are the calculator's (a letter with a value comes before a unit of its name). `ans` is

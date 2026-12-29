@@ -22,6 +22,18 @@ protected:
         c.act("reset");
         p = qobject_cast<ProLine*>(c.proLine());
     }
+    /// XQT_CALC_TYPST=file: every formula as Typst, to be compiled
+    void TearDown() override {
+        QFile out(qEnvironmentVariable("XQT_CALC_TYPST"));
+        if (out.fileName().isEmpty() || !out.open(QIODevice::Append)) {
+            return;
+        }
+        for (int i = 0; i < p->entries().size(); ++i) {
+            if (p->entries()[i].toMap()["problem"].toString().isEmpty()) {
+                out.write((p->written(i, "typst") + "\n\n").toUtf8());
+            }
+        }
+    }
     QVariantMap enter(const QString& text) {
         p->enter(text);
         EXPECT_TRUE(QTest::qWaitFor([&] { return !p->busy(); }, 15000)) << text.toStdString();
@@ -72,6 +84,21 @@ TEST_F(CalcProTest, algebraAndCalculus) {
     EXPECT_TRUE(of("integrate(e^x;0;infinity)").starts_with("! No result found for the integral"));
     EXPECT_TRUE(of("integrate(e^(-x^4);0;infinity)").starts_with("≈ 0.90640247")) << of("integrate(e^(-x^4);0;infinity)");
     EXPECT_EQ(of("integrate(x^2;0;1)"), "= 1/3 ≈ 0.3333333333");
+}
+
+TEST_F(CalcProTest, howItWasUnderstood) {
+    const auto as = [&](const QString& text) { return enter(text)["understood"].toString().toStdString(); };
+    EXPECT_EQ(as("integrate(x^2)"), "\\int {x}^{2}\\,dx");
+    EXPECT_EQ(as("integrate(x+1; 0; 2)"), "\\int_{0}^{2} \\left(x+1\\right)\\,dx");
+    EXPECT_EQ(p->written(static_cast<int>(p->entries().size()) - 1, "typst").toStdString(), "$integral_(0)^(2) (x+1) thin dif x = 4$");
+    EXPECT_EQ(as("integrate(y^2; 0; 1; y)"), "\\int_{0}^{1} {y}^{2}\\,dy");
+    EXPECT_EQ(as("5+/-0.2"), "5\\pm 0.2");
+    EXPECT_EQ(as("(5+/-0.2) * 3"), "3\\left(5\\pm 0.2\\right)");
+    EXPECT_EQ(as("diff(x^3)"), "\\frac{d}{dx}\\left({x}^{3}\\right)");
+    EXPECT_EQ(as("limit(sin(x)/x; 0)"), "\\lim_{x\\to 0} \\frac{\\sin\\left(x\\right)}{x}");
+    EXPECT_EQ(as("normdist(1)"), "\\mathrm{normdist}\\left(1;\\,0;\\,1;\\,0\\right)") << "with what it takes when nothing is given";
+    EXPECT_EQ(as("sin(30 deg)"), "\\sin\\left(30\\,{}^{\\circ}\\right)");
+    EXPECT_EQ(as("mean(1; 2)"), "\\mathrm{mean}\\left(\\begin{pmatrix}1&2\\end{pmatrix}\\right)");
 }
 
 TEST_F(CalcProTest, matrices) {

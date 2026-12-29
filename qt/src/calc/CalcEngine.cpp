@@ -217,6 +217,9 @@ std::string texOf(const MathStructure& m, const Style& style) {
         case STRUCT_POWER:
             return isHalf(m[1]) ? style.root(texOf(m[0], style)) : style.power(inBrackets(m[0], style), texOf(m[1], style));
         case STRUCT_UNIT:
+            if (!m.prefix() && m.unit() == CALCULATOR->getDegUnit()) {
+                return style.typst ? "degree" : "{}^{\\circ}";
+            }
             return style.name((m.prefix() ? m.prefix()->preferredDisplayName(true, true).name : "") +
                               m.unit()->preferredDisplayName(true, true, m.isPlural()).name);
         case STRUCT_VARIABLE:
@@ -298,8 +301,40 @@ std::string texOf(const MathStructure& m, const Style& style) {
 std::string functionTex(const MathStructure& m, const Style& style) {
     static const std::set<std::string> KNOWN{"sin", "cos", "tan", "sinh", "cosh", "tanh", "ln", "exp"};
     const std::string called = m.function()->preferredDisplayName(true, false).name;
+    // What was not given is no part of it
+    size_t given = m.size();
+    while (given > 1 && (m[given - 1].isUndefined() || (m.function()->id() == FUNCTION_ID_INTEGRATE && given > 4))) {
+        --given;
+    }
+    const auto variableOf = [&](size_t at) {
+        if (at < given && !m[at].isUndefined()) {
+            return texOf(m[at], style);
+        }
+        const MathStructure x(CALCULATOR->getVariableById(VARIABLE_ID_X));
+        return m[0].contains(x, true) > 0 ? std::string("x") : std::string();
+    };
+    if (m.function()->id() == FUNCTION_ID_INTEGRATE && !variableOf(3).empty()) {
+        const bool limits = given > 2 && !m[1].isUndefined() && !m[2].isUndefined();
+        const std::string from = limits ? texOf(m[1], style) : "";
+        const std::string to = limits ? texOf(m[2], style) : "";
+        const std::string of = m[0].isAddition() ? style.brackets(texOf(m[0], style)) : texOf(m[0], style);
+        return style.typst ? "integral" + (limits ? "_(" + from + ")^(" + to + ")" : "") + " " + of + " thin dif " + variableOf(3) :
+                             "\\int" + (limits ? "_{" + from + "}^{" + to + "}" : "") + " " + of + "\\,d" + variableOf(3);
+    }
+    if (m.function()->id() == FUNCTION_ID_DIFFERENTIATE && !variableOf(1).empty() && (given < 3 || m[2].isOne()) && (given < 4 || m[3].isUndefined())) {
+        const std::string x = variableOf(1);
+        return (style.typst ? "(dif)/(dif " + x + ") " : "\\frac{d}{d" + x + "}") + style.brackets(texOf(m[0], style));
+    }
+    if (m.function()->id() == FUNCTION_ID_UNCERTAINTY && m.size() == 3 && m[2].isZero()) {
+        return texOf(m[0], style) + (style.typst ? " plus.minus " : "\\pm ") + texOf(m[1], style);
+    }
+    if (m.function()->id() == FUNCTION_ID_LIMIT && given > 1 && !variableOf(2).empty() && (given < 4 || m[3].isZero())) {
+        const std::string to = texOf(m[1], style);
+        const std::string of = m[0].isAddition() ? style.brackets(texOf(m[0], style)) : texOf(m[0], style);
+        return style.typst ? "lim_(" + variableOf(2) + " -> " + to + ") " + of : "\\lim_{" + variableOf(2) + "\\to " + to + "} " + of;
+    }
     std::string in;
-    for (size_t i = 0; i < m.size(); ++i) {
+    for (size_t i = 0; i < given; ++i) {
         MathStructure a(m[i]);
         if (a.isMultiplication()) {
             for (size_t j = a.size(); j-- > 0;) {

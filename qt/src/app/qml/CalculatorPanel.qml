@@ -44,7 +44,7 @@ Popup {
     function firstSize(stage) {
         const mm = Math.max(1, Screen.pixelDensity)
         const w = Math.min(Math.max(372, 78 * mm), win.width * 0.45)
-        return stage === "pro" ? Qt.size(Math.max(360, w), Math.max(420, 80 * mm))
+        return stage === "pro" ? Qt.size(Math.min(Math.max(560, 110 * mm), win.width * 0.55), Math.max(420, 72 * mm))  // (wide: a line of text)
              : stage === "mini" ? Qt.size(Math.max(300, w * 0.85), 190)
              : stage === "simple" ? Qt.size(Math.max(280, w * 0.75), Math.max(400, 78 * mm)) : Qt.size(Math.max(330, w), Math.max(680, 132 * mm))
     }
@@ -77,6 +77,8 @@ Popup {
     }
     /// Its letters and formulas grow with it
     readonly property real grown: Math.max(0.9, Math.min(1.6, width / 372, stage === "full" ? height / 640 : 1.6))
+    /// Pro's letters have the size of the keys' at their first size: a wider line has room for more, not larger letters
+    readonly property real proGrown: Math.max(0.9, Math.min(1.45, firstSize("full").width / 372))
     readonly property real most: Math.max(150, roomBottom - roomTop - 24)
     width: sheet ? win.width : Math.round(Math.min(chosenSize.width, win.width - 24))
     height: Math.round(sheet ? Math.min(pro ? win.insets.sheetBottom - 60 : win.height, win.height * (stage === "simple" && !pastShown ? 0.52 : 0.72), 640 * Math.max(1, win.width / 480))
@@ -154,6 +156,20 @@ Popup {
                     font.pixelSize: 15; font.weight: Font.DemiBold
                     elide: Text.ElideRight
                     Layout.fillWidth: true; Layout.maximumWidth: implicitWidth
+                }
+                // Whose language it is, and where that is explained
+                AbstractButton {
+                    id: engineName
+                    objectName: "calculatorEngine"
+                    visible: panel.pro
+                    leftPadding: 8; rightPadding: 8
+                    implicitHeight: 40
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: ToolTip.text
+                    ToolTip.text: qsTr("Calculated by Qalculate (libqalculate). Opens its manual in the browser")
+                    ToolTip.visible: hovered; ToolTip.delay: 500
+                    onClicked: Qt.openUrlExternally("https://qalculate.github.io/manual/index.html")
+                    contentItem: Label { text: qsTr("with Qalculate"); font.pixelSize: 12; font.underline: engineName.hovered; color: "#5f6368"; verticalAlignment: Text.AlignVCenter }
                 }
                 Label {
                     objectName: "calculatorModifier"
@@ -369,7 +385,7 @@ Popup {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 pro: panel.calc.pro
-                grown: panel.grown
+                grown: panel.proGrown
                 onCloseAsked: panel.close()
             }
 
