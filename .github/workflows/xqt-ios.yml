@@ -59,7 +59,8 @@ jobs:
           mkdir -p "$VCPKG_ARCHIVES"
           # (--keep-going: one run shows every library that does not build)
           "$VCPKG_ROOT/vcpkg" install --x-manifest-root=qt --x-install-root="$PWD/.ci/installed" \
-            --overlay-triplets=qt/vcpkg/triplets --triplet=${{ matrix.triplet }} --host-triplet=arm64-osx-release \
+            --overlay-triplets=qt/vcpkg/triplets --overlay-ports=qt/vcpkg/ports \
+            --triplet=${{ matrix.triplet }} --host-triplet=arm64-osx-release \
             --binarysource="clear;files,$VCPKG_ARCHIVES,readwrite" --clean-packages-after-build --keep-going
 
       - uses: actions/cache/save@v4
