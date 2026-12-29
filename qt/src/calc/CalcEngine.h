@@ -11,6 +11,7 @@
 #pragma once
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -24,19 +25,40 @@ struct Request {
     bool engineering = false;    ///< decimals with exponents in steps of three
     std::string decimal = ".";   ///< the decimal sign of the result
     std::string store;           ///< also keep the result in this variable ("A"…"F", "X", "Y", "M")
+    bool onlyStore = false;      ///< …and not as Ans (a value asked for by CALC)
     int addToMemory = 0;         ///< 1: M+, -1: M−
     bool keep = true;            ///< it becomes Ans (false: a look at the result while typing)
     bool solve = false;          ///< the values of x for which the equation (or the expression = 0) holds
 };
 
+/// A result written one way: as TeX, for Typst's math and as plain text.
+struct Form {
+    std::string tex;
+    std::string typst;
+    std::string text;
+    bool rounded = false;  ///< not the exact value
+    [[nodiscard]] bool empty() const { return tex.empty(); }
+};
+
+/// What a memory holds, as an expression (to keep it over a restart) and to be shown.
+struct Memory {
+    std::string expression;
+    std::string tex;
+    std::string typst;
+};
+
 struct Result {
+    enum class Problem { None, NoResult, Complex, Timeout };
     bool ok = false;
-    std::string error;        ///< why not (for a developer: the panel says it in its own words)
-    bool timeout = false;
-    std::string exactTex;     ///< a fraction, roots, multiples of π; empty when there is none worth showing
-    std::string decimalTex;
-    std::string exactText;    ///< as plain text (to be copied)
-    std::string decimalText;
+    Problem problem = Problem::None;
+    std::string error;  ///< the engine's words (for a developer: the panel says it in its own)
+    Form exact;         ///< a fraction, roots, multiples of π; empty when there is none worth showing
+    Form decimal;
+    Form mixed;    ///< 1 3/4 (a fraction beyond 1)
+    Form degrees;  ///< 2° 30′ 15″ (a real number)
+    Form factors;  ///< 2² × 3 (a whole number from 2)
+    /// Every memory after this calculation (Ans, PreAns, A…; not filled for a look)
+    std::map<std::string, Memory> memories;
 };
 
 class Engine {
@@ -54,6 +76,8 @@ public:
     Result calculateNow(const Request& request);
     /// Ans, PreAns and the variables back to 0.
     void reset();
+    /// Sets them from the expressions a Result had (after a restart).
+    void restore(std::map<std::string, std::string> memories);
 
     static constexpr int LIMIT_MS = 4000;
     static constexpr int LOOK_LIMIT_MS = 400;

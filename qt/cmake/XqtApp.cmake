@@ -435,6 +435,7 @@ set(XQT_QML_FILES
     src/app/qml/HeadingsBox.qml
     # (the calculator, qt/docs/features/calculator.md)
     src/app/qml/CalculatorPanel.qml
+    src/app/qml/CalculatorCopyMenu.qml
     src/app/qml/CalculatorKey.qml
     src/app/qml/OutlineList.qml
     src/app/qml/AnnotationList.qml

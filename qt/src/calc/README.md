@@ -4,9 +4,9 @@ Target `xqt-calc` (`qt/cmake/XqtCalc.cmake`; not there without GMP, MPFR and lib
 
 | Class | Job |
 | --- | --- |
-| `Formula` | the formula being entered: rows, parts with boxes, the cursor; as TeX (with a mark at each place of the cursor) and as an expression |
+| `Formula` | the formula being entered: rows, parts with boxes, the cursor; as TeX (with a mark at each place of the cursor), as an expression, and as LaTeX, Typst or for Qalculate to paste elsewhere |
 | `Engine` | libqalculate behind a plain interface: one thread, a time limit, exact and decimal results as TeX and text |
-| `Calculator` | the keys, SHIFT / ALPHA / STO / RCL, the units and constants, the history: `app.calculator` |
+| `Calculator` | the keys, SHIFT / ALPHA / STO / RCL, the units and constants, CALC, the history and what is copied of it, the file it is kept in: `app.calculator` |
 
 **May depend on**: Qt Gui (the clipboard) and libqalculate (`Engine` only). Not on the session, the canvas or the app.
 

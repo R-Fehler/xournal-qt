@@ -6,6 +6,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import XournalQt.Canvas 1.0
+import "Popups.js" as Popups
 
 Popup {
     id: panel
@@ -14,6 +15,10 @@ Popup {
     readonly property bool sheet: win.layout.phoneLayout
     /// The list shown over the keys: "", "units", "constants"
     property string list: ""
+    /// The history over the whole panel, to look at and to choose from
+    property bool pastShown: false
+    /// The calculations chosen there (their places in the history)
+    property var chosen: []
     /// Where it was moved to (from its place at the right)
     property point moved: Qt.point(0, 0)
 
@@ -28,9 +33,17 @@ Popup {
     height: sheet ? Math.min(win.height * 0.72, 640) : Math.max(420, Math.min(680, roomBottom - roomTop - 24))
     x: sheet ? 0 : Math.max(0, Math.min(win.width - width, win.layout.canvasControlsRight - width - 12 + moved.x))
     y: sheet ? win.height - height - win.insets.bottom : Math.max(0, Math.min(win.height - 48, roomTop + 12 + moved.y))
-    onOpened: { list = ""; keysHere.forceActiveFocus() }
+    onOpened: { list = ""; pastShown = false; keysHere.forceActiveFocus() }
 
     function toggle() { visible ? close() : open() }
+    function showPast(at) {
+        chosen = at === undefined ? [] : [at]
+        list = ""
+        pastShown = true
+        allPast.positionViewAtEnd()
+        if (at !== undefined) allPast.positionViewAtIndex(at, ListView.Contain)
+    }
+    function choose(at) { chosen = chosen.indexOf(at) >= 0 ? chosen.filter(i => i !== at) : chosen.concat([at]) }
 
     background: Rectangle {
         color: "#f6f7f9"
@@ -44,6 +57,7 @@ Popup {
         function onListAsked(list) { panel.list = panel.list === list ? "" : list }
         function onCopied() { copiedNote.restart() }
         function onChanged() { blink.shown = true; blink.restart() }
+        function onHistoryChanged() { panel.chosen = [] }
     }
 
     contentItem: Item {
@@ -54,9 +68,12 @@ Popup {
         Keys.onShortcutOverride: function(event) { event.accepted = event.key === Qt.Key_Escape || panel.calc.takes(event.key, event.text, event.modifiers) }
         Keys.onPressed: function(event) {
             if (event.key === Qt.Key_Escape) {
-                if (panel.list !== "") panel.list = ""
+                if (panel.pastShown) panel.pastShown = false
+                else if (panel.list !== "") panel.list = ""
                 else panel.close()
                 event.accepted = true
+            } else if (panel.pastShown) {
+                event.accepted = panel.calc.takes(event.key, event.text, event.modifiers)  // (the formula is not seen)
             } else {
                 event.accepted = panel.calc.type(event.key, event.text, event.modifiers)
             }
@@ -79,22 +96,51 @@ Popup {
             RowLayout {
                 Layout.fillWidth: true
                 spacing: 8
-                Label { text: qsTr("Calculator"); font.pixelSize: 15; font.weight: Font.DemiBold }
+                Label {
+                    objectName: "calculatorTitle"
+                    text: !panel.pastShown ? qsTr("Calculator") : panel.chosen.length === 0 ? qsTr("History") : qsTr("%n selected", "", panel.chosen.length)
+                    font.pixelSize: 15; font.weight: Font.DemiBold
+                }
                 Label {
                     objectName: "calculatorModifier"
+                    visible: !panel.pastShown
                     text: ({ shift: "SHIFT", alpha: "ALPHA", hyp: "HYP", sto: "STO", rcl: "RCL" })[panel.calc.modifier] || ""
                     color: panel.calc.modifier === "shift" ? "#a35f00" : "#6a4fb3"
                     font.pixelSize: 12; font.bold: true
                 }
-                Label { visible: panel.calc.engineering; text: "ENG"; font.pixelSize: 12; color: "#5f6368" }
+                Label { visible: panel.calc.engineering && !panel.pastShown; text: "ENG"; font.pixelSize: 12; color: "#5f6368" }
                 Item { Layout.fillWidth: true }
+                Label { visible: panel.pastShown && copiedNote.running; text: qsTr("Copied"); font.pixelSize: 13; color: "#3c4742" }
                 IconButton {
+                    objectName: "calculatorForget"
+                    visible: panel.pastShown
+                    implicitWidth: 40; implicitHeight: 40
+                    enabled: panel.chosen.length > 0
+                    iconName: "xqt-delete"
+                    tip: qsTr("Remove from the history")
+                    onClicked: panel.calc.forget(panel.chosen)
+                }
+                IconButton {
+                    id: copyButton
                     objectName: "calculatorCopy"
                     implicitWidth: 40; implicitHeight: 40
-                    enabled: panel.calc.result !== ""
+                    enabled: panel.pastShown ? panel.chosen.length > 0 : !panel.calc.empty && panel.calc.asking === ""
                     iconName: "xqt-copy"
-                    tip: qsTr("Copy the result")
-                    onClicked: panel.calc.act("copy")
+                    tip: qsTr("Copy as…")
+                    onClicked: Popups.openAt(copyMenu)
+                    CalculatorCopyMenu {
+                        id: copyMenu
+                        calc: panel.calc
+                        entries: panel.pastShown ? panel.chosen : []
+                    }
+                }
+                IconButton {
+                    objectName: "calculatorPastButton"
+                    implicitWidth: 40; implicitHeight: 40
+                    enabled: panel.pastShown || panel.calc.history.length > 0
+                    iconName: panel.pastShown ? "xqt-calculator" : "xqt-history"
+                    tip: panel.pastShown ? qsTr("Back to the keys") : qsTr("History")
+                    onClicked: { panel.pastShown ? panel.pastShown = false : panel.showPast(); keysHere.forceActiveFocus() }
                 }
                 IconButton {
                     objectName: "calculatorClose"
@@ -112,9 +158,94 @@ Popup {
                 }
             }
 
+            // The whole history: a tap chooses a calculation
+            Rectangle {
+                visible: panel.pastShown
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                radius: 10
+                color: "#e6eeea"
+                border.width: 1
+                border.color: "#c9d4ce"
+                clip: true
+                Label { anchors.centerIn: parent; visible: allPast.count === 0; text: qsTr("No calculations yet"); color: "#5f6b65" }
+                ListView {
+                    id: allPast
+                    objectName: "calculatorAllPast"
+                    anchors.fill: parent
+                    anchors.margins: 6
+                    model: panel.calc.history
+                    spacing: 2
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    delegate: ItemDelegate {
+                        id: entry
+                        required property int index
+                        required property var modelData
+                        readonly property bool on: panel.chosen.indexOf(index) >= 0
+                        readonly property real room: width - 60
+                        objectName: "calculatorEntry" + index
+                        width: allPast.width - 8
+                        height: Math.max(48, entryFormula.height + entryResult.height + 18)
+                        topInset: 0; bottomInset: 0; padding: 0
+                        focusPolicy: Qt.NoFocus
+                        onClicked: panel.choose(index)
+                        background: Rectangle { radius: 8; color: entry.on ? "#cfe0fb" : entry.pressed ? "#d5dfda" : "transparent" }
+                        contentItem: Item {
+                            Rectangle {
+                                x: 10; anchors.verticalCenter: parent.verticalCenter
+                                width: 20; height: 20; radius: 10
+                                color: entry.on ? "#1a73e8" : "transparent"
+                                border.width: entry.on ? 0 : 1.5
+                                border.color: "#8a958f"
+                                Label { anchors.centerIn: parent; visible: entry.on; text: "✓"; color: "white"; font.pixelSize: 13; font.bold: true }
+                            }
+                            FormulaView {
+                                id: entryFormula
+                                readonly property real fits: Math.min(1, entry.room / Math.max(1, implicitWidth))
+                                x: 42; y: 6
+                                transformOrigin: Item.TopLeft; scale: fits
+                                tex: entry.modelData.formula; pixelSize: 17; color: "#202124"
+                            }
+                            FormulaView {
+                                id: entryResult
+                                readonly property real fits: Math.min(1, entry.room / Math.max(1, implicitWidth))
+                                anchors { right: parent.right; rightMargin: 12; bottom: parent.bottom; bottomMargin: 6 }
+                                transformOrigin: Item.BottomRight; scale: fits
+                                tex: entry.modelData.result; pixelSize: 17; color: "#202124"
+                            }
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                visible: panel.pastShown
+                Layout.fillWidth: true
+                Button {
+                    objectName: "calculatorChooseAll"
+                    readonly property bool all: panel.chosen.length === allPast.count
+                    flat: true
+                    focusPolicy: Qt.NoFocus
+                    enabled: allPast.count > 0
+                    text: all ? qsTr("Select none") : qsTr("Select all")
+                    onClicked: panel.chosen = all ? [] : Array.from({ length: allPast.count }, (_, i) => i)
+                }
+                Item { Layout.fillWidth: true }
+                Button {
+                    objectName: "calculatorUseAgain"
+                    flat: true
+                    focusPolicy: Qt.NoFocus
+                    enabled: panel.chosen.length === 1
+                    text: qsTr("Use again")
+                    onClicked: { const at = panel.chosen[0]; panel.pastShown = false; keysHere.forceActiveFocus(); panel.calc.recall(at) }
+                }
+            }
+
             // The display: the calculations before, the formula being entered, its result
             Rectangle {
                 id: display
+                visible: !panel.pastShown
                 objectName: "calculatorDisplay"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
@@ -132,7 +263,7 @@ Popup {
                     verticalLayoutDirection: ListView.BottomToTop
                     // (the newest is the one shown below while its result stands)
                     readonly property var all: panel.calc.history
-                    readonly property int hidden: panel.calc.place < 0 ? 1 : 0
+                    readonly property int hidden: panel.calc.current >= 0 ? 1 : 0
                     model: Math.max(0, all.length - hidden)
                     spacing: 4
                     boundsBehavior: Flickable.StopAtBounds
@@ -147,9 +278,10 @@ Popup {
                         focusPolicy: Qt.NoFocus
                         height: old.height + oldResult.height + topPadding + bottomPadding + 2
                         onClicked: panel.calc.recall(at)
+                        onPressAndHold: panel.showPast(at)
                         contentItem: Item {
                             FormulaView { id: old; tex: line.entry.formula || ""; pixelSize: 15; color: "#5f6b65" }
-                            FormulaView { id: oldResult; tex: line.entry.result ? "= " + line.entry.result : ""; pixelSize: 15; color: "#3c4742"; anchors { right: parent.right; top: old.bottom } }
+                            FormulaView { id: oldResult; tex: line.entry.result || ""; pixelSize: 15; color: "#3c4742"; anchors { right: parent.right; top: old.bottom } }
                         }
                     }
                 }
@@ -162,7 +294,7 @@ Popup {
                         id: line
                         width: parent.width
                         height: Math.min(display.height * 0.55, Math.max(34, typed.implicitHeight))
-                        contentWidth: Math.max(width, typed.implicitWidth)
+                        contentWidth: Math.max(width, typed.x + typed.implicitWidth)
                         contentHeight: Math.max(height, typed.implicitHeight)
                         clip: true
                         boundsBehavior: Flickable.StopAtBounds
@@ -179,12 +311,23 @@ Popup {
                             id: typed
                             objectName: "calculatorFormula"
                             anchors.verticalCenter: parent.verticalCenter
+                            x: askedFor.visible ? askedFor.width + 8 : 0
                             tex: panel.calc.formula
                             pixelSize: 24
                             color: "#202124"
                             place: panel.calc.place
                             cursorShown: blink.shown && keysHere.activeFocus
                             onPlaceChanged: Qt.callLater(line.follow)
+                        }
+                        // CALC: whose value is entered
+                        Label {
+                            id: askedFor
+                            objectName: "calculatorAsking"
+                            visible: panel.calc.asking !== ""
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: panel.calc.asking + " ="
+                            font.pixelSize: 20; font.weight: Font.DemiBold
+                            color: "#6a4fb3"
                         }
                         TapHandler {
                             onTapped: function(point) {
@@ -201,8 +344,9 @@ Popup {
                         Label {
                             objectName: "calculatorProblem"
                             anchors { left: parent.left; verticalCenter: parent.verticalCenter }
-                            text: copiedNote.running ? qsTr("Copied") : panel.calc.problem
-                            color: copiedNote.running ? "#3c4742" : "#b3261e"
+                            text: copiedNote.running ? qsTr("Copied") : panel.calc.problem !== "" ? panel.calc.problem
+                                  : panel.calc.asking !== "" && panel.calc.empty ? qsTr("Enter a value, or = to keep the old one") : ""
+                            color: copiedNote.running || panel.calc.problem === "" ? "#3c4742" : "#b3261e"
                             font.pixelSize: 13
                         }
                         FormulaView {
@@ -213,7 +357,7 @@ Popup {
                             transformOrigin: Item.Right
                             scale: fits
                             visible: !copiedNote.running && panel.calc.problem === ""
-                            tex: panel.calc.result !== "" ? "= " + panel.calc.result : ""
+                            tex: panel.calc.result !== "" ? panel.calc.relation + " " + panel.calc.result : ""
                             pixelSize: panel.calc.look ? 19 : 26
                             color: panel.calc.look ? "#7d8a83" : "#202124"
                         }
@@ -224,6 +368,7 @@ Popup {
             // The keys
             Item {
                 id: pad
+                visible: !panel.pastShown
                 Layout.fillWidth: true
                 Layout.preferredHeight: panel.height * (panel.sheet ? 0.62 : 0.6)
                 readonly property var rows: panel.calc.keys()

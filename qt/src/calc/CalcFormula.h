@@ -16,6 +16,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -62,11 +63,12 @@ struct Node {
     Role role = Role::Digit;
     std::string tex;   ///< how it is shown
     std::string expr;  ///< what the engine reads
+    std::string typst;  ///< for Typst's math ("": as `tex`)
     // A part: its boxes, in the order the cursor goes through them
     std::vector<Row> boxes;
 };
 
-Node symbol(Role role, std::string tex, std::string expr);
+Node symbol(Role role, std::string tex, std::string expr, std::string typst = {});
 
 class Formula {
 public:
@@ -101,7 +103,23 @@ public:
         std::string decimal = ".";  ///< how the decimal sign is shown
         bool marks = false;         ///< with a mark at each place of the cursor
     };
+    /// What Ans and the memories stand for in a formula that leaves the calculator: by expression ("xqtAns").
+    using Values = std::map<std::string, std::string>;
     [[nodiscard]] std::string tex(const TexOptions& options) const;
+    /// To be pasted elsewhere: without marks and the braces the display needs, without the unit it is converted to
+    /// (the result says it), and with what a memory held instead of its name.
+    [[nodiscard]] std::string latex(const std::string& decimal, const Values& values) const;
+    [[nodiscard]] std::string typst(const std::string& decimal, const Values& values) const;
+    /// expression() for Qalculate itself, with fewer brackets.
+    [[nodiscard]] std::string qalculate(const Values& values) const;
+
+    /// It has a = of its own: an equation.
+    [[nodiscard]] bool equation() const;
+
+    /// The formula as text and back (kept over a restart); false: that is none (and the formula is empty).
+    [[nodiscard]] std::string saved() const;
+    bool load(std::string_view text);
+
     /// For libqalculate, with every multiplication written; brackets left open are closed. Multiplications without
     /// their sign bind more than × and ÷, as on the school calculators: 6÷2(1+2) is 6/(2*(1+2)).
     [[nodiscard]] std::string expression() const;

@@ -9,6 +9,8 @@
  */
 #pragma once
 
+#include <functional>
+#include <map>
 #include <vector>
 
 #include <QObject>
@@ -30,8 +32,8 @@ class Calculator: public QObject {
     /// The result (TeX), or while typing what it would be (`look`: as a decimal)
     Q_PROPERTY(QString result READ result NOTIFY changed)
     Q_PROPERTY(bool look READ isLook NOTIFY changed)
-    /// It can be shown both ways: as a fraction or root, and as a decimal
-    Q_PROPERTY(bool twoForms READ twoForms NOTIFY changed)
+    /// What stands before the result: "=", or "" for "x=…"
+    Q_PROPERTY(QString relation READ relation NOTIFY changed)
     /// What is wrong ("": nothing)
     Q_PROPERTY(QString problem READ problem NOTIFY changed)
     /// "", "shift", "alpha", "hyp", "sto", "rcl"
@@ -39,8 +41,12 @@ class Calculator: public QObject {
     /// "DEG", "RAD", "GRA"
     Q_PROPERTY(QString angle READ angleName NOTIFY changed)
     Q_PROPERTY(bool engineering READ engineering NOTIFY changed)
-    /// The calculations before, the oldest first: {formula, result} (TeX)
+    /// The calculations before, the oldest first: {formula, result} (TeX; the result with its "=")
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
+    /// The one of them whose result is the one shown (-1: none)
+    Q_PROPERTY(int current READ current NOTIFY changed)
+    /// CALC asks for the value of this memory ("": it does not)
+    Q_PROPERTY(QString asking READ asking NOTIFY changed)
 
 public:
     explicit Calculator(QObject* parent = nullptr);
@@ -64,6 +70,15 @@ public:
     /// A calculation of the history again, to be changed or calculated.
     Q_INVOKABLE void recall(int index);
     Q_INVOKABLE void clearHistory();
+    /// Takes calculations out of the history.
+    Q_INVOKABLE void forget(const QVariantList& entries);
+    /// To paste elsewhere: "result" (as text), "latex", "typst" or "qalculate". Without entries the formula being entered,
+    /// with its result once it is calculated, in the line of a text; entries of the history as one block, below each
+    /// other and lined up at their =.
+    Q_INVOKABLE QString written(const QString& format, const QVariantList& entries = {}) const;
+    Q_INVOKABLE void copy(const QString& format, const QVariantList& entries = {});
+    /// Reads what was kept in this file, and keeps it there from now on: the memories, the history, the angle's unit.
+    void keepIn(const QString& file);
     /// The result as text, as it is shown now ("": none)
     Q_INVOKABLE QString resultText() const;
 
@@ -72,12 +87,14 @@ public:
     bool empty() const { return entered.empty(); }
     QString result() const;
     bool isLook() const { return shown.ok && !answered; }
-    bool twoForms() const { return shown.ok && !shown.exactTex.empty(); }
+    QString relation() const;
     QString problem() const { return wrong; }
     QString modifier() const { return pending; }
     QString angleName() const;
     bool engineering() const { return inThousands; }
-    QVariantList history() const { return past; }
+    QVariantList history() const;
+    int current() const { return answered && currentKept ? static_cast<int>(past.size()) - 1 : -1; }
+    QString asking() const;
 
     /// The decimal sign shown ("." or ","; the language's by default)
     void setDecimal(const QString& sign);
@@ -89,11 +106,30 @@ Q_SIGNALS:
     void historyChanged();
     /// The lists of the panel: "units", "constants"
     void listAsked(const QString& list);
-    /// The result is on the clipboard
+    /// Something is on the clipboard
     void copied();
 
 private:
-    void calculate(bool solve = false, const std::string& store = {}, int addToMemory = 0);
+    /// How a result is shown
+    enum class As { Exact, Decimal, Mixed, Degrees, Factors };
+    /// A calculation of the history
+    struct Entry {
+        Formula formula;
+        QString tex;  ///< as shown
+        QString latex, typst, qalculate;  ///< to paste
+        Form result;
+        bool solved = false;
+    };
+    void calculate(bool solve = false, const std::string& store = {}, int addToMemory = 0, As as = As::Exact);
+    void ask(Request request, std::function<void(const Result&)> then);
+    const Form& formOf(As as) const;
+    void showAs(As as);
+    /// CALC: the memories in the formula, one after the other
+    void startAsking();
+    void askNext(bool store);
+    void stopAsking();
+    Entry entryOf(const Formula& formula, bool solved) const;
+    void save() const;
     void lookAhead();
     void edited();
     /// Before something is typed behind a result: a new formula, going on with Ans when it needs a value before it
@@ -103,14 +139,20 @@ private:
     Formula entered;
     Result shown;
     bool answered = false;  ///< `shown` is the result of `entered` (=), not a look at it
-    bool asDecimal = false;
+    As as = As::Exact;
+    bool solved = false;       ///< `shown` are solutions for x
+    bool currentKept = false;  ///< …and the last of the history is it
     bool inThousands = false;
     Angle angle = Angle::Degrees;
     QString pending;
     QString wrong;
     QString decimalSign;
-    QVariantList past;
-    std::vector<Formula> pastFormulas;
+    std::vector<Entry> past;
+    std::map<std::string, Memory> memories;  ///< what they hold now
+    std::map<std::string, Memory> before;    ///< …and before the result shown (what its Ans stood for)
+    std::vector<std::string> toAsk;
+    Formula calcFormula;  ///< CALC's formula, while its values are asked for
+    QString file;
     quint64 asked = 0;  ///< the newest calculation asked for: an older one's answer is not shown
 };
 

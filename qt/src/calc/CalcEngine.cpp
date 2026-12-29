@@ -1,6 +1,8 @@
 #include "CalcEngine.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <condition_variable>
 #include <deque>
 #include <future>
@@ -9,6 +11,7 @@
 #include <optional>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include <libqalculate/qalculate.h>
 
@@ -24,6 +27,25 @@ constexpr int MAX_EXACT_DIGITS = 10;  ///< a fraction with more digits than this
 struct Style {
     PrintOptions print;
     std::string decimal;
+    bool typst = false;  ///< Typst's math, else TeX
+
+    [[nodiscard]] std::string fraction(const std::string& a, const std::string& b) const {
+        return typst ? "frac(" + a + ", " + b + ")" : "\\frac{" + a + "}{" + b + "}";
+    }
+    [[nodiscard]] std::string root(const std::string& of, const std::string& degree = {}) const {
+        return typst ? (degree.empty() ? "sqrt(" + of + ")" : "root(" + degree + ", " + of + ")") :
+                       "\\sqrt" + (degree.empty() ? "" : "[" + degree + "]") + "{" + of + "}";
+    }
+    [[nodiscard]] std::string power(const std::string& base, const std::string& exponent) const {
+        return typst ? base + "^(" + exponent + ")" : "{" + base + "}^{" + exponent + "}";
+    }
+    [[nodiscard]] std::string brackets(const std::string& of) const {
+        return typst ? "(" + of + ")" : "\\left(" + of + "\\right)";
+    }
+    [[nodiscard]] const char* times() const { return typst ? " times " : "\\times "; }
+    [[nodiscard]] const char* thin() const { return typst ? " thin " : "\\,"; }
+    /// Upright letters: a unit, a name
+    [[nodiscard]] std::string name(const std::string& n) const;
 };
 
 std::string replaced(std::string s, const std::string& what, const std::string& with) {
@@ -81,13 +103,17 @@ std::string numberTex(std::string s, const Style& style) {
             exponent.erase(0, 1);
         }
     }
-    if (style.decimal == ",") {
-        s = replaced(std::move(s), ".", "{,}");
+    if (style.decimal == "," && s.find('.') != std::string::npos) {
+        s = replaced(std::move(s), ".", style.typst ? "," : "{,}");
+        if (style.typst) {  // (a comma would separate)
+            s = s[0] == '-' ? "-\"" + s.substr(1) + "\"" : "\"" + s + "\"";
+        }
     }
     if (exponent.empty()) {
         return s;
     }
-    return (s == "1" ? "" : s == "-1" ? "-" : s + "\\times ") + "10^{" + exponent + "}";
+    const std::string ten = style.typst ? "10^(" + exponent + ")" : "10^{" + exponent + "}";
+    return (s == "1" ? "" : s == "-1" ? "-" : s + style.times()) + ten;
 }
 
 std::string texOf(const MathStructure& m, const Style& style);
@@ -99,21 +125,21 @@ bool isHalf(const MathStructure& m) {
 
 std::string inBrackets(const MathStructure& m, const Style& style) {
     const std::string t = texOf(m, style);
-    return m.isAddition() || m.type() == STRUCT_NEGATE || (m.isNumber() && m.number().isNegative()) ?
-                   "\\left(" + t + "\\right)" :
-                   t;
+    return m.isAddition() || m.type() == STRUCT_NEGATE || (m.isNumber() && m.number().isNegative()) ? style.brackets(t) : t;
 }
 
-std::string escaped(const std::string& name) {
+std::string Style::name(const std::string& n) const {
     std::string out;
-    for (const char c: name) {
-        out += c == '_' || c == '%' || c == '#' || c == '&' || c == '$' ? std::string("\\") + c : std::string(1, c);
+    for (const char c: n) {
+        const bool special = typst ? c == '"' || c == '\\' : c == '_' || c == '%' || c == '#' || c == '&' || c == '$';
+        out += special ? std::string("\\") + c : std::string(1, c);
     }
-    return out;
+    return typst ? "\"" + out + "\"" : "\\mathrm{" + out + "}";
 }
 
-/// A result, formatted for display (MathStructure::format), as TeX.
+/// A result, formatted for display (MathStructure::format), as TeX or for Typst.
 std::string texOf(const MathStructure& m, const Style& style) {
+    const std::string space = style.typst ? " " : "";
     switch (m.type()) {
         case STRUCT_NUMBER: {
             const Number& n = m.number();
@@ -123,18 +149,17 @@ std::string texOf(const MathStructure& m, const Style& style) {
                 if (negative) {
                     top.negate();
                 }
-                return (negative ? "-" : "") + ("\\frac{" + top.print(style.print) + "}{") +
-                       n.denominator().print(style.print) + "}";
+                return (negative ? "-" : "") + style.fraction(top.print(style.print), n.denominator().print(style.print));
             }
             if (n.hasImaginaryPart()) {
-                std::string out = n.hasRealPart() ? numberTex(n.realPart().print(style.print), style) : "";
+                std::string out = n.hasRealPart() ? texOf(MathStructure(n.realPart()), style) : "";
                 Number im = n.imaginaryPart();
                 const bool negative = im.isNegative();
                 if (negative) {
                     im.negate();
                 }
                 out += negative ? "-" : out.empty() ? "" : "+";
-                return out + (im.isOne() ? "" : numberTex(im.print(style.print), style)) + "\\mathrm{i}";
+                return out + (im.isOne() ? "" : texOf(MathStructure(im), style) + space) + "i";
             }
             return numberTex(n.print(style.print), style);
         }
@@ -151,66 +176,191 @@ std::string texOf(const MathStructure& m, const Style& style) {
             std::string out;
             for (size_t i = 0; i < m.size(); ++i) {
                 const bool unit = m[i].containsType(STRUCT_UNIT, true) == 1;
-                const bool number = m[i].isNumber();
-                out += i == 0 ? "" : unit ? "\\," : number ? "\\times " : "";
+                out += i == 0 ? "" : unit ? style.thin() : m[i].isNumber() ? style.times() : space;
                 out += inBrackets(m[i], style);
             }
             return out;
         }
-        case STRUCT_DIVISION: return "\\frac{" + texOf(m[0], style) + "}{" + texOf(m[1], style) + "}";
-        case STRUCT_INVERSE: return "\\frac{1}{" + texOf(m[0], style) + "}";
+        case STRUCT_DIVISION: return style.fraction(texOf(m[0], style), texOf(m[1], style));
+        case STRUCT_INVERSE: return style.fraction("1", texOf(m[0], style));
         case STRUCT_POWER:
-            if (isHalf(m[1])) {
-                return "\\sqrt{" + texOf(m[0], style) + "}";
-            }
-            return "{" + inBrackets(m[0], style) + "}^{" + texOf(m[1], style) + "}";
-        case STRUCT_UNIT: {
-            const std::string prefix = m.prefix() ? m.prefix()->preferredDisplayName(true, true).name : "";
-            const std::string name = m.unit()->preferredDisplayName(true, true, m.isPlural()).name;
-            return "\\mathrm{" + escaped(prefix + name) + "}";
-        }
+            return isHalf(m[1]) ? style.root(texOf(m[0], style)) : style.power(inBrackets(m[0], style), texOf(m[1], style));
+        case STRUCT_UNIT:
+            return style.name((m.prefix() ? m.prefix()->preferredDisplayName(true, true).name : "") +
+                              m.unit()->preferredDisplayName(true, true, m.isPlural()).name);
         case STRUCT_VARIABLE:
             if (m.variable() == CALCULATOR->getVariableById(VARIABLE_ID_PI)) {
-                return "\\pi ";
+                return style.typst ? "pi" : "\\pi ";
             }
             if (m.variable() == CALCULATOR->getVariableById(VARIABLE_ID_E)) {
                 return "e";
             }
-            return "\\mathrm{" + escaped(m.variable()->preferredDisplayName(true, true).name) + "}";
-        case STRUCT_SYMBOLIC: return "\\mathrm{" + escaped(m.symbol()) + "}";
-        case STRUCT_FUNCTION: {
+            if (m.variable() == CALCULATOR->getVariableById(VARIABLE_ID_I)) {
+                return "i";
+            }
+            return style.name(m.variable()->preferredDisplayName(true, true).name);
+        case STRUCT_SYMBOLIC: return style.name(m.symbol());
+        case STRUCT_FUNCTION:
             if (m.function()->id() == FUNCTION_ID_SQRT && m.size() == 1) {
-                return "\\sqrt{" + texOf(m[0], style) + "}";
+                return style.root(texOf(m[0], style));
             }
-            if ((m.function()->id() == FUNCTION_ID_CBRT && m.size() == 1) ||
-                (m.function()->id() == FUNCTION_ID_ROOT && m.size() == 2)) {
-                return "\\sqrt[" + (m.size() == 2 ? texOf(m[1], style) : std::string("3")) + "]{" + texOf(m[0], style) + "}";
+            if (m.function()->id() == FUNCTION_ID_CBRT && m.size() == 1) {
+                return style.root(texOf(m[0], style), "3");
             }
-            std::string out = "\\operatorname{" + escaped(m.function()->preferredDisplayName(true, true).name) + "}\\left(";
-            for (size_t i = 0; i < m.size(); ++i) {
-                out += (i ? ";\\," : "") + texOf(m[i], style);
+            if (m.function()->id() == FUNCTION_ID_ROOT && m.size() == 2) {
+                return style.root(texOf(m[0], style), texOf(m[1], style));
             }
-            return out + "\\right)";
-        }
-        case STRUCT_COMPARISON: {
-            const char* sign = m.comparisonType() == COMPARISON_EQUALS         ? "=" :
-                               m.comparisonType() == COMPARISON_NOT_EQUALS     ? "\\neq " :
-                               m.comparisonType() == COMPARISON_LESS           ? "<" :
-                               m.comparisonType() == COMPARISON_GREATER        ? ">" :
-                               m.comparisonType() == COMPARISON_EQUALS_LESS    ? "\\leq " :
-                                                                                 "\\geq ";
-            return texOf(m[0], style) + sign + texOf(m[1], style);
-        }
+            return style.name(m.print(style.print));
         case STRUCT_VECTOR:
         case STRUCT_LOGICAL_OR: {
             std::string out;
             for (size_t i = 0; i < m.size(); ++i) {
-                out += (i ? ";\\;" : "") + texOf(m[i], style);
+                out += (i ? style.typst ? "; " : ";\\;" : "") + texOf(m[i], style);
             }
             return out;
         }
-        default: return "\\text{" + escaped(m.print(style.print)) + "}";
+        case STRUCT_COMPARISON:
+            if (m.comparisonType() == COMPARISON_EQUALS) {
+                return texOf(m[0], style) + "=" + texOf(m[1], style);
+            }
+            [[fallthrough]];
+        default: return style.name(m.print(style.print));
     }
+}
+
+/// 1/√2 as √2/2, the way it is taught.
+void rootsOutOfDenominators(MathStructure& m) {
+    for (size_t i = 0; i < m.size(); ++i) {
+        rootsOutOfDenominators(m[i]);
+    }
+    if (m.isPower() && m[0].isNumber() && m[0].number().isInteger() && m[0].number().isPositive() && m[1].isNumber() &&
+        m[1].number().equals(Number(-1, 2))) {
+        MathStructure root(m[0]);
+        root.raise(MathStructure(1, 2, 0));
+        MathStructure out(Number(m[0].number()));
+        out.number().recip();
+        out.multiply(root);
+        m = out;
+    }
+    if (m.isMultiplication()) {
+        // The numbers of nested products together
+        Number number(1, 1);
+        MathStructure rest;
+        rest.clear();
+        std::vector<MathStructure> others;
+        const std::function<void(const MathStructure&)> take = [&](const MathStructure& f) {
+            if (f.isMultiplication()) {
+                for (size_t i = 0; i < f.size(); ++i) {
+                    take(f[i]);
+                }
+            } else if (f.isNumber() && !f.number().hasImaginaryPart()) {
+                number.multiply(f.number());
+            } else {
+                others.push_back(f);
+            }
+        };
+        take(m);
+        if (!others.empty()) {
+            MathStructure out(number);
+            size_t from = 0;
+            if (number.isOne()) {
+                out = others[0];
+                from = 1;
+            }
+            for (size_t i = from; i < others.size(); ++i) {
+                out.multiply(others[i], out.isMultiplication());
+            }
+            m = out;
+        }
+    }
+}
+
+/// Nothing is left that could not be calculated: tan 90°, 0⁰, a factorial of 3.5.
+bool finished(const MathStructure& m) {
+    if (m.isFunction() || m.isSymbolic() || (m.isPower() && m[0].isZero())) {
+        return false;
+    }
+    for (size_t i = 0; i < m.size(); ++i) {
+        if (!finished(m[i])) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool isComplex(const MathStructure& m) {
+    if (m.isNumber() && m.number().hasImaginaryPart()) {
+        return true;
+    }
+    for (size_t i = 0; i < m.size(); ++i) {
+        if (isComplex(m[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// `name` stands in the expression as a word of its own.
+bool mentions(const std::string& expression, const std::string& name) {
+    const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    for (size_t at = 0; (at = expression.find(name, at)) != std::string::npos; at += name.size()) {
+        const size_t end = at + name.size();
+        if ((at == 0 || !letter(expression[at - 1])) && (end == expression.size() || !letter(expression[end]))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// 2.504166… as 2° 30′ 15″
+Form degreesOf(double value, const std::string& decimal) {
+    long long hundredths = std::llround(std::abs(value) * 360000.0);
+    const bool rounded = std::abs(std::abs(value) * 360000.0 - static_cast<double>(hundredths)) > 1e-4;
+    const std::string sign = value < 0 && hundredths > 0 ? "-" : "";
+    const long long d = hundredths / 360000;
+    hundredths %= 360000;
+    const long long m = hundredths / 6000;
+    hundredths %= 6000;
+    std::string s = std::to_string(hundredths / 100);
+    std::string part = std::to_string(100 + hundredths % 100).substr(1);
+    while (!part.empty() && part.back() == '0') {
+        part.pop_back();
+    }
+    const auto seconds = [&](const std::string& point) { return part.empty() ? s : s + point + part; };
+    const std::string whole = sign + std::to_string(d);
+    const std::string min = std::to_string(m);
+    Form f;
+    f.tex = whole + "^{\\circ}\\," + min + "^{\\prime}\\," + seconds(decimal == "," ? "{,}" : ".") + "^{\\prime\\prime}";
+    f.typst = whole + " degree " + min + " prime " + (decimal == "," && !part.empty() ? "\"" + seconds(",") + "\"" : seconds(".")) + " prime.double";
+    f.text = whole + "°" + min + "'" + seconds(decimal) + "\"";
+    f.rounded = rounded;
+    return f;
+}
+
+/// 12 as 2² × 3
+Form factorsOf(long long n) {
+    Form f;
+    const auto add = [&](long long prime, int times) {
+        const std::string b = std::to_string(prime);
+        const std::string e = std::to_string(times);
+        const bool first = f.tex.empty();
+        f.tex += (first ? "" : "\\times ") + b + (times > 1 ? "^{" + e + "}" : "");
+        f.typst += (first ? "" : " times ") + b + (times > 1 ? "^(" + e + ")" : "");
+        f.text += (first ? "" : " * ") + b + (times > 1 ? "^" + e : "");
+    };
+    for (long long p = 2; p * p <= n; p += p == 2 ? 1 : 2) {
+        int times = 0;
+        for (; n % p == 0; n /= p) {
+            ++times;
+        }
+        if (times) {
+            add(p, times);
+        }
+    }
+    if (n > 1) {
+        add(n, 1);
+    }
+    return f;
 }
 
 /// An exact result that says more than its decimals: a fraction, roots, multiples of π, and short.
@@ -265,6 +415,7 @@ struct Engine::Private {
     std::deque<Job> jobs;
     bool stopping = false;
     bool resetting = false;
+    std::map<std::string, std::string> restoring;
     std::thread thread;
 
     // The engine's thread only
@@ -273,11 +424,12 @@ struct Engine::Private {
     void run() {
         std::unique_lock lock(mutex);
         while (true) {
-            wake.wait(lock, [this] { return stopping || resetting || !jobs.empty(); });
+            wake.wait(lock, [this] { return stopping || resetting || !restoring.empty() || !jobs.empty(); });
             if (stopping) {
                 return;
             }
             const bool reset = std::exchange(resetting, false);
+            const auto restore = std::exchange(restoring, {});
             std::optional<Job> job;
             if (!jobs.empty()) {
                 job = std::move(jobs.front());
@@ -288,6 +440,20 @@ struct Engine::Private {
             if (reset) {
                 for (auto& [name, v]: variables) {
                     v->set(MathStructure(0, 1, 0));
+                }
+            }
+            for (const auto& [name, expression]: restore) {
+                if (const auto v = variables.find(name); v != variables.end() && expression.size() < 2000) {
+                    EvaluationOptions eval;
+                    eval.approximation = APPROXIMATION_EXACT;
+                    eval.parse_options.unknowns_enabled = false;
+                    CALCULATOR->startControl(LOOK_LIMIT_MS);
+                    const MathStructure m = CALCULATOR->calculate(expression, eval);
+                    const bool good = !CALCULATOR->aborted() && messages().empty() && finished(m);
+                    CALCULATOR->stopControl();
+                    if (good) {
+                        v->second->set(m);
+                    }
                 }
             }
             if (job) {
@@ -357,16 +523,53 @@ struct Engine::Private {
         eval.approximation = APPROXIMATION_APPROXIMATE;
         const bool inTime = within(decimal);
         const std::string error = messages();
+        const bool complexAsked = mentions(r.expression, "i");
+        if (r.solve && !complexAsked) {
+            // Only the real solutions
+            for (MathStructure* m: {&exact, &decimal}) {
+                if (!m->isLogicalOr() && !m->isVector()) {
+                    continue;
+                }
+                std::vector<MathStructure> real;
+                for (size_t i = 0; i < m->size(); ++i) {
+                    if (!isComplex((*m)[i])) {
+                        real.push_back((*m)[i]);
+                    }
+                }
+                if (real.empty()) {
+                    continue;  // (said below)
+                }
+                MathStructure out(real[0]);
+                if (real.size() > 1) {
+                    out.clearVector();
+                    for (const MathStructure& one: real) {
+                        out.addChild(one);
+                    }
+                }
+                *m = out;
+            }
+            if ((exact.isVector() ? exact.size() : 1) != (decimal.isVector() ? decimal.size() : 1)) {
+                exact = decimal;
+            }
+        }
         if (!inTime) {
-            out.timeout = true;
+            out.problem = Result::Problem::Timeout;
             return out;
         }
-        if (!error.empty() || decimal.isUndefined() || decimal.containsFunctionId(FUNCTION_ID_SOLVE) ||
-            dividesByZero(decimal) || (decimal.isNumber() && decimal.number().isInfinite())) {
+        if (!error.empty() || decimal.isUndefined() || dividesByZero(decimal) || !finished(decimal) ||
+            (decimal.isNumber() && decimal.number().isInfinite())) {
             out.error = error.empty() ? "undefined" : error;
+            out.problem = Result::Problem::NoResult;
             return out;
         }
-        out.error.clear();
+        if (isComplex(decimal) && !complexAsked &&
+            std::none_of(variables.begin(), variables.end(), [&](const auto& v) {
+                return mentions(r.expression, "xqt" + v.first) && isComplex(v.second->get());
+            })) {
+            // (complex numbers only for who asks for them)
+            out.problem = Result::Problem::Complex;
+            return out;
+        }
         out.ok = true;
 
         CALCULATOR->startControl(limit);
@@ -379,41 +582,76 @@ struct Engine::Private {
         style.print.use_denominator_prefix = false;
         style.print.division_sign = DIVISION_SIGN_SLASH;
         style.print.multiplication_sign = MULTIPLICATION_SIGN_X;
-        const auto text = [&](const MathStructure& m) {
+        const auto written = [&](MathStructure m) {
+            m.format(style.print);
+            Form f;
+            style.typst = false;
+            f.tex = texOf(m, style);
+            style.typst = true;
+            f.typst = texOf(m, style);
             PrintOptions plain = style.print;
             plain.decimalpoint_sign = r.decimal;
-            return withoutZeros(replaced(m.print(plain), "−", "-"));
+            for (size_t i = 0; i < (m.isVector() ? m.size() : 1); ++i) {
+                const std::string one = (m.isVector() ? m[i] : m).print(plain);
+                f.text += (i ? "; " : "") + withoutZeros(replaced(one, "−", "-"));
+            }
+            if (r.solve) {
+                f.tex.insert(0, "x=");
+                f.typst.insert(0, "x=");
+                f.text.insert(0, "x=");
+            }
+            return f;
         };
         int parts = 0;
-        if (worthShowing(exact, parts) && !(exact.isNumber() && exact.number().isInteger())) {
-            MathStructure shown(exact);
+        const bool worth = worthShowing(exact, parts);
+        const bool rational = exact.isNumber() && exact.number().isRational() && !exact.isApproximate();
+        if (worth && !(rational && exact.number().isInteger())) {
+            MathStructure m(exact);
+            rootsOutOfDenominators(m);
             style.print.number_fraction_format = FRACTION_FRACTIONAL;
-            shown.format(style.print);
-            out.exactTex = texOf(shown, style);
-            out.exactText = text(shown);
+            out.exact = written(m);
         }
         style.print.number_fraction_format = FRACTION_DECIMAL;
-        MathStructure shown(decimal);
-        shown.format(style.print);
-        out.decimalTex = texOf(shown, style);
-        out.decimalText = text(shown);
-        if (out.exactTex == out.decimalTex) {
-            out.exactTex.clear();
-            out.exactText.clear();
+        out.decimal = written(decimal);
+        if (out.exact.tex == out.decimal.tex) {
+            out.exact = {};
         }
-        if (r.solve) {
-            (out.exactTex.empty() ? out.decimalTex : out.exactTex).insert(0, "x=");
-            if (!out.exactTex.empty()) {
-                out.decimalTex.insert(0, "x=");
+        if (rational) {
+            // Rounded when what is written is another number
+            PrintOptions plain;
+            plain.interval_display = INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
+            Number shown;
+            shown.set(replaced(exact.number().print(plain), "−", "-"));
+            out.decimal.rounded = !shown.equals(exact.number());
+            Number size(exact.number());
+            size.abs();
+            if (!out.exact.empty() && size.isGreaterThan(Number(1, 1))) {
+                Number whole(size);
+                whole.trunc();
+                size.subtract(whole);
+                const std::string sign = exact.number().isNegative() ? "-" : "";
+                const std::string w = sign + whole.print();
+                const std::string a = size.numerator().print();
+                const std::string b = size.denominator().print();
+                out.mixed = {w + "\\,\\frac{" + a + "}{" + b + "}", w + " frac(" + a + ", " + b + ")", w + " " + a + "/" + b, false};
             }
+            if (exact.number().isInteger() && size.isGreaterThan(Number(1, 1)) && size.isLessThan(Number(1, 1, 12)) &&
+                !exact.number().isNegative()) {
+                out.factors = factorsOf(std::stoll(size.print()));
+            }
+        } else {
+            out.decimal.rounded = !(exact.isNumber() && exact.number().isInteger()) && decimal.isApproximate();
+        }
+        if (!r.solve && decimal.isNumber() && decimal.number().isReal() && std::abs(decimal.number().floatValue()) < 1e9) {
+            out.degrees = degreesOf(decimal.number().floatValue(), r.decimal);
         }
         CALCULATOR->setPrecision(WORKING_DIGITS);
         CALCULATOR->stopControl();
         CALCULATOR->clearMessages();
 
         if (r.keep && !r.solve) {
-            parts = 0;
-            const MathStructure& kept = worthShowing(exact, parts) || (exact.isNumber() && !exact.isApproximate()) ? exact : decimal;
+            const MathStructure& whole = worth || rational ? exact : decimal;
+            const MathStructure kept = whole.isVector() && whole.size() > 0 ? MathStructure(whole[0]) : whole;  // (Pol, Rec: the first)
             if (r.addToMemory != 0) {
                 MathStructure sum(variables["M"]->get());
                 MathStructure more(kept);
@@ -423,11 +661,48 @@ struct Engine::Private {
                 sum.calculateAdd(more, eval);
                 variables["M"]->set(sum);
             }
-            variables["PreAns"]->set(MathStructure(variables["Ans"]->get()));
-            variables["Ans"]->set(kept);
+            if (!r.onlyStore) {
+                variables["PreAns"]->set(MathStructure(variables["Ans"]->get()));
+                variables["Ans"]->set(kept);
+            }
             if (const auto v = variables.find(r.store); v != variables.end()) {
                 v->second->set(kept);
             }
+        }
+        if (r.keep) {
+            out.memories = memories(style);
+        }
+        return out;
+    }
+
+    /// What the memories hold: expressions that give it back, and TeX.
+    std::map<std::string, Memory> memories(Style style) {
+        PrintOptions all;
+        all.number_fraction_format = FRACTION_FRACTIONAL;
+        all.use_unicode_signs = UNICODE_SIGNS_OFF;
+        all.short_multiplication = false;
+        all.interval_display = INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
+        all.use_unit_prefixes = false;
+        std::map<std::string, Memory> out;
+        for (const auto& [name, v]: variables) {
+            MathStructure m(v->get());
+            m.format(all);
+            Memory memory{m.print(all), {}, {}};
+            MathStructure shown(v->get());
+            CALCULATOR->setPrecision(SHOWN_DIGITS);
+            PrintOptions& print = style.print;
+            int parts = 0;
+            print.number_fraction_format = worthShowing(shown, parts) ? FRACTION_FRACTIONAL : FRACTION_DECIMAL;
+            if (print.number_fraction_format == FRACTION_FRACTIONAL) {
+                rootsOutOfDenominators(shown);
+            }
+            shown.format(print);
+            style.typst = false;
+            memory.tex = texOf(shown, style);
+            style.typst = true;
+            memory.typst = texOf(shown, style);
+            CALCULATOR->setPrecision(WORKING_DIGITS);
+            out[name] = memory;
         }
         return out;
     }
@@ -472,6 +747,15 @@ void Engine::reset() {
     {
         const std::lock_guard lock(d->mutex);
         d->resetting = true;
+        d->restoring.clear();
+    }
+    d->wake.notify_all();
+}
+
+void Engine::restore(std::map<std::string, std::string> memories) {
+    {
+        const std::lock_guard lock(d->mutex);
+        d->restoring = std::move(memories);
     }
     d->wake.notify_all();
 }

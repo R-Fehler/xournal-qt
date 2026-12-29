@@ -1,6 +1,8 @@
 #include "CalcFormula.h"
 
 #include <algorithm>
+#include <cctype>
+#include <charconv>
 #include <cstdio>
 #include <utility>
 
@@ -64,8 +66,39 @@ size_t closeOf(const Row& row, size_t open) {
 
 // --- TeX -------------------------------------------------------------------------------------------------------------
 
+/// Which of 2°30°15° the sign at `i` is: 0 °, 1 ′, 2 ″.
+int sexagesimalAt(const Row& row, size_t i) {
+    int n = 0;
+    while (n < 2) {
+        size_t j = i;
+        while (j > 0 && isSymbol(row[j - 1], Role::Digit)) {
+            --j;
+        }
+        if (j == i || j == 0 || !isSymbol(row[j - 1], Role::Sexagesimal)) {
+            break;
+        }
+        i = j - 1;
+        ++n;
+    }
+    return n;
+}
+
+/// Where what a formula is converted to starts (row.size(): it is not)
+size_t conversionAt(const Row& row) {
+    return static_cast<size_t>(std::find_if(row.begin(), row.end(), [](const Node& n) { return n.expr == " to "; }) - row.begin());
+}
+
+/// A memory's value in a formula: in brackets unless it is a plain number
+std::string valueInPlace(const std::string& value, bool typst) {
+    const bool plain = !value.empty() && std::all_of(value.begin(), value.end(), [](char c) {
+        return std::isdigit(static_cast<unsigned char>(c)) || c == '.' || c == ',' || c == '{' || c == '}' || c == '"';
+    });
+    return plain ? value : typst ? "(" + value + ")" : "\\left(" + value + "\\right)";
+}
+
 struct TexWriter {
     const Formula::TexOptions& options;
+    const Formula::Values* values = nullptr;  ///< to be pasted elsewhere (Formula::latex)
     int place = 0;
     bool marked = false;  ///< the next place has its mark already (behind the digits of a power of ten)
 
@@ -106,7 +139,8 @@ struct TexWriter {
                 std::string base = any ? out.substr(last) : std::string("\\square");
                 out.resize(any ? last : out.size());
                 last = any ? last : out.size();
-                out += "{" + base + before + "}^{" + box(n.boxes[0]) + "}";
+                out += values ? base : "{" + base + before + "}";
+                out += "^{" + box(n.boxes[0]) + "}";
                 any = true;
                 continue;
             }
@@ -116,10 +150,11 @@ struct TexWriter {
             any = true;
             if (isSymbol(n, Role::Open)) {
                 const size_t close = closeOf(row, i);
-                if (close < to) {
+                if (close < to || (values && close >= to)) {  // (one left open is closed for elsewhere)
                     // A bracket and its partner: one piece, as high as what is in it
                     const std::string name = n.tex.substr(0, n.tex.size() - 1);
-                    out += "{" + name + "\\left(" + range(row, i + 1, close) + mark() + "\\right)}";
+                    const std::string in = "\\left(" + range(row, i + 1, std::min(close, to)) + mark() + "\\right)";
+                    out += values ? name + in : "{" + name + in + "}";
                     i = close;
                     continue;
                 }
@@ -134,7 +169,7 @@ struct TexWriter {
                     ++end;
                 }
                 const std::string digits = range(row, i + 1, end);
-                out += n.tex + "^{" + digits + mark() + "}";
+                out += (values ? std::string("\\times 10") : n.tex) + "^{" + digits + mark() + "}";
                 marked = true;
                 i = end - 1;
                 continue;
@@ -188,11 +223,110 @@ struct TexWriter {
         if (n.expr == ".") {
             return options.decimal == "," ? "{,}" : options.decimal;
         }
+        if (n.role == Role::Sexagesimal) {
+            const int which = sexagesimalAt(row, i);
+            return which == 0 ? n.tex : which == 1 ? "^{\\prime}" : "^{\\prime\\prime}";
+        }
+        if (values) {
+            if (const auto v = values->find(n.expr); v != values->end()) {
+                return valueInPlace(v->second, false);
+            }
+            if (n.role == Role::Operator) {
+                return n.tex;
+            }
+        }
         if (n.role == Role::Operator) {
             // A sign, not an operation, where no value stands before it (the marks hide that from TeX)
             return i > 0 && endsValue(row[i - 1]) ? "{}" + n.tex + "{}" : "{" + n.tex + "}";
         }
         return n.role == Role::Unit ? "\\," + n.tex : n.tex;
+    }
+};
+
+// --- Typst -------------------------------------------------------------------------------------------------------------
+
+struct TypstWriter {
+    const std::string& decimal;
+    const Formula::Values& values;
+
+    [[nodiscard]] std::string box(const Row& row) const {
+        return row.empty() ? std::string("square") : range(row, 0, row.size());
+    }
+    [[nodiscard]] std::string digits(const Row& row, size_t& i, size_t to) const {
+        std::string number;
+        bool comma = false;
+        for (; i < to && isSymbol(row[i], Role::Digit); ++i) {
+            const bool point = row[i].expr == ".";
+            comma = comma || (point && decimal == ",");
+            number += point ? decimal : row[i].expr;
+        }
+        return comma ? "\"" + number + "\"" : number;  // (a comma would separate)
+    }
+    [[nodiscard]] std::string range(const Row& row, size_t from, size_t to) const {
+        std::string out;
+        const auto add = [&](const std::string& piece) { out += (out.empty() ? "" : " ") + piece; };
+        for (size_t i = from; i < to; ++i) {
+            const Node& n = row[i];
+            if (n.part == Part::Power) {
+                out += (out.empty() ? "square^(" : "^(") + box(n.boxes[0]) + ")";
+                continue;
+            }
+            if (n.part != Part::Symbol) {
+                add(part(n));
+                continue;
+            }
+            switch (n.role) {
+                case Role::Digit: add(digits(row, i, to)); --i; break;
+                case Role::Open: {
+                    const size_t close = std::min(closeOf(row, i), to);
+                    add((n.typst.empty() ? n.tex : n.typst) + range(row, i + 1, close) + ")");
+                    i = close;
+                    break;
+                }
+                case Role::Exponent: {
+                    size_t end = i + 1;
+                    std::string sign;
+                    if (end < to && isSymbol(row[end], Role::Operator) && (row[end].expr == "-" || row[end].expr == "+")) {
+                        sign = row[end++].expr;
+                    }
+                    const std::string number = digits(row, end, to);
+                    add("times 10^(" + sign + number + ")");
+                    i = end - 1;
+                    break;
+                }
+                case Role::Sexagesimal: {
+                    const int which = sexagesimalAt(row, i);
+                    add(which == 0 ? "degree" : which == 1 ? "prime" : "prime.double");
+                    break;
+                }
+                case Role::Postfix: out += n.typst.empty() ? n.tex : n.typst; break;
+                case Role::Separator: out += ";"; break;
+                case Role::Unit: add("thin " + n.typst); break;
+                default: {
+                    const auto v = values.find(n.expr);
+                    add(v != values.end() ? valueInPlace(v->second, true) : n.typst.empty() ? n.tex : n.typst);
+                }
+            }
+        }
+        return out;
+    }
+    [[nodiscard]] std::string part(const Node& n) const {
+        const auto b = [&](size_t i) { return box(n.boxes[i]); };
+        switch (n.part) {
+            case Part::Symbol:
+            case Part::Power: break;
+            case Part::Fraction: return "frac(" + b(0) + ", " + b(1) + ")";
+            case Part::Mixed: return b(0) + " frac(" + b(1) + ", " + b(2) + ")";
+            case Part::Root: return "sqrt(" + b(0) + ")";
+            case Part::NthRoot: return "root(" + b(0) + ", " + b(1) + ")";
+            case Part::LogBase: return "log_(" + b(0) + ") (" + b(1) + ")";
+            case Part::Abs: return "abs(" + b(0) + ")";
+            case Part::Integral: return "integral_(" + b(1) + ")^(" + b(2) + ") " + b(0) + " thin dif x";
+            case Part::Derivative: return "frac(dif, dif x) (" + b(0) + ")_(x=" + b(1) + ")";
+            case Part::Sum: return "sum_(x=" + b(1) + ")^(" + b(2) + ") (" + b(0) + ")";
+            case Part::Product: return "product_(x=" + b(1) + ")^(" + b(2) + ") (" + b(0) + ")";
+        }
+        return {};
     }
 };
 
@@ -292,6 +426,19 @@ std::string expressionOf(const Row& row, size_t from, size_t to, bool inX) {
             case Role::Unit: factors.push_back(n.expr); break;
             case Role::Open: {
                 const size_t close = std::min(closeOf(row, i), to);
+                if (n.expr == "pol(" || n.expr == "rec(") {
+                    // (two numbers from two: for the engine a vector)
+                    size_t between = i + 1;
+                    while (between < close && !isSymbol(row[between], Role::Separator)) {
+                        ++between;
+                    }
+                    const std::string a = "(" + expressionOf(row, i + 1, between, inX) + ")";
+                    const std::string b = "(" + expressionOf(row, std::min(between + 1, close), close, inX) + ")";
+                    factors.push_back(n.expr == "pol(" ? "[sqrt(" + a + "^2+" + b + "^2);atan2(" + b + ";" + a + ")]" :
+                                                         "[" + a + "*cos(" + b + ");" + a + "*sin(" + b + ")]");
+                    i = close;
+                    break;
+                }
                 factors.push_back(n.expr + expressionOf(row, i + 1, close, inX) + ")");
                 i = close;
                 break;
@@ -313,11 +460,12 @@ std::string expressionOf(const Row& row, size_t from, size_t to, bool inX) {
 
 }  // namespace
 
-Node symbol(Role role, std::string tex, std::string expr) {
+Node symbol(Role role, std::string tex, std::string expr, std::string typst) {
     Node n;
     n.role = role;
     n.tex = std::move(tex);
     n.expr = std::move(expr);
+    n.typst = std::move(typst);
     return n;
 }
 
@@ -540,10 +688,177 @@ std::string Formula::tex(const TexOptions& options) const {
     return out + w.mark();
 }
 
+std::string Formula::latex(const std::string& decimal, const Values& values) const {
+    const TexOptions options{.decimal = decimal};
+    TexWriter w{options, &values};
+    std::string out = w.range(root, 0, conversionAt(root));
+    while (!out.empty() && out.back() == ' ') {
+        out.pop_back();
+    }
+    return out;
+}
+
+std::string Formula::typst(const std::string& decimal, const Values& values) const {
+    return TypstWriter{decimal, values}.range(root, 0, conversionAt(root));
+}
+
+std::string Formula::qalculate(const Values& values) const {
+    const std::string in = expression();
+    const auto letter = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    std::string out;
+    for (size_t i = 0; i < in.size();) {
+        if (letter(in[i])) {
+            size_t end = i;
+            while (end < in.size() && letter(in[end])) {
+                ++end;
+            }
+            const std::string word = in.substr(i, end - i);
+            const auto v = values.find(word);
+            out += v == values.end() ? word : "(" + v->second + ")";
+            i = end;
+            continue;
+        }
+        if (in[i] == '(' && (i == 0 || !letter(in[i - 1]))) {
+            // Brackets around a plain number
+            size_t end = i + 1;
+            while (end < in.size() && (std::isdigit(static_cast<unsigned char>(in[end])) || in[end] == '.')) {
+                ++end;
+            }
+            if (end > i + 1 && end < in.size() && in[end] == ')') {
+                out += in.substr(i + 1, end - i - 1);
+                i = end + 1;
+                continue;
+            }
+        }
+        out += in[i++];
+    }
+    return out;
+}
+
+bool Formula::equation() const {
+    return std::any_of(root.begin(), root.end(), [](const Node& n) { return isSymbol(n, Role::Operator) && n.expr == "="; });
+}
+
+// --- As text: S<role> and three texts, each with its length; P<part> and its boxes; each row in ( ) ---------------------
+
+namespace {
+void save(const Row& row, std::string& out) {
+    out += '(';
+    for (const Node& n: row) {
+        if (n.part == Part::Symbol) {
+            out += "S" + std::to_string(static_cast<int>(n.role));
+            for (const std::string* s: {&n.tex, &n.expr, &n.typst}) {
+                out += "," + std::to_string(s->size()) + ":" + *s;
+            }
+        } else {
+            out += "P" + std::to_string(static_cast<int>(n.part));
+            for (const Row& b: n.boxes) {
+                save(b, out);
+            }
+        }
+    }
+    out += ')';
+}
+
+struct Loader {
+    std::string_view text;
+    size_t at = 0;
+    int nodes = 0;
+
+    bool eat(char c) {
+        if (at < text.size() && text[at] == c) {
+            ++at;
+            return true;
+        }
+        return false;
+    }
+    bool number(size_t& to) {
+        const auto [end, error] = std::from_chars(text.data() + at, text.data() + text.size(), to);
+        if (error != std::errc()) {
+            return false;
+        }
+        at = static_cast<size_t>(end - text.data());
+        return true;
+    }
+    bool row(Row& to, int depth) {
+        if (depth > 14 || !eat('(')) {
+            return false;
+        }
+        while (!eat(')')) {
+            Node n;
+            size_t kind = 0;
+            if (++nodes > 1000) {
+                return false;
+            }
+            if (eat('S')) {
+                if (!number(kind) || kind > static_cast<size_t>(Role::Sexagesimal)) {
+                    return false;
+                }
+                n.role = static_cast<Role>(kind);
+                for (std::string* s: {&n.tex, &n.expr, &n.typst}) {
+                    size_t length = 0;
+                    if (!eat(',') || !number(length) || !eat(':') || length > text.size() - at) {
+                        return false;
+                    }
+                    *s = text.substr(at, length);
+                    at += length;
+                }
+            } else if (eat('P')) {
+                if (!number(kind) || kind == 0 || kind > static_cast<size_t>(Part::Product)) {
+                    return false;
+                }
+                n.part = static_cast<Part>(kind);
+                n.boxes.resize(Formula::boxesOf(n.part));
+                for (Row& b: n.boxes) {
+                    if (!row(b, depth + 1)) {
+                        return false;
+                    }
+                }
+            } else {
+                return false;
+            }
+            to.push_back(std::move(n));
+        }
+        return true;
+    }
+};
+}  // namespace
+
+std::string Formula::saved() const {
+    std::string out;
+    save(root, out);
+    return out;
+}
+
+bool Formula::load(std::string_view text) {
+    clear();
+    Loader l{text};
+    if (!l.row(root, 0) || l.at != text.size()) {
+        clear();
+        return false;
+    }
+    cursor.index = root.size();
+    return true;
+}
+
 std::string Formula::expression() const { return expressionOf(root, 0, root.size(), false); }
 
 namespace {
 bool rowBroken(const Row& row) {
+    // Pol and Rec: of two values
+    for (size_t i = 0; i < row.size(); ++i) {
+        if (isSymbol(row[i], Role::Open) && (row[i].expr == "pol(" || row[i].expr == "rec(")) {
+            int depth = 0;
+            int separators = 0;
+            for (size_t j = i, close = closeOf(row, i); j < close; ++j) {
+                depth += isSymbol(row[j], Role::Open) ? 1 : isSymbol(row[j], Role::Close) ? -1 : 0;
+                separators += depth == 1 && isSymbol(row[j], Role::Separator) ? 1 : 0;
+            }
+            if (separators != 1) {
+                return true;
+            }
+        }
+    }
     bool value = false;  // (a value stands before)
     for (size_t i = 0; i < row.size(); ++i) {
         const Node& n = row[i];

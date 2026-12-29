@@ -2922,7 +2922,9 @@ QObject* AppController::pluginsObject() const { return pluginsControl.get(); }
 QObject* AppController::calculatorObject() {
 #ifdef XQT_HAVE_CALCULATOR
     if (!calculator) {
-        calculator = new xqt::calc::Calculator(this);
+        auto* c = new xqt::calc::Calculator(this);
+        c->keepIn(QString::fromStdString(Util::getConfigFile("calculator.json").string()));
+        calculator = c;
     }
 #endif
     return calculator;

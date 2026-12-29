@@ -6,6 +6,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
 #include <gtest/gtest.h>
 
@@ -81,6 +82,177 @@ TEST_F(CalculatorTest, whatASchoolCalculatorSays) {
     EXPECT_EQ(of("hyp cos 0"), "1");
 }
 
+TEST_F(CalculatorTest, theRarerKeys) {
+    EXPECT_EQ(of("s:fraction 1 right 1 right 2"), "\\frac{3}{2}") << "a mixed fraction";
+    EXPECT_EQ(of("s:root 2 7"), "3");
+    EXPECT_EQ(of("s:power 4 right 1 6"), "2");
+    EXPECT_EQ(of("logbase 2 right 8"), "3");
+    EXPECT_EQ(of("s:logbase x right 1 right 3 right plus 1"), "7");
+    EXPECT_EQ(of("alpha logbase x right 1 right 5"), "120");
+    EXPECT_EQ(of("s:hyp negative 3"), "3");
+    EXPECT_EQ(of("s:log 3"), "1000");
+    EXPECT_EQ(of("ln alpha exponent"), "1");
+    EXPECT_EQ(of("alpha times 1 2 s:close 1 8"), "6");
+    EXPECT_EQ(of("alpha divide 4 s:close 6"), "12");
+    EXPECT_EQ(of("s:cos 0 decimal 5"), "60");
+    EXPECT_EQ(of("s:tan 1"), "45");
+    EXPECT_EQ(of("cos 6 0"), "\\frac{1}{2}");
+    EXPECT_EQ(of("sin 4 5"), "\\frac{\\sqrt{2}}{2}") << "no root in the denominator";
+    EXPECT_EQ(of("hyp s:sin 0"), "0");
+    EXPECT_EQ(of("s:cos 2"), "! This has no real result");
+    EXPECT_EQ(of("root negative 4"), "! This has no real result");
+    EXPECT_EQ(of("tan 9 0"), "! This has no result");
+    EXPECT_EQ(of("0 power 0"), "! This has no result");
+    EXPECT_EQ(of("s:eng square"), "-1");
+    EXPECT_EQ(of("s:eng plus 1"), "1+i");
+    EXPECT_EQ(of("s:plus 3 s:close 4"), "5;\\;53.13010235");
+    EXPECT_EQ(of("s:minus 2 s:close 9 0"), "0;\\;2");
+    EXPECT_EQ(of("s:plus 3"), "! This cannot be calculated as it is written");
+    const double random = of("s:decimal").toDouble();
+    EXPECT_TRUE(random >= 0 && random < 1) << random;
+}
+
+TEST_F(CalculatorTest, aResultInOtherForms) {
+    EXPECT_EQ(of("7 fraction 4"), "\\frac{7}{4}");
+    press("s:form");
+    EXPECT_EQ(c.result(), "1\\,\\frac{3}{4}");
+    press("form");
+    EXPECT_EQ(c.result(), "\\frac{7}{4}");
+    EXPECT_EQ(of("2 degrees 3 0 degrees 1 5 degrees times 2"), "\\frac{601}{120}");
+    press("degrees");
+    EXPECT_EQ(c.resultText(), "5°0'30\"");
+    EXPECT_EQ(of("3 6 0"), "360");
+    press("s:degrees");
+    EXPECT_EQ(c.resultText(), "2^3 * 3^2 * 5");
+    EXPECT_EQ(c.history().last().toMap()["result"].toString(), "= 2^{3}\\times 3^{2}\\times 5") << "the history as it was shown";
+    press("clear 1 2 s:degrees");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.resultText(), "2^2 * 3");
+}
+
+TEST_F(CalculatorTest, engKeepsTheResultOfAFormulaWithAns) {
+    of("5 0 0 0");
+    EXPECT_EQ(of("ans times 1 0"), "50000");
+    press("eng");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.result().contains("times"); }, 8000));
+    EXPECT_EQ(c.result(), "50\\times 10^{3}");
+    press("angle");
+    QTest::qWait(50);
+    EXPECT_EQ(c.result(), "50\\times 10^{3}");
+}
+
+TEST_F(CalculatorTest, calcAsksForTheValues) {
+    press("clear alpha negative square plus alpha degrees s:equals");
+    EXPECT_EQ(c.asking(), "A");
+    EXPECT_TRUE(c.empty());
+    press("3 equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.asking() == "B"; }, 8000));
+    press("1 fraction 2 equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.asking(), "");
+    EXPECT_EQ(c.result(), "\\frac{19}{2}");
+    EXPECT_EQ(c.history().size(), 1);
+    // Again, with another A and the same B
+    press("s:equals 4 equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.asking() == "B"; }, 8000));
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.result(), "\\frac{33}{2}");
+    press("s:equals clear");
+    EXPECT_EQ(c.asking(), "");
+    EXPECT_FALSE(c.empty()) << "AC: back to the formula";
+}
+
+TEST_F(CalculatorTest, whatIsCopied) {
+    of("1 fraction 3 right times sin 3 0 close");
+    EXPECT_EQ(c.written("latex"), "$\\frac{1}{3}\\times \\sin\\left(30\\right) = \\frac{1}{6}$");
+    EXPECT_EQ(c.written("typst"), "$frac(1, 3) times sin(30) = frac(1, 6)$");
+    EXPECT_EQ(c.written("qalculate"), "(1/3)*sin(30)");
+    EXPECT_EQ(c.written("result"), "1/6");
+    of("ans plus 1 fraction 7 right");
+    press("form");
+    EXPECT_EQ(c.written("latex"), "$\\left(\\frac{1}{6}\\right)+\\frac{1}{7} \\approx 0.3095238095$") << "Ans by what it was";
+    of("alpha negative plus root 2");
+    of("x square minus 4 alpha x 0");
+    EXPECT_EQ(c.written("latex"), "$x^{2}-4=0 \\Rightarrow x=2;\\;-2$");
+    EXPECT_EQ(c.written("latex", {3, 0}), "$$\n\\begin{aligned}\n\\frac{1}{3}\\times \\sin\\left(30\\right) &= \\frac{1}{6} \\\\\n"
+                                         "x^{2}-4=0 &\\Rightarrow x=2;\\;-2\n\\end{aligned}\n$$");
+    EXPECT_EQ(c.written("typst", {0, 3}), "$ frac(1, 3) times sin(30) &= frac(1, 6) \\\n  x^(2) - 4 = 0 &=> x=2; -2 $");
+    EXPECT_EQ(c.written("qalculate", {0, 3}), "(1/3)*sin(30)\nsolve((x^2)-4=0; x)");
+    press("clear 3 decimal 5");
+    c.act("unit:bar");
+    c.act("convert");
+    c.act("unit:psi");
+    EXPECT_EQ(c.written("latex"), "$3.5\\,\\mathrm{bar}$") << "not calculated yet";
+    of("s:plus 3 s:close 4");
+    EXPECT_EQ(c.written("latex"), "$\\mathrm{Pol}\\left(3;\\,4\\right) \\approx 5;\\;53.13010235$") << "the bracket is closed";
+    c.setDecimal(",");
+    press("clear 1 decimal 5 plus 1 equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.written("typst"), "$\"1,5\" + 1 = frac(5, 2)$");
+}
+
+TEST_F(CalculatorTest, allThatCanBeTypedCanBeCopiedAndKept) {
+    for (const QVariant& row: Calculator::keys()) {
+        for (const QVariant& key: row.toList()) {
+            for (const char* first: {"", "shift ", "alpha ", "hyp "}) {
+                const QString keys = "7 plus " + QString(first) + key.toMap()["id"].toString() + " 3";
+                Calculator one;
+                for (const QString& k: keys.split(u' ')) {
+                    one.press(k);
+                }
+                const QString tex = one.written("latex");
+                if (!tex.isEmpty()) {
+                    EXPECT_TRUE(xqt::md::math::formula(tex.mid(1, tex.size() - 2).toStdString(), true)->ok) << tex.toStdString();
+                    EXPECT_FALSE(one.written("typst").isEmpty());
+                }
+            }
+        }
+    }
+    of("1 plus 1");
+    of("root 2");
+    const QString block = c.written("latex", {0, 1});
+    EXPECT_TRUE(xqt::md::math::formula(block.mid(3, block.size() - 6).toStdString(), true)->ok) << "the app's own Markdown shows the block";
+}
+
+TEST_F(CalculatorTest, keptOverARestart) {
+    QTemporaryDir dir;
+    const QString file = dir.filePath("calculator.json");
+    {
+        Calculator one;
+        one.setDecimal(".");
+        one.keepIn(file);
+        one.press("angle");
+        for (const char* k: {"1", "fraction", "3", "shift", "rcl", "degrees"}) {  // (STO B)
+            one.press(k);
+        }
+        ASSERT_TRUE(QTest::qWaitFor([&] { return one.place() < 0; }, 8000));
+    }
+    Engine::instance().reset();
+    c.keepIn(file);
+    EXPECT_EQ(c.property("angle").toString(), "RAD");
+    ASSERT_EQ(c.history().size(), 1);
+    EXPECT_EQ(of("rcl degrees times 3"), "1") << "the memory, exactly";
+    c.recall(0);
+    press("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return c.place() < 0; }, 8000));
+    EXPECT_EQ(c.result(), "\\frac{1}{3}");
+    c.forget({0, 1});
+    EXPECT_EQ(c.history().size(), 1);
+    EXPECT_EQ(c.current(), 0);
+    c.forget({0});
+    EXPECT_EQ(c.current(), -1);
+    EXPECT_EQ(c.result(), "\\frac{1}{3}") << "the result stays";
+    // A file that is none
+    QFile broken(file);
+    ASSERT_TRUE(broken.open(QIODevice::WriteOnly));
+    broken.write(R"json({"version":1,"history":[{"formula":"(P1((S0,999:"},{"formula":"(P99)"},7],"memories":{"A":3,"Q":["1"]}})json");
+    broken.close();
+    Calculator other;
+    other.keepIn(file);
+    EXPECT_TRUE(other.history().isEmpty());
+}
+
 TEST_F(CalculatorTest, integralsSumsAndEquations) {
     EXPECT_EQ(of("integral x square right 0 right 3"), "9");
     EXPECT_EQ(of("s:integral x s:square right 2"), "12");
@@ -114,7 +286,7 @@ TEST_F(CalculatorTest, unitsAndConversions) {
             r.expression = "1*" + action.mid(action.indexOf(u':') + 1).toStdString();
             const Result result = Engine::instance().calculateNow(r);
             EXPECT_TRUE(result.ok) << r.expression << ": " << result.error;
-            EXPECT_NE(result.decimalText, "1") << r.expression;
+            EXPECT_NE(result.decimal.text, "1") << r.expression;
         }
     }
 }

@@ -3,6 +3,8 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <QClipboard>
+#include <QGuiApplication>
 #include <QTest>
 
 #include "UiFixture.h"
@@ -17,6 +19,7 @@ protected:
         ASSERT_NO_FATAL_FAILURE(loadWindow({.size = QSize(1200, 860), .activate = true}));
         calc = controller->property("calculator").value<QObject*>();
         ASSERT_TRUE(calc);
+        QMetaObject::invokeMethod(calc, "act", Q_ARG(QString, "reset"));  // (it is kept from one test to the next)
         QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier | Qt::AltModifier);
         panel = find("calculatorPanel");
         ASSERT_TRUE(panel && waitOpened(panel, true));
@@ -67,6 +70,68 @@ TEST_F(CalculatorUiTest, itsKeysTheKeyboardAndATapInTheFormula) {
     ASSERT_TRUE(until([&] { return result() == "5\\,\\mathrm{km}"; })) << result().toStdString();
     QTest::keyClick(window, Qt::Key_Escape);
     EXPECT_TRUE(waitOpened(panel, false));
+}
+
+TEST_F(CalculatorUiTest, theHistoryIsChosenFromAndCopied) {
+    const auto calculate = [&](std::initializer_list<const char*> keys) {
+        for (const char* k: keys) {
+            QMetaObject::invokeMethod(calc, "press", Q_ARG(QString, QString(k)));
+        }
+        return until([&] { return calc->property("place").toInt() < 0; });
+    };
+    ASSERT_TRUE(calculate({"1", "fraction", "3", "equals"}));
+    ASSERT_TRUE(calculate({"root", "8", "equals"}));
+    ASSERT_TRUE(calculate({"2", "times", "ans", "equals"}));
+    // The formula being entered
+    const auto copyAs = [&](const char* entry) {
+        click("calculatorCopy");
+        QObject* menu = find("calculatorCopyMenu");
+        EXPECT_TRUE(menu && waitOpened(menu, true));
+        click(entry);
+        EXPECT_TRUE(waitOpened(menu, false));
+        return QGuiApplication::clipboard()->text();
+    };
+    EXPECT_EQ(copyAs("calculatorCopyResult"), QStringLiteral("4 × √(2)"));
+    EXPECT_TRUE(copyAs("calculatorCopyTypst").startsWith("$2 times "));
+    // The history, chosen from
+    click("calculatorPastButton");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorEntry0", true) != nullptr; }));
+    EXPECT_FALSE(findInScene("calcKey_7", true)) << "the keys give it their room";
+    nextFrame();
+    click("calculatorEntry0");
+    click("calculatorEntry1");
+    EXPECT_EQ(findInScene("calculatorTitle", true)->property("text").toString(), "2 selected");
+    if (qEnvironmentVariableIsSet("XQT_CALC_PAST_SHOT")) {
+        nextFrame();
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PAST_SHOT"));
+    }
+    EXPECT_EQ(copyAs("calculatorCopyTypst"), "$ frac(1, 3) &= frac(1, 3) \\\n  sqrt(8) &= 2 sqrt(2) $");
+    EXPECT_FALSE(findInScene("calculatorUseAgain", true)->isEnabled()) << "one at a time";
+    click("calculatorEntry0");
+    click("calculatorUseAgain");
+    EXPECT_TRUE(findInScene("calcKey_7", true));
+    EXPECT_TRUE(calc->property("formula").toString().contains("sqrt"));
+    // All, removed
+    click("calculatorPastButton");
+    nextFrame();
+    click("calculatorChooseAll");
+    click("calculatorForget");
+    EXPECT_TRUE(calc->property("history").toList().isEmpty());
+    // Escape: first back to the keys, then closed
+    QTest::keyClick(window, Qt::Key_Escape);
+    EXPECT_TRUE(panel->property("visible").toBool());
+    EXPECT_TRUE(findInScene("calcKey_7", true));
+}
+
+TEST_F(CalculatorUiTest, calcAsksInTheDisplay) {
+    for (const char* k: {"alpha", "negative", "times", "2", "shift", "equals"}) {
+        click(QString("calcKey_") + k);
+    }
+    ASSERT_TRUE(until([&] { return findInScene("calculatorAsking", true) != nullptr; }));
+    EXPECT_EQ(findInScene("calculatorAsking", true)->property("text").toString(), "A =");
+    QTest::keyClick(window, Qt::Key_7);
+    QTest::keyClick(window, Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return result() == "14"; })) << result().toStdString();
 }
 
 TEST_F(CalculatorUiTest, allOfItIsInsideItsPanelAlsoOnAPhone) {
