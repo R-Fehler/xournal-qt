@@ -2718,6 +2718,7 @@ TEST_F(ReadingTest, theModeSwitcherInThePillAndOnTheDot) {
     QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, at);
     until([&] { return controller->markdownOnPage(); });
     EXPECT_TRUE(controller->markdownOnPage()) << "held: ink → text";
+    until([&] { return shown(find("zenDotModeName")); });  // (it fades in)
     EXPECT_TRUE(shown(find("zenDotModeName")));
     EXPECT_FALSE(shown(find("zenPill"))) << "the hold does not open the pill";
     until([&] { return mark->property("color").value<QColor>().blue() > mark->property("color").value<QColor>().red(); });
