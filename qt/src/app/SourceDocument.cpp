@@ -1,6 +1,10 @@
 #include "SourceDocument.h"
 
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QMimeData>
 #include <QQuickItem>
+#include <QTextBlock>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <algorithm>
@@ -172,6 +176,49 @@ QVariantMap SourceDocument::edit(int anchor, int caret, const QString& command) 
     }
     const source::Selection before{anchor, caret};
     return mapOf(speaks->run(command, *editor, before).value_or(before));
+}
+
+QVariantMap SourceDocument::typed(int anchor, int caret, const QString& sign) {
+    if (!editor || sign.size() != 1) {
+        return {};
+    }
+    const auto now = speaks->typed(sign.front(), *editor, {anchor, caret});
+    return now ? mapOf(*now) : QVariantMap();
+}
+
+QVariantMap SourceDocument::pasteLink(int anchor, int caret) {
+    const QMimeData* data = QGuiApplication::clipboard()->mimeData();
+    const QString address = data && data->hasText() ? data->text().trimmed() : QString();
+    if (!editor || anchor == caret || !source::isAddress(address)) {
+        return {};
+    }
+    QTextCursor c(editor);
+    c.setPosition(anchor);
+    c.setPosition(caret, QTextCursor::KeepAnchor);
+    const QString words = c.selectedText();
+    if (words.contains(QChar::ParagraphSeparator) || source::isAddress(words)) {
+        return {};
+    }
+    const QString link = speaks->link(address, words);
+    if (link.isEmpty()) {
+        return {};
+    }
+    c.insertText(link);
+    return mapOf({c.position(), c.position()});
+}
+
+QVariantMap SourceDocument::statusOf(int anchor, int caret) const {
+    if (!editor) {
+        return {};
+    }
+    const QTextBlock line = editor->findBlock(caret);
+    const int from = std::min(anchor, caret), to = std::max(anchor, caret);
+    const source::Counts n = source::count(from == to ? text : text.mid(from, to - from));
+    return {{"line", line.blockNumber() + 1},
+            {"column", caret - line.position() + 1},
+            {"words", n.words},
+            {"characters", n.characters},
+            {"of", from != to}};
 }
 
 QVariantMap SourceDocument::applySuggestion(int from, int to, const QString& apply) {

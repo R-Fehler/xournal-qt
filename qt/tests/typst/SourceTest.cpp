@@ -138,3 +138,14 @@ TEST(TypstHighlighter, theMarksStayWithTheirText) {
     highlighter.setDiagnostics({});
     EXPECT_TRUE(highlighter.markedLines().isEmpty());
 }
+
+TEST(TypstLanguage, listsPairsAndLinks) {
+    xqt::typst::TypstLanguage typst;
+    QTextDocument doc("+ one");
+    EXPECT_EQ(typst.run("newLine", doc, {5, 5})->caret, 8);
+    EXPECT_EQ(doc.toPlainText(), "+ one\n+ ");
+    doc.setPlainText("word");
+    typst.typed(u'*', doc, {0, 4});
+    EXPECT_EQ(doc.toPlainText(), "*word*");
+    EXPECT_EQ(typst.link("https://typst.app", "Typst"), "#link(\"https://typst.app\")[Typst]");
+}

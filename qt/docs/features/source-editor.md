@@ -10,6 +10,20 @@ boxes written on the page are not source: [markdown-boxes.md](markdown-boxes.md)
 - **Text size**: Ctrl + `+` / `-` while the keys are in the text (on the pages they zoom the pages), Ctrl + the wheel, or two
   fingers. The line at the top stays in view. It is one size for all texts, and kept.
 
+- Below the text: the line and column of the cursor, and the words and characters of the text, or of what is selected.
+
+## Writing
+- **Lists**: Enter goes on with the mark (`-`, `+`, `*`, `1.`), with the next number, and those after it count on. On an empty
+  item it goes one level out, or ends the list. **Tab** before an item's text, or with items selected, makes it an item of the one
+  above; Shift+Tab takes it out again. Items moved or deleted are counted again. A list that has the same number everywhere
+  ("1. 1. 1.") stays so.
+- **Pairs**: `(`, `[`, `{` and quotes bring their other half where there is room for it; typing that goes over it, Backspace between
+  the two takes both. With words selected they go around them, as do `*`, `_`, `` ` `` and `$` in Typst. Only with a keyboard: what an
+  on-screen keyboard writes stays as it is. Off in the settings.
+- **An address pasted on selected words** makes them a link to it.
+- Wrapped lines begin at the left, also those of a list: Qt's text field could move them in only by changes that would
+  stand in the undo history.
+
 ## Keys
 They work while the keys are in the text, also where the window uses the same ones for something else. All can be changed in
 Settings → Source editor → Keys (tap one, press the keys), and F1 lists them. **Keys as in** chooses what they start from; own
@@ -33,11 +47,11 @@ size" have no keys at first. Vim's modes are undecided ([TODO.md](../../../TODO.
 ## Settings → Source editor
 Applied at once in every open editor: font (the system's monospaced, sans serif or serif one, or an installed monospaced
 font), size, line numbers, wrapping (off: the text scrolls sideways), a longest line (in letters; the text then stands in the
-middle of a wide window), the spaces of an indentation, suggestions while typing (off: only with their key).
+middle of a wide window), the spaces of an indentation, pairs, suggestions while typing (off: only with their key).
 
 ## Code
 `qt/src/app/qml/SourceEditor.qml` (the editor), `SettingsEditor.qml`; `qt/src/app/SourceDocument.*` (its text and the document's
-kept together, undo, commands, find); `qt/src/editor` (languages, changes of a text, marks); `qt/src/shell/EditorSettings.*`
+kept together, undo, commands, find); `qt/src/editor` (languages, changes of a text, typing, marks); `qt/src/shell/EditorSettings.*`
 (`app.editor`; its `keys` are a `ShortcutsModel` of their own, `commandOn` finds the command for a key). A kind of file adds what it has of its own from outside, as `TypstEditor.qml` does. Tests: `-L editor`,
 `SourceEditorTest.*` (`-L ui`; `XQT_EDITOR_SHOTS=<folder>` for pictures).
 

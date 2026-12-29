@@ -33,6 +33,8 @@ class EditorSettings final: public QObject {
     Q_PROPERTY(int lineWidth READ lineWidth WRITE setLineWidth NOTIFY changed)
     /// Spaces of a step of indentation
     Q_PROPERTY(int indent READ indent WRITE setIndent NOTIFY changed)
+    /// Brackets and quotes are written in pairs
+    Q_PROPERTY(bool pairs READ pairs WRITE setPairs NOTIFY changed)
     /// The keys the editor starts from: "standard" (as in VS Code and Overleaf) or "jetbrains"; `keys` has them with
     /// the user's own changes
     Q_PROPERTY(QString keymap READ keymap WRITE setKeymap NOTIFY changed)
@@ -64,6 +66,8 @@ public:
     void setIndent(int spaces);
     bool suggestions() const { return suggesting; }
     void setSuggestions(bool on);
+    bool pairs() const { return pairing; }
+    void setPairs(bool on);
     QString keymap() const { return map; }
     void setKeymap(const QString& name);
     ShortcutsModel* keys() const { return shortcuts.get(); }
@@ -87,6 +91,7 @@ private:
     int width = 0;
     int step = 2;
     bool suggesting = true;
+    bool pairing = true;
     QString map = QStringLiteral("standard");
     std::unique_ptr<ShortcutsModel> shortcuts;
     std::map<QKeySequence, QString> commands;

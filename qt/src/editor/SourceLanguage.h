@@ -13,6 +13,7 @@
 #include <optional>
 
 #include "SourceEdit.h"
+#include "SourceTyping.h"
 
 class QTextDocument;
 
@@ -29,6 +30,13 @@ public:
     /// What begins a comment up to the end of the line ("": the language has none).
     virtual QString commentMark() const;
 
+    /// The items of its lists (source::plainItems says what a pattern has to have; an empty one: no lists)
+    virtual const QRegularExpression& items() const;
+    /// What is written in pairs
+    virtual source::Pairs pairs() const;
+    /// `text` as a link to `address` ("": the language has none)
+    virtual QString link(const QString& address, const QString& text) const;
+
     /// Spaces of a step of indentation (the user's setting)
     void setIndent(int spaces) { step = spaces; }
     int indent() const { return step; }
@@ -38,6 +46,8 @@ public:
     /// lines ("moveLineUp", "copyLineDown", "deleteLine", "selectLine", "lineBelow", …).
     virtual std::optional<source::Selection> run(const QString& command, QTextDocument& document,
                                                  source::Selection selection) const;
+    /// A sign was typed, or Backspace (`sign` is \b): the pair of it. Nothing: it is typed as it is.
+    std::optional<source::Selection> typed(QChar sign, QTextDocument& document, source::Selection selection) const;
 
     /// The colours for a text; the document owns them.
     virtual SourceHighlighter* highlight(QTextDocument* document) const;

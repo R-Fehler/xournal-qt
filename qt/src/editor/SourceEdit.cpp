@@ -82,48 +82,6 @@ Selection unindent(QTextDocument& document, Selection s, int step) {
     return kept.now();
 }
 
-Selection newLine(QTextDocument& document, Selection s, int step) {
-    QTextCursor c(&document);
-    c.beginEditBlock();
-    c.setPosition(s.anchor);
-    c.setPosition(s.caret, QTextCursor::KeepAnchor);
-    c.removeSelectedText();
-    const QTextBlock block = c.block();
-    const QString before = block.text().left(c.positionInBlock());
-    static const QRegularExpression item(QStringLiteral("^(\\s*)([-+]) +"));
-    const QRegularExpressionMatch m = item.match(before);
-    if (m.hasMatch() && m.capturedLength() == before.size() && c.atBlockEnd()) {
-        // An item without text: the list ends
-        c.setPosition(block.position(), QTextCursor::KeepAnchor);
-        c.removeSelectedText();
-        c.endEditBlock();
-        return {c.position(), c.position()};
-    }
-    qsizetype lead = 0;
-    while (lead < before.size() && (before[lead] == u' ' || before[lead] == u'\t')) {
-        ++lead;
-    }
-    QString next = u'\n' + before.left(lead);
-    const QString trimmed = before.trimmed();
-    if (m.hasMatch()) {
-        next += m.captured(2) + u' ';
-    } else if (trimmed.endsWith(u'(') || trimmed.endsWith(u'[') || trimmed.endsWith(u'{')) {
-        next += QString(step, u' ');
-        const QChar after = document.characterAt(c.position());
-        if (after == u')' || after == u']' || after == u'}') {
-            // Between a pair of brackets: the closing one gets a line of its own
-            c.insertText(next);
-            const int caret = c.position();
-            c.insertText(u'\n' + before.left(lead));
-            c.endEditBlock();
-            return {caret, caret};
-        }
-    }
-    c.insertText(next);
-    c.endEditBlock();
-    return {c.position(), c.position()};
-}
-
 Selection surround(QTextDocument& document, Selection s, const QString& sign) {
     const int from = std::min(s.anchor, s.caret), to = std::max(s.anchor, s.caret);
     const int n = static_cast<int>(sign.size());

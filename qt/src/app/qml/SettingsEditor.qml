@@ -103,6 +103,12 @@ ScrollView {
             onChosen: function(value) { app.editor.indent = value }
         }
         OnOff {
+            name: "editorPairsSwitch"
+            text: qsTr("Close brackets and quotes, and put them around a selection")
+            on: app.editor.pairs
+            onToggled: function(on) { app.editor.pairs = on }
+        }
+        OnOff {
             name: "editorSuggestionsSwitch"
             text: qsTr("Suggestions while typing")
             on: app.editor.suggestions

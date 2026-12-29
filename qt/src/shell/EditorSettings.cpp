@@ -70,6 +70,7 @@ EditorSettings::EditorSettings(Settings& settings, QObject* parent): QObject(par
     part.getInt("editorIndent", step);
     step = std::clamp(step, 1, MOST_INDENT);
     part.getBool("editorSuggestions", suggesting);
+    part.getBool("editorPairs", pairing);
     if (std::string name; part.getString("editorKeymap", name) && name == "jetbrains") {
         map = QString::fromStdString(name);
     }
@@ -130,6 +131,7 @@ void EditorSettings::store() {
     part.setInt("editorLineWidth", width);
     part.setInt("editorIndent", step);
     part.setBool("editorSuggestions", suggesting);
+    part.setBool("editorPairs", pairing);
     part.setString("editorKeymap", map.toStdString());
     settings.customSettingsChanged();
     Q_EMIT changed();
@@ -212,10 +214,17 @@ void EditorSettings::setSuggestions(bool on) {
     }
 }
 
+void EditorSettings::setPairs(bool on) {
+    if (pairing != on) {
+        pairing = on;
+        store();
+    }
+}
+
 void EditorSettings::reset() {
     size = FONT_SIZE;
     family = QStringLiteral("monospace");
-    numbers = wrapped = suggesting = true;
+    numbers = wrapped = suggesting = pairing = true;
     width = 0;
     step = 2;
     map = QStringLiteral("standard");

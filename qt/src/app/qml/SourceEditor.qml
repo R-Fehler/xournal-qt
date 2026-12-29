@@ -48,6 +48,21 @@ FocusScope {
         select(editor.document.edit(anchorPosition(), area.cursorPosition, action))
     }
 
+    /// A sign that is written in pairs, or Backspace between the two: true if it is done
+    function typePair(event) {
+        const plain = !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
+        const sign = event.key === Qt.Key_Backspace ? (plain ? "\b" : "") : event.text
+        // (Windows says Ctrl+Alt for AltGr, which writes brackets on many keyboards)
+        const altGr = (event.modifiers & Qt.ControlModifier) && (event.modifiers & Qt.AltModifier)
+        if (sign.length !== 1 || !(plain || altGr) || (sign !== "\b" && sign.charCodeAt(0) < 33)
+                || area.preeditText !== "") return false
+        const s = document.typed(anchorPosition(), area.cursorPosition, sign)
+        if (s.anchor === undefined) return false
+        select(s)
+        if (sign !== "\b" && app.editor.suggestions && wantsSuggestions()) suggestTimer.restart()
+        return true
+    }
+
     // --- suggestions and descriptions (SourceDocument::suggest, describe) ---
     /// The suggestions asked for last, and where they replace the text from
     property var suggestions: []
@@ -159,7 +174,7 @@ FocusScope {
         visible: app.editor.lineNumbers
         width: visible ? needed : 0
         x: scroll.x - width
-        height: parent.height
+        height: scroll.height
         source: area.textDocument
         document: editor.document
         font: area.font
@@ -182,7 +197,7 @@ FocusScope {
                 ? app.editor.lineWidth * letter.advanceWidth + area.leftPadding + area.rightPadding : Infinity
         readonly property real room: parent.width - gutter.width
         width: Math.min(room, most)
-        height: parent.height
+        height: parent.height - status.height
         x: gutter.width + Math.round((room - width) / 2)
         clip: true
         // Shorter (the on-screen keyboard came): the cursor stays in view
@@ -425,9 +440,11 @@ FocusScope {
                 if (!plainKeys) return
                 if (event.matches(StandardKey.Paste)) {
                     const s = editor.pasteOwn()
-                    if (s && s.anchor !== undefined) { editor.select(s); event.accepted = true }
+                    const now = s && s.anchor !== undefined ? s : editor.document.pasteLink(editor.anchorPosition(), area.cursorPosition)
+                    if (now.anchor !== undefined) { editor.select(now); event.accepted = true }
                     return
                 }
+                if (app.editor.pairs && editor.typePair(event)) { event.accepted = true; return }
                 if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !ctrl) {
                     editor.act("newLine"); event.accepted = true
                 } else if (event.key === Qt.Key_Tab && !ctrl) {
@@ -436,6 +453,46 @@ FocusScope {
                     editor.act("unindent"); event.accepted = true
                 }
             }
+        }
+    }
+
+    // Where the cursor is, and how much is written (or selected)
+    Item {
+        id: status
+        objectName: editor.namePrefix + "Status"
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: visible ? 22 : 0
+        // (not where every line counts: over an on-screen keyboard)
+        visible: editor.height > 260
+        property var now: ({})
+        function update() { if (visible && editor.document) now = editor.document.statusOf(editor.anchorPosition(), area.cursorPosition) }
+        onVisibleChanged: update()
+        Timer { id: statusTimer; interval: 120; onTriggered: status.update() }
+        Connections {
+            target: area
+            function onCursorPositionChanged() { if (!statusTimer.running) statusTimer.start() }
+            function onSelectedTextChanged() { if (!statusTimer.running) statusTimer.start() }
+            function onTextChanged() { if (!statusTimer.running) statusTimer.start() }
+        }
+        Component.onCompleted: Qt.callLater(update)
+        Rectangle { anchors.fill: parent; color: "#f8f9fa" }
+        Label {
+            objectName: editor.namePrefix + "StatusPlace"
+            anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+            font.pixelSize: 11
+            color: "#5f6368"
+            text: status.now.line === undefined ? "" : qsTr("Line %1, column %2").arg(status.now.line).arg(status.now.column)
+        }
+        Label {
+            objectName: editor.namePrefix + "StatusCount"
+            anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            font.pixelSize: 11
+            color: "#5f6368"
+            text: status.now.line === undefined ? ""
+                  : (status.now.of ? qsTr("Selected: %1 words, %2 characters") : qsTr("%1 words, %2 characters"))
+                        .arg(Number(status.now.words).toLocaleString(Qt.locale(), "f", 0))
+                        .arg(Number(status.now.characters).toLocaleString(Qt.locale(), "f", 0))
         }
     }
 }

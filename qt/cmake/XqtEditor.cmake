@@ -4,6 +4,8 @@
 add_library(xqt-editor STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/editor/SourceEdit.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/editor/SourceEdit.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/editor/SourceTyping.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/editor/SourceTyping.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/editor/SourceLanguage.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/editor/SourceLanguage.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/editor/SourceHighlighter.h
@@ -15,7 +17,8 @@ set_target_properties(xqt-editor PROPERTIES AUTOMOC ON)
 if(XQT_BUILD_TESTS)
     add_executable(xqt-editor-tests
         ${CMAKE_CURRENT_LIST_DIR}/../tests/editor/main.cpp
-        ${CMAKE_CURRENT_LIST_DIR}/../tests/editor/SourceEditTest.cpp)
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/editor/SourceEditTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/editor/SourceTypingTest.cpp)
     target_link_libraries(xqt-editor-tests PRIVATE xqt-editor Qt6::Test GTest::gtest)
     gtest_discover_tests(xqt-editor-tests DISCOVERY_TIMEOUT 30 PROPERTIES LABELS editor
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

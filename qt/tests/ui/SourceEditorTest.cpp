@@ -1,5 +1,6 @@
 // The source editor in the window (SourceEditor.qml, qt/docs/features/source-editor.md), on a Typst file without the
 // compiler. XQT_EDITOR_SHOTS=<folder>: pictures of it and of its settings.
+#include <QClipboard>
 #include <QGuiApplication>
 #include <QQuickTextDocument>
 #include <QTemporaryDir>
@@ -192,4 +193,33 @@ TEST_F(SourceEditorTest, aKeyIsChangedInTheSettingsAndKept) {
     EXPECT_EQ(text(), "*word*") << "no longer its key";
     EditorSettings again(*controller->context().getSettings());
     EXPECT_EQ(again.keys()->keys("strong"), QStringList{"Ctrl+G"});
+}
+
+TEST_F(SourceEditorTest, pairsAreTypedAndAnAddressMakesALink) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "see Typst"));
+    select(9, 9);
+    type(" (x)");
+    EXPECT_EQ(text(), "see Typst (x)") << "typed over the one that was there";
+    editor().setPairs(false);
+    type(" (");
+    EXPECT_EQ(text(), "see Typst (x) (");
+    QGuiApplication::clipboard()->setText("https://typst.app");
+    select(4, 9);
+    key(Qt::Key_V, Qt::ControlModifier);
+    EXPECT_EQ(text(), "see #link(\"https://typst.app\")[Typst] (x) (");
+    select(0, 3);
+    key(Qt::Key_V, Qt::ControlModifier);
+    EXPECT_TRUE(text().startsWith("#link(\"https://typst.app\")[see] #link"));
+}
+
+TEST_F(SourceEditorTest, theWordsAreCounted) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "one two\nthree"));
+    const auto says = [&](const char* name, const QString& what) {
+        return until([&] { return findItem(name, true) && findItem(name, true)->property("text").toString() == what; });
+    };
+    EXPECT_TRUE(says("typstStatusCount", "3 words, 12 characters"));
+    select(0, 7);
+    EXPECT_TRUE(says("typstStatusCount", "Selected: 2 words, 7 characters"));
+    select(10, 10);
+    EXPECT_TRUE(says("typstStatusPlace", "Line 2, column 3"));
 }

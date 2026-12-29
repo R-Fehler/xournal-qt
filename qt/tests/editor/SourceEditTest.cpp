@@ -4,6 +4,7 @@
 
 #include <gtest/gtest.h>
 
+#include "MarkedText.h"
 #include "editor/SourceEdit.h"
 #include "editor/SourceHighlighter.h"
 #include "editor/SourceLanguage.h"
@@ -11,30 +12,7 @@
 using namespace xqt;
 
 namespace {
-struct SourceEditTest: ::testing::Test {
-    QTextDocument doc;
-    source::Selection set(const QString& marked) {
-        // "|" the caret, "<" the anchor
-        QString text = marked;
-        const qsizetype caret = text.indexOf(u'|');
-        const qsizetype anchor = text.indexOf(u'<');
-        const auto before = [&](qsizetype at, qsizetype other) { return at - (other >= 0 && other < at ? 1 : 0); };
-        const source::Selection s{static_cast<int>(before(anchor < 0 ? caret : anchor, anchor < 0 ? -1 : caret)),
-                                static_cast<int>(before(caret, anchor))};
-        text.remove(u'|').remove(u'<');
-        doc.setPlainText(text);
-        return s;
-    }
-    QString shown(const source::Selection& s) const {
-        QString text = doc.toPlainText();
-        if (s.anchor == s.caret) {
-            return text.insert(s.caret, u'|');
-        }
-        const bool forward = s.anchor < s.caret;
-        text.insert(std::max(s.anchor, s.caret), forward ? u'|' : u'<');
-        return text.insert(std::min(s.anchor, s.caret), forward ? u'<' : u'|');
-    }
-};
+struct SourceEditTest: ::testing::Test, test::MarkedText {};
 }  // namespace
 
 TEST_F(SourceEditTest, tabGoesToTheNextStopAndMovesSelectedLines) {
@@ -44,13 +22,6 @@ TEST_F(SourceEditTest, tabGoesToTheNextStopAndMovesSelectedLines) {
     EXPECT_EQ(shown(source::unindent(doc, set("<  one\n two|"))), "<one\ntwo|");
     doc.undo();  // (one step for all lines)
     EXPECT_EQ(doc.toPlainText(), "  one\n two");
-}
-
-TEST_F(SourceEditTest, enterKeepsTheIndentAndGoesOnWithAList) {
-    EXPECT_EQ(shown(source::newLine(doc, set("  text|"))), "  text\n  |");
-    EXPECT_EQ(shown(source::newLine(doc, set("- item|"))), "- item\n- |");
-    EXPECT_EQ(shown(source::newLine(doc, set("- item\n- |"))), "- item\n|");
-    EXPECT_EQ(shown(source::newLine(doc, set("#table(|"))), "#table(\n  |");
 }
 
 TEST_F(SourceEditTest, signsAroundTheSelectionAndAwayAgain) {

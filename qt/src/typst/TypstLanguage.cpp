@@ -11,6 +11,19 @@ QString TypstLanguage::name() const { return QStringLiteral("typst"); }
 
 QString TypstLanguage::commentMark() const { return QStringLiteral("//"); }
 
+const QRegularExpression& TypstLanguage::items() const {
+    static const QRegularExpression items(QStringLiteral("^(\\s*)([-+/]|\\d{1,9}\\.) +"));
+    return items;
+}
+
+source::Pairs TypstLanguage::pairs() const {
+    return {QStringLiteral("([{"), QStringLiteral(")]}"), QStringLiteral("\"$`"), QStringLiteral("*_")};
+}
+
+QString TypstLanguage::link(const QString& address, const QString& text) const {
+    return QStringLiteral("#link(\"%1\")[%2]").arg(address, text);
+}
+
 std::optional<source::Selection> TypstLanguage::run(const QString& command, QTextDocument& d,
                                                     source::Selection s) const {
     static const QHash<QString, QString> signs = {{QStringLiteral("strong"), QStringLiteral("*")},

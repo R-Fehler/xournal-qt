@@ -1,6 +1,6 @@
 /*
- * xournal-qt: changes of a source text beyond typing: indenting, the next line of a list, signs around the selection,
- * comments. Each is one undo step of the document. What a language calls them with is in its SourceLanguage.
+ * xournal-qt: changes of a source text beyond typing (SourceTyping.h): indenting, signs around the selection,
+ * comments, whole lines. Each is one undo step of the document. What a language calls them with is in its SourceLanguage.
  *
  * @license GNU GPLv2 or later
  */
@@ -28,9 +28,6 @@ QString textOf(const QTextDocument& document);
 Selection indent(QTextDocument& document, Selection selection, int step = INDENT);
 /// Shift+Tab: the lines moved out.
 Selection unindent(QTextDocument& document, Selection selection, int step = INDENT);
-/// Enter: the next line as far in as this one, one step more after an open bracket, and with the mark of a list item
-/// ("- ", "+ "); on an item without text the list ends.
-Selection newLine(QTextDocument& document, Selection selection, int step = INDENT);
 /// The selection between `sign`s ("*", "_", "`", "$"), or without them if it is; no selection: the caret between two.
 Selection surround(QTextDocument& document, Selection selection, const QString& sign);
 /// The lines as comments (`mark` and a space before them), or no comments any more if all of them are.

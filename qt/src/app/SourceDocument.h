@@ -62,6 +62,12 @@ public:
     /// A command of the language (SourceLanguage::run)
     Q_INVOKABLE void setIndent(int spaces) { speaks->setIndent(spaces); }
     Q_INVOKABLE QVariantMap edit(int anchor, int caret, const QString& command);
+    /// A sign was typed, or Backspace ("\b"), where the setting for pairs is on: {} if it is typed as it is
+    Q_INVOKABLE QVariantMap typed(int anchor, int caret, const QString& sign);
+    /// The address on the clipboard on the selected words: they are a link to it. {}: pasted as it is
+    Q_INVOKABLE QVariantMap pasteLink(int anchor, int caret);
+    /// {line, column (from 1), words, characters, of (the selection's: true)}
+    Q_INVOKABLE QVariantMap statusOf(int anchor, int caret) const;
     /// A suggestion (suggested) in place of the text from `from` to `to`: the selection after it
     Q_INVOKABLE QVariantMap applySuggestion(int from, int to, const QString& apply);
     /// Find `query`, from `from` on, or before it. {count, index (from 0, -1: none), anchor, caret}

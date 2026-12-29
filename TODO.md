@@ -168,7 +168,7 @@ One editor for Typst, Markdown source, `.txt` and code; the focus is prose and t
 - [x] The editor as a part of its own (`qt/src/editor`, `SourceEditor.qml`), Typst on it; nothing changes to the eye.
 - [x] Text size (Ctrl + `+` / `-`, wheel, pinch), and Settings → Source editor.
 - [x] Changeable keys: the editor's shortcuts and a keymap to start from (Standard, JetBrains) in that page.
-- [ ] Writing prose: lists, pairs around a selection, an address pasted on a selection, words counted.
+- [x] Writing prose: lists, pairs around a selection, an address pasted on a selection, words counted.
 - [ ] Lines moved, doubled, deleted; matching bracket; go to line; all hits marked; code blocks by their language.
 - [ ] The Markdown beside a page in it.
 - [ ] `.txt` and code files in it, filling the window (typing in a 2 MB file stays smooth).
