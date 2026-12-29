@@ -23,7 +23,8 @@ struct LineSpans final: QTextBlockUserData {
 void SourceHighlighter::colourWhole() {
     later.setSingleShot(true);
     connect(&later, &QTimer::timeout, this, &SourceHighlighter::updateSpans);
-    connect(document(), &QTextDocument::contentsChanged, this, [this] {
+    // (as long as the timer is there: ~QSyntaxHighlighter changes the document once more, after it has gone)
+    connect(document(), &QTextDocument::contentsChanged, &later, [this] {
         later.start(document()->characterCount() > LONG ? 250 : 0);
     });
     later.start(0);
