@@ -161,8 +161,9 @@ TEST_F(CommentsCanvasTest, aCommentIsWrittenOnItsCardWhichGrowsWithIt) {
     ASSERT_TRUE(view->getMarkdownEditor()) << "the cursor is on the card";
     EXPECT_GT(page()->getWidth(), width);
     EXPECT_NEAR(view->pageViewRect(0).top(), slide.y(), 40);
+    EXPECT_EQ(view->getMarkdownEditor()->fontSize(), view->normalMarkdownSize());
     std::string text;
-    for (int i = 0; i < 60; ++i) {
+    for (int i = 0; i < 120; ++i) {
         text += "words and ";
     }
     type(text);

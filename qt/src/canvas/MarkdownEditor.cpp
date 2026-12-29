@@ -565,6 +565,9 @@ void MarkdownEditor::undoEdit(bool redo) {
         Q_EMIT view.markdownUndoChanged();
         return;
     }
+    if (c.sizeAfter > 0) {
+        md.setFontSize(redo ? c.sizeAfter : c.sizeBefore);
+    }
     std::string text = md.text();
     if (redo) {
         text.replace(std::min(c.at, text.size()), c.removed.size(), c.inserted);
@@ -588,6 +591,30 @@ void MarkdownEditor::setCursorPosition(size_t offset) {
 void MarkdownEditor::setFontSize(double size) {
     md.setFontSize(size);
     changed(false);
+}
+
+void MarkdownEditor::chooseFontSize(double size) {
+    const double before = md.fontSize();
+    const std::string old = md.text();
+    const md::format::Edit plainSize = md::format::apply(old, anchor, caret, md::format::Action::TextSize, "");
+    const bool textChanges = old.compare(plainSize.from, plainSize.to - plainSize.from, plainSize.with) != 0;
+    if (textChanges) {
+        applyEdit(plainSize);
+    }
+    if (size <= 0 || size == before) {
+        return;
+    }
+    if (!textChanges) {
+        Change c;
+        c.at = c.caretBefore = caret;
+        undoStack.push_back(std::move(c));
+        redoStack.clear();
+        lastWasTyping = false;
+    }
+    undoStack.back().sizeBefore = before;
+    undoStack.back().sizeAfter = size;
+    setFontSize(size);
+    Q_EMIT view.markdownUndoChanged();
 }
 
 std::optional<QPointF> MarkdownEditor::widthHandle() const {

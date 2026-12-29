@@ -583,6 +583,8 @@ public:
     /// puts the cursor into its text (whatever the tool), a drag selects; a finger scrolls, and its tap puts the
     /// cursor there too.
     bool textMode() const;
+    /// The font size of the Markdown being written when none was chosen for it (a comment's is smaller)
+    double normalMarkdownSize() const;
     /// A press in text mode (page coordinates): the cursor goes there (the editor starts if needed).
     void textPress(CanvasPage& page, double x, double y);
     /// A text document of notes (qt/docs/features/md-pdf.md: page 1 starts the page's Markdown text) that may be

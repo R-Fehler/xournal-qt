@@ -149,7 +149,13 @@ QVariantMap AppController::markdownFormat() const {
     if (!editor || editor->isPlain()) {
         return {};
     }
-    return stateMap(md::format::stateAt(editor->text(), editor->anchorPosition(), editor->cursorPosition()));
+    QVariantMap state =
+            stateMap(md::format::stateAt(editor->text(), editor->anchorPosition(), editor->cursorPosition()));
+    if (!v->textMode()) {  // (a .md has no size of its own)
+        state["boxSize"] = editor->fontSize();
+        state["normalSize"] = v->normalMarkdownSize();
+    }
+    return state;
 }
 
 /// A picture file brought in (the formatting bar's picker, a drop): saved where the document keeps its pictures, its
@@ -224,6 +230,16 @@ bool AppController::formatMarkdown(const QString& action, const QString& arg) {
     MarkdownEditor* editor = v->getMarkdownEditor();
     if (!editor || editor->isPlain()) {
         return false;
+    }
+    if (*a == md::format::Action::TextSize && !v->textMode()) {
+        // (a text on a page has a font size: that one, for all of it, not HTML around the words)
+        bool ok = false;
+        const double size = arg.isEmpty() ? v->normalMarkdownSize() : arg.toDouble(&ok);
+        if (!arg.isEmpty() && !ok) {
+            return false;
+        }
+        editor->chooseFontSize(std::clamp(size, 4.0, 400.0));
+        return true;
     }
     editor->applyEdit(md::format::apply(editor->text(), editor->anchorPosition(), editor->cursorPosition(), *a,
                                         arg.toStdString()));

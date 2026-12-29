@@ -208,6 +208,10 @@ void CanvasView::commentWritingStarts(size_t index, double x, double y, md::Styl
     }
 }
 
+double CanvasView::normalMarkdownSize() const {
+    return writtenComment ? std::min(markdownTextSize, comments::TEXT_SIZE) : markdownTextSize;
+}
+
 bool CanvasView::growComment(double bottom) {
     return writtenComment && comments::grow(session, writtenComment->page, *writtenComment->card, bottom);
 }

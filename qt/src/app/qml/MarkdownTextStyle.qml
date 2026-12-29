@@ -1,5 +1,5 @@
 // The size and the colour of a text in Markdown (qt/docs/features/md-editor.md, "Size and colour of a text"): the sizes in
-// points and the palette's colours, each a tap (`formatRequested`), and "Normal" for the text's own again. It stays
+// points (a text on a page: its own font size, all of it; in a .md: the selected words') and the palette's colours, each a tap (`formatRequested`), and "Normal" for the text's own again. It stays
 // open, so a text can get both. The text keeps the keys. What is at the cursor (`format`) is ringed. In the phone
 // classes it is a bottom sheet, elsewhere it opens below its button.
 import QtQuick
@@ -21,14 +21,19 @@ Popup {
     function named(n) { return namePrefix === "" ? n : namePrefix + n.charAt(0).toUpperCase() + n.slice(1) }
 
     /// The sizes offered (points). Any other can be written into the tag
-    readonly property var sizes: [8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48]
+    readonly property var sizes: (onPage ? [5, 6, 7] : []).concat([8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48])
+    /// A text on a page has a font size of its own (`format.boxSize`); a .md has not
+    readonly property bool onPage: format.boxSize !== undefined
+    /// Without the sizes (the editor beside the page has a field for the size)
+    property bool sizesShown: true
     /// The palette chosen in Settings and in the tools' editors
     readonly property var palette: {
         const ps = app.colorPalettes
         for (let i = 0; i < ps.length; ++i) if (ps[i].id === app.colorPalette) return ps[i]
         return ps.length > 0 ? ps[0] : null
     }
-    readonly property string currentSize: format.size || ""
+    readonly property string currentSize: format.size
+        || (onPage && format.boxSize !== format.normalSize ? String(format.boxSize) : "")
     readonly property string currentColor: format.color || ""
 
     readonly property bool asSheet: win.layout.phoneLayout
@@ -76,8 +81,12 @@ Popup {
 
     contentItem: ColumnLayout {
         spacing: 6
-        Heading { text: qsTr("Size (points)") }
+        Heading {
+            visible: popup.sizesShown
+            text: popup.onPage ? qsTr("Size of the whole text (points)") : qsTr("Size (points)")
+        }
         Flow {
+            visible: popup.sizesShown
             Layout.fillWidth: true
             spacing: 4
             Choice {

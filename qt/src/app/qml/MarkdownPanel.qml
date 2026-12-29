@@ -220,6 +220,7 @@ Pane {
             parent: panel.barDocked ? panelBarBottom : panelBarTop
             width: parent ? parent.width : 0
             namePrefix: "panel"
+            textSizes: false  // (the field below)
             color: "transparent"
             fadeColor: "#fafafa"
             format: panel.format

@@ -37,7 +37,7 @@ that page only. A full page: the card lies over what is there, and the panel sho
 
 ### Look
 
-White paper, no shadow, a 2 pt bar in the mark's color, black text of 10 pt at most: the sticky notes placed by hand stay
+White paper, no shadow, a 2 pt bar in the mark's color, black text of 6.5 pt at most (the "A" while writing gives one comment another size): the sticky notes placed by hand stay
 the prominent ones.
 
 ## The data

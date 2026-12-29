@@ -82,6 +82,9 @@ public:
     /// The note of a note's text (page coordinates of getPage(); nothing: not a note's text)
     std::optional<QRectF> noteRect() const;
     void setFontSize(double size);
+    /// The text's own size, chosen while writing (the format bar): sizes written as HTML at the selection give way to it.
+    /// One undo step in the text being written.
+    void chooseFontSize(double size);
     double fontSize() const { return md.fontSize(); }
 
     /// The handle that sets the width of a text box (MarkdownBoxResize): where it is (page coordinates of getPage(),
@@ -203,6 +206,8 @@ private:
         size_t caretBefore = 0;
         double widthBefore = 0;  ///< a change of the box's width (the text stays): from, to (0: not one)
         double widthAfter = 0;
+        double sizeBefore = 0;  ///< a change of the text's font size: from, to (0: not one)
+        double sizeAfter = 0;
     };
     std::vector<Change> undoStack;
     std::vector<Change> redoStack;

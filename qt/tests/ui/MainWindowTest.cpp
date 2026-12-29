@@ -9701,6 +9701,7 @@ TEST_F(MainWindowTest, theSizeAndColourOfAText) {
     auto* view = qobject_cast<xqt::CanvasView*>(canvasItem->property("view").value<QObject*>());
     xqt::MarkdownEditor* editor = view->getMarkdownEditor();
     ASSERT_NE(editor, nullptr);
+    const double normal = editor->fontSize();
     type("a word");
     key(Qt::Key_Left, Qt::ControlModifier | Qt::ShiftModifier);
     until([&] { return findItem("railApp_mdTextStyle") != nullptr; });
@@ -9720,11 +9721,12 @@ TEST_F(MainWindowTest, theSizeAndColourOfAText) {
     EXPECT_LT(choice.right(), tool.left()) << "beside the rail, towards the page";
     EXPECT_TRUE(canvasItem->hasActiveFocus()) << "the text keeps the keys";
     click(findItem("mdSize_18"));
-    EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt\">word</span>");
+    EXPECT_EQ(editor->text(), "a word") << "the text's own size, no HTML";
+    EXPECT_EQ(editor->fontSize(), 18);
     EXPECT_TRUE(popup->property("opened").toBool()) << "open for the colour too";
     const QString red = controller->paletteColor(controller->colorPalette(), "warnings", false).name();
     click(findItem("mdColor_warnings"));
-    EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt;color:" + red.toStdString() + "\">word</span>");
+    EXPECT_EQ(editor->text(), "a <span style=\"color:" + red.toStdString() + "\">word</span>");
     EXPECT_TRUE(button->property("checked").toBool());
     EXPECT_TRUE(findItem("mdSize_18")->property("current").toBool());
     EXPECT_TRUE(findItem("mdColor_warnings")->property("current").toBool());
@@ -9734,11 +9736,26 @@ TEST_F(MainWindowTest, theSizeAndColourOfAText) {
     }
     click(findItem("mdSizeNormal"));
     EXPECT_EQ(editor->text(), "a <span style=\"color:" + red.toStdString() + "\">word</span>");
+    EXPECT_EQ(editor->fontSize(), normal);
     editor->undo();
-    editor->undo();
-    EXPECT_EQ(editor->text(), "a <span style=\"font-size:18pt\">word</span>") << "one undo step each";
+    EXPECT_EQ(editor->fontSize(), 18) << "one undo step each";
     editor->undo();
     EXPECT_EQ(editor->text(), "a word");
+    EXPECT_EQ(editor->fontSize(), 18);
+    editor->undo();
+    EXPECT_EQ(editor->fontSize(), normal);
+    editor->redo();
+    EXPECT_EQ(editor->fontSize(), 18);
+    EXPECT_EQ(editor->text(), "a word");
+    // A size written as HTML gives way to the text's own, in one step
+    editor->undo();
+    editor->applyEdit({0, 6, "a <span style=\"font-size:30pt\">word</span>", 33, 33});
+    ASSERT_TRUE(controller->formatMarkdown("textSize", "12"));
+    EXPECT_EQ(editor->text(), "a word");
+    EXPECT_EQ(editor->fontSize(), 12);
+    editor->undo();
+    EXPECT_EQ(editor->text(), "a <span style=\"font-size:30pt\">word</span>");
+    EXPECT_EQ(editor->fontSize(), normal);
     click(cell);
     EXPECT_TRUE(waitOpened(popup, false));
 }

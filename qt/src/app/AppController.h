@@ -563,7 +563,8 @@ public:
     // --- the formatting bar (qt/docs/features/md-editor.md, "Formatting bar"; AppMarkdownFormat.cpp) -----------------
     QVariantMap markdownFormat() const;
     /// A formatting tool (md::format::actionNamed: "bold", "heading2", "codeBlock" with the language as `arg`, ...)
-    /// on the Markdown written on the page or in the .md: one undo step. False if no Markdown is written.
+    /// on the Markdown written on the page or in the .md: one undo step. False if no Markdown is written. "textSize"
+    /// sets the font size of the whole text on a page; in a .md, which has none, the selected words' (HTML).
     Q_INVOKABLE bool formatMarkdown(const QString& action, const QString& arg = QString());
     /// Pictures (files: the formatting bar's picker, a drop) into the Markdown written on the page or in the .md:
     /// saved where the document keeps its pictures ("name.assets/"), their Markdown at the cursor, one undo step

@@ -73,11 +73,16 @@ Obsidian and Zettlr:
 
 ### Size and colour of a text
 The "A" button opens the sizes (8 to 48 points) and the colours of the palette chosen in Settings → Pen → Colors (its
-ink colours, by role). A tap on one applies it to the selected text, and the choice stays open, so a text can get
+ink colours, by role). A colour goes on the selected text, and the choice stays open, so a text can get
 both; **Normal** gives the text's own size or colour again. The button's bar shows the colour at the cursor, and the
 size and colour there are marked in the choice. The text keeps the keys.
 
-Markdown has no syntax for either, so it is written as HTML that Pandoc keeps:
+**A text on a page** (a text box, a note, a comment, the page's text) has a font size, the one Xournal++ knows too: a size
+sets that, for the whole text, and no HTML is written (5 to 7 points are offered as well). A size written as HTML at the
+selection gives way to it. The editor beside the page has its own "Size" field, so its "A" offers colours only.
+
+**In a `.md`** there is no font size to set, so a size goes on the selected words. Markdown has no syntax for it, nor
+for a colour (anywhere), so these are written as HTML that Pandoc keeps:
 `<span style="color:#c62828;font-size:14pt">word</span>` ([markdown-boxes.md](markdown-boxes.md), "HTML"). One span
 holds both. A selection over several lines, or over the end of a bold text or a link, gets a span for each piece, as
 a span cannot cross them; colours inside the selection give way to the new one; in the middle of a coloured text,

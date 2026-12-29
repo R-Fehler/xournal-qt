@@ -29,6 +29,8 @@ Rectangle {
     function named(n) { return namePrefix === "" ? n : namePrefix + n.charAt(0).toUpperCase() + n.slice(1) }
     /// A tool was chosen: md::format's action ("bold", "heading2", "codeBlock", ...) and its argument (a language)
     signal formatRequested(string action, string arg)
+    /// The "A" offers sizes too (not where a field for the size stands beside the bar)
+    property bool textSizes: true
     /// "Table": the table editor, for the table at the cursor or a new one
     signal tableRequested()
     /// The color the fading edges fade into (the bar's own, or the panel's behind a transparent bar)
@@ -303,8 +305,8 @@ Rectangle {
                 bottomPadding: 8
                 enabled: !bar.format.codeBlock
                 checked: !!bar.format.color || !!bar.format.size
-                tip: qsTr("Size and color of the text")
-                label: qsTr("Size and color")
+                tip: bar.textSizes ? qsTr("Size and color of the text") : qsTr("Color of the text")
+                label: bar.textSizes ? qsTr("Size and color") : qsTr("Color")
                 onClicked: bar.toggleTextStyle(styleButton, "top")
                 Rectangle {  // (the color at the cursor)
                     anchors.horizontalCenter: parent.horizontalCenter
@@ -320,6 +322,7 @@ Rectangle {
                     id: textStyle
                     objectName: bar.named("mdTextStylePopup")
                     namePrefix: bar.namePrefix
+                    sizesShown: bar.textSizes
                     format: bar.format
                     onFormatRequested: function(action, arg) { bar.act(action, arg) }
                 }

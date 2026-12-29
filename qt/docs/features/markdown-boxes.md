@@ -146,7 +146,8 @@ Code: `qt/src/canvas/MarkdownBoxResize.*` (the handle, the drag, the undo step),
 **Font size.** The body text is drawn at the text's font size: the size Xournal++ shows the source in is the size it is drawn at.
 Headings, code and the rest scale from it. New Markdown text gets the Markdown size, which is 60 % of the text font
 by default (a 16 pt text font gives 10 pt). It can be set in the text tool's font menu and in
-the editor beside the page ("Size", which also changes the text being edited).
+the editor beside the page ("Size", which also changes the text being edited). The "A" while writing on the page sets
+the size of that text alone.
 
 ## Using it
 - Write on the page with the writing button (`textModeButton`, "Write on the page": a tap writes Markdown on the

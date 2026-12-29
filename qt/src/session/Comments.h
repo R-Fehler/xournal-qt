@@ -58,7 +58,7 @@ inline constexpr double MIN_HEIGHT = 34;
 /// A card may lie this far above or below its mark before the other margin is tried (points)
 inline constexpr double REACH = 72;
 /// The biggest text of a new comment (points)
-inline constexpr double TEXT_SIZE = 10;
+inline constexpr double TEXT_SIZE = 6.5;
 
 /// The space for notes added for comments on one side of a page
 struct Space {
