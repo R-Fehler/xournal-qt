@@ -370,6 +370,34 @@ Popup {
                 }
             }
 
+            // Whose values: the calculator's own, or a document's (there only when there is a choice)
+            ListView {
+                id: whose
+                objectName: "calculatorSessions"
+                visible: count > 1 && !panel.pastShown
+                Layout.fillWidth: true
+                implicitHeight: 32
+                orientation: ListView.Horizontal
+                spacing: 6
+                clip: true
+                model: panel.calc.sessions
+                delegate: AbstractButton {
+                    id: one
+                    required property int index
+                    required property string modelData
+                    readonly property bool on: panel.calc.session === index
+                    objectName: "calculatorSession" + index
+                    height: 32
+                    width: Math.min(220, implicitContentWidth + 24)
+                    leftPadding: 12; rightPadding: 12
+                    focusPolicy: Qt.NoFocus
+                    text: index === 0 ? qsTr("Own values") : qsTr("Values from %1").arg(modelData)
+                    onClicked: panel.calc.useSession(index)
+                    background: Rectangle { radius: 16; color: one.on ? "#cfe0fb" : one.pressed ? "#d5dfda" : "transparent"; border.width: one.on ? 0 : 1; border.color: "#c9cfd6" }
+                    contentItem: Label { text: one.text; textFormat: Text.PlainText; elide: Text.ElideMiddle; font.pixelSize: 13; font.weight: one.on ? Font.DemiBold : Font.Normal; color: "#202124"; verticalAlignment: Text.AlignVCenter }
+                }
+            }
+
             // What was not understood of what was pasted
             Rectangle {
                 id: noteBox
@@ -555,7 +583,7 @@ Popup {
                 // The display has a formula, its result and a little of what was before; the keys have the rest
                 readonly property real leastDisplay: Math.round(90 * panel.grown)
                 readonly property real share: panel.stage === "simple" ? 0.33 : panel.sheet ? 0.285 : 0.3
-                readonly property real room: keysHere.height - (panel.sheet ? 14 : 20) - 40 - 12 - (noteBox.visible ? noteBox.height + 6 : 0)
+                readonly property real room: keysHere.height - (panel.sheet ? 14 : 20) - 40 - 12 - (noteBox.visible ? noteBox.height + 6 : 0) - (whose.visible ? 38 : 0)
                 Layout.preferredHeight: Math.round(room - Math.max(leastDisplay, panel.height * share - 54))
                 readonly property bool full: panel.stage === "full"
                 readonly property var allRows: panel.calc.keys()

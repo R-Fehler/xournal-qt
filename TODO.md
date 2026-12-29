@@ -40,13 +40,19 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 - [ ] A grid to type into, once for three things: statistics (mean, deviation, regression), value tables of f(x), matrices and
   vectors.
 - [ ] Forms for distributions (normal, binomial, t, χ²) and for systems of equations. A Plot key to the function plotter.
+- [x] The keys and Pro share one session (history, Ans, values, functions), and the engine keeps several apart.
 - [ ] **`calc` cells in Markdown** (`qt/calc-cells`): a code block whose lines are calculated by the calculator's engine, with
-  units, vectors and small matrices, values going on from cell to cell. The output is plain Markdown below the block, so the file makes sense
-  without xournal-qt; only what the app wrote (an invisible marker) is ever replaced. Always from top to bottom, by itself.
-  Also in Markdown boxes on a page, where the output is page content.
-  To build on: `Request::pro` of `calc/CalcEngine` (the language of Pro, results as TeX with `pmatrix`; `understood` is the left side).
-  To solve first: a document's letters must not be the calculator's (a scope of names per run in the engine), a name may
-  be a word there (`sigma_max`, `load`), and a recalculation while typing only starts from the first cell that changed.
+  units, vectors and small matrices, values going on from cell to cell. Decided by the author (2026-12-30):
+  - The output is plain Markdown below the block, kept in the file, so it makes sense without xournal-qt. Only what the app wrote (an
+    invisible marker) is ever replaced. Always from top to bottom, by itself.
+  - Also in Markdown boxes on a page, where the output is page content.
+  - A document has a session of its own (`calc::Session`) and never uses the calculator's values: the same file gives the same results
+    anywhere.
+  - No live typing from the calculator into a cell. Its lines are tried out there, chosen in the history and put in with "Insert into
+    cell"; when one needs a value the document does not have, `F = 12 kN` is offered along with it. "Open in calculator" on a cell offers
+    the document's session to the calculator.
+  - To build on: `Request::pro` (the language of Pro, results as TeX with `pmatrix`; `understood` is the left side). A name may be a word
+    in a document (`sigma_max`, `load`), and a recalculation while typing only starts from the first cell that changed.
 - [ ] Then **`js` cells**: only on Run, with the plugins' limits (no files, no network, 2 s). A plot is a picture beside the file
   and an ordinary image line.
 

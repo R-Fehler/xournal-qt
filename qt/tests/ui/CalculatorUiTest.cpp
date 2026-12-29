@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include "Calculator.h"
 #include "UiFixture.h"
 
 namespace {
@@ -533,4 +534,25 @@ TEST_F(CalculatorUiTest, theKeysAndProShareTheirHistoryAndWhatIsDefined) {
         wait(200);
         window->grabWindow().save(qEnvironmentVariable("XQT_CALC_SHARED_SHOT") + "bar.png");
     }
+}
+
+TEST_F(CalculatorUiTest, aDocumentsValuesAreChosenAboveTheDisplay) {
+    auto* calculator = qobject_cast<xqt::calc::Calculator*>(calc);
+    EXPECT_EQ(findInScene("calculatorSession0", true), nullptr) << "nothing to choose";
+    auto notes = std::make_unique<xqt::calc::Session>("notes.md");
+    calculator->offer(notes.get());
+    ASSERT_TRUE(until([&] { return findInScene("calculatorSession1", true) != nullptr; }));
+    click("calculatorSession1");
+    EXPECT_EQ(calculator->currentSession(), notes.get());
+    if (qEnvironmentVariableIsSet("XQT_CALC_SHARED_SHOT")) {
+        wait(200);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_SHARED_SHOT") + "sessions.png");
+    }
+    // (the keys are still inside the panel)
+    QQuickItem* equals = findInScene("calcKey_equals", true);
+    QQuickItem* pad = findInScene("calculatorKeys", true);
+    ASSERT_TRUE(equals && pad);
+    EXPECT_LE(sceneRect(equals).bottom(), sceneRect(pad).bottom());
+    notes.reset();
+    EXPECT_TRUE(until([&] { return findInScene("calculatorSession0", true) == nullptr; }));
 }

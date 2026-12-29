@@ -29,9 +29,15 @@ int wordStart(const QString& text, int cursor) {
 }
 }  // namespace
 
-ProLine::ProLine(Session* session, QObject* parent): QObject(parent), session(session) {
+void ProLine::setSession(Session* to) {
+    if (session) {
+        session->disconnect(this);
+    }
+    session = to;
     connect(session, &Session::pastChanged, this, &ProLine::changed);
     connect(session, &Session::valuesChanged, this, &ProLine::definedChanged);
+    Q_EMIT changed();
+    Q_EMIT definedChanged();
 }
 
 void ProLine::enter(const QString& text) {
@@ -41,20 +47,21 @@ void ProLine::enter(const QString& text) {
     }
     Request r;
     r.pro = true;
+    r.session = session->id();
     r.expression = input.toStdString();
     r.decimal = decimal ? decimal().toStdString() : ".";
     ++waiting;
     Q_EMIT changed();
     const QPointer<ProLine> self(this);
-    Engine::instance().calculate(r, [self, input, epoch = session->epoch()](const Result& result) {
+    Engine::instance().calculate(r, [self, input, whose = QPointer<Session>(session), epoch = session->epoch()](const Result& result) {
         QMetaObject::invokeMethod(
                 qApp,
-                [self, input, epoch, result] {
+                [self, input, whose, epoch, result] {
                     if (!self) {
                         return;
                     }
                     --self->waiting;
-                    if (epoch != self->session->epoch()) {
+                    if (!whose || epoch != whose->epoch()) {
                         Q_EMIT self->changed();
                         return;
                     }
@@ -84,11 +91,9 @@ void ProLine::enter(const QString& text) {
                         add(result.decimal, result.decimal.rounded);
                         e.value = QString::fromStdString(result.decimal.empty() ? result.exact.text : result.decimal.text);
                     }
-                    self->session->tell(result);
-                    self->session->add(std::move(e));
-                    if (result.ok) {
-                        Q_EMIT self->calculated();
-                    }
+                    whose->tell(result);
+                    whose->add(std::move(e));
+                    Q_EMIT self->changed();
                 },
                 Qt::QueuedConnection);
     });
@@ -342,6 +347,7 @@ QVariantList ProLine::defined() const {
 void ProLine::forgetDefined(const QString& name) {
     Request r;
     r.pro = true;
+    r.session = session->id();
     r.decimal = decimal ? decimal().toStdString() : ".";
     if (!name.isEmpty()) {
         r.forget.push_back(name.toStdString());
@@ -353,13 +359,12 @@ void ProLine::forgetDefined(const QString& name) {
     if (r.forget.empty()) {
         return;
     }
-    const QPointer<ProLine> self(this);
-    Engine::instance().calculate(r, [self, epoch = session->epoch()](const Result& result) {
+    Engine::instance().calculate(r, [whose = QPointer<Session>(session), epoch = session->epoch()](const Result& result) {
         QMetaObject::invokeMethod(
                 qApp,
-                [self, epoch, result] {
-                    if (self && epoch == self->session->epoch()) {
-                        self->session->tell(result);
+                [whose, epoch, result] {
+                    if (whose && epoch == whose->epoch()) {
+                        whose->tell(result);
                     }
                 },
                 Qt::QueuedConnection);

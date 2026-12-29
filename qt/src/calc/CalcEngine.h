@@ -24,6 +24,7 @@ namespace xqt::calc {
 enum class Angle { Degrees, Radians, Gradians };
 
 struct Request {
+    int session = 0;         ///< whose letters, functions and Ans (Engine::newSession)
     std::string expression;  ///< Formula::expression()
     Angle angle = Angle::Degrees;
     bool engineering = false;    ///< decimals with exponents in steps of three
@@ -103,16 +104,20 @@ public:
 
     using Done = std::function<void(const Result&)>;
     /// Calculates on the engine's thread; `done` is called there. A look (`keep` false) that still waits is dropped
-    /// (its `done` never called) when anything newer is asked.
+    /// (its `done` never called) when anything newer is asked in its session.
     void calculate(Request request, Done done);
     /// The same, waiting for it.
     Result calculateNow(const Request& request);
     /// All functions, constants and units Pro offers, by their names; `done` is called on the engine's thread.
     void names(std::function<void(const std::vector<NameInfo>&)> done);
+    /// Letters, functions and Ans of their own, beside those of every other session. 0 is always there.
+    int newSession();
+    /// Forgets a session.
+    void close(int session);
     /// Ans, PreAns and the variables back to 0, no functions of the user's.
-    void reset();
+    void reset(int session = 0);
     /// Sets them from the expressions a Result had (after a restart).
-    void restore(std::map<std::string, std::string> memories, std::map<std::string, OwnFunction> functions = {});
+    void restore(std::map<std::string, std::string> memories, std::map<std::string, OwnFunction> functions = {}, int session = 0);
 
     static constexpr int LIMIT_MS = 4000;
     static constexpr int LOOK_LIMIT_MS = 400;

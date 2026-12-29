@@ -170,12 +170,87 @@ QString actionOf(int key, const QString& text, int modifiers) {
 
 }  // namespace
 
-Calculator::Calculator(QObject* parent): QObject(parent), session(new Session(this)), pro(new ProLine(session, this)) {
+Calculator::Calculator(QObject* parent): QObject(parent), mine(std::make_shared<Session>()), pro(new ProLine(this)) {
     decimalSign = QLocale().decimalPoint();
     pro->decimal = [this] { return decimalSign; };
-    connect(session, &Session::pastChanged, this, &Calculator::historyChanged);
-    connect(session, &Session::valuesChanged, this, &Calculator::changed);
-    connect(pro, &ProLine::calculated, this, &Calculator::calculatedElsewhere);
+    show(mine.get());
+}
+
+void Calculator::show(Session* to) {
+    for (const auto& c: links) {
+        disconnect(c);
+    }
+    session = to;
+    links = {
+            connect(session, &Session::pastChanged, this, &Calculator::historyChanged),
+            connect(session, &Session::valuesChanged, this, &Calculator::changed),
+            connect(session, &Session::added, this, [this](quint64) {
+                if (!adding && !session->past().empty() && session->past().back().problem.isEmpty()) {
+                    calculatedElsewhere();
+                }
+            }),
+    };
+    pro->setSession(session);
+    // What was typed stays; a result and its letters were the other's
+    if (!toAsk.empty()) {
+        stopAsking();
+    }
+    queue.clear();
+    kept = 0;
+    before.clear();
+    if (answered) {
+        entered.clear();
+    }
+    goesOn = false;
+    say({});
+    edited();
+    Q_EMIT historyChanged();
+    Q_EMIT sessionsChanged();
+}
+
+void Calculator::offer(Session* one) {
+    if (one == mine.get() || std::find(others.begin(), others.end(), one) != others.end()) {
+        return;
+    }
+    others.emplace_back(one);
+    connect(one, &QObject::destroyed, this, [this, one](QObject*) {
+        std::erase_if(others, [](const QPointer<Session>& o) { return o.isNull(); });
+        if (session == one) {
+            session = nullptr;  // (it is gone already)
+            show(mine.get());
+        } else {
+            Q_EMIT sessionsChanged();
+        }
+    });
+    connect(one, &Session::nameChanged, this, &Calculator::sessionsChanged);
+    Q_EMIT sessionsChanged();
+}
+
+void Calculator::use(Session* one) {
+    Session* to = one ? one : mine.get();
+    offer(to);
+    if (to != session) {
+        show(to);
+    }
+}
+
+void Calculator::useSession(int index) {
+    if (index >= 0 && index <= static_cast<int>(others.size())) {
+        use(index == 0 ? nullptr : others[static_cast<size_t>(index - 1)].data());
+    }
+}
+
+QStringList Calculator::sessions() const {
+    QStringList out{QString()};
+    for (const auto& one: others) {
+        out.append(one ? one->name() : QString());
+    }
+    return out;
+}
+
+int Calculator::sessionIndex() const {
+    const auto at = std::find(others.begin(), others.end(), session);
+    return at == others.end() ? 0 : static_cast<int>(at - others.begin()) + 1;
 }
 
 void Calculator::calculatedElsewhere() {
@@ -756,6 +831,7 @@ void Calculator::setPlace(int place) {
 Request Calculator::request() const {
     Request r;
     r.expression = entered.expression();
+    r.session = session->id();
     r.angle = session->angle;
     r.engineering = inThousands;
     r.decimal = decimalSign.toStdString();
@@ -765,16 +841,16 @@ Request Calculator::request() const {
 void Calculator::ask(Request r, std::function<void(const Result&)> then) {
     const quint64 mine = ++asked;
     const QPointer<Calculator> self(this);
-    Engine::instance().calculate(r, [self, mine, epoch = session->epoch(), then = std::move(then)](const Result& result) {
+    Engine::instance().calculate(r, [self, mine, whose = QPointer<Session>(session), epoch = session->epoch(), then = std::move(then)](const Result& result) {
         QMetaObject::invokeMethod(
                 qApp,
-                [self, mine, epoch, then, result] {
-                    if (!self || epoch != self->session->epoch()) {
+                [self, mine, whose, epoch, then, result] {
+                    if (!self || !whose || epoch != whose->epoch()) {
                         return;
                     }
                     if (result.told) {
-                        self->before = self->session->memories();
-                        self->session->tell(result);
+                        self->before = whose->memories();
+                        whose->tell(result);
                     }
                     if (self->asked == mine) {
                         then(result);
@@ -842,7 +918,9 @@ void Calculator::calculate(bool solve, const std::string& store, int addToMemory
         if (result.ok) {
             Past e = entryOf(entered, solve);
             e.result = formOf(as);
+            adding = true;
             kept = session->add(std::move(e));
+            adding = false;
             if (const std::string target = entered.target(); !target.empty()) {
                 settled.insert(target);
             }
@@ -1222,8 +1300,11 @@ void Calculator::clearHistory() {
 }
 
 void Calculator::keepIn(const QString& path) {
-    session->keepIn(path);
-    Q_EMIT changed();
+    const bool shown = session == mine.get();
+    const std::shared_ptr<Session> before = std::exchange(mine, Session::keptIn(path));  // (it goes after the change)
+    if (shown) {
+        show(mine.get());
+    }
 }
 
 }  // namespace xqt::calc

@@ -12,11 +12,14 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <memory>
 #include <set>
 #include <vector>
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
+#include <QStringList>
 #include <QVariantList>
 
 #include "CalcEngine.h"
@@ -58,6 +61,9 @@ class Calculator: public QObject {
     Q_PROPERTY(QString note READ note NOTIFY noteChanged)
     /// Pasted formulas still to come after this one
     Q_PROPERTY(int coming READ coming NOTIFY changed)
+    /// Whose values it calculates with: the names of the sessions ("": its own, always the first), and which it is now
+    Q_PROPERTY(QStringList sessions READ sessions NOTIFY sessionsChanged)
+    Q_PROPERTY(int session READ sessionIndex NOTIFY sessionsChanged)
     /// The line of the engine's own language (CalcPro.h)
     Q_PROPERTY(QObject* pro READ proLine CONSTANT)
 
@@ -95,8 +101,17 @@ public:
     /// the place of what is there; several are calculated one after the other, asking for the letters without a value.
     Q_INVOKABLE void paste(const QString& text = {});
     Q_INVOKABLE void dismissNote();
-    /// Reads what was kept in this file, and keeps it there from now on: the memories, the history, the angle's unit.
+    /// Reads what was kept in this file, and keeps it there from now on: the memories, the history, the angle's unit. Every
+    /// calculator with this file has the same.
     void keepIn(const QString& file);
+    /// A session of somebody else (a document's), to be chosen here as long as it lives.
+    void offer(Session* session);
+    /// …and to be used now, or its own again (nullptr)
+    void use(Session* session);
+    Q_INVOKABLE void useSession(int index);
+    QStringList sessions() const;
+    int sessionIndex() const;
+    Session* currentSession() const { return session; }
     /// The result as text, as it is shown now ("": none)
     Q_INVOKABLE QString resultText() const;
 
@@ -126,6 +141,7 @@ Q_SIGNALS:
     void changed();
     void historyChanged();
     void noteChanged();
+    void sessionsChanged();
     /// The lists of the panel: "units", "constants", "letters"
     void listAsked(const QString& list);
     /// Something is on the clipboard
@@ -149,8 +165,10 @@ private:
     void askNext(bool store);
     void stopAsking();
     Past entryOf(const Formula& formula, bool solved) const;
-    /// Pro calculated something: the result shown is no longer the last one
+    /// Another way in (Pro, another window) calculated something: the result shown is no longer the last one
     void calculatedElsewhere();
+    /// Shows this session from now on
+    void show(Session* session);
     /// Its calculations the keys show (not those of Pro that failed)
     std::vector<const Past*> seen() const;
     const std::map<std::string, Memory>& memories() const { return session->memories(); }
@@ -179,7 +197,11 @@ private:
     bool below = false;             ///< what is typed goes below the letter before (after _)
     QString said;
     Formula calcFormula;  ///< CALC's formula, while its values are asked for
-    Session* session = nullptr;  ///< (a child)
+    std::shared_ptr<Session> mine;  ///< its own
+    std::vector<QPointer<Session>> others;
+    Session* session = nullptr;  ///< the one it shows: `mine` or one of the others
+    std::vector<QMetaObject::Connection> links;  ///< to the session it shows
+    bool adding = false;
     ProLine* pro = nullptr;      ///< (a child)
     quint64 asked = 0;  ///< the newest calculation asked for: an older one's answer is not shown
 };

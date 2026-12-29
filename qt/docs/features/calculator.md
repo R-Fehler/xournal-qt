@@ -107,6 +107,11 @@ other goes on with.
   their radians inside; what is given to them has the keys' unit.
 - **Defined** and **Clear results** (below) are in the history of the keys too.
 
+**Several sessions.** Each `Session` has letters, functions, an Ans and a history of its own; the engine keeps them apart by
+`Request::session`. The calculator has its own one, kept in the file and the same in every window. Others, a document's, are offered to it with
+`Calculator::offer` as long as they live: then "Own values" and "Values from notes.md" are above the display, and the keys and Pro work with the
+one chosen. What has been typed stays when it is changed. Nothing in the app makes one yet; the `calc` cells will (TODO.md).
+
 The values, the functions, the last 200 calculations and the angle's unit are kept over a restart (`calculator.json` in the app's config folder).
 
 `6÷2(1+2)` is 1: a multiplication without its sign comes before × and ÷, as on most school calculators.

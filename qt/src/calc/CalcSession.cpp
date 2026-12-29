@@ -87,6 +87,17 @@ QString Past::written(const QString& format, bool block) const {
     return linedUp(line, given ? side : left.size() + 1);
 }
 
+Session::Session(QString name, QObject* parent): QObject(parent), number(Engine::instance().newSession()), called(std::move(name)) {}
+
+Session::~Session() { Engine::instance().close(number); }
+
+void Session::setName(const QString& name) {
+    if (called != name) {
+        called = name;
+        Q_EMIT nameChanged();
+    }
+}
+
 // --- What there is -------------------------------------------------------------------------------------------------------------
 
 quint64 Session::add(Past one) {
@@ -97,8 +108,10 @@ quint64 Session::add(Past one) {
         all.erase(all.begin());
     }
     save();
+    const quint64 id = newest;
     Q_EMIT pastChanged();
-    return newest;
+    Q_EMIT added(id);
+    return id;
 }
 
 void Session::remove(quint64 id) {
@@ -152,7 +165,7 @@ void Session::tell(const Result& result) {
 }
 
 void Session::reset() {
-    Engine::instance().reset();
+    Engine::instance().reset(number);
     ++resets;
     all.clear();
     before.clear();
@@ -199,12 +212,19 @@ QJsonObject Session::saved() const {
     return {{"version", 3}, {"angle", angleName(angle)}, {"memories", memories}, {"functions", functions}, {"history", entries}};
 }
 
-void Session::keepIn(const QString& path) {
-    file = path;
+std::shared_ptr<Session> Session::keptIn(const QString& path) {
+    static std::map<QString, std::weak_ptr<Session>> open;
+    if (auto there = open[path].lock()) {
+        return there;
+    }
+    auto session = std::make_shared<Session>();
+    session->file = path;
     QFile in(path);
     if (in.open(QIODevice::ReadOnly) && in.size() <= 4 * 1024 * 1024) {
-        load(QJsonDocument::fromJson(in.readAll()).object());
+        session->load(QJsonDocument::fromJson(in.readAll()).object());
     }
+    open[path] = session;
+    return session;
 }
 
 void Session::load(const QJsonObject& from) {
@@ -239,7 +259,7 @@ void Session::load(const QJsonObject& from) {
         }
     }
     if (!expressions.empty() || !own.empty()) {
-        Engine::instance().restore(expressions, own);
+        Engine::instance().restore(expressions, own, number);
     }
     const auto add = [this](Past e) {
         if (all.size() < MAX_PAST) {

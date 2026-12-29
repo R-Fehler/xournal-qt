@@ -686,14 +686,25 @@ struct Inside {
 
 }  // namespace
 
-struct Engine::Private {
+/// What a session has of its own
+struct Scope {
+    std::map<std::string, KnownVariable*> variables;
+    std::set<std::string> assigned;  ///< those with a value of the user's
+    std::map<std::string, OwnFunction> own;  ///< the functions of the user's
+    std::set<std::string> uncertain;  ///< those with a value ± something (any other rounded one is an interval for the engine too)
+    bool hasAnswer = false;
+};
+
+struct Engine::Private: Scope {
     struct Job {
+        int session = 0;
         Request request;
         Done done;
         bool reset = false;                          ///< no calculation: clears the memories
         std::map<std::string, std::string> restore;  ///< none either: fills them
         std::map<std::string, OwnFunction> functions = {};
         std::function<void(const std::vector<NameInfo>&)> list = nullptr;  ///< none either: gives the functions
+        bool close = false;                                                ///< none either: this session is over
     };
     std::mutex mutex;
     std::condition_variable wake;
@@ -701,13 +712,39 @@ struct Engine::Private {
     bool stopping = false;
     std::thread thread;
 
+    int sessions = 0;  ///< the newest one's number
+
     // The engine's thread only
-    std::map<std::string, KnownVariable*> variables;
-    std::set<std::string> assigned;  ///< those with a value of the user's
-    std::map<std::string, OwnFunction> own;                ///< the functions of the user's
+    int session = 0;               ///< whose scope this is now
+    std::map<int, Scope> others;   ///< …and those of the other sessions
+    std::vector<KnownVariable*> unused;  ///< of sessions that are over
+    int made = 0;
     std::map<std::string, MathFunction*> ownDrawn;         ///< what stands for one while a line is drawn, by its name and number of values
     std::vector<UnknownVariable*> parameterDrawn;          ///< …and for a parameter in its definition
-    std::set<std::string> uncertain;  ///< those with a value ± something (any other rounded one is an interval for the engine too)
+
+    /// Goes to the scope of a session
+    void enter(int to) {
+        if (to != session) {
+            others[session] = std::exchange(static_cast<Scope&>(*this), Scope{});
+            if (const auto s = others.find(to); s != others.end()) {
+                static_cast<Scope&>(*this) = std::move(s->second);
+                others.erase(s);
+            }
+            session = to;
+        }
+        for (const char* name: {"Ans", "PreAns", "M"}) {
+            variable(name);
+        }
+    }
+    void forgetAll() {
+        for (auto& [name, v]: variables) {
+            v->set(MathStructure(0, 1, 0));
+        }
+        assigned.clear();
+        uncertain.clear();
+        own.clear();
+        hasAnswer = false;
+    }
 
     [[nodiscard]] bool isUncertain(const std::string& expression) const {
         return mentions(expression, "uncertainty") || std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& name) { return mentions(expression, "xqt" + name); });
@@ -747,14 +784,18 @@ struct Engine::Private {
             jobs.pop_front();
             lock.unlock();
             start();
+            enter(job.session);
             if (job.reset) {
-                for (auto& [name, v]: variables) {
-                    v->set(MathStructure(0, 1, 0));
+                forgetAll();
+            }
+            if (job.close) {
+                forgetAll();
+                for (const auto& [name, v]: variables) {
+                    unused.push_back(v);
                 }
-                assigned.clear();
-                uncertain.clear();
-                own.clear();
-                hasAnswer = false;
+                variables.clear();
+                enter(0);
+                others.erase(job.session);
             }
             for (const auto& [name, expression]: job.restore) {
                 if (KnownVariable* v = variable(name); v && expression.size() < 2000) {
@@ -798,9 +839,6 @@ struct Engine::Private {
         CALCULATOR->loadGlobalDefinitions();
         CALCULATOR->useDecimalPoint();
         CALCULATOR->setPrecision(WORKING_DIGITS);
-        for (const char* name: {"Ans", "PreAns", "M"}) {
-            variable(name);
-        }
     }
 
     /// The memory of this name, made when it is new (nullptr: that is none). For the engine they have numbers: its names
@@ -812,7 +850,12 @@ struct Engine::Private {
         if (name.empty() || name.size() > 32 || variables.size() >= 1000 || !std::isalpha(static_cast<unsigned char>(name[0]))) {
             return nullptr;
         }
-        auto* v = new KnownVariable("", "xqtvar" + std::to_string(1000 + variables.size()), MathStructure(0, 1, 0));
+        if (!unused.empty()) {
+            KnownVariable* v = unused.back();
+            unused.pop_back();
+            return variables[name] = v;
+        }
+        auto* v = new KnownVariable("", "xqtvar" + std::to_string(1000 + made++), MathStructure(0, 1, 0));
         return variables[name] = static_cast<KnownVariable*>(CALCULATOR->addVariable(v));
     }
 
@@ -1196,7 +1239,6 @@ struct Engine::Private {
 
     // --- Pro: the engine's own syntax --------------------------------------------------------------------------------
 
-    bool hasAnswer = false;
     MathStructure looked;  ///< what the keys' calculation gave last, as a decimal
 
     /// Functions that reach files or programs, or define things in the engine behind the calculator's back. (libqalculate is
@@ -2046,8 +2088,8 @@ void Engine::names(std::function<void(const std::vector<NameInfo>&)> done) {
 void Engine::calculate(Request request, Done done) {
     {
         const std::lock_guard lock(d->mutex);
-        std::erase_if(d->jobs, [](const Private::Job& j) { return j.done && !j.request.keep; });
-        d->jobs.push_back({.request = std::move(request), .done = std::move(done), .reset = false, .restore = {}});
+        std::erase_if(d->jobs, [&](const Private::Job& j) { return j.done && !j.request.keep && j.session == request.session; });
+        d->jobs.push_back({.session = request.session, .request = std::move(request), .done = std::move(done), .reset = false, .restore = {}});
     }
     d->wake.notify_all();
 }
@@ -2060,18 +2102,32 @@ Result Engine::calculateNow(const Request& request) {
     return result.get();
 }
 
-void Engine::reset() {
+int Engine::newSession() {
+    const std::lock_guard lock(d->mutex);
+    return ++d->sessions;
+}
+
+void Engine::close(int session) {
     {
         const std::lock_guard lock(d->mutex);
-        d->jobs.push_back({.request = {}, .done = {}, .reset = true, .restore = {}});  // (after what was asked for before)
+        std::erase_if(d->jobs, [&](const Private::Job& j) { return j.done && !j.request.keep && j.session == session; });
+        d->jobs.push_back({.session = session, .request = {}, .done = {}, .restore = {}, .close = session != 0});
     }
     d->wake.notify_all();
 }
 
-void Engine::restore(std::map<std::string, std::string> memories, std::map<std::string, OwnFunction> functions) {
+void Engine::reset(int session) {
     {
         const std::lock_guard lock(d->mutex);
-        d->jobs.push_back({.request = {}, .done = {}, .reset = false, .restore = std::move(memories), .functions = std::move(functions)});
+        d->jobs.push_back({.session = session, .request = {}, .done = {}, .reset = true, .restore = {}});  // (after what was asked for before)
+    }
+    d->wake.notify_all();
+}
+
+void Engine::restore(std::map<std::string, std::string> memories, std::map<std::string, OwnFunction> functions, int session) {
+    {
+        const std::lock_guard lock(d->mutex);
+        d->jobs.push_back({.session = session, .request = {}, .done = {}, .reset = false, .restore = std::move(memories), .functions = std::move(functions)});
     }
     d->wake.notify_all();
 }

@@ -9,6 +9,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -47,7 +48,15 @@ class Session: public QObject {
     Q_OBJECT
 
 public:
-    explicit Session(QObject* parent = nullptr): QObject(parent) {}
+    /// With letters, functions and an Ans of its own (Engine::newSession). `name`: whose it is ("notes.md"; "": the calculator's)
+    explicit Session(QString name = {}, QObject* parent = nullptr);
+    ~Session() override;
+    /// The one kept in this file: read from it, or the one that is open already (another window's)
+    static std::shared_ptr<Session> keptIn(const QString& file);
+
+    int id() const { return number; }
+    QString name() const { return called; }
+    void setName(const QString& name);
 
     const std::vector<Past>& past() const { return all; }
     quint64 add(Past one);
@@ -73,8 +82,6 @@ public:
 
     Angle angle = Angle::Degrees;  ///< of the keys
 
-    /// Reads what was kept in this file, and keeps it there from now on
-    void keepIn(const QString& file);
     void save() const;
 
     static constexpr int MAX_PAST = 200;
@@ -82,10 +89,16 @@ public:
 Q_SIGNALS:
     void pastChanged();
     void valuesChanged();
+    /// A calculation came to them, with this id
+    void added(quint64 id);
+    void nameChanged();
 
 private:
     QJsonObject saved() const;
     void load(const QJsonObject& from);
+
+    const int number;
+    QString called;
 
     std::vector<Past> all;
     std::vector<Past> before;  ///< cleared

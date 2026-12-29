@@ -4,10 +4,12 @@
  * @license GNU GPLv2 or later
  */
 #include <cmath>
+#include <memory>
 
 #include <QElapsedTimer>
 #include <QFile>
 #include <QRegularExpression>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <gtest/gtest.h>
@@ -517,4 +519,100 @@ TEST_F(CalcSessionTest, theListsOfAnOldFileBecomeOne) {
     EXPECT_EQ(now.history().size(), 3);
     now.recall(2);
     EXPECT_FALSE(now.empty()) << "a line of Pro for the keys, over a restart";
+}
+
+// --- Several sessions ----------------------------------------------------------------------------------------------------------
+
+TEST_F(CalcSessionTest, sessionsDoNotMix) {
+    enter("F := 12 kN");
+    enter("f(x) := x + 1");
+    EXPECT_EQ(of("6 * 7"), "= 42");
+    auto notes = std::make_unique<Session>("notes.md");
+    QSignalSpy changed(&c, &Calculator::sessionsChanged);
+    c.offer(notes.get());
+    EXPECT_EQ(c.sessions(), (QStringList{"", "notes.md"}));
+    EXPECT_EQ(c.sessionIndex(), 0) << "offered, not taken";
+    c.useSession(1);
+    EXPECT_EQ(c.sessionIndex(), 1);
+    EXPECT_TRUE(p->entries().isEmpty());
+    EXPECT_TRUE(p->defined().isEmpty());
+    EXPECT_TRUE(of("ans + 1").starts_with("! There is no result"));
+    EXPECT_NE(of("f(2)"), "= 3") << "not a function here";
+    EXPECT_EQ(of("F := 5 mm"), "= 5 mm");
+    EXPECT_EQ(keys("F*2"), "10 mm");
+    EXPECT_EQ(of("ans"), "= 10 mm");
+    // Back: all as it was
+    c.useSession(0);
+    EXPECT_EQ(of("ans + 1"), "= 43");
+    EXPECT_EQ(of("F"), "= 12 kN");
+    EXPECT_EQ(of("f(2)"), "= 3");
+    // A result that comes after the change goes to its own
+    c.useSession(1);
+    p->enter("1 + 1");
+    c.useSession(0);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !p->busy(); }, 8000));
+    EXPECT_EQ(notes->past().back().value, "2");
+    EXPECT_EQ(of("ans"), "= 3");
+    // CLR ALL is for the one that is shown
+    c.useSession(1);
+    c.act("reset");
+    c.useSession(0);
+    EXPECT_EQ(p->defined().size(), 2);
+    // It ends with its document
+    c.useSession(1);
+    notes->setName("other.md");
+    EXPECT_EQ(c.sessions().last(), "other.md");
+    notes.reset();
+    EXPECT_EQ(c.sessionIndex(), 0);
+    EXPECT_EQ(c.sessions().size(), 1);
+    EXPECT_EQ(of("F"), "= 12 kN");
+}
+
+/// Many documents one after the other do not fill the engine: its variables are used again, empty.
+TEST_F(CalcSessionTest, manySessions) {
+    std::vector<std::unique_ptr<Session>> open;
+    for (int i = 0; i < 60; ++i) {
+        open.push_back(std::make_unique<Session>(QString::number(i)));
+        Request r;
+        r.session = open.back()->id();
+        r.pro = true;
+        r.expression = "k := " + std::to_string(i);
+        ASSERT_TRUE(Engine::instance().calculateNow(r).ok);
+        if (i % 3 == 0) {
+            open.erase(open.begin());
+        }
+    }
+    for (const auto& one: open) {
+        Request r;
+        r.session = one->id();
+        r.pro = true;
+        r.expression = "k";
+        EXPECT_EQ(Engine::instance().calculateNow(r).decimal.text, one->name().toStdString());
+    }
+    const Session fresh;
+    Request r;
+    r.session = fresh.id();
+    r.expression = "xqtk";
+    EXPECT_EQ(Engine::instance().calculateNow(r).decimal.text, "0") << "nothing left of the one before";
+}
+
+TEST_F(CalcSessionTest, twoWindowsHaveTheSame) {
+    QTemporaryDir dir;
+    const QString file = dir.filePath("calculator.json");
+    Calculator one;
+    Calculator two;
+    one.setDecimal(".");
+    two.setDecimal(".");
+    one.keepIn(file);
+    two.keepIn(file);
+    one.act("digit:7");
+    one.act("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return two.history().size() == 1; }, 8000));
+    EXPECT_EQ(one.resultText(), "7");
+    two.act("op:+");
+    two.act("digit:1");
+    two.act("equals");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return two.place() < 0; }, 8000));
+    EXPECT_EQ(two.resultText(), "8");
+    EXPECT_EQ(one.history().size(), 2);
 }

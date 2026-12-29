@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QVariant>
 
@@ -37,7 +38,9 @@ class ProLine: public QObject {
     Q_PROPERTY(bool cleared READ cleared NOTIFY changed)
 
 public:
-    explicit ProLine(Session* session, QObject* parent = nullptr);
+    explicit ProLine(QObject* parent = nullptr): QObject(parent) {}
+    /// Whose values and calculations it shows and changes (always one)
+    void setSession(Session* session);
 
     /// The decimal sign, asked for when needed
     std::function<QString()> decimal;
@@ -77,15 +80,13 @@ Q_SIGNALS:
     void changed();
     void namesChanged();
     void definedChanged();
-    /// A line was calculated: Ans is another
-    void calculated();
 
 private:
     void look();
     /// The entry as a line of Pro
     QString inputOf(const Past& entry) const;
 
-    Session* session;
+    QPointer<Session> session;  ///< (null only while a closed one is replaced)
     std::vector<NameInfo> known;
     bool looking = false;
     bool withRare = false;
