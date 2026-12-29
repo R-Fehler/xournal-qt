@@ -347,6 +347,7 @@ set(XQT_QML_FILES
     src/app/qml/SettingsNewPages.qml
     src/app/qml/SettingsStorage.qml
     src/app/qml/SettingsShortcuts.qml
+    src/app/qml/ShortcutList.qml
     src/app/qml/SettingsPlugins.qml
     src/app/qml/SettingsHelp.qml
     src/app/qml/SettingsMarkdown.qml

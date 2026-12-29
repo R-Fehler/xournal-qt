@@ -37,8 +37,18 @@ Selection surround(QTextDocument& document, Selection selection, const QString& 
 Selection toggleComment(QTextDocument& document, Selection selection, const QString& mark);
 /// The lines as headings of `sign`s, one level deeper each time ("= " to "=== "), then plain again.
 Selection heading(QTextDocument& document, Selection selection, QChar sign);
+/// The lines as headings of this level (0: plain text), or plain if they are just that.
+Selection headingOf(QTextDocument& document, Selection selection, QChar sign, int level);
 /// The lines as items of a list with `mark` ("- " or "+ "), or plain again if all of them are.
 Selection toggleList(QTextDocument& document, Selection selection, const QString& mark);
+/// The lines the selection touches: one place up or down, a copy of them there (the selection goes along), or gone.
+Selection moveLines(QTextDocument& document, Selection selection, bool down);
+Selection copyLines(QTextDocument& document, Selection selection, bool down);
+Selection deleteLines(QTextDocument& document, Selection selection);
+/// These lines selected with their ends; again: the next one, too. (Changes nothing.)
+Selection wholeLines(const QTextDocument& document, Selection selection);
+/// An empty line, as far in as this one, below or above it: the cursor goes there.
+Selection openLine(QTextDocument& document, Selection selection, bool below);
 /// `snippet` in place of the text from `from` to `to`: `${name}` in it marks a place to fill in, written as `name`. The
 /// first such place is selected after it (or the cursor is there if it has no name); without one the cursor is at the
 /// end. Its lines after the first are as far in as the line it goes into.

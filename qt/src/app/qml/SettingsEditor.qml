@@ -108,6 +108,45 @@ ScrollView {
             on: app.editor.suggestions
             onToggled: function(on) { app.editor.suggestions = on }
         }
+        SettingsSectionTitle { text: qsTr("Keys") }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: sheet.narrow ? 1 : 2
+            rowSpacing: 0
+            Label { Layout.fillWidth: true; wrapMode: Text.WordWrap; text: qsTr("Keys as in") }
+            ComboBox {
+                objectName: "editorKeymapCombo"
+                Layout.fillWidth: sheet.narrow
+                Layout.preferredWidth: sheet.narrow ? -1 : 300
+                model: [{ text: qsTr("VS Code and Overleaf"), value: "standard" }, { text: qsTr("JetBrains"), value: "jetbrains" }]
+                textRole: "text"
+                valueRole: "value"
+                currentIndex: (count, indexOfValue(app.editor.keymap))
+                onActivated: app.editor.keymap = currentValue
+            }
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            SettingsHint {
+                text: qsTr("Tap a shortcut and press the keys. They work while the keys are in the text, whatever they do elsewhere.")
+            }
+            Button {
+                objectName: "resetEditorKeysButton"
+                flat: true
+                text: qsTr("Default keys")
+                onClicked: app.editor.keys.resetAll()
+            }
+        }
+        // (the page scrolls, not the list)
+        ShortcutList {
+            objectName: "editorShortcutList"
+            captureName: "editorShortcutCapture"
+            Layout.fillWidth: true
+            Layout.preferredHeight: contentHeight
+            interactive: false
+            cacheBuffer: 4000
+            model: app.editor.keys
+        }
         Item { implicitHeight: 12 }
     }
 }

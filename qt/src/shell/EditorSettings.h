@@ -7,9 +7,14 @@
  */
 #pragma once
 
+#include <QKeySequence>
 #include <QObject>
 #include <QString>
 #include <QVariantList>
+#include <map>
+#include <memory>
+
+#include "ShortcutsModel.h"
 
 class Settings;
 
@@ -28,6 +33,10 @@ class EditorSettings final: public QObject {
     Q_PROPERTY(int lineWidth READ lineWidth WRITE setLineWidth NOTIFY changed)
     /// Spaces of a step of indentation
     Q_PROPERTY(int indent READ indent WRITE setIndent NOTIFY changed)
+    /// The keys the editor starts from: "standard" (as in VS Code and Overleaf) or "jetbrains"; `keys` has them with
+    /// the user's own changes
+    Q_PROPERTY(QString keymap READ keymap WRITE setKeymap NOTIFY changed)
+    Q_PROPERTY(xqt::ShortcutsModel* keys READ keys CONSTANT)
     /// Suggestions come while typing (else with their key only)
     Q_PROPERTY(bool suggestions READ suggestions WRITE setSuggestions NOTIFY changed)
 
@@ -35,6 +44,7 @@ public:
     static constexpr int FONT_SIZE = 14, LEAST = 8, MOST = 48;
 
     explicit EditorSettings(Settings& settings, QObject* parent = nullptr);
+    ~EditorSettings() override;
 
     int fontSize() const { return size; }
     void setFontSize(int pixels);
@@ -54,6 +64,11 @@ public:
     void setIndent(int spaces);
     bool suggestions() const { return suggesting; }
     void setSuggestions(bool on);
+    QString keymap() const { return map; }
+    void setKeymap(const QString& name);
+    ShortcutsModel* keys() const { return shortcuts.get(); }
+    /// The command on these keys ("": none), whatever else they are in the window
+    Q_INVOKABLE QString commandOn(int key, int modifiers) const;
     /// All as they are at first
     Q_INVOKABLE void reset();
 
@@ -62,6 +77,7 @@ Q_SIGNALS:
 
 private:
     void store();
+    void readKeys();
 
     Settings& settings;
     int size = FONT_SIZE;
@@ -71,6 +87,9 @@ private:
     int width = 0;
     int step = 2;
     bool suggesting = true;
+    QString map = QStringLiteral("standard");
+    std::unique_ptr<ShortcutsModel> shortcuts;
+    std::map<QKeySequence, QString> commands;
 };
 
 }  // namespace xqt

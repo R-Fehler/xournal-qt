@@ -32,9 +32,17 @@ FocusScope {
         area.select(selection.anchor, selection.caret)
         Qt.callLater(showCursor)
     }
-    /// What a key or a button does (SourceDocument::edit)
+    /// What a key or a button does, by the command's name: the editor's own ones, else the language's
+    /// (SourceDocument::edit)
     function act(action) {
-        if (area.readOnly) return
+        switch (action) {
+        case "zoomIn": zoom(1); return
+        case "zoomOut": zoom(-1); return
+        case "zoomReset": zoom(0); return
+        case "definition": document.goToDefinition(area.cursorPosition); return
+        case "suggest": if (!area.readOnly) document.suggest(area.cursorPosition, true); return
+        }
+        if (area.readOnly && action !== "selectLine") return
         Qt.inputMethod.commit()
         if (editor.ownCommand(action)) return
         select(editor.document.edit(anchorPosition(), area.cursorPosition, action))
@@ -378,7 +386,6 @@ FocusScope {
                 const others = event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
                 if (suggestionList.visible && !others && [Qt.Key_Escape, Qt.Key_Up, Qt.Key_Down, Qt.Key_Return,
                         Qt.Key_Enter, Qt.Key_Tab, Qt.Key_PageUp, Qt.Key_PageDown].indexOf(event.key) >= 0) return true
-                if (event.key === Qt.Key_F12 && !others) return true
                 if (!others) return plainKeys && event.key !== Qt.Key_Escape && !(event.key >= Qt.Key_F1 && event.key <= Qt.Key_F35)
                 if (event.matches(StandardKey.Copy) || event.matches(StandardKey.SelectAll)) return true
                 if (!plainKeys) return false
@@ -390,26 +397,16 @@ FocusScope {
                        || (others === (Qt.ControlModifier | Qt.AltModifier) && event.text.length > 0
                            && event.text.charCodeAt(0) >= 32)
             }
-            /// Zoom keys: 1, -1, 0 (the usual size), or undefined
-            function zoomOf(event) {
-                if (event.matches(StandardKey.ZoomIn)) return 1
-                if (event.matches(StandardKey.ZoomOut)) return -1
-                if (!(event.modifiers & Qt.ControlModifier) || (event.modifiers & (Qt.AltModifier | Qt.MetaModifier))) return undefined
-                return event.key === Qt.Key_Plus || event.key === Qt.Key_Equal ? 1 : event.key === Qt.Key_Minus ? -1
-                       : event.key === Qt.Key_0 ? 0 : undefined
+            /// The command on these keys (app.editor.keys, Settings → Source editor), "" for none, or for one that
+            /// changes a text that is only read
+            function commandOf(event) {
+                const command = app.editor.commandOn(event.key, event.modifiers)
+                return plainKeys || ["zoomIn", "zoomOut", "zoomReset", "definition", "selectLine"].indexOf(command) >= 0 ? command : ""
             }
-            function takes(event) {
-                const ctrl = event.modifiers & Qt.ControlModifier
-                return ctrl && !(event.modifiers & (Qt.AltModifier | Qt.ShiftModifier))
-                       && [Qt.Key_B, Qt.Key_I, Qt.Key_Slash, Qt.Key_Space].indexOf(event.key) >= 0
-            }
-            Keys.onShortcutOverride: function(event) { event.accepted = zoomOf(event) !== undefined || typing(event) || (plainKeys && takes(event)) }
+            Keys.onShortcutOverride: function(event) { event.accepted = typing(event) || commandOf(event) !== "" }
             Keys.onPressed: function(event) {
-                const by = zoomOf(event)
-                if (by !== undefined) { editor.zoom(by); event.accepted = true; return }
-                if (!plainKeys) return
                 const ctrl = event.modifiers & Qt.ControlModifier
-                if (suggestionList.visible && !ctrl) {
+                if (suggestionList.visible && !(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
                     const n = suggestionList.shown.length
                     if (event.key === Qt.Key_Down || event.key === Qt.Key_PageDown) {
                         suggestionList.index = Math.min(n - 1, suggestionList.index + (event.key === Qt.Key_Down ? 1 : 7))
@@ -423,16 +420,13 @@ FocusScope {
                         editor.closeSuggestions(); event.accepted = true; return
                     }
                 }
-                if (event.key === Qt.Key_F12 && !ctrl) {
-                    editor.document.goToDefinition(area.cursorPosition); event.accepted = true; return
-                }
+                const command = commandOf(event)
+                if (command !== "") { editor.act(command); event.accepted = true; return }
+                if (!plainKeys) return
                 if (event.matches(StandardKey.Paste)) {
                     const s = editor.pasteOwn()
                     if (s && s.anchor !== undefined) { editor.select(s); event.accepted = true }
                     return
-                }
-                if (ctrl && event.key === Qt.Key_Space) {
-                    editor.document.suggest(area.cursorPosition, true); event.accepted = true; return
                 }
                 if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !ctrl) {
                     editor.act("newLine"); event.accepted = true
@@ -440,9 +434,6 @@ FocusScope {
                     editor.act("indent"); event.accepted = true
                 } else if (event.key === Qt.Key_Backtab) {
                     editor.act("unindent"); event.accepted = true
-                } else if (takes(event)) {
-                    editor.act(event.key === Qt.Key_B ? "strong" : event.key === Qt.Key_I ? "emphasis" : "comment")
-                    event.accepted = true
                 }
             }
         }

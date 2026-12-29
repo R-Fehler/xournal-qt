@@ -192,7 +192,10 @@ Selection toggleComment(QTextDocument& document, Selection s, const QString& sig
     return kept.now();
 }
 
-Selection heading(QTextDocument& document, Selection s, QChar sign) {
+namespace {
+/// The level of the first of the lines that is a heading decides for all: the next one is `next` of it
+template <class Next>
+Selection headings(QTextDocument& document, Selection s, QChar sign, Next nextOf) {
     const std::vector<QTextBlock> lines = linesOf(document, s);
     const QRegularExpression mark(QStringLiteral("^(\\s*)(%1+) ").arg(sign));
     // (the level of the first line decides for all)
@@ -203,7 +206,7 @@ Selection heading(QTextDocument& document, Selection s, QChar sign) {
             break;
         }
     }
-    const int next = level >= 3 ? 0 : level + 1;
+    const int next = nextOf(level);
     Kept kept(document, s);
     QTextCursor c(&document);
     c.beginEditBlock();
@@ -221,6 +224,15 @@ Selection heading(QTextDocument& document, Selection s, QChar sign) {
     }
     c.endEditBlock();
     return kept.now();
+}
+}  // namespace
+
+Selection heading(QTextDocument& document, Selection s, QChar sign) {
+    return headings(document, s, sign, [](int level) { return level >= 3 ? 0 : level + 1; });
+}
+
+Selection headingOf(QTextDocument& document, Selection s, QChar sign, int wanted) {
+    return headings(document, s, sign, [wanted](int level) { return level == wanted ? 0 : wanted; });
 }
 
 Selection toggleList(QTextDocument& document, Selection s, const QString& wanted) {
@@ -250,6 +262,79 @@ Selection toggleList(QTextDocument& document, Selection s, const QString& wanted
     }
     c.endEditBlock();
     return kept.now();
+}
+
+Selection moveLines(QTextDocument& document, Selection s, bool down) {
+    const std::vector<QTextBlock> lines = linesOf(document, s);
+    const QTextBlock other = down ? lines.back().next() : lines.front().previous();
+    if (!other.isValid()) {
+        return s;
+    }
+    const QString passed = other.text();
+    const int from = std::min(other.position(), lines.front().position());
+    const QTextBlock last = down ? other : lines.back();
+    const int to = last.position() + last.length() - 1;
+    QStringList moved;
+    for (const QTextBlock& b: lines) {
+        moved << b.text();
+    }
+    const QString text = moved.join(u'\n');
+    QTextCursor c(&document);
+    c.setPosition(from);
+    c.setPosition(to, QTextCursor::KeepAnchor);
+    c.insertText(down ? passed + u'\n' + text : text + u'\n' + passed);
+    const int by = static_cast<int>(passed.size() + 1) * (down ? 1 : -1);
+    // (a selection up to the start of the line after them ends at their end where there is none now)
+    const int size = document.characterCount() - 1;
+    return {std::clamp(s.anchor + by, 0, size), std::clamp(s.caret + by, 0, size)};
+}
+
+Selection copyLines(QTextDocument& document, Selection s, bool down) {
+    const std::vector<QTextBlock> lines = linesOf(document, s);
+    QString text;
+    for (const QTextBlock& b: lines) {
+        text += u'\n' + b.text();
+    }
+    QTextCursor c(&document);
+    c.setPosition(lines.back().position() + lines.back().length() - 1);
+    c.insertText(text);
+    const int by = down ? static_cast<int>(text.size()) : 0;
+    return {s.anchor + by, s.caret + by};
+}
+
+Selection deleteLines(QTextDocument& document, Selection s) {
+    const std::vector<QTextBlock> lines = linesOf(document, s);
+    const int column = s.caret - document.findBlock(s.caret).position();
+    int from = lines.front().position(), to = lines.back().position() + lines.back().length() - 1;
+    if (lines.back().next().isValid()) {
+        ++to;
+    } else if (from > 0) {
+        --from;
+    }
+    QTextCursor c(&document);
+    c.setPosition(from);
+    c.setPosition(to, QTextCursor::KeepAnchor);
+    c.removeSelectedText();
+    const QTextBlock now = c.block();
+    const int at = now.position() + std::min(column, now.length() - 1);
+    return {at, at};
+}
+
+Selection wholeLines(const QTextDocument& document, Selection s) {
+    const QTextBlock last = document.findBlock(std::max(s.anchor, s.caret));
+    return {document.findBlock(std::min(s.anchor, s.caret)).position(),
+            last.next().isValid() ? last.next().position() : last.position() + last.length() - 1};
+}
+
+Selection openLine(QTextDocument& document, Selection s, bool below) {
+    const QTextBlock line = document.findBlock(s.caret);
+    const QString lead(spacesAt(line.text()), u' ');
+    const int at = below ? line.position() + line.length() - 1 : line.position();
+    QTextCursor c(&document);
+    c.setPosition(at);
+    c.insertText(below ? u'\n' + lead : lead + u'\n');
+    const int caret = at + static_cast<int>(lead.size()) + (below ? 1 : 0);
+    return {caret, caret};
 }
 
 Selection insertSnippet(QTextDocument& document, int from, int to, const QString& snippet) {

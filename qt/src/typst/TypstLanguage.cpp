@@ -23,6 +23,14 @@ std::optional<source::Selection> TypstLanguage::run(const QString& command, QTex
     if (command == QLatin1String("heading")) {
         return source::heading(d, s, u'=');
     }
+    if (command == QLatin1String("paragraph")) {
+        return source::headingOf(d, s, u'=', 0);
+    }
+    for (int level = 1; level <= 3; ++level) {
+        if (command == QStringLiteral("heading%1").arg(level)) {
+            return source::headingOf(d, s, u'=', level);
+        }
+    }
     if (command == QLatin1String("bulletList")) {
         return source::toggleList(d, s, QStringLiteral("- "));
     }

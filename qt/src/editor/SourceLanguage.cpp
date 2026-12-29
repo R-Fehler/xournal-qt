@@ -22,6 +22,21 @@ std::optional<source::Selection> SourceLanguage::run(const QString& command, QTe
     if (command == QLatin1String("comment") && !commentMark().isEmpty()) {
         return source::toggleComment(document, selection, commentMark());
     }
+    if (command == QLatin1String("moveLineUp") || command == QLatin1String("moveLineDown")) {
+        return source::moveLines(document, selection, command.endsWith(QLatin1String("Down")));
+    }
+    if (command == QLatin1String("copyLineUp") || command == QLatin1String("copyLineDown")) {
+        return source::copyLines(document, selection, command.endsWith(QLatin1String("Down")));
+    }
+    if (command == QLatin1String("deleteLine")) {
+        return source::deleteLines(document, selection);
+    }
+    if (command == QLatin1String("selectLine")) {
+        return source::wholeLines(document, selection);
+    }
+    if (command == QLatin1String("lineBelow") || command == QLatin1String("lineAbove")) {
+        return source::openLine(document, selection, command == QLatin1String("lineBelow"));
+    }
     return std::nullopt;
 }
 

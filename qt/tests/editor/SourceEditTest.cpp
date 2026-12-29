@@ -94,6 +94,44 @@ TEST_F(SourceEditTest, theTextKeepsItsNoBreakSpaces) {
     EXPECT_EQ(source::textOf(doc), QStringLiteral("a\u00a0b\nc"));
 }
 
+TEST_F(SourceEditTest, linesMoveWithTheirSelection) {
+    EXPECT_EQ(shown(source::moveLines(doc, set("one\ntw|o\nthree"), true)), "one\nthree\ntw|o");
+    EXPECT_EQ(shown(source::moveLines(doc, set("one\ntw|o\nthree"), false)), "tw|o\none\nthree");
+    EXPECT_EQ(shown(source::moveLines(doc, set("<one\ntwo|\nthree"), true)), "three\n<one\ntwo|");
+    doc.undo();  // (one step)
+    EXPECT_EQ(doc.toPlainText(), "one\ntwo\nthree");
+    EXPECT_EQ(shown(source::moveLines(doc, set("one\ntw|o"), true)), "one\ntw|o") << "the last one stays";
+    EXPECT_EQ(shown(source::moveLines(doc, set("<one\n|two"), true)), "two\n<one|") << "up to the start of the next";
+}
+
+TEST_F(SourceEditTest, linesAreCopiedAndDeleted) {
+    EXPECT_EQ(shown(source::copyLines(doc, set("o|ne\ntwo"), true)), "one\no|ne\ntwo");
+    EXPECT_EQ(shown(source::copyLines(doc, set("o|ne\ntwo"), false)), "o|ne\none\ntwo");
+    EXPECT_EQ(shown(source::deleteLines(doc, set("one\ntw|o\nthree"))), "one\nth|ree");
+    EXPECT_EQ(shown(source::deleteLines(doc, set("one\ntw|o"))), "on|e");
+    EXPECT_EQ(shown(source::deleteLines(doc, set("on|e"))), "|");
+    EXPECT_EQ(shown(source::deleteLines(doc, set("<one\ntwo|\nthree"))), "thr|ee");
+}
+
+TEST_F(SourceEditTest, linesAreSelectedOneAfterTheOther) {
+    source::Selection s = source::wholeLines(doc, set("one\nt|wo\nthree\nfour"));
+    EXPECT_EQ(shown(s), "one\n<two\n|three\nfour");
+    EXPECT_EQ(shown(source::wholeLines(doc, s)), "one\n<two\nthree\n|four");
+}
+
+TEST_F(SourceEditTest, aLineOpensBelowOrAbove) {
+    EXPECT_EQ(shown(source::openLine(doc, set("  o|ne\ntwo"), true)), "  one\n  |\ntwo");
+    EXPECT_EQ(shown(source::openLine(doc, set("  o|ne\ntwo"), false)), "  |\n  one\ntwo");
+}
+
+TEST_F(SourceEditTest, headingsOfALevel) {
+    EXPECT_EQ(shown(source::headingOf(doc, set("Intro|"), u'=', 2)), "== Intro|");
+    EXPECT_EQ(shown(source::headingOf(doc, set("= Intro|"), u'=', 2)), "== Intro|");
+    EXPECT_EQ(shown(source::headingOf(doc, set("== Intro|"), u'=', 2)), "Intro|");
+    EXPECT_EQ(shown(source::headingOf(doc, set("== Intro|"), u'=', 0)), "Intro|");
+    EXPECT_EQ(shown(source::headingOf(doc, set("Intro|"), u'=', 0)), "Intro|");
+}
+
 TEST_F(SourceEditTest, commentsWithTheMarkOfTheLanguage) {
     EXPECT_EQ(shown(source::toggleComment(doc, set("  a = 1|"), "#")), "  # a = 1|");
     EXPECT_EQ(shown(source::toggleComment(doc, set("  # a = 1|"), "#")), "  a = 1|");

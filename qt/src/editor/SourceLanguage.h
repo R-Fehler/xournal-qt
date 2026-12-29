@@ -34,7 +34,8 @@ public:
     int indent() const { return step; }
 
     /// Do a command: one undo step, and the selection after it. Nothing: this language does not have it (the text is as
-    /// it was). Here: "indent", "unindent", "newLine", "comment".
+    /// it was). Here: "indent", "unindent", "newLine", "comment", and those of
+    /// lines ("moveLineUp", "copyLineDown", "deleteLine", "selectLine", "lineBelow", …).
     virtual std::optional<source::Selection> run(const QString& command, QTextDocument& document,
                                                  source::Selection selection) const;
 

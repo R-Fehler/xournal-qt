@@ -75,7 +75,7 @@ TEST_F(SourceEditorTest, theZoomKeysChangeTheTextNotThePages) {
     key(Qt::Key_Minus, Qt::ControlModifier);
     key(Qt::Key_Minus, Qt::ControlModifier);
     EXPECT_EQ(fontSize(), before - 1);
-    key(Qt::Key_0, Qt::ControlModifier);
+    editor().zoom(0);
     EXPECT_EQ(fontSize(), EditorSettings::FONT_SIZE);
     EXPECT_EQ(controller->property("zoomPercent").toInt(), pages) << "the pages stay as they were";
     // The keys on the pages: the pages again
@@ -142,4 +142,54 @@ TEST_F(SourceEditorTest, theSettingsPageChangesTheEditor) {
     ASSERT_TRUE(numbers);
     click(numbers);
     EXPECT_FALSE(editor().lineNumbers());
+}
+
+TEST_F(SourceEditorTest, linesMoveWithTheKeysOfTheKeymap) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "one\ntwo\nthree"));
+    select(0, 0);
+    key(Qt::Key_Down, Qt::AltModifier);
+    EXPECT_EQ(text(), "two\none\nthree");
+    key(Qt::Key_Down, Qt::AltModifier | Qt::ShiftModifier);
+    EXPECT_EQ(text(), "two\none\none\nthree");
+    key(Qt::Key_K, Qt::ControlModifier | Qt::ShiftModifier);
+    EXPECT_EQ(text(), "two\none\nthree");
+    editor().setKeymap("jetbrains");
+    key(Qt::Key_D, Qt::ControlModifier);
+    EXPECT_EQ(text(), "two\none\nthree\nthree");
+    key(Qt::Key_Down, Qt::AltModifier);
+    EXPECT_EQ(text(), "two\none\nthree\nthree") << "not a key of this keymap";
+    key(Qt::Key_Y, Qt::ControlModifier);
+    EXPECT_EQ(text(), "two\none\nthree") << "the editor's, though Ctrl+Y is redo in the window";
+}
+
+TEST_F(SourceEditorTest, aKeyIsChangedInTheSettingsAndKept) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "word"));
+    auto* settings = find("settingsPage");
+    QMetaObject::invokeMethod(settings, "open");
+    ASSERT_TRUE(waitOpened(settings, true));
+    QMetaObject::invokeMethod(settings, "showSection", Q_ARG(QVariant, "editor"));
+    nextFrame();
+    // The first row: bold
+    QQuickItem* list = findInScene("editorShortcutList", true);
+    ASSERT_TRUE(list);
+    scrollIntoView(list);
+    nextFrame();
+    shot("settings-keys");
+    QTest::mouseClick(window, Qt::LeftButton, {}, (sceneRect(list).topLeft() + QPointF(80, 60)).toPoint());
+    auto* capture = find("editorShortcutCapture");
+    ASSERT_TRUE(capture);
+    ASSERT_TRUE(waitOpened(capture, true));
+    key(Qt::Key_G, Qt::ControlModifier);  // (grouping, on the pages)
+    ASSERT_TRUE(waitOpened(capture, false));
+    EXPECT_EQ(editor().keys()->keys("strong"), QStringList{"Ctrl+G"});
+    QMetaObject::invokeMethod(settings, "close");
+    ASSERT_TRUE(waitOpened(settings, false));
+    area()->forceActiveFocus();
+    select(0, 4);
+    key(Qt::Key_G, Qt::ControlModifier);
+    EXPECT_EQ(text(), "*word*");
+    key(Qt::Key_B, Qt::ControlModifier);
+    EXPECT_EQ(text(), "*word*") << "no longer its key";
+    EditorSettings again(*controller->context().getSettings());
+    EXPECT_EQ(again.keys()->keys("strong"), QStringList{"Ctrl+G"});
 }

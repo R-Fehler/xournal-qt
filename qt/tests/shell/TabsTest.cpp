@@ -24,6 +24,7 @@
 #include "session/AppContext.h"
 #include "session/DocumentSession.h"
 #include "shell/SingleInstance.h"
+#include "shell/EditorSettings.h"
 #include "shell/ShortcutsModel.h"
 #include "shell/TabManager.h"
 #include "shell/AnnotationsModel.h"
@@ -311,6 +312,30 @@ TEST(Shortcuts, theWindowsOwnEscapeAndBackKeysAreNoActionsKeys) {
             EXPECT_FALSE(windowKeys.contains(keys)) << id.toStdString() << " takes " << keys.toStdString();
         }
     }
+}
+
+TEST(Shortcuts, theSourceEditorHasKeysOfItsOwn) {
+    AppController c;
+    auto& editor = *qobject_cast<EditorSettings*>(c.editorObject());
+    EXPECT_EQ(editor.commandOn(Qt::Key_Slash, Qt::ControlModifier), "comment") << "the shortcuts' sheet, elsewhere";
+    EXPECT_EQ(editor.commandOn(Qt::Key_Slash, Qt::ControlModifier | Qt::ShiftModifier), "comment") << "German keyboards";
+    EXPECT_EQ(editor.commandOn(Qt::Key_K, Qt::ControlModifier), "");
+    EXPECT_EQ(editor.commandOn(Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier), "zoomIn");
+    EXPECT_EQ(editor.commandOn(Qt::Key_B, Qt::NoModifier), "") << "typing stays typing";
+    for (const char* map: {"jetbrains", "standard"}) {
+        editor.setKeymap(map);
+        const ShortcutsModel& keys = *editor.keys();
+        for (int row = 0; row < keys.rowCount(); ++row) {
+            EXPECT_EQ(keys.data(keys.index(row), ShortcutsModel::ConflictRole).toString(), "") << map << " " << row;
+        }
+    }
+    // The user's keys stay with another keymap; the window's shortcuts know nothing of them
+    ASSERT_TRUE(editor.keys()->setKeys("deleteLine", "Ctrl+D"));
+    editor.setKeymap("jetbrains");
+    EXPECT_EQ(editor.keys()->keys("deleteLine"), QStringList{"Ctrl+D"});
+    EXPECT_EQ(editor.commandOn(Qt::Key_D, Qt::ControlModifier), "deleteLine") << "before the keymap's own Ctrl+D";
+    EXPECT_EQ(qobject_cast<ShortcutsModel*>(c.shortcutsModel())->keys("deleteLine"), QStringList());
+    editor.reset();
 }
 
 TEST(SaveAs, suggestsTheDocumentsOwnFolderAndTheLibraryForNewOnes) {
