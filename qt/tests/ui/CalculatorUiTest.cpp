@@ -30,6 +30,11 @@ protected:
     void click(const QString& name) {
         QQuickItem* item = findInScene(name, true);
         ASSERT_TRUE(item) << name.toStdString();
+        // (what has just been shown gets its place with the next layout)
+        for (QRectF at; at != sceneRect(item);) {
+            at = sceneRect(item);
+            wait(30);
+        }
         QTest::mouseClick(window, Qt::LeftButton, {}, sceneRect(item).center().toPoint());
     }
     QString result() const { return calc->property("place").toInt() < 0 ? calc->property("result").toString() : QString(); }
@@ -425,6 +430,37 @@ TEST_F(CalculatorUiTest, proIsALineOfTextWithItsResultsAndAllFunctions) {
     ASSERT_TRUE(until([&] { return names->property("count").toInt() == common; }));
     click("calculatorProName_ft");
     EXPECT_EQ(field->property("text"), "5 ft");
+    // What is defined: named above the results, listed, forgotten; the results cleared and back
+    field->setProperty("text", "F := 12 kN\nf(x) := x^2 + 1");
+    click("calculatorProEnter");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProDefined", true) && findInScene("calculatorProDefined", true)->property("text").toString().contains("f()"); }));
+    if (qEnvironmentVariableIsSet("XQT_CALC_PRO_STATE_SHOT")) {
+        wait(300);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PRO_STATE_SHOT"));
+    }
+    click("calculatorProDefined");
+    ASSERT_TRUE(until([&] { return findInScene("calculatorProDefined_F", true) != nullptr; }));
+    if (qEnvironmentVariableIsSet("XQT_CALC_PRO_DEFINED_SHOT")) {
+        wait(300);
+        window->grabWindow().save(qEnvironmentVariable("XQT_CALC_PRO_DEFINED_SHOT"));
+    }
+    QQuickItem* list = findInScene("calculatorProDefinedList", true);  // (hidden once it is empty)
+    const int defined = list->property("count").toInt();
+    click("calculatorProForget_F");
+    ASSERT_TRUE(until([&] { return list->property("count").toInt() == defined - 1; }));
+    click("calculatorProForgetAll");
+    wait(100);
+    EXPECT_EQ(list->property("count").toInt(), defined - 1) << "asks once more";
+    click("calculatorProForgetAll");
+    ASSERT_TRUE(until([&] { return list->property("count").toInt() == 0; }));
+    click("calculatorProList");
+    QQuickItem* results = findInScene("calculatorProResults", true);
+    const int before = results->property("count").toInt();
+    ASSERT_GT(before, 1);
+    click("calculatorProClear");
+    ASSERT_TRUE(until([&] { return results->property("count").toInt() == 0; }));
+    click("calculatorProClear");
+    ASSERT_TRUE(until([&] { return results->property("count").toInt() == before; }));
     // Back to the keys; it is remembered
     click("calculatorPro");
     ASSERT_TRUE(until([&] { return findInScene("calcKey_7", true) != nullptr; }));

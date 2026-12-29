@@ -129,6 +129,85 @@ TEST_F(CalcProTest, lettersWithAValue) {
     EXPECT_EQ(of("k"), "= 3");
 }
 
+TEST_F(CalcProTest, functionsOfTheUsers) {
+    const auto names = [&] {
+        QStringList out;
+        for (const QVariant& d: p->defined()) {
+            out << d.toMap()["insert"].toString();
+        }
+        return out.join(" ").toStdString();
+    };
+    EXPECT_EQ(enter("f(x) := x^2 + 1")["understood"].toString().toStdString(), "f\\left(x\\right)={x}^{2}+1");
+    EXPECT_EQ(p->written(0, "text").toStdString(), "f(x) := x^2 + 1");
+    EXPECT_EQ(of("f(3)"), "= 10");
+    EXPECT_EQ(p->entries().last().toMap()["understood"].toString().toStdString(), "f\\left(3\\right)");
+    EXPECT_EQ(p->written(1, "typst").toStdString(), "$f (3) = 10$");
+    EXPECT_EQ(of("2f(1+1)^2"), "= 50") << "each value and the whole in brackets";
+    EXPECT_EQ(tex("diff(f(x))"), "= 2x");
+    EXPECT_EQ(of("integrate(f(x); 0; 3)"), "= 12");
+    EXPECT_EQ(of("f(f(1))"), "= 5");
+    // Several values, units, words; a letter in it has the value of now
+    EXPECT_EQ(enter("surface(width; height) := width * height")["problem"].toString().toStdString(), "");
+    EXPECT_EQ(of("surface(2 m, 30 cm)"), "= 0.6 m^2");
+    enter("k := 2");
+    enter("g(m) := k m + f(m)");
+    EXPECT_EQ(of("g(3)"), "= 16") << "m is what it is given, no metre";
+    enter("k := 3");
+    EXPECT_EQ(of("g(3)"), "= 19");
+    EXPECT_EQ(names(), "k f( g( surface(");
+    // An uncertain value, and an integral without a value, are seen through it
+    enter("h(t) := integrate(e^x; 0; t)");
+    EXPECT_TRUE(of("h(infinity)").starts_with("! No result found for the integral"));
+    EXPECT_EQ(tex("f(3+/-0.1)"), "= 10.00\\pm 0.60");
+    // What cannot be one
+    EXPECT_EQ(of("f(1; 2)"), "! It takes these values: f(x)");
+    EXPECT_EQ(of("f()"), "! It takes these values: f(x)");
+    EXPECT_EQ(of("f(x) := g(x)"), "! A function cannot use itself") << "nor through another";
+    EXPECT_EQ(of("r(x) := r(x-1)"), "! A function cannot use itself");
+    EXPECT_EQ(of("mean(x) := x"), "! mean already means something in Qalculate: choose another name");
+    EXPECT_EQ(of("save(x) := x"), "! save already means something in Qalculate: choose another name");
+    EXPECT_EQ(of("q(x) := load(x)"), "! load is not available here");
+    EXPECT_EQ(of("q(x; x) := x").substr(0, 17), "! To keep a value");
+    EXPECT_EQ(of("q(2) := 3").substr(0, 17), "! To keep a value");
+    EXPECT_EQ(of("f(3)"), "= 10") << "as before";
+    // Forgotten: never a unit in its place (k: kilo, g: gram)
+    const auto forget = [&](const QString& name, int left) {
+        p->forgetDefined(name);
+        EXPECT_TRUE(QTest::qWaitFor([&] { return p->defined().size() == left; }, 8000)) << names();
+    };
+    forget("k", 4);
+    EXPECT_EQ(of("g(3)"), "! k is needed by a function used here, but has been forgotten");
+    enter("k := 1");
+    EXPECT_EQ(of("g(3)"), "= 13");
+    // One name, one meaning
+    enter("f := 5");
+    EXPECT_EQ(names(), "f k g( h( surface(");
+    EXPECT_EQ(of("g(3)"), "! f is needed by a function used here, but has been forgotten");
+    // Suggested, with what it is
+    const QVariantList some = p->suggestions("su", 2);
+    ASSERT_FALSE(some.isEmpty());
+    EXPECT_EQ(some[0].toMap()["insert"], "surface(");
+    EXPECT_EQ(p->signatureAt("surface(", 8), "surface(width; height) := width * height");
+    forget("", 0);
+    EXPECT_TRUE(of("surface(1; 2)").starts_with("! There is no function surface"));
+}
+
+TEST_F(CalcProTest, clearingTheResultsKeepsWhatIsDefined) {
+    enter("k := 7");
+    enter("k + 1");
+    p->clear();
+    EXPECT_TRUE(p->entries().isEmpty());
+    EXPECT_TRUE(p->cleared());
+    EXPECT_EQ(p->defined().size(), 1);
+    p->undoClear();
+    EXPECT_EQ(p->entries().size(), 2);
+    EXPECT_FALSE(p->cleared());
+    p->clear();
+    EXPECT_EQ(of("k"), "= 7");
+    EXPECT_FALSE(p->cleared()) << "a new result: the old ones are gone";
+    EXPECT_EQ(p->entries().size(), 1);
+}
+
 TEST_F(CalcProTest, nothingReachesFilesOrTheEnginesOwnNames) {
     for (const char* bad: {"load(/etc/passwd)", "export([1;2];/tmp/xqt-never)", "command(ls)", "plot(x)", "save(5;pi)", "SAVE(5;pi)", "1 + (k:=5)"}) {
         EXPECT_TRUE(of(bad).starts_with("! ")) << bad;
@@ -227,15 +306,20 @@ TEST_F(CalcProTest, keptOverARestart) {
         first.setDecimal(".");
         auto* line = qobject_cast<ProLine*>(first.proLine());
         line->enter("B := [1 2; 3 4]");
+        line->enter("f(x) := x^2 + det(B)");
         ASSERT_TRUE(QTest::qWaitFor([&] { return !line->busy(); }, 8000));
     }
     Calculator second;
     second.keepIn(file);
     second.setDecimal(".");
     auto* line = qobject_cast<ProLine*>(second.proLine());
-    ASSERT_EQ(line->entries().size(), 1);
+    ASSERT_EQ(line->entries().size(), 2);
+    EXPECT_EQ(line->defined().size(), 2);
     EXPECT_EQ(line->entries()[0].toMap()["input"], "B := [1 2; 3 4]");
     line->enter("det(B)");
     ASSERT_TRUE(QTest::qWaitFor([&] { return !line->busy(); }, 8000));
-    EXPECT_EQ(line->written(1, "result"), "-2");
+    EXPECT_EQ(line->written(2, "result"), "-2");
+    line->enter("f(3)");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !line->busy(); }, 8000));
+    EXPECT_EQ(line->written(3, "result"), "7");
 }

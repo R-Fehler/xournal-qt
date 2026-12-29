@@ -15,7 +15,7 @@ Item {
     property real grown: 1
     /// The list of the functions is shown instead of the results
     property bool listed: false
-    /// What the list has: "functions", "constants", "units"
+    /// What the list has: "functions", "constants", "units", "defined" (the user's own values and functions)
     property string kind: "functions"
     /// Rare units and constants are offered too (remembered)
     readonly property bool rare: win.layoutChoice("calculatorRare") === "yes"
@@ -62,6 +62,43 @@ Item {
         anchors.fill: parent
         spacing: 6
 
+        // What is defined, at a glance (a tap: the list), and the results cleared
+        RowLayout {
+            objectName: "calculatorProState"
+            visible: !line.listed && line.pro && (results.count > 0 || line.pro.cleared || line.pro.defined.length > 0)
+            Layout.fillWidth: true
+            spacing: 6
+            AbstractButton {
+                id: definedNames
+                objectName: "calculatorProDefined"
+                visible: line.pro && line.pro.defined.length > 0
+                Layout.fillWidth: true
+                implicitHeight: 32
+                leftPadding: 10; rightPadding: 10
+                focusPolicy: Qt.NoFocus
+                text: line.pro ? qsTr("Defined: %1").arg(line.pro.defined.map(one => one.insert.endsWith("(") ? one.name + "()" : one.name).join(", ")) : ""
+                ToolTip.text: qsTr("Your values and functions")
+                ToolTip.visible: hovered
+                ToolTip.delay: 600
+                onClicked: { line.kind = "defined"; line.listed = true }
+                background: Rectangle { radius: 16; color: definedNames.pressed ? "#c3d7f8" : "#e3ecfc" }
+                contentItem: Label { text: definedNames.text; textFormat: Text.PlainText; elide: Text.ElideRight; font.pixelSize: 13; color: "#202124"; verticalAlignment: Text.AlignVCenter }
+            }
+            Item { visible: !definedNames.visible; Layout.fillWidth: true }
+            AbstractButton {
+                id: clearing
+                objectName: "calculatorProClear"
+                visible: line.pro && (results.count > 0 || line.pro.cleared)
+                implicitHeight: 32
+                leftPadding: 10; rightPadding: 10
+                focusPolicy: Qt.NoFocus
+                text: line.pro && line.pro.cleared ? qsTr("Undo clearing") : qsTr("Clear results")
+                onClicked: line.pro.cleared ? line.pro.undoClear() : line.pro.clear()
+                background: Rectangle { radius: 16; color: clearing.pressed ? "#d5dfda" : "transparent"; border.width: 1; border.color: "#c9cfd6" }
+                contentItem: Label { text: clearing.text; font.pixelSize: 13; color: "#202124"; verticalAlignment: Text.AlignVCenter }
+            }
+        }
+
         Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -80,7 +117,7 @@ Item {
                 font.pixelSize: 13
                 textFormat: Text.PlainText
                 text: qsTr("Type an expression and press Enter. For example:") + "\n\n"
-                      + "diff(x^3 + 2x)\nintegrate(x^2; 0; 1)\nx^2 - 5x + 6 = 0\n[[1; 2]; [3; 4]] * [5; 6]\nF := 12 kN\nF / (20 mm^2) to MPa\n255 to hex\n\n"
+                      + "diff(x^3 + 2x)\nintegrate(x^2; 0; 1)\nx^2 - 5x + 6 = 0\n[[1; 2]; [3; 4]] * [5; 6]\nF := 12 kN\nF / (20 mm^2) to MPa\nf(x) := x^2 + 1\n255 to hex\n\n"
                       + qsTr("This is the language of Qalculate, which calculates here: its functions, constants and units are behind the magnifier.") + "\n"
                       + qsTr("Shift+Enter starts another line, calculated after the one before.") + "\n"
                       + qsTr("Angles are in radians: write sin(30 deg) for degrees.")
@@ -136,7 +173,7 @@ Item {
                             }
                             FormulaView {
                                 objectName: "calculatorProResult" + entry.index
-                                visible: entry.modelData.problem === ""
+                                visible: entry.modelData.problem === "" && entry.modelData.result !== ""
                                 anchors.right: parent.right
                                 tex: entry.modelData.result
                                 maxWidth: rows.width
@@ -175,11 +212,11 @@ Item {
                 visible: line.listed
                 anchors { fill: parent; margins: 6 }
                 spacing: 4
-                RowLayout {
+                Flow {
                     Layout.fillWidth: true
                     spacing: 4
                     Repeater {
-                        model: [{ kind: "functions", text: qsTr("Functions") }, { kind: "constants", text: qsTr("Constants") }, { kind: "units", text: qsTr("Units") }]
+                        model: [{ kind: "functions", text: qsTr("Functions") }, { kind: "constants", text: qsTr("Constants") }, { kind: "units", text: qsTr("Units") }, { kind: "defined", text: qsTr("Defined") }]
                         AbstractButton {
                             id: tab
                             required property var modelData
@@ -193,10 +230,9 @@ Item {
                             contentItem: Label { text: tab.modelData.text; font.pixelSize: 13; font.weight: tab.on ? Font.DemiBold : Font.Normal; color: "#202124"; verticalAlignment: Text.AlignVCenter }
                         }
                     }
-                    Item { Layout.fillWidth: true }
                     Switch {
                         objectName: "calculatorProRare"
-                        visible: line.kind !== "functions"
+                        visible: line.kind === "constants" || line.kind === "units"
                         implicitHeight: 36
                         focusPolicy: Qt.NoFocus
                         text: qsTr("Also rare ones")
@@ -204,24 +240,94 @@ Item {
                         checked: line.rare
                         onToggled: win.chooseLayout("calculatorRare", checked ? "yes" : "")
                     }
+                    // Twice: there is no way back
+                    Button {
+                        id: forgetting
+                        objectName: "calculatorProForgetAll"
+                        property bool sure: false
+                        visible: line.kind === "defined" && definedOnes.count > 0
+                        onVisibleChanged: sure = false
+                        flat: true
+                        implicitHeight: 36
+                        topInset: 0; bottomInset: 0
+                        focusPolicy: Qt.NoFocus
+                        font.pixelSize: 13
+                        font.capitalization: Font.MixedCase
+                        Material.foreground: sure ? "#b3261e" : "#202124"
+                        text: sure ? qsTr("Really forget all?") : qsTr("Forget all")
+                        onClicked: { if (sure) line.pro.forgetDefined(""); sure = !sure }
+                        Timer { running: forgetting.sure; interval: 4000; onTriggered: forgetting.sure = false }
+                    }
                 }
                 TextField {
                     id: search
+                    visible: line.kind !== "defined"
                     objectName: "calculatorProSearch"
                     Layout.fillWidth: true
                     placeholderText: line.kind === "units" ? qsTr("Search the units: pressure, inch…") : line.kind === "constants" ? qsTr("Search the constants: light, mass…") : qsTr("Search the functions: mean, matrix, integral…")
                     font.pixelSize: 14
                     Keys.onEscapePressed: { line.listed = false; field.forceActiveFocus() }
                 }
+                Label {
+                    visible: line.kind === "defined" && definedOnes.count === 0
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    padding: 8
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.pixelSize: 13
+                    color: "#5f6b65"
+                    text: qsTr("Nothing is defined yet. F := 12 kN keeps a value, f(x) := x^2 + 1 a function.")
+                }
                 ListView {
-                    id: names
-                    objectName: "calculatorProNames"
+                    id: definedOnes
+                    objectName: "calculatorProDefinedList"
+                    visible: line.kind === "defined" && count > 0
                     Layout.fillWidth: true
                     Layout.fillHeight: true
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: ScrollBar {}
-                    model: line.listed && line.pro ? (line.pro.ready, line.pro.rare, line.pro.names(line.kind, search.text)) : []
+                    model: line.listed && line.kind === "defined" && line.pro ? line.pro.defined : []
+                    delegate: ItemDelegate {
+                        id: mine
+                        required property var modelData
+                        objectName: "calculatorProDefined_" + modelData.name
+                        width: definedOnes.width - 8
+                        height: Math.max(44, meaning.height + 12)
+                        padding: 6; topInset: 0; bottomInset: 0
+                        focusPolicy: Qt.NoFocus
+                        onClicked: line.insert(modelData.insert)
+                        contentItem: Item {
+                            FormulaView {
+                                id: meaning
+                                anchors.verticalCenter: parent.verticalCenter
+                                tex: mine.modelData.tex
+                                maxWidth: mine.width - 60
+                                pixelSize: Math.round(16 * line.grown)
+                                color: "#202124"
+                            }
+                            IconButton {
+                                objectName: "calculatorProForget_" + mine.modelData.name
+                                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                                implicitWidth: 36; implicitHeight: 36
+                                iconName: "xqt-delete"
+                                tip: qsTr("Forget %1").arg(mine.modelData.name)
+                                onClicked: line.pro.forgetDefined(mine.modelData.name)
+                            }
+                        }
+                    }
+                }
+                ListView {
+                    id: names
+                    objectName: "calculatorProNames"
+                    visible: line.kind !== "defined"
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    boundsBehavior: Flickable.StopAtBounds
+                    ScrollBar.vertical: ScrollBar {}
+                    model: line.listed && line.kind !== "defined" && line.pro ? (line.pro.ready, line.pro.rare, line.pro.names(line.kind, search.text)) : []
                     delegate: ItemDelegate {
                         id: one
                         required property var modelData
@@ -294,7 +400,7 @@ Item {
                 implicitWidth: 40; implicitHeight: 44
                 iconName: line.listed ? "xqt-close" : "xqt-search"
                 tip: line.listed ? qsTr("Back to the results") : qsTr("All functions, constants and units")
-                onClicked: { line.listed = !line.listed; line.listed ? search.forceActiveFocus() : field.forceActiveFocus() }
+                onClicked: { line.listed = !line.listed; line.listed && line.kind !== "defined" ? search.forceActiveFocus() : field.forceActiveFocus() }
             }
             // Wraps and grows with what is typed, up to six lines
             Rectangle {

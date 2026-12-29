@@ -37,6 +37,7 @@ struct Style {
     bool zeros = false;  ///< decimals keep the zeros at their end
     bool pro = false;    ///< vectors as such, functions and unknowns as in a formula
     const std::map<const Variable*, std::string>* letters = nullptr;  ///< the memories' names
+    const std::map<const MathFunction*, std::string>* functions = nullptr;  ///< the names of the user's
 
     [[nodiscard]] std::string fraction(const std::string& a, const std::string& b) const {
         return typst ? "frac(" + a + ", " + b + ")" : "\\frac{" + a + "}{" + b + "}";
@@ -299,6 +300,15 @@ std::string texOf(const MathStructure& m, const Style& style) {
 
 /// sin(2x), dsolve(…): the engine's name and its values, without the unit of an angle in radians
 std::string functionTex(const MathStructure& m, const Style& style) {
+    if (style.functions && style.functions->contains(m.function())) {
+        std::string values;
+        for (size_t i = 0; i < m.size(); ++i) {
+            values += (i == 0 ? "" : style.typst ? "; " : ";\\,") + texOf(m[i], style);
+        }
+        const std::string& name = style.functions->at(m.function());
+        const auto letter = letterNode(name);
+        return (letter ? style.typst ? letter->typst + " " : letter->tex : style.name(name)) + style.brackets(values);
+    }
     static const std::set<std::string> KNOWN{"sin", "cos", "tan", "sinh", "cosh", "tanh", "ln", "exp"};
     const std::string called = m.function()->preferredDisplayName(true, false).name;
     // What was not given is no part of it
@@ -660,6 +670,16 @@ bool worthShowing(const MathStructure& m, int& parts) {
     }
 }
 
+/// Where a text stands that proExpression reads
+struct Inside {
+    const std::map<std::string, std::string>* values = nullptr;  ///< what the parameters are
+    const OwnFunction* of = nullptr;                             ///< in this definition
+    std::set<std::string>* uses = nullptr;                       ///< it is being defined: what it needs
+    std::string defining;                                        ///< …this one
+    bool draw = false;
+    int depth = 0;
+};
+
 }  // namespace
 
 struct Engine::Private {
@@ -668,6 +688,7 @@ struct Engine::Private {
         Done done;
         bool reset = false;                          ///< no calculation: clears the memories
         std::map<std::string, std::string> restore;  ///< none either: fills them
+        std::map<std::string, OwnFunction> functions = {};
         std::function<void(const std::vector<NameInfo>&)> list = nullptr;  ///< none either: gives the functions
     };
     std::mutex mutex;
@@ -679,6 +700,9 @@ struct Engine::Private {
     // The engine's thread only
     std::map<std::string, KnownVariable*> variables;
     std::set<std::string> assigned;  ///< those with a value of the user's
+    std::map<std::string, OwnFunction> own;                ///< the functions of the user's
+    std::map<std::string, MathFunction*> ownDrawn;         ///< what stands for one while a line is drawn, by its name and number of values
+    std::vector<UnknownVariable*> parameterDrawn;          ///< …and for a parameter in its definition
     std::set<std::string> uncertain;  ///< those with a value ± something (any other rounded one is an interval for the engine too)
 
     [[nodiscard]] bool isUncertain(const std::string& expression) const {
@@ -710,6 +734,7 @@ struct Engine::Private {
                 }
                 assigned.clear();
                 uncertain.clear();
+                own.clear();
                 hasProAnswer = false;
             }
             for (const auto& [name, expression]: job.restore) {
@@ -728,6 +753,11 @@ struct Engine::Private {
                             uncertain.insert(name);
                         }
                     }
+                }
+            }
+            for (const auto& [name, f]: job.functions) {
+                if (canBeFunction(name).empty() && !f.parameters.empty() && f.parameters.size() <= MAX_PARAMETERS && f.body.size() <= 4000) {
+                    own[name] = f;  // (one that calls itself, in a file changed by hand, ends at MAX_DEPTH)
                 }
             }
             if (job.done) {
@@ -1184,7 +1214,7 @@ struct Engine::Private {
         std::vector<NameInfo> out;
         for (MathFunction* f: CALCULATOR->functions) {
             const std::string name = f->preferredInputName(false, false).name;
-            if (!f->isActive() || f->isHidden() || name.empty() || blocked().contains(lower(name))) {
+            if (name.starts_with("xqt") || !f->isActive() || f->isHidden() || name.empty() || blocked().contains(lower(name))) {
                 continue;
             }
             std::string arguments;
@@ -1228,13 +1258,234 @@ struct Engine::Private {
         return out;
     }
 
+    // --- Functions of the user's
+
+    static constexpr size_t MAX_PARAMETERS = 8;
+    static constexpr int MAX_DEPTH = 24;
+    static std::string signature(const std::string& name, const OwnFunction& f) {
+        std::string out = name + "(";
+        for (size_t i = 0; i < f.parameters.size(); ++i) {
+            out += (i == 0 ? "" : "; ") + f.parameters[i];
+        }
+        return out + ")";
+    }
+    static std::string trimmed(const std::string& s) {
+        const size_t from = s.find_first_not_of(" \t");
+        return from == std::string::npos ? std::string() : s.substr(from, s.find_last_not_of(" \t") - from + 1);
+    }
+    static std::string withGreekName(std::string name) {
+        for (const size_t length: {2, 3}) {
+            if (name.size() >= length) {
+                if (const std::string g = greekFromSign(name.substr(0, length)); !g.empty()) {
+                    name = g + name.substr(length);
+                }
+            }
+        }
+        return name;
+    }
+    /// Behind the bracket that closes the one at `at`, of any kind (npos: none does)
+    static size_t closing(const std::string& s, size_t at) {
+        int depth = 0;
+        for (; at < s.size(); ++at) {
+            depth += s[at] == '(' || s[at] == '[' ? 1 : s[at] == ')' || s[at] == ']' ? -1 : 0;
+            if (depth == 0) {
+                return at + 1;
+            }
+        }
+        return std::string::npos;
+    }
+    /// "1,5; g(2, 3)": by ; or , outside of brackets (not the decimal comma)
+    static std::vector<std::string> valuesIn(const std::string& s, const std::string& decimal) {
+        std::vector<std::string> out(1);
+        int depth = 0;
+        const auto digit = [&](size_t i) { return i < s.size() && std::isdigit(static_cast<unsigned char>(s[i])); };
+        for (size_t i = 0; i < s.size(); ++i) {
+            const char c = s[i];
+            depth += c == '(' || c == '[' ? 1 : c == ')' || c == ']' ? -1 : 0;
+            if (depth == 0 && (c == ';' || (c == ',' && !(decimal == "," && i > 0 && digit(i - 1) && digit(i + 1))))) {
+                out.emplace_back();
+            } else {
+                out.back() += c;
+            }
+        }
+        for (std::string& one: out) {
+            one = trimmed(one);
+        }
+        return std::any_of(out.begin(), out.end(), [](const std::string& one) { return one.empty(); }) ? std::vector<std::string>() : out;
+    }
+    static bool isWord(const std::string& s) { return !s.empty() && s.size() <= 24 && std::isalpha(static_cast<unsigned char>(s[0])) && wordEnd(s, 0) == s.size(); }
+    /// "" or why a function cannot have this name
+    static std::string canBeFunction(const std::string& name) {
+        if (!isWord(name) || name.starts_with("xqt")) {
+            return "assign";
+        }
+        const bool taken = blocked().contains(lower(name)) || lower(name) == "ans" || name == "e" || name == "i" || name == "x" || CALCULATOR->getActiveFunction(name) ||
+                           (name.size() > 1 && !letterNode(name) && (CALCULATOR->getActiveVariable(name) || CALCULATOR->getActiveUnit(name)));
+        return taken ? "taken:" + name : "";
+    }
+    MathFunction* drawn(const std::string& name, size_t values) {
+        MathFunction*& f = ownDrawn[name + "/" + std::to_string(values)];
+        if (!f) {
+            f = CALCULATOR->addFunction(new UserFunction("", "xqtfun" + std::to_string(1000 + ownDrawn.size()), "0", false, static_cast<int>(values)));
+        }
+        return f;
+    }
+    /// The definition of `name` needs `what` ("g("), itself or through another
+    [[nodiscard]] bool reaches(const std::vector<std::string>& uses, const std::string& what, int depth = 0) const {
+        return depth > MAX_DEPTH || std::any_of(uses.begin(), uses.end(), [&](const std::string& u) {
+                   const auto f = u.ends_with("(") ? own.find(u.substr(0, u.size() - 1)) : own.end();
+                   return u == what || (f != own.end() && reaches(f->second.uses, what, depth + 1));
+               });
+    }
+
+    /// The names of what is drawn: the letters, the last answer, parameters, functions
+    struct DrawnNames {
+        std::map<const Variable*, std::string> letters;
+        std::map<const MathFunction*, std::string> functions;
+    };
+    [[nodiscard]] DrawnNames drawnNames() const {
+        DrawnNames out;
+        for (const auto& [n, v]: variables) {
+            out.letters[v] = n;
+        }
+        if (proAns) {
+            out.letters[proAns] = "Ans";
+        }
+        for (const auto& [n, f]: ownDrawn) {
+            out.functions[f] = n.substr(0, n.find('/'));
+        }
+        return out;
+    }
+    static Style proStyle(const DrawnNames& names, const std::string& decimal, bool plusMinus) {
+        Style style;
+        style.pro = true;
+        style.letters = &names.letters;
+        style.functions = &names.functions;
+        style.decimal = decimal;
+        style.print.interval_display = plusMinus ? INTERVAL_DISPLAY_PLUSMINUS : INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
+        style.print.min_exp = SHOWN_DIGITS;
+        style.print.use_unicode_signs = UNICODE_SIGNS_ON;
+        style.print.use_denominator_prefix = false;
+        style.print.division_sign = DIVISION_SIGN_SLASH;
+        return style;
+    }
+    /// What there is now: every value and function
+    void tellState(Result& out, Style style) {
+        style.pro = false;
+        out.memories = memories(style);
+        out.functions = own;
+    }
+
+    /// f(x; y) := body. "" or what is wrong
+    std::string define(const std::string& left, const std::string& body, const std::string& decimal, Result& out) {
+        const size_t bracket = left.find('(');
+        const std::string name = withGreekName(trimmed(left.substr(0, bracket)));
+        if (closing(left, bracket) != left.size() || body.empty()) {
+            return "assign";
+        }
+        if (const std::string why = canBeFunction(name); !why.empty()) {
+            return why;
+        }
+        OwnFunction f;
+        f.body = body;
+        f.decimal = decimal;
+        f.parameters = valuesIn(left.substr(bracket + 1, left.size() - bracket - 2), "");
+        if (f.parameters.empty() || f.parameters.size() > MAX_PARAMETERS) {
+            return "assign";
+        }
+        std::map<std::string, std::string> parameters;
+        DrawnNames names;
+        std::map<const Variable*, std::string> parameterNames;
+        for (std::string& p: f.parameters) {
+            p = withGreekName(p);
+            if (!isWord(p) || p == "e" || p == "i" || lower(p) == "ans" || parameters.contains(p)) {
+                return "assign";
+            }
+            if (p == "x") {
+                parameters[p] = "x";
+                continue;
+            }
+            const size_t at = parameterNames.size();
+            if (at == parameterDrawn.size()) {
+                parameterDrawn.push_back(static_cast<UnknownVariable*>(CALCULATOR->addVariable(new UnknownVariable("", "xqtpar" + std::to_string(1000 + at)))));
+            }
+            parameters[p] = parameterDrawn[at]->referenceName();
+            parameterNames[parameterDrawn[at]] = p;
+        }
+        std::string wrong;
+        std::set<std::string> uses;
+        const std::string drawnBody = proExpression(body, decimal, wrong, {.values = &parameters, .of = nullptr, .uses = &uses, .defining = name, .draw = true});
+        f.uses.assign(uses.begin(), uses.end());
+        if (!wrong.empty()) {
+            return wrong;
+        }
+        if (reaches(f.uses, name + "(") || uses.contains(name)) {
+            return "itself";
+        }
+        EvaluationOptions eval;
+        eval.parse_options.unknowns_enabled = true;
+        eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+        MathStructure parsed;
+        CALCULATOR->clearMessages();
+        CALCULATOR->startControl(LIMIT_MS);
+        CALCULATOR->parse(&parsed, CALCULATOR->unlocalizeExpression(drawnBody, eval.parse_options), eval.parse_options);
+        const bool late = CALCULATOR->aborted();
+        const std::string said = messages();
+        if (late || !said.empty()) {
+            CALCULATOR->stopControl();
+            return late ? "long" : "engine:" + said;
+        }
+        names = drawnNames();
+        names.letters.insert(parameterNames.begin(), parameterNames.end());
+        CALCULATOR->setPrecision(SHOWN_DIGITS);
+        Style style = proStyle(names, decimal, false);
+        style.print.number_fraction_format = FRACTION_DECIMAL;
+        style.print.place_units_separately = false;
+        parsed.format(style.print);
+        for (const bool typst: {false, true}) {
+            style.typst = typst;
+            std::string values;
+            for (size_t i = 0; i < f.parameters.size(); ++i) {
+                const auto letter = letterNode(f.parameters[i]);
+                values += (i == 0 ? "" : typst ? "; " : ";\\,") +
+                          (letter ? typst ? letter->typst : letter->tex : f.parameters[i] == "x" ? std::string("x") : style.name(f.parameters[i]));
+            }
+            const auto letter = letterNode(name);
+            (typst ? f.shown.typst : f.shown.tex) = (letter ? typst ? letter->typst + " " : letter->tex : style.name(name)) + style.brackets(values) +
+                                                    (typst ? " = " : "=") + texOf(parsed, style);
+        }
+        f.shown.text = signature(name, f) + " := " + body;
+        CALCULATOR->setPrecision(WORKING_DIGITS);
+        CALCULATOR->stopControl();
+        CALCULATOR->clearMessages();
+        forgetValue(name);  // (one name, one meaning)
+        out.understood = f.shown;
+        own[name] = std::move(f);
+        return {};
+    }
+    void forgetValue(const std::string& name) {
+        if (assigned.erase(name) > 0) {
+            variable(name)->set(MathStructure(0, 1, 0));
+            uncertain.erase(name);
+        }
+    }
+
     /// As typed → for the engine: the decimal comma, ; between the values of a function, the letters with a value (which win
-    /// over a unit of that name) and ans. `wrong`: what cannot be meant.
-    std::string proExpression(const std::string& typed, const std::string& decimal, std::string& wrong) {
+    /// over a unit of that name) and ans. A call of a function of the user's becomes its definition with the values in it, or
+    /// (`in.draw`) what is drawn as that call. `wrong`: what cannot be meant.
+    std::string proExpression(const std::string& typed, const std::string& decimal, std::string& wrong, const Inside& in = {}) {
         std::string out;
+        if (in.depth > MAX_DEPTH) {
+            wrong = "long";
+            return out;
+        }
         std::vector<char> open;
         const auto digit = [&](size_t i) { return i < typed.size() && std::isdigit(static_cast<unsigned char>(typed[i])); };
-        for (size_t i = 0; i < typed.size();) {
+        for (size_t i = 0; i < typed.size() && wrong.empty();) {
+            if (out.size() > 20000) {
+                wrong = "long";
+                break;
+            }
             const char c = typed[i];
             if (digit(i) || (c == '.' && digit(i + 1))) {
                 if (c == '0' && i + 1 < typed.size() && std::string("xXbBoO").find(typed[i + 1]) != std::string::npos) {
@@ -1271,13 +1522,49 @@ struct Engine::Private {
                 end = to;
             }
             if (!word.empty()) {
-                if (blocked().contains(lower(word))) {
+                const bool call = end < typed.size() && typed[end] == '(';
+                const auto needs = [&](const std::string& what) { return in.of && std::find(in.of->uses.begin(), in.of->uses.end(), what) != in.of->uses.end(); };
+                if (in.values && in.values->contains(word)) {
+                    out += "(" + in.values->at(word) + ")";
+                } else if ((call && needs(word + "(") && !own.contains(word)) || (needs(word) && !assigned.contains(word))) {
+                    wrong = "gone:" + word;  // (else it would be read as a unit)
+                } else if (call && !in.defining.empty() && word == in.defining) {
+                    wrong = "itself";
+                } else if (call && own.contains(word)) {
+                    if (in.uses) {
+                        in.uses->insert(word + "(");
+                    }
+                    const OwnFunction& f = own.at(word);
+                    const size_t behind = closing(typed, end);
+                    std::vector<std::string> values = valuesIn(typed.substr(end + 1, behind - end - 2), decimal);
+                    if (behind == std::string::npos || values.size() != f.parameters.size()) {
+                        wrong = "values:" + signature(word, f);
+                        break;
+                    }
+                    std::map<std::string, std::string> given;
+                    std::string list;
+                    for (size_t v = 0; v < values.size(); ++v) {
+                        Inside value = in;
+                        ++value.depth;
+                        values[v] = proExpression(values[v], decimal, wrong, value);
+                        given[f.parameters[v]] = values[v];
+                        list += (v == 0 ? "" : ";") + values[v];
+                    }
+                    if (in.draw) {
+                        out += drawn(word, values.size())->referenceName() + "(" + list + ")";
+                    } else if (wrong.empty()) {
+                        out += "(" + proExpression(f.body, f.decimal, wrong, {.values = &given, .of = &f, .depth = in.depth + 1}) + ")";
+                    }
+                    end = behind;
+                } else if (blocked().contains(lower(word))) {
                     wrong = "blocked:" + word;
                 } else if (word.size() > 1 && end < typed.size() && typed[end] == '(' && word != "Ans" && word != "ans" && !assigned.contains(word) &&
                            !CALCULATOR->getActiveFunction(word) && !CALCULATOR->getActiveVariable(word) && !CALCULATOR->getActiveUnit(word)) {
                     wrong = "function:" + word;  // (else it would be read as units: foo(3) as f·B·B)
                 } else if (word == "ans" || word == "Ans") {
-                    if (!hasProAnswer) {
+                    if (in.uses) {
+                        wrong = "ansInside";
+                    } else if (!hasProAnswer) {
                         wrong = "ans";
                     } else {
                         if (!proAns) {
@@ -1286,6 +1573,9 @@ struct Engine::Private {
                         out += "(" + proAns->referenceName() + ")";
                     }
                 } else if (assigned.contains(word)) {
+                    if (in.uses) {
+                        in.uses->insert(word);
+                    }
                     out += "(" + variable(word)->referenceName() + ")";
                 } else {
                     out += typed.substr(i, end - i);
@@ -1301,7 +1591,7 @@ struct Engine::Private {
             out += c == ',' && !open.empty() && open.back() == '(' ? ';' : c;
             ++i;
         }
-        if (out.find(":=") != std::string::npos) {
+        if (wrong.empty() && out.find(":=") != std::string::npos) {
             wrong = "assign";
         }
         return out;
@@ -1362,22 +1652,30 @@ struct Engine::Private {
             out.error = error;
             return out;
         };
-        // name := value
+        if (!r.forget.empty()) {
+            for (const std::string& name: r.forget) {
+                forgetValue(name);
+                own.erase(name);
+            }
+            const DrawnNames names = drawnNames();
+            tellState(out, proStyle(names, r.decimal, false));
+            out.ok = true;
+            return out;
+        }
+        // name := value, f(x) := …
         std::string typed = r.expression;
         std::string name;
         if (const size_t at = typed.find(":="); at != std::string::npos) {
-            const auto trimmed = [](const std::string& s) {
-                const size_t from = s.find_first_not_of(" \t");
-                return from == std::string::npos ? std::string() : s.substr(from, s.find_last_not_of(" \t") - from + 1);
-            };
-            name = trimmed(typed.substr(0, at));
+            name = withGreekName(trimmed(typed.substr(0, at)));
             typed = trimmed(typed.substr(at + 2));
-            for (const size_t length: {2, 3}) {
-                if (name.size() >= length) {
-                    if (const std::string g = greekFromSign(name.substr(0, length)); !g.empty()) {
-                        name = g + name.substr(length);
-                    }
+            if (name.find('(') != std::string::npos) {
+                if (const std::string why = define(name, typed, r.decimal, out); !why.empty()) {
+                    return fail(why == "long" ? Result::Problem::Timeout : Result::Problem::NoResult, why);
                 }
+                const DrawnNames names = drawnNames();
+                tellState(out, proStyle(names, r.decimal, false));
+                out.ok = true;
+                return out;
             }
             if (!letterNode(name) || typed.empty()) {
                 return fail(Result::Problem::NoResult, "assign");
@@ -1400,8 +1698,9 @@ struct Engine::Private {
         }
         std::string wrong;
         std::string expression = proExpression(typed, r.decimal, wrong);
+        const std::string toDraw = wrong.empty() ? proExpression(typed, r.decimal, wrong, {.draw = true}) : "";
         if (!wrong.empty()) {
-            return fail(Result::Problem::NoResult, wrong);
+            return fail(wrong == "long" ? Result::Problem::Timeout : Result::Problem::NoResult, wrong);
         }
         const bool plusMinus = isUncertain(expression) || expression.find("±") != std::string::npos || expression.find("+/-") != std::string::npos ||
                                std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& u) { return mentions(expression, variable(u)->referenceName()); });
@@ -1413,7 +1712,7 @@ struct Engine::Private {
         // What is calculated, before integrals are replaced below
         MathStructure parsed;
         CALCULATOR->startControl(LIMIT_MS);
-        CALCULATOR->parse(&parsed, CALCULATOR->unlocalizeExpression(expression.substr(0, expression.find(" to ")), eval.parse_options), eval.parse_options);
+        CALCULATOR->parse(&parsed, CALCULATOR->unlocalizeExpression(toDraw.substr(0, toDraw.find(" to ")), eval.parse_options), eval.parse_options);
         CALCULATOR->stopControl();
         CALCULATOR->clearMessages();
 
@@ -1476,24 +1775,10 @@ struct Engine::Private {
             return fail(Result::Problem::NoResult, "notValue");
         }
 
-        std::map<const Variable*, std::string> letters;
-        for (const auto& [n, v]: variables) {
-            letters[v] = n;
-        }
-        if (proAns) {
-            letters[proAns] = "Ans";
-        }
+        const DrawnNames names = drawnNames();
         CALCULATOR->startControl(LIMIT_MS);
         CALCULATOR->setPrecision(SHOWN_DIGITS);
-        Style style;
-        style.pro = true;
-        style.letters = &letters;
-        style.decimal = r.decimal;
-        style.print.interval_display = plusMinus ? INTERVAL_DISPLAY_PLUSMINUS : INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
-        style.print.min_exp = SHOWN_DIGITS;
-        style.print.use_unicode_signs = UNICODE_SIGNS_ON;
-        style.print.use_denominator_prefix = false;
-        style.print.division_sign = DIVISION_SIGN_SLASH;
+        Style style = proStyle(names, r.decimal, plusMinus);
         const auto written = [&](MathStructure m) {
             m.format(style.print);
             Form f;
@@ -1576,8 +1861,8 @@ struct Engine::Private {
             v->set(proAnswer);
             assigned.insert(name);
             noteUncertain(name, plusMinus);
-            style.pro = false;
-            out.memories = memories(style);
+            own.erase(name);  // (one name, one meaning)
+            tellState(out, style);
         }
         return out;
     }
@@ -1672,10 +1957,10 @@ void Engine::reset() {
     d->wake.notify_all();
 }
 
-void Engine::restore(std::map<std::string, std::string> memories) {
+void Engine::restore(std::map<std::string, std::string> memories, std::map<std::string, OwnFunction> functions) {
     {
         const std::lock_guard lock(d->mutex);
-        d->jobs.push_back({.request = {}, .done = {}, .reset = false, .restore = std::move(memories)});
+        d->jobs.push_back({.request = {}, .done = {}, .reset = false, .restore = std::move(memories), .functions = std::move(functions)});
     }
     d->wake.notify_all();
 }

@@ -30,6 +30,7 @@ struct Request {
     int addToMemory = 0;         ///< 1: M+, -1: M−
     bool keep = true;            ///< it becomes Ans (false: a look at the result while typing)
     bool pro = false;            ///< the engine's own syntax, as typed (Pro): in radians, unknowns stay letters, `name := value`
+    std::vector<std::string> forget;  ///< no calculation (Pro): these values and functions of the user's are gone
     bool solve = false;          ///< the values of x for which the equation (or the expression = 0) holds
 };
 
@@ -49,6 +50,15 @@ struct Memory {
     std::string typst;
 };
 
+/// A function of the user's: f(x) := x^2 + a (Pro). The definition as typed; a call puts it in its place.
+struct OwnFunction {
+    std::vector<std::string> parameters;
+    std::string body;
+    std::string decimal = ".";      ///< the decimal sign it was typed with
+    std::vector<std::string> uses;  ///< the letters ("a") and own functions ("g(") it needs
+    Form shown;                     ///< f(x) = x² + a
+};
+
 struct Result {
     enum class Problem { None, NoResult, Complex, Timeout };
     bool ok = false;
@@ -63,6 +73,7 @@ struct Result {
     bool statement = false;  ///< the result says something by itself: x = 3 (Pro)
     /// Every memory with a value after this calculation (Ans, PreAns, A…; not filled for a look)
     std::map<std::string, Memory> memories;
+    std::map<std::string, OwnFunction> functions;  ///< …and every function of the user's (filled when `memories` is, by Pro)
 };
 
 /// A function, constant or unit of the engine, for the lists and suggestions of Pro.
@@ -93,10 +104,10 @@ public:
     Result calculateNow(const Request& request);
     /// All functions, constants and units Pro offers, by their names; `done` is called on the engine's thread.
     void names(std::function<void(const std::vector<NameInfo>&)> done);
-    /// Ans, PreAns and the variables back to 0.
+    /// Ans, PreAns and the variables back to 0, no functions of the user's.
     void reset();
     /// Sets them from the expressions a Result had (after a restart).
-    void restore(std::map<std::string, std::string> memories);
+    void restore(std::map<std::string, std::string> memories, std::map<std::string, OwnFunction> functions = {});
 
     static constexpr int LIMIT_MS = 4000;
     static constexpr int LOOK_LIMIT_MS = 400;

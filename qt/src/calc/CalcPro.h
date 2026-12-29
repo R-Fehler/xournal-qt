@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 #include <QString>
 #include <QVariant>
@@ -31,12 +32,17 @@ class ProLine: public QObject {
     /// Rare units and constants are offered too
     Q_PROPERTY(bool rare READ rare WRITE setRare NOTIFY namesChanged)
 
+    /// What the user has defined, values first: {name, tex ("F=12 kN"), insert ("F", "f(")}
+    Q_PROPERTY(QVariantList defined READ defined NOTIFY definedChanged)
+    /// The results were cleared and can come back (until the next one)
+    Q_PROPERTY(bool cleared READ cleared NOTIFY changed)
+
 public:
     explicit ProLine(QObject* parent = nullptr);
 
-    /// The decimal sign and the letters with a value, asked for when needed
+    /// The decimal sign and what the letters hold (those with a value), asked for when needed
     std::function<QString()> decimal;
-    std::function<std::vector<std::string>()> letters;
+    std::function<std::map<std::string, Memory>()> values;
 
     Q_INVOKABLE void enter(const QString& text);
     /// What the word before `cursor` may become: {insert, name, about}; functions, constants, units, and the letters with a value
@@ -52,7 +58,13 @@ public:
     Q_INVOKABLE QString written(int entry, const QString& format) const;
     Q_INVOKABLE void copy(int entry, const QString& format) const;
     Q_INVOKABLE void forget(int entry);
+    /// All results, not the values and functions
     Q_INVOKABLE void clear();
+    Q_INVOKABLE void undoClear();
+    /// A value or function of the user's; "": all of them
+    Q_INVOKABLE void forgetDefined(const QString& name);
+    /// The engine has forgotten everything
+    void reset();
 
     QVariantList entries() const;
     bool busy() const { return waiting > 0; }
@@ -60,17 +72,24 @@ public:
     bool rare() const { return withRare; }
     void setRare(bool on);
 
+    QVariantList defined() const;
+    bool cleared() const { return !before.empty(); }
+
     QJsonArray saved() const;
     void load(const QJsonArray& from);
+    QJsonObject savedFunctions() const;
+    /// …which the engine is to be given
+    std::map<std::string, OwnFunction> loadFunctions(const QJsonObject& from);
 
     static constexpr int MAX_ENTRIES = 100;
 
 Q_SIGNALS:
     void changed();
     void namesChanged();
+    void definedChanged();
     /// Entries to be kept have changed
     void toSave();
-    /// `F := 5` gave a letter a value
+    /// `F := 5` gave a letter a value, or one was forgotten
     void memoriesChanged(const std::map<std::string, xqt::calc::Memory>& memories);
 
 private:
@@ -84,7 +103,11 @@ private:
     void look();
     static QString problemOf(const Result& result);
 
+    void tell(const Result& result);
+
     std::vector<Entry> all;
+    std::vector<Entry> before;  ///< cleared
+    std::map<std::string, OwnFunction> functions;
     std::vector<NameInfo> known;
     bool looking = false;
     bool withRare = false;

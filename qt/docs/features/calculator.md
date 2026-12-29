@@ -112,6 +112,13 @@ its own. The header says "with Qalculate"; that opens Qalculate's manual in the 
 - **Up and Down** (at the first and last line) bring back the lines before; a tap on a result does it too. Held or right-clicked, it is copied as LaTeX, Typst or text.
 - Above each result is **how the line was understood**, as a formula. That matters: `ab` may be a unit.
 - **Always in radians**: `sin(30 deg)` for degrees. (The limit of sin(x)/x would be π/180 otherwise.)
+- **Your own functions**: `f(x) := x^2 + 1`, with up to eight values (`f(a; b) := …`), then `f(3)`, `diff(f(x))`, `integrate(f(x); 0; 3)`. A
+  call is calculated as if the definition stood there. A letter in it has the value of now, and one that was forgotten is an error, never a unit of
+  that name. A function cannot use itself or take a name Qalculate has. Only Pro knows them, not the keys.
+- **Defined: F, k, f()** above the results names what there is. A tap lists all with their meaning (also the list's fourth part): a tap on
+  one writes it into the line, the bin forgets it, **Forget all** (twice) all of them. A name is a value or a function, the newest wins.
+- **Clear results** empties the results and keeps what is defined; **Undo clearing** brings them back until the next result. (`CLR ALL` on the keys
+  clears both, and the keys' history.)
 - `F := 12 kN` keeps a value; the letters are the calculator's (a letter with a value comes before a unit of its name). `ans` is
   Pro's own last result, also with unknowns.
 - `… to MPa` converts, `… to hex` (bin, oct) writes a whole number in that base, `… to factors` takes it apart.
@@ -130,7 +137,7 @@ its own. The header says "with Qalculate"; that opens Qalculate's manual in the 
 | `calc/CalcSymbols` | the pieces formulas are made of: signs, functions, units, constants, letters. For the keys and for what is pasted |
 | `calc/CalcReader` | reads LaTeX, Typst and plain expressions into formulas, and says what it could not read. No Qt |
 | `calc/CalcEngine` | libqalculate, the only file that includes it: one calculator per process, on a thread of its own, with a time limit |
-| `calc/CalcPro` | the line of Pro: its results, suggestions, the lists of functions, constants and units |
+| `calc/CalcPro` | the line of Pro: its results, suggestions, the lists of functions, constants, units and what is defined |
 | `calc/Calculator` | the keys (one table), SHIFT and the others, the history: `app.calculator` |
 | `quick/FormulaItem` | a TeX formula in the scene (MicroTeX), with a cursor |
 | `CalculatorPanel.qml`, `CalculatorKey.qml`, `CalculatorPro.qml` | the panel |

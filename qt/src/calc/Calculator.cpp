@@ -173,15 +173,13 @@ QString actionOf(int key, const QString& text, int modifiers) {
 Calculator::Calculator(QObject* parent): QObject(parent), pro(new ProLine(this)) {
     decimalSign = QLocale().decimalPoint();
     pro->decimal = [this] { return decimalSign; };
-    pro->letters = [this] {
-        std::vector<std::string> names;
-        for (const auto& [name, m]: memories) {
-            if (name != "Ans" && name != "PreAns") {
-                names.push_back(name);
-            }
-        }
-        return names;
+    pro->values = [this] {
+        std::map<std::string, Memory> own = memories;
+        own.erase("Ans");
+        own.erase("PreAns");
+        return own;
     };
+    connect(this, &Calculator::changed, pro, &ProLine::definedChanged);
     connect(pro, &ProLine::memoriesChanged, this, [this](const std::map<std::string, Memory>& now) {
         memories = now;
         Q_EMIT changed();
@@ -492,7 +490,7 @@ void Calculator::act(const QString& action) {
         memories.clear();
         before.clear();
         clearHistory();
-        pro->clear();
+        pro->reset();
     } else if (what == QLatin1String("move")) {
         using Move = Formula::Move;
         if (answered) {
@@ -1225,7 +1223,7 @@ void Calculator::save() const {
                                    {"result", QJsonArray{QString::fromStdString(e.result.tex), QString::fromStdString(e.result.typst),
                                                          QString::fromStdString(e.result.text)}}});
     }
-    const QJsonObject all{{"version", 2}, {"angle", angleName()}, {"memories", held}, {"history", entries}, {"pro", pro->saved()}};
+    const QJsonObject all{{"version", 2}, {"angle", angleName()}, {"memories", held}, {"history", entries}, {"pro", pro->saved()}, {"functions", pro->savedFunctions()}};
     QSaveFile out(file);
     if (out.open(QIODevice::WriteOnly)) {
         out.write(QJsonDocument(all).toJson(QJsonDocument::Compact));
@@ -1259,8 +1257,9 @@ void Calculator::keepIn(const QString& path) {
         memories[it.key().toStdString()] = {m[0].toString().toStdString(), m[1].toString().toStdString(), m[2].toString().toStdString()};
         held[it.key().toStdString()] = m[0].toString().toStdString();
     }
-    if (!held.empty()) {
-        Engine::instance().restore(held);
+    const std::map<std::string, OwnFunction> functions = pro->loadFunctions(all["functions"].toObject());
+    if (!held.empty() || !functions.empty()) {
+        Engine::instance().restore(held, functions);
     }
     past.clear();
     for (const auto& v: all["history"].toArray()) {
