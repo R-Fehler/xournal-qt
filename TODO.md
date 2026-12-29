@@ -176,7 +176,7 @@ One editor for Typst, Markdown source, `.txt` and code; the focus is prose and t
 - [?] The typing of source on A4 pages is not used any more; its code goes (`MdRaw`'s markers, `MarkdownFile::showSource`,
   `CanvasView::showTextSource`, the raw and plain ways in `MarkdownEditor`) **once the author has tried touch on Android**:
   source-editor.md, "On the device".
-- [ ] An outline (Ctrl+Shift+O): headings, Typst's labels.
+- [x] An outline (Ctrl+Shift+O): headings, Typst's labels.
 - [?] **Vim motions** in it: at all (those who use Vim may well stay in it, with the compiler in a terminal), and how
   much: motions and operators, or also text objects, `.`, registers, macros, `:`? Prepared is only the place for a layer
   that sees the keys first.

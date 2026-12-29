@@ -149,3 +149,13 @@ TEST(TypstLanguage, listsPairsAndLinks) {
     EXPECT_EQ(doc.toPlainText(), "*word*");
     EXPECT_EQ(typst.link("https://typst.app", "Typst"), "#link(\"https://typst.app\")[Typst]");
 }
+
+TEST(TypstOutline, headingsAndLabelsButNotThoseInCodeOrComments) {
+    const QString text = "= One <sec:one>\n// = no\n$ x $ <eq:x>\n```typ\n= no\n```\n== Two // why\n";
+    const xqt::typst::TypstLanguage language;
+    using L = xqt::source::Landmark;
+    EXPECT_EQ(language.outline(text), (std::vector<L>{{"One", 1, 0},
+                                                       {"sec:one", 0, 6},
+                                                       {"eq:x", 0, static_cast<int>(text.indexOf("<eq:x>"))},
+                                                       {"Two", 2, static_cast<int>(text.indexOf("== Two"))}}));
+}

@@ -64,6 +64,9 @@ public:
     /// A sign was typed, or Backspace (`sign` is \b): the pair of it. Nothing: it is typed as it is.
     std::optional<source::Selection> typed(QChar sign, QTextDocument& document, source::Selection selection) const;
 
+    /// The headings and labels of a text, in its order; none in a language without them
+    virtual std::vector<source::Landmark> outline(const QString& text) const;
+
     /// The colours for a text; the document owns them.
     virtual SourceHighlighter* highlight(QTextDocument* document) const;
 

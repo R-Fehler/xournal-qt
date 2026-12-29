@@ -89,6 +89,37 @@ std::vector<source::CodeBlock> MarkdownLanguage::codeBlocks(const QString& text)
     return source::codeBlocks(text, false);
 }
 
+std::vector<source::Landmark> MarkdownLanguage::outline(const QString& text) const {
+    static const QRegularExpression heading(QStringLiteral("^ {0,3}(#{1,6})[ \\t]+(.*?)(?:[ \\t]+#+)?[ \\t]*$"));
+    static const QRegularExpression under(QStringLiteral("^ {0,3}(=+|-+)[ \\t]*$"));
+    static const QRegularExpression label(QStringLiteral("\\s*\\{#[^}]*\\}$"));
+    // (words above a line of === or ---; not a list, a quote or a table)
+    static const QRegularExpression words(QStringLiteral("^ {0,3}(?![-+*>|#=`~]|\\d+[.)]\\s)\\S"));
+    std::vector<source::Landmark> found;
+    QString before;
+    int beforeAt = -1;
+    bool front = false;  // in the lines between the --- a text begins with
+    source::eachLineOutside(text, codeBlocks(text), [&](const QString& line, int at) {
+        if (at == 0 && line.trimmed() == QLatin1String("---")) {
+            front = text.indexOf(QLatin1String("\n---"), 3) > 0;
+            return;
+        }
+        if (front) {
+            front = line.trimmed() != QLatin1String("---");
+            return;
+        }
+        if (const auto m = heading.match(line); m.hasMatch()) {
+            found.push_back({m.captured(2).remove(label), static_cast<int>(m.capturedLength(1)), at});
+        } else if (const auto u = under.match(line); u.hasMatch() && beforeAt >= 0) {
+            found.push_back({before.trimmed().remove(label), u.captured(1).startsWith(u'=') ? 1 : 2, beforeAt});
+        }
+        const bool may = words.match(line).hasMatch();
+        before = may ? line : QString();
+        beforeAt = may ? at : -1;
+    });
+    return found;
+}
+
 SourceHighlighter* MarkdownLanguage::highlight(QTextDocument* document) const {
     return new MarkdownHighlighter(document);
 }

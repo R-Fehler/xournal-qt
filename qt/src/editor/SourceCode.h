@@ -7,6 +7,7 @@
 #pragma once
 
 #include <QTextCharFormat>
+#include <functional>
 #include <vector>
 
 #include "SourceLanguage.h"
@@ -46,6 +47,10 @@ struct CodeBlock {
 /// The blocks in a text. `inLine`: they may begin after other text on their line (Typst); else only on lines of their
 /// own, and with ~~~, too (Markdown). One that is not closed goes to the end.
 std::vector<CodeBlock> codeBlocks(const QString& text, bool inLine);
+
+/// The lines of a text that are not in one of `blocks`: `line` gets each with its place
+void eachLineOutside(const QString& text, const std::vector<CodeBlock>& blocks,
+                     const std::function<void(const QString& line, int position)>& line);
 
 /// A part of a text with its look
 struct Span {

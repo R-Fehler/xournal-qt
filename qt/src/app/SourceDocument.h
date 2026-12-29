@@ -78,6 +78,8 @@ public:
     Q_INVOKABLE int homeOf(int position) const;
     /// "12" or "12:5": the cursor to that line and column (from 1; counted from the end: "-1"). False: no such words
     Q_INVOKABLE bool goToPlace(const QString& place);
+    /// The headings and labels, in the text's order: {title, level (0: a label), position}
+    Q_INVOKABLE QVariantList outline() const;
     /// Every hit of the last find, as it is now, until clearHits: from and to
     const std::vector<std::pair<int, int>>& hits() const { return found; }
     Q_INVOKABLE void clearHits();

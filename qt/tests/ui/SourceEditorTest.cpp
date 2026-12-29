@@ -463,6 +463,30 @@ TEST_F(TextPanelTest, codeOpensInTheEditorAfterEditAnyway) {
     EXPECT_NE(session().currentText().find("    # x = 1"), std::string::npos) << session().currentText();
 }
 
+TEST_F(TextPanelTest, theOutlineGoesToAHeading) {
+    const std::string text = "# One\n\nwords\n\n## Two\n\nwords\n\n## Twenty\n\nwords\n";
+    ASSERT_NO_FATAL_FAILURE(open("a.md", text));
+    controller->setTextSource(true);
+    ASSERT_TRUE(until([&] { return textArea() && textArea()->hasActiveFocus(); }));
+    key(Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+    auto* list = findItem("textOutlineList");
+    ASSERT_TRUE(until([&] { return findItem("textOutlineField", true) && findItem("textOutlineField")->hasActiveFocus(); }));
+    EXPECT_EQ(list->property("count").toInt(), 3);
+    shot("outline");
+    write("tw");
+    EXPECT_EQ(list->property("count").toInt(), 2);
+    key(Qt::Key_Down);
+    key(Qt::Key_Return);
+    ASSERT_TRUE(until([&] { return textArea()->hasActiveFocus(); }));
+    EXPECT_EQ(textArea()->property("cursorPosition").toInt(), static_cast<int>(text.find("## Twenty")));
+    // Esc leaves everything as it is
+    key(Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
+    ASSERT_TRUE(until([&] { return findItem("textOutlineField", true) && findItem("textOutlineField")->hasActiveFocus(); }));
+    key(Qt::Key_Escape);
+    ASSERT_TRUE(until([&] { return textArea()->hasActiveFocus(); }));
+    EXPECT_EQ(session().currentText(), text);
+}
+
 TEST_F(TextPanelTest, picturesOfTheTextPanel) {
     if (!qEnvironmentVariableIsSet("XQT_EDITOR_SHOTS")) {
         GTEST_SKIP() << "XQT_EDITOR_SHOTS not set";

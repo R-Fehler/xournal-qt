@@ -325,6 +325,14 @@ QVariantMap SourceDocument::find(const QString& query, bool caseSensitive, bool 
             {"caret", it->second}};
 }
 
+QVariantList SourceDocument::outline() const {
+    QVariantList list;
+    for (const source::Landmark& l: speaks->outline(text)) {
+        list.append(QVariantMap{{"title", l.title}, {"level", l.level}, {"position", l.position}});
+    }
+    return list;
+}
+
 int SourceDocument::homeOf(int position) const { return editor ? source::homeOf(*editor, position) : position; }
 
 bool SourceDocument::goToPlace(const QString& place) {

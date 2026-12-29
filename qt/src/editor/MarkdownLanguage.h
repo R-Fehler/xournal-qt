@@ -23,6 +23,7 @@ public:
     /// Also "strong", "emphasis", "raw", "formula" and every name of md::format::actionNamed ("link", "table", …)
     std::optional<source::Selection> run(const QString& command, QTextDocument& document,
                                          source::Selection selection) const override;
+    std::vector<source::Landmark> outline(const QString& text) const override;
     SourceHighlighter* highlight(QTextDocument* document) const override;
 
 protected:

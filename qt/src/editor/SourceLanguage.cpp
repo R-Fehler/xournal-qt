@@ -89,6 +89,8 @@ std::optional<source::Selection> SourceLanguage::run(const QString& command, QTe
     return std::nullopt;
 }
 
+std::vector<source::Landmark> SourceLanguage::outline(const QString&) const { return {}; }
+
 SourceHighlighter* SourceLanguage::highlight(QTextDocument* document) const { return new SourceHighlighter(document); }
 
 }  // namespace xqt

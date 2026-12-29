@@ -76,6 +76,24 @@ std::vector<source::CodeBlock> TypstLanguage::codeBlocks(const QString& text) co
     return source::codeBlocks(text, true);
 }
 
+std::vector<source::Landmark> TypstLanguage::outline(const QString& text) const {
+    static const QRegularExpression heading(QStringLiteral("^\\s*(=+)\\s+(.+)$"));
+    static const QRegularExpression label(QStringLiteral("<([A-Za-z_][\\w.:-]*)>"));
+    static const QRegularExpression comment(QStringLiteral("(^|\\s)//.*$"));
+    std::vector<source::Landmark> found;
+    source::eachLineOutside(text, codeBlocks(text), [&](QString line, int at) {
+        line.remove(comment);
+        if (const auto m = heading.match(line); m.hasMatch()) {
+            found.push_back({m.captured(2).remove(label).trimmed(), static_cast<int>(m.capturedLength(1)), at});
+        }
+        for (auto it = label.globalMatch(line); it.hasNext();) {
+            const auto m = it.next();
+            found.push_back({m.captured(1), 0, at + static_cast<int>(m.capturedStart())});
+        }
+    });
+    return found;
+}
+
 SourceHighlighter* TypstLanguage::highlight(QTextDocument* document) const { return new TypstHighlighter(document); }
 
 }  // namespace xqt::typst

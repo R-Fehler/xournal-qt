@@ -55,6 +55,22 @@ private:
 };
 }  // namespace
 
+void source::eachLineOutside(const QString& text, const std::vector<CodeBlock>& blocks,
+                             const std::function<void(const QString& line, int position)>& line) {
+    auto block = blocks.begin();
+    for (qsizetype at = 0; at <= text.size();) {
+        qsizetype end = text.indexOf(u'\n', at);
+        end = end < 0 ? text.size() : end;
+        while (block != blocks.end() && block->end < at) {
+            ++block;
+        }
+        if (block == blocks.end() || at < block->start) {
+            line(text.mid(at, end - at), static_cast<int>(at));
+        }
+        at = end + 1;
+    }
+}
+
 CodeLanguage::CodeLanguage(QString language, bool whole): language(std::move(language)), whole(whole) {}
 
 QString CodeLanguage::commentMark() const { return commentOf(language).first; }

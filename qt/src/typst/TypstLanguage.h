@@ -20,6 +20,7 @@ public:
     /// "heading3", "paragraph", "bulletList", "numberedList", "table", "reference"
     std::optional<source::Selection> run(const QString& command, QTextDocument& document,
                                          source::Selection selection) const override;
+    std::vector<source::Landmark> outline(const QString& text) const override;
     SourceHighlighter* highlight(QTextDocument* document) const override;
 
 protected:

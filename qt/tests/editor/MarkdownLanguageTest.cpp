@@ -60,3 +60,13 @@ TEST_F(MarkdownLanguageTest, theMarkdownIsInColours) {
     EXPECT_TRUE(at(0, 7).hasProperty(QTextFormat::ForegroundBrush)) << "the marks";
     EXPECT_TRUE(at(2, 3).hasProperty(QTextFormat::ForegroundBrush)) << "the heading";
 }
+
+TEST_F(MarkdownLanguageTest, theOutlineIsItsHeadings) {
+    const QString text = "---\ntitle: x\n---\n# One #\n\nWords\nUnder\n===\n\n- item\n---\n```sh\n# no\n```\n### Three {#sec:a}\n#no\n";
+    using L = source::Landmark;
+    EXPECT_EQ(markdown.outline(text),
+              (std::vector<L>{{"One", 1, static_cast<int>(text.indexOf("# One"))},
+                              {"Under", 1, static_cast<int>(text.indexOf("Under"))},
+                              {"Three", 3, static_cast<int>(text.indexOf("### Three"))}}));
+    EXPECT_TRUE(markdown.outline("").empty());
+}
