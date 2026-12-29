@@ -84,7 +84,7 @@ when started by hand ([ci.md](ci.md)); [releasing.md](releasing.md) has the pack
 
 ## Vendored code
 
-`qt/3rdparty/` holds vendored libraries (md4c, MicroTeX, libogg, libvorbis, ONNX Runtime's headers, gemoji); each has
+`qt/3rdparty/` holds vendored libraries (md4c, MicroTeX, libogg, libvorbis, ONNX Runtime's headers, a part of Boost.Math, gemoji); each has
 a `README.xournal-qt.md` with its version and what was changed. A global gitignore on some machines ignores common
 folder names (`lib/`, `env/`, `build/`, `out/`, `dist/`): after adding code there, check
 `git status --ignored qt/3rdparty` and add what is missing with `git add -f` (plus a `.gitignore` there with

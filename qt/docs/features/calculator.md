@@ -50,8 +50,11 @@ letters get a little more weight, as TeX's thin lines fade on a screen at 100 %.
   again starts over with others. M is 0 until something is in it.
 - **Integrals** are calculated in radians, whatever the angle's unit: an arc tangent by which ∫ 1/(1+x²) is found is no angle.
   Angles in sin, cos, tan and from their inverses keep the unit chosen (`inRadians` in `CalcEngine.cpp`).
-- **∞** is SHIFT 9, or `inf` typed. An integral to ∞ has a result where libqalculate finds its antiderivative (∫ e^(−x²) = √π); it does not
-  integrate numerically to ∞. For an integral that is not finite it may give the antiderivative instead of an error, and
+- **∞** is SHIFT 9, or `inf` typed. An integral to ∞ is exact where libqalculate finds its antiderivative (∫ e^(−x²) = √π).
+  Otherwise it is a decimal by the methods of Boost.Math (`CalcIntegral`; double exponential, then Gauss-Kronrod): only what one of
+  them is sure of to 10 digits twice, with x stretched differently, is a result. So `∫ 1/x` has none, but neither have some that
+  are finite: those that swing and fade slowly (∫ sin(x)/x) or fade very slowly. As with every numerical method a narrow
+  peak far out can be missed (1 wide at 1000). For an integral that is not finite it may give the antiderivative instead of an error, and
   two of them cancel out: each integral is checked by itself, and nothing with ∞, x or a constant of integration left in it is
   a result. Sums to ∞ have none.
 - **x** is the variable of ∫, d/dx, Σ and Π. A formula with a `=` of its own (ALPHA x) is an **equation** and `=` solves it for x;
@@ -123,8 +126,8 @@ libqalculate's own time check: its other way starts a thread and kills it, which
   `qt/spikes/qalculate`).
 - libqalculate (GPL 2 or later), GMP and MPFR (LGPL) in the list of licences.
 - A multiplication without a sign ends at a function, as in books: `\sin 2x \cos x` is sin(2x) · cos(x). `ab` is a · b.
-- Missing: finite integrals to ∞ without an antiderivative (∫ e^(−x⁴), ∫ sin(x)/x), infinite sums. No numerical method of our own:
-  Boost.Math has tested ones (`exp_sinh`, `sinh_sinh`, Ooura's for oscillating functions), header only, to be decided.
+- Missing: integrals to ∞ that swing and fade slowly (∫ sin(x)/x; Boost.Math has Ooura's method, but it also gives numbers for
+  some that are not finite), infinite sums.
 - Missing: matrices, vectors, statistics, tables, distributions, complex numbers beyond `i` (no angle form), its texts in German.
 - A copied Qalculate expression has no angle unit: `sin(30)` depends on what Qalculate is set to.
 

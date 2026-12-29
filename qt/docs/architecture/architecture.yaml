@@ -585,7 +585,7 @@ blocks:
         what: LaTeX, Typst or plain text pasted, and what of it was not understood
       - name: Engine
         path: qt/src/calc/CalcEngine.h
-        what: libqalculate, one thread, a time limit
+        what: libqalculate, one thread, a time limit; integrals to infinity it cannot do by Boost.Math
       - name: Calculator
         path: qt/src/calc/Calculator.h
         what: the keys and what SHIFT makes of them, the history (app.calculator)
@@ -1161,6 +1161,9 @@ blocks:
       - name: md4c/
         path: qt/3rdparty/md4c/
         what: the Markdown parser
+      - name: boost-math/
+        path: qt/3rdparty/boost-math/
+        what: integrates to infinity (calculator)
       - name: microtex/
         path: qt/3rdparty/microtex/
         what: formulas

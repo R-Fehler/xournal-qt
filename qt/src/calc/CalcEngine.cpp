@@ -1,8 +1,12 @@
 #include "CalcEngine.h"
+#include "CalcIntegral.h"
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <limits>
 #include <condition_variable>
 #include <deque>
 #include <future>
@@ -306,6 +310,72 @@ bool isComplex(const MathStructure& m) {
     return false;
 }
 
+/// A number too large or small for a double, by its sign (0: it is 0) and the logarithm of its size
+struct Wide {
+    int sign = 0;
+    double log = 0;
+    double value() const { return sign == 0 ? 0 : sign * std::exp(log); }
+};
+/// What libqalculate leaves standing far out, as e^(−10¹²) or 10³⁶/(e^(10¹²)−1): numbers, sums, products and powers. Nothing
+/// for anything else, and where a sum has lost its digits.
+std::optional<Wide> wide(const MathStructure& m) {
+    if (m.isNumber()) {
+        if (!m.number().isReal() || m.number().includesInfinity()) {
+            return std::nullopt;
+        }
+        if (m.number().isZero()) {
+            return Wide{};
+        }
+        Number size(m.number());
+        size.abs();
+        return size.ln() ? std::optional(Wide{m.number().isNegative() ? -1 : 1, size.floatValue()}) : std::nullopt;
+    }
+    if (m.isMultiplication()) {
+        Wide all{1, 0};
+        for (size_t i = 0; i < m.size(); ++i) {
+            const auto one = wide(m[i]);
+            if (!one) {
+                return std::nullopt;
+            }
+            all = {all.sign * one->sign, all.log + one->log};
+        }
+        return all;
+    }
+    if (m.isAddition()) {
+        std::vector<Wide> terms;
+        double most = -std::numeric_limits<double>::infinity();
+        for (size_t i = 0; i < m.size(); ++i) {
+            const auto one = wide(m[i]);
+            if (!one) {
+                return std::nullopt;
+            }
+            if (one->sign != 0) {
+                terms.push_back(*one);
+                most = std::max(most, one->log);
+            }
+        }
+        double sum = 0;  // (in units of the largest)
+        for (const Wide& t: terms) {
+            sum += t.sign * std::exp(t.log - most);
+        }
+        if (terms.empty()) {
+            return Wide{};
+        }
+        return std::abs(sum) < 1e-3 ? std::nullopt : std::optional(Wide{sum < 0 ? -1 : 1, most + std::log(std::abs(sum))});
+    }
+    if (m.isPower()) {
+        const auto base = wide(m[0]);
+        const auto exponent = wide(m[1]);
+        if (!base || !exponent || base->sign <= 0 || !std::isfinite(exponent->value())) {
+            // (e^(−10⁴⁰⁰) too)
+            return base && exponent && base->sign > 0 && base->log != 0 && (base->log > 0) == (exponent->sign < 0) ? std::optional(Wide{}) :
+                                                                                                                  std::nullopt;
+        }
+        return Wide{1, base->log * exponent->value()};
+    }
+    return std::nullopt;
+}
+
 /// The end of the word that starts at `at`
 size_t wordEnd(const std::string& s, size_t at) {
     while (at < s.size() && (std::isalnum(static_cast<unsigned char>(s[at])) || s[at] == '_')) {
@@ -589,6 +659,75 @@ struct Engine::Private {
         return out;
     }
 
+    /// integrate(f;a;b;x) to infinity by numbers (CalcIntegral), written so that it can stand in its place. `late`: not in time.
+    static std::optional<std::string> integralByNumbers(const std::string& integral, EvaluationOptions eval, int limit, bool& late) {
+        std::vector<std::string> parts(1);
+        int depth = 0;
+        for (size_t i = integral.find('(') + 1; i + 1 < integral.size(); ++i) {
+            const char c = integral[i];
+            depth += c == '(' || c == '[' ? 1 : c == ')' || c == ']' ? -1 : 0;
+            if (c == ';' && depth == 0) {
+                parts.emplace_back();
+            } else {
+                parts.back() += c;
+            }
+        }
+        if (parts.size() < 3) {
+            return std::nullopt;
+        }
+        struct Late {};
+        eval.approximation = APPROXIMATION_APPROXIMATE;
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(limit);
+        const auto valueOf = [&](MathStructure m) {
+            const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(until - std::chrono::steady_clock::now()).count();
+            if (left <= 0) {
+                throw Late{};
+            }
+            m.eval(eval);
+            if (!m.isNumber() || !m.number().isReal()) {
+                if (m.isNumber() && m.number().isPlusInfinity()) {
+                    return std::numeric_limits<double>::infinity();
+                }
+                if (m.isNumber() && m.number().isMinusInfinity()) {
+                    return -std::numeric_limits<double>::infinity();
+                }
+                if (const auto far = wide(m); far && std::isfinite(far->value())) {
+                    return far->value();
+                }
+                return std::numeric_limits<double>::quiet_NaN();  // (a unit, a letter, a complex number, no value)
+            }
+            return m.number().floatValue();
+        };
+        std::optional<double> result;
+        CALCULATOR->startControl(limit);
+        try {
+            const MathStructure f = CALCULATOR->parse(parts[0], eval.parse_options);
+            const MathStructure x(CALCULATOR->getVariableById(VARIABLE_ID_X));
+            const double from = valueOf(CALCULATOR->parse(parts[1], eval.parse_options));
+            const double to = valueOf(CALCULATOR->parse(parts[2], eval.parse_options));
+            result = integrateToInfinity([&](double at) {
+                Number n;
+                n.setFloat(at);
+                MathStructure m(f);
+                m.replace(x, MathStructure(n));
+                return valueOf(std::move(m));
+            }, from, to);
+        } catch (const Late&) {
+            late = true;
+        }
+        late = late || CALCULATOR->aborted();
+        CALCULATOR->stopControl();
+        messages();
+        if (!result || late) {
+            return std::nullopt;
+        }
+        char text[40];
+        std::snprintf(text, sizeof text, "(%.12e)", *result);
+        std::string number = text;
+        std::replace(number.begin(), number.end(), ',', '.');  // (the locale's)
+        return replaced(number, "e", "E");
+    }
+
     Result calculate(const Request& r) {
         Result out;
         const int limit = r.keep ? LIMIT_MS : LOOK_LIMIT_MS;
@@ -611,8 +750,10 @@ struct Engine::Private {
         }
         CALCULATOR->clearMessages();
         // Each integral has to have a value: two that have none could cancel out
+        bool byNumbers = false;
         for (const std::string& one: integralsIn(expression)) {
-            if (one == expression || r.solve) {
+            const bool toInfinity = mentions(one, "infinity");
+            if ((one == expression && !toInfinity) || r.solve) {
                 continue;  // (seen by its result)
             }
             eval.approximation = APPROXIMATION_APPROXIMATE;
@@ -621,6 +762,20 @@ struct Engine::Private {
             const bool aborted = CALCULATOR->aborted();
             CALCULATOR->stopControl();
             const std::string said = messages();
+            if (!aborted && toInfinity && (!said.empty() || value.isUndefined() || !finished(value))) {
+                // No antiderivative found, or not finite
+                bool late = false;
+                if (const auto number = integralByNumbers(one, eval, limit, late)) {
+                    for (size_t at = 0; (at = expression.find(one, at)) != std::string::npos; at += number->size()) {
+                        expression.replace(at, one.size(), *number);
+                    }
+                    byNumbers = true;
+                    continue;
+                }
+                out.error = "undefined";
+                out.problem = late ? Result::Problem::Timeout : Result::Problem::NoResult;
+                return out;
+            }
             if (aborted || !said.empty() || value.isUndefined() || !finished(value)) {
                 out.error = said.empty() ? "undefined" : said;
                 out.problem = aborted ? Result::Problem::Timeout : Result::Problem::NoResult;
@@ -637,7 +792,7 @@ struct Engine::Private {
             CALCULATOR->stopControl();
             return !aborted;
         };
-        if (!within(exact)) {
+        if (byNumbers || !within(exact)) {
             exact.setUndefined();  // (then only the decimal is shown)
         }
         messages();
@@ -761,7 +916,7 @@ struct Engine::Private {
                 out.factors = factorsOf(std::stoll(size.print()));
             }
         } else {
-            out.decimal.rounded = !(exact.isNumber() && exact.number().isInteger()) && decimal.isApproximate();
+            out.decimal.rounded = byNumbers || (!(exact.isNumber() && exact.number().isInteger()) && decimal.isApproximate());
         }
         if (!r.solve && decimal.isNumber() && decimal.number().isReal() && std::abs(decimal.number().floatValue()) < 1e9) {
             out.degrees = degreesOf(decimal.number().floatValue(), r.decimal);

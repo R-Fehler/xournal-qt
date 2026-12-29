@@ -535,7 +535,7 @@ The calculator without its window: the formula being entered with its cursor, th
 | --- | --- |
 | [`Formula`](../../src/calc/CalcFormula.h) | rows, parts with boxes, the cursor; written as TeX and as an expression |
 | [`readFormulas`](../../src/calc/CalcReader.h) | LaTeX, Typst or plain text pasted, and what of it was not understood |
-| [`Engine`](../../src/calc/CalcEngine.h) | libqalculate, one thread, a time limit |
+| [`Engine`](../../src/calc/CalcEngine.h) | libqalculate, one thread, a time limit; integrals to infinity it cannot do by Boost.Math |
 | [`Calculator`](../../src/calc/Calculator.h) | the keys and what SHIFT makes of them, the history (app.calculator) |
 
 Used by:
@@ -1184,6 +1184,7 @@ Libraries compiled in: md4c and MicroTeX (Markdown), libogg and libvorbis (audio
 | Key class or file | What |
 | --- | --- |
 | [`md4c/`](../../3rdparty/md4c/) | the Markdown parser |
+| [`boost-math/`](../../3rdparty/boost-math/) | integrates to infinity (calculator) |
 | [`microtex/`](../../3rdparty/microtex/) | formulas |
 | [`onnxruntime/`](../../3rdparty/onnxruntime/) | ONNX Runtime's C API headers |
 

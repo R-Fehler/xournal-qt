@@ -12,11 +12,14 @@ add_library(xqt-calc STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcSymbols.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcReader.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcReader.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcIntegral.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcIntegral.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/Calculator.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/Calculator.cpp)
 target_include_directories(xqt-calc PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src/calc")
+target_include_directories(xqt-calc SYSTEM PRIVATE "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/boost-math/include")
 target_link_libraries(xqt-calc PUBLIC Qt6::Gui PRIVATE xqt::qalculate)
 set_target_properties(xqt-calc PROPERTIES AUTOMOC ON)
 
@@ -24,6 +27,7 @@ if(XQT_BUILD_TESTS)
     add_executable(xqt-calc-tests
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/main.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcFormulaTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcIntegralTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcReaderTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalculatorTest.cpp)
     target_link_libraries(xqt-calc-tests PRIVATE xqt-calc xqt-markdown GTest::gtest Qt6::Test)

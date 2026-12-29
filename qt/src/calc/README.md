@@ -7,6 +7,7 @@ Target `xqt-calc` (`qt/cmake/XqtCalc.cmake`; not there without GMP, MPFR and lib
 | `Formula` | the formula being entered: rows, parts with boxes, the cursor; as TeX (with a mark at each place of the cursor), as an expression, and as LaTeX, Typst or for Qalculate to paste elsewhere |
 | `CalcSymbols` | what a key or a word stands for: signs, functions, units, constants, letters |
 | `readFormulas` | what is pasted: LaTeX, Typst, Qalculate or plain text to `Formula`s, with the pieces it did not understand |
+| `integrateToInfinity` | integrals to ∞ by numbers, with Boost.Math (`qt/3rdparty/boost-math`) |
 | `Engine` | libqalculate behind a plain interface: one thread, a time limit, exact and decimal results as TeX and text |
 | `Calculator` | the keys, SHIFT / ALPHA / STO / RCL, the units and constants, CALC, the history and what is copied of it, the file it is kept in: `app.calculator` |
 

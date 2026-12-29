@@ -592,9 +592,18 @@ TEST_F(CalculatorTest, infinity) {
     EXPECT_NEAR(decimal("\\int_{-\\infty}^{\\infty} \\frac{1}{1+x^2} dx"), pi, 1e-8) << "also in degrees";
     EXPECT_NEAR(decimal("\\int_1^{\\infty} \\frac{1}{x^2} dx + 1"), 2, 1e-8);
     EXPECT_NEAR(decimal("\\int_0^{\\infty} x e^{-2x} dx"), 0.25, 1e-8);
+    // Without an antiderivative: by numbers (CalcIntegral)
+    EXPECT_NEAR(decimal("\\int_0^{\\infty} e^{-x^4} dx"), std::tgamma(1.25), 1e-8);
+    EXPECT_NE(c.written("latex").indexOf("\\approx"), -1) << c.written("latex").toStdString();
+    EXPECT_NEAR(decimal("\\int_0^{\\infty} \\frac{e^{-x}}{\\sqrt{x}} dx"), std::sqrt(pi), 1e-8);
+    EXPECT_NEAR(decimal("\\int_0^{\\infty} x^2 \\ln(x) e^{-x^2} dx"), std::sqrt(pi) / 8 * (2 - 0.57721566490153286 - 2 * std::log(2)), 1e-8);
+    EXPECT_NEAR(decimal("\\int_{-\\infty}^{\\infty} \\frac{1}{1+x^6} dx"), 2 * pi / 3, 1e-8);
+    EXPECT_NEAR(decimal("2 \\cdot \\int_0^{\\infty} \\frac{x^3}{e^x-1} dx + 1"), 2 * std::pow(pi, 4) / 15 + 1, 1e-8);
+    EXPECT_NEAR(decimal("\\int_{-\\infty}^{\\infty} e^{-x^2} \\cos(\\frac{180}{\\pi} x) dx"), std::sqrt(pi) * std::exp(-0.25), 1e-8) << "in degrees";
     // Not finite: never a number, nor the antiderivative libqalculate gives for some
     for (const char* f: {"\\int_0^{\\infty} e^x dx", "\\int_1^{\\infty} \\frac{1}{x} dx", "\\int_0^{\\infty} 1 dx",
-                         "\\int_{-\\infty}^{\\infty} x dx", "\\int_0^{\\infty} \\cos(x) dx", "\\int_0^{\\infty} \\frac{1}{x^2} dx",
+                         "\\int_{-\\infty}^{\\infty} x dx", "\\int_0^{\\infty} \\cos(x) dx", "\\int_0^{\\infty} \\frac{1}{x^2} dx", "\\int_0^{\\infty} \\frac{\\sin(x)}{x} dx",
+                         "\\int_2^{\\infty} \\frac{1}{x \\ln(x)} dx", "\\int_0^{\\infty} \\frac{1}{(x-2)^2} dx", "\\int_0^{\\infty} \\frac{e^x}{x} dx",
                          "\\int_0^{\\infty} e^x dx - \\int_0^{\\infty} e^x dx", "0 \\cdot \\int_0^{\\infty} e^x dx",
                          "\\frac{1}{\\int_0^{\\infty} e^x dx}", "\\int_0^1 \\frac{1}{x} dx \\cdot 0", "\\infty - \\infty",
                          "\\frac{\\infty}{\\infty}", "0 \\cdot \\infty", "\\infty", "1 + \\infty"}) {
