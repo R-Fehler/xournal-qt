@@ -110,10 +110,20 @@ FocusScope {
         const f = scroll.contentItem
         const r = area.cursorRectangle
         const top = r.y - 8, bottom = r.y + r.height + 8
+        if (r.x < f.contentX + 8 || r.x > f.contentX + f.width - 8)  // (long lines not wrapped)
+            f.contentX = Math.max(0, Math.min(r.x - f.width / 2, f.contentWidth - f.width))
         if (top >= f.contentY && bottom <= f.contentY + f.height) return
         const far = bottom < f.contentY || top > f.contentY + f.height
         const y = far ? r.y - f.height / 2 : top < f.contentY ? top : bottom - f.height
         f.contentY = Math.max(0, Math.min(y, Math.max(0, f.contentHeight - f.height)))
+    }
+    /// The text larger or smaller (1, -1), or as it is at first (0): the line at the top stays there
+    function zoom(by) {
+        const f = scroll.contentItem
+        const at = area.positionAt(0, f.contentY + area.topPadding), off = f.contentY - area.positionToRectangle(at).y
+        app.editor.zoom(by)
+        f.contentY = Math.max(0, Math.min(area.positionToRectangle(at).y + off, Math.max(0, f.contentHeight - f.height)))
+        if (area.activeFocus) Qt.callLater(showCursor)
     }
     function goTo(position) {
         area.cursorPosition = Math.max(0, Math.min(position, area.length))
@@ -129,6 +139,7 @@ FocusScope {
         }
     }
     Component.onCompleted: {
+        document.setIndent(app.editor.indent)
         document.attach(area.textDocument)
         area.cursorPosition = 0
         lastLength = area.length
@@ -137,7 +148,9 @@ FocusScope {
     LineGutter {
         id: gutter
         objectName: editor.namePrefix + "Gutter"
-        width: needed
+        visible: app.editor.lineNumbers
+        width: visible ? needed : 0
+        x: scroll.x - width
         height: parent.height
         source: area.textDocument
         document: editor.document
@@ -148,10 +161,21 @@ FocusScope {
         // A tap on a number: the cursor to the line
         TapHandler { onTapped: function(point) { editor.goTo(gutter.startOf(gutter.lineAt(point.position.y))) } }
     }
+    Rectangle { anchors.fill: parent; z: -1; color: "#ffffff" }  // (beside a text of limited width)
+    TextMetrics { id: letter; font: area.font; text: "0" }
+    Connections {
+        target: app.editor
+        function onChanged() { if (editor.document) editor.document.setIndent(app.editor.indent) }
+    }
     ScrollView {
         id: scroll
-        anchors.fill: parent
-        anchors.leftMargin: gutter.width
+        // The text at most app.editor.lineWidth letters wide, in the middle with its numbers
+        readonly property real most: app.editor.wrap && app.editor.lineWidth > 0
+                ? app.editor.lineWidth * letter.advanceWidth + area.leftPadding + area.rightPadding : Infinity
+        readonly property real room: parent.width - gutter.width
+        width: Math.min(room, most)
+        height: parent.height
+        x: gutter.width + Math.round((room - width) / 2)
         clip: true
         // Shorter (the on-screen keyboard came): the cursor stays in view
         onHeightChanged: if (area.activeFocus) Qt.callLater(editor.showCursor)
@@ -160,14 +184,14 @@ FocusScope {
             objectName: editor.namePrefix + "Area"
             focus: true
             textFormat: TextEdit.PlainText
-            wrapMode: TextEdit.Wrap
+            wrapMode: app.editor.wrap ? TextEdit.Wrap : TextEdit.NoWrap
             selectByMouse: true
             persistentSelection: true
             readOnly: !editor.document || !editor.document.editable
             // (a source: no capitals and no words the keyboard finds better)
             inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
-            font.family: "monospace"
-            font.pixelSize: 14
+            font.family: app.editor.font
+            font.pixelSize: app.editor.fontSize
             leftPadding: 6
             rightPadding: 14
             // (the text is cut off at these, also while it scrolls)
@@ -193,12 +217,32 @@ FocusScope {
                 const typed = length === editor.lastLength + 1
                 editor.lastLength = length
                 if (!activeFocus || readOnly) return
-                if (typed && editor.wantsSuggestions()) suggestTimer.restart()
+                if (typed && app.editor.suggestions && editor.wantsSuggestions()) suggestTimer.restart()
                 else if (suggestionList.visible) {
                     if (editor.wantsSuggestions()) suggestTimer.restart(); else editor.closeSuggestions()
                 }
             }
 
+            // Ctrl + the wheel, or two fingers: the text's size (here, or the scrolling takes the wheel first)
+            WheelHandler {
+                acceptedModifiers: Qt.ControlModifier
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                property real turned: 0
+                onWheel: function(event) {
+                    turned += event.angleDelta.y
+                    const steps = Math.trunc(turned / 120)
+                    if (steps !== 0) { turned -= steps * 120; editor.zoom(steps) }
+                }
+            }
+            PinchHandler {
+                target: null
+                property int from: 0
+                onActiveChanged: if (active) from = app.editor.fontSize
+                onActiveScaleChanged: {
+                    const by = Math.round(from * activeScale) - app.editor.fontSize
+                    if (active && by !== 0) editor.zoom(by)
+                }
+            }
             // Hovering with the mouse: what the thing there is, after a moment
             HoverHandler {
                 id: hover
@@ -346,13 +390,23 @@ FocusScope {
                        || (others === (Qt.ControlModifier | Qt.AltModifier) && event.text.length > 0
                            && event.text.charCodeAt(0) >= 32)
             }
+            /// Zoom keys: 1, -1, 0 (the usual size), or undefined
+            function zoomOf(event) {
+                if (event.matches(StandardKey.ZoomIn)) return 1
+                if (event.matches(StandardKey.ZoomOut)) return -1
+                if (!(event.modifiers & Qt.ControlModifier) || (event.modifiers & (Qt.AltModifier | Qt.MetaModifier))) return undefined
+                return event.key === Qt.Key_Plus || event.key === Qt.Key_Equal ? 1 : event.key === Qt.Key_Minus ? -1
+                       : event.key === Qt.Key_0 ? 0 : undefined
+            }
             function takes(event) {
                 const ctrl = event.modifiers & Qt.ControlModifier
                 return ctrl && !(event.modifiers & (Qt.AltModifier | Qt.ShiftModifier))
                        && [Qt.Key_B, Qt.Key_I, Qt.Key_Slash, Qt.Key_Space].indexOf(event.key) >= 0
             }
-            Keys.onShortcutOverride: function(event) { event.accepted = typing(event) || (plainKeys && takes(event)) }
+            Keys.onShortcutOverride: function(event) { event.accepted = zoomOf(event) !== undefined || typing(event) || (plainKeys && takes(event)) }
             Keys.onPressed: function(event) {
+                const by = zoomOf(event)
+                if (by !== undefined) { editor.zoom(by); event.accepted = true; return }
                 if (!plainKeys) return
                 const ctrl = event.modifiers & Qt.ControlModifier
                 if (suggestionList.visible && !ctrl) {

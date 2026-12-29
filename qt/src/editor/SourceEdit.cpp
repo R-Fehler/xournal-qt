@@ -45,14 +45,14 @@ QString textOf(const QTextDocument& document) {
     return text;
 }
 
-Selection indent(QTextDocument& document, Selection s) {
+Selection indent(QTextDocument& document, Selection s, int step) {
     const std::vector<QTextBlock> lines = linesOf(document, s);
     QTextCursor c(&document);
     if (lines.size() < 2) {
         c.setPosition(s.anchor);
         c.setPosition(s.caret, QTextCursor::KeepAnchor);
         const int column = c.selectionStart() - document.findBlock(c.selectionStart()).position();
-        c.insertText(QString(INDENT - column % INDENT, u' '));
+        c.insertText(QString(step - column % step, u' '));
         return {c.position(), c.position()};
     }
     Kept kept(document, s);
@@ -60,20 +60,20 @@ Selection indent(QTextDocument& document, Selection s) {
     for (const QTextBlock& line: lines) {
         if (line.length() > 1) {  // (an empty line stays empty)
             c.setPosition(line.position());
-            c.insertText(QString(INDENT, u' '));
+            c.insertText(QString(step, u' '));
         }
     }
     c.endEditBlock();
     return kept.now();
 }
 
-Selection unindent(QTextDocument& document, Selection s) {
+Selection unindent(QTextDocument& document, Selection s, int step) {
     Kept kept(document, s);
     QTextCursor c(&document);
     c.beginEditBlock();
     for (const QTextBlock& line: linesOf(document, s)) {
         const QString text = line.text();
-        const int n = text.startsWith(u'\t') ? 1 : std::min(INDENT, spacesAt(text));
+        const int n = text.startsWith(u'\t') ? 1 : std::min(step, spacesAt(text));
         c.setPosition(line.position());
         c.setPosition(line.position() + n, QTextCursor::KeepAnchor);
         c.removeSelectedText();
@@ -82,7 +82,7 @@ Selection unindent(QTextDocument& document, Selection s) {
     return kept.now();
 }
 
-Selection newLine(QTextDocument& document, Selection s) {
+Selection newLine(QTextDocument& document, Selection s, int step) {
     QTextCursor c(&document);
     c.beginEditBlock();
     c.setPosition(s.anchor);
@@ -108,7 +108,7 @@ Selection newLine(QTextDocument& document, Selection s) {
     if (m.hasMatch()) {
         next += m.captured(2) + u' ';
     } else if (trimmed.endsWith(u'(') || trimmed.endsWith(u'[') || trimmed.endsWith(u'{')) {
-        next += QString(INDENT, u' ');
+        next += QString(step, u' ');
         const QChar after = document.characterAt(c.position());
         if (after == u')' || after == u']' || after == u'}') {
             // Between a pair of brackets: the closing one gets a line of its own

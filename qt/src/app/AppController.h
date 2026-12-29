@@ -149,6 +149,8 @@ class AppController: public QObject {
     QObject* penHover() const;
     /// The library of this window (a folder of documents) and the recently opened documents (home screen)
     Q_PROPERTY(QObject* library READ libraryModel CONSTANT)
+    /// The source editor's settings (EditorSettings)
+    Q_PROPERTY(QObject* editor READ editorObject CONSTANT)
     /// The handwriting search: its switch, model, download and progress (HandwritingSettings)
     Q_PROPERTY(QObject* handwriting READ handwritingSettings CONSTANT)
     /// The handwriting language of the current document (⋮ → Document → Handwriting language; hwr/LanguagePlan.h):
@@ -396,6 +398,7 @@ public:
     QObject* shortcutsModel() const;
     QObject* settingsModel() const;
     QObject* libraryModel() const;
+    QObject* editorObject() const;
     QObject* handwritingSettings() const;
     QString handwritingLanguage() const;
     void setHandwritingLanguage(const QString& language);

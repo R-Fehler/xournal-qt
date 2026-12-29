@@ -29,6 +29,10 @@ public:
     /// What begins a comment up to the end of the line ("": the language has none).
     virtual QString commentMark() const;
 
+    /// Spaces of a step of indentation (the user's setting)
+    void setIndent(int spaces) { step = spaces; }
+    int indent() const { return step; }
+
     /// Do a command: one undo step, and the selection after it. Nothing: this language does not have it (the text is as
     /// it was). Here: "indent", "unindent", "newLine", "comment".
     virtual std::optional<source::Selection> run(const QString& command, QTextDocument& document,
@@ -36,6 +40,9 @@ public:
 
     /// The colours for a text; the document owns them.
     virtual SourceHighlighter* highlight(QTextDocument* document) const;
+
+private:
+    int step = source::INDENT;
 };
 
 }  // namespace xqt

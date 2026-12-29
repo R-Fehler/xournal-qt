@@ -24,6 +24,7 @@
 #include "shell/RecentFiles.h"
 #include "shell/SessionRecovery.h"
 #include "shell/SettingsModel.h"
+#include "shell/EditorSettings.h"
 #include "shell/ShortcutsModel.h"
 #include "shell/Todos.h"
 #include "shell/ToolboxModel.h"
@@ -80,6 +81,7 @@ AppServices::AppServices() {
                 context->getSettings()->customSettingsChanged();
             });
     keys = std::make_unique<ShortcutsModel>(stored);
+    editorSettings = std::make_unique<EditorSettings>(stored);
     ink = std::make_unique<hwr::HandwritingSearch>(*app);
 
     lib = std::make_unique<LibraryModel>();

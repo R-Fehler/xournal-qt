@@ -96,6 +96,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LibraryInkJob.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/ModelDownload.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/ModelDownload.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/EditorSettings.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/EditorSettings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/HandwritingSettings.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/HandwritingSettings.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/Library.h
@@ -348,6 +350,7 @@ set(XQT_QML_FILES
     src/app/qml/SettingsPlugins.qml
     src/app/qml/SettingsHelp.qml
     src/app/qml/SettingsMarkdown.qml
+    src/app/qml/SettingsEditor.qml
     src/app/qml/ModelLicenceDialog.qml
     src/app/qml/TabOverview.qml
     src/app/qml/SearchBar.qml
@@ -592,6 +595,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/ToolboxTest.cpp
 
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AudioUiTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/SourceEditorTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TypstUiTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TimelineUiTest.cpp
 

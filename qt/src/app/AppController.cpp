@@ -101,6 +101,7 @@
 #include "shell/Stickers.h"
 #include "shell/DocumentChapters.h"
 #include "shell/LayersModel.h"
+#include "shell/EditorSettings.h"
 #include "shell/ShortcutsModel.h"
 #include "shell/OutlineModel.h"
 #include "shell/AnnotationsModel.h"
@@ -418,6 +419,7 @@ AppController::~AppController() {
     tabs.reset();
 }
 
+QObject* AppController::editorObject() const { return &services().editor(); }
 QObject* AppController::handwritingSettings() const { return handwritingView; }
 
 QString AppController::handwritingLanguage() const {

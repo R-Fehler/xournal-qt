@@ -12,7 +12,7 @@ class QTextDocument;
 
 namespace xqt::source {
 
-constexpr int INDENT = 2;  ///< spaces
+constexpr int INDENT = 2;  ///< spaces of a step, if nothing else is said
 
 /// The selection after a change (anchor == caret: none).
 struct Selection {
@@ -25,12 +25,12 @@ struct Selection {
 QString textOf(const QTextDocument& document);
 
 /// Tab: spaces up to the next stop, or with several lines selected these lines moved in.
-Selection indent(QTextDocument& document, Selection selection);
+Selection indent(QTextDocument& document, Selection selection, int step = INDENT);
 /// Shift+Tab: the lines moved out.
-Selection unindent(QTextDocument& document, Selection selection);
+Selection unindent(QTextDocument& document, Selection selection, int step = INDENT);
 /// Enter: the next line as far in as this one, one step more after an open bracket, and with the mark of a list item
 /// ("- ", "+ "); on an item without text the list ends.
-Selection newLine(QTextDocument& document, Selection selection);
+Selection newLine(QTextDocument& document, Selection selection, int step = INDENT);
 /// The selection between `sign`s ("*", "_", "`", "$"), or without them if it is; no selection: the caret between two.
 Selection surround(QTextDocument& document, Selection selection, const QString& sign);
 /// The lines as comments (`mark` and a space before them), or no comments any more if all of them are.

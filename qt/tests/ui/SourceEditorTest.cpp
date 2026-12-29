@@ -1,0 +1,145 @@
+// The source editor in the window (SourceEditor.qml, qt/docs/features/source-editor.md), on a Typst file without the
+// compiler. XQT_EDITOR_SHOTS=<folder>: pictures of it and of its settings.
+#include <QGuiApplication>
+#include <QQuickTextDocument>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include "UiFixture.h"
+
+#include "AppController.h"
+#include "AppServices.h"
+#include "TypstControl.h"
+#include "support/FakeTypesetter.h"
+#include "support/TestSupport.h"
+#include "session/AppContext.h"
+#include "session/DocumentSession.h"
+#include "shell/EditorSettings.h"
+#include "shell/TabManager.h"
+
+using namespace xqt;
+using xqt::test::FakeTypesetter;
+using xqt::test::writeFile;
+
+namespace {
+class SourceEditorTest: public xqt::test::UiFixture {
+protected:
+    void SetUp() override {
+        ASSERT_TRUE(tmp.isValid());
+        TypstControl::setFactory(FakeTypesetter::factory());
+        TypstDocument::setPause(20);
+    }
+    void TearDown() override {
+        if (controller) {
+            editor().reset();  // (the settings live as long as the process)
+        }
+        closeApp();
+        TypstControl::setFactory({});
+        TypstDocument::setPause(250);
+    }
+    void show(const char* name, const std::string& text, QSize size = {1300, 850}) {
+        const fs::path file = fs::path(tmp.path().toStdString()) / "Library" / name;
+        writeFile(file, text);
+        makeController();
+        controller->setLibraryRoot(file.parent_path());
+        ASSERT_NO_FATAL_FAILURE(loadWindow({.size = size, .activate = true}));
+        ASSERT_TRUE(controller->openPath(test::qstr(file)));
+        ASSERT_TRUE(until([&] { return area() != nullptr; }));
+        area()->forceActiveFocus();
+        ASSERT_TRUE(until([&] { return area()->hasActiveFocus(); }));
+    }
+    EditorSettings& editor() const { return *qobject_cast<EditorSettings*>(controller->editorObject()); }
+    QQuickItem* area() const { return findItem("typstArea", true); }
+    QString text() const { return area()->property("text").toString(); }
+    void select(int anchor, int caret) const {
+        QMetaObject::invokeMethod(area(), "select", Q_ARG(int, anchor), Q_ARG(int, caret));
+    }
+    int fontSize() const { return area()->property("font").value<QFont>().pixelSize(); }
+    void shot(const QString& name) {
+        if (const QString folder = qEnvironmentVariable("XQT_EDITOR_SHOTS"); !folder.isEmpty()) {
+            wait(400);
+            window->grabWindow().save(folder + "/" + name + ".png");
+        }
+    }
+    QTemporaryDir tmp;
+};
+}  // namespace
+
+TEST_F(SourceEditorTest, theZoomKeysChangeTheTextNotThePages) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "= Title\nSome text\n"));
+    ASSERT_TRUE(until([&] { return controller->tabManager().currentSession() != nullptr; }));
+    wait(200);  // (the pages are fitted once they come)
+    const int before = fontSize(), pages = controller->property("zoomPercent").toInt();
+    key(Qt::Key_Plus, Qt::ControlModifier);
+    EXPECT_EQ(fontSize(), before + 1);
+    key(Qt::Key_Minus, Qt::ControlModifier);
+    key(Qt::Key_Minus, Qt::ControlModifier);
+    EXPECT_EQ(fontSize(), before - 1);
+    key(Qt::Key_0, Qt::ControlModifier);
+    EXPECT_EQ(fontSize(), EditorSettings::FONT_SIZE);
+    EXPECT_EQ(controller->property("zoomPercent").toInt(), pages) << "the pages stay as they were";
+    // The keys on the pages: the pages again
+    window->findChild<QQuickItem*>("canvas")->forceActiveFocus();
+    key(Qt::Key_Plus, Qt::ControlModifier);
+    EXPECT_EQ(fontSize(), EditorSettings::FONT_SIZE);
+    EXPECT_GT(controller->property("zoomPercent").toInt(), pages);
+}
+
+TEST_F(SourceEditorTest, controlAndTheWheelZoomTheText) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "= Title\nSome text\n"));
+    const QPointF at = sceneRect(area()).center();
+    const auto turn = [&](int angle, Qt::KeyboardModifiers m) {
+        QWheelEvent e(at, window->mapToGlobal(at), {}, {0, angle}, Qt::NoButton, m, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(window, &e);
+    };
+    const int before = fontSize();
+    turn(120, Qt::ControlModifier);
+    EXPECT_EQ(fontSize(), before + 1);
+    turn(-120, Qt::ControlModifier);
+    EXPECT_EQ(fontSize(), before);
+    turn(120, Qt::NoModifier);
+    EXPECT_EQ(fontSize(), before);
+}
+
+TEST_F(SourceEditorTest, itsSettingsAreKeptAndShown) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "= Title\n" + std::string(400, 'x') + "\n"));
+    EXPECT_TRUE(findItem("typstGutter", true));
+    editor().setLineNumbers(false);
+    EXPECT_FALSE(findItem("typstGutter", true));
+    // Lines of at most 40 letters, in the middle of the room
+    const double wide = area()->width();
+    editor().setLineWidth(40);
+    nextFrame();
+    EXPECT_LT(area()->width(), wide - 100);
+    editor().setWrap(false);
+    EXPECT_EQ(area()->property("wrapMode").toInt(), 0);
+    editor().setFontSize(1000);
+    EXPECT_EQ(editor().fontSize(), EditorSettings::MOST);
+    editor().setIndent(4);
+    select(0, 0);
+    key(Qt::Key_Tab);
+    EXPECT_TRUE(text().startsWith("    = Title"));
+    // (written to the settings: another object reads the same)
+    EditorSettings again(*controller->context().getSettings());
+    EXPECT_EQ(again.fontSize(), EditorSettings::MOST);
+    EXPECT_EQ(again.indent(), 4);
+    EXPECT_FALSE(again.lineNumbers());
+    EXPECT_FALSE(again.wrap());
+    EXPECT_EQ(again.lineWidth(), 40);
+}
+
+TEST_F(SourceEditorTest, theSettingsPageChangesTheEditor) {
+    ASSERT_NO_FATAL_FAILURE(show("a.typ", "= Title\nSome text\n"));
+    shot("editor");
+    auto* settings = find("settingsPage");
+    ASSERT_TRUE(settings);
+    QMetaObject::invokeMethod(settings, "open");
+    ASSERT_TRUE(waitOpened(settings, true));
+    QMetaObject::invokeMethod(settings, "showSection", Q_ARG(QVariant, "editor"));
+    nextFrame();
+    shot("settings");
+    QQuickItem* numbers = findInScene("editorLineNumbersSwitch", true);
+    ASSERT_TRUE(numbers);
+    click(numbers);
+    EXPECT_FALSE(editor().lineNumbers());
+}

@@ -60,6 +60,7 @@ public:
 
     // --- the editor's keys and buttons: one undo step each, and the selection after it as {anchor, caret} ---
     /// A command of the language (SourceLanguage::run)
+    Q_INVOKABLE void setIndent(int spaces) { speaks->setIndent(spaces); }
     Q_INVOKABLE QVariantMap edit(int anchor, int caret, const QString& command);
     /// A suggestion (suggested) in place of the text from `from` to `to`: the selection after it
     Q_INVOKABLE QVariantMap applySuggestion(int from, int to, const QString& apply);
