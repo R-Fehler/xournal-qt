@@ -353,7 +353,7 @@ Item {
     /// The catalog's rows of the app's items on neither bar (and offered here): [{section, title}, {name}, …]
     function catalogRows() {
         let sections = [
-            { section: "tools", title: qsTr("Tools"), names: ["hand", "select", "snip", "pdfText", "write", "geometry", "touchDrawing"] },
+            { section: "tools", title: qsTr("Tools"), names: ["hand", "select", "snip", "pdfText", "write", "geometry", "touchDrawing", "calculator"] },
             { section: "format", title: qsTr("Text"), names: formatBar.toolNames },
             { section: "insert", title: qsTr("Insert"), names: ["image", "sticker", "addPage", "record"] },
             { section: "view", title: qsTr("View"), names: ["search", "read", "replay", "present", "fullScreen", "zen",

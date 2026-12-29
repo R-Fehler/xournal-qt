@@ -28,7 +28,7 @@ Item {
         geometry: geometryTool, pdfText: pdfTextTool, emoji: emojiButton, image: imageTool, sticker: stickerTool,
         record: recordTool, addPage: addPageTool, search: searchTool,
         fullScreen: fullScreenTool, present: presentTool, read: readTool, zen: zenTool, replay: replayTool,
-        zoom: zoomTool, curtain: curtainTool, spotlight: spotlightTool, settings: settingsTool,
+        zoom: zoomTool, curtain: curtainTool, spotlight: spotlightTool, calculator: calculatorTool, settings: settingsTool,
         new: newTool, open: openTool, save: saveTool, milestone: milestoneTool, editAsNotes: editAsNotesTool,
         openExternally: openExternallyTool,
         share: shareTool, print: printTool, bookmark: bookmarkTool, favourite: favouriteTool, tags: tagsTool
@@ -697,6 +697,18 @@ Item {
             label: qsTr("Spotlight")
             tip: qsTr("Spotlight: only a part of the page shown") + win.keyNote("spotlight")
             onClicked: app.toggleCurtain("spotlight")
+        }
+        // (qt/docs/features/calculator.md; in every mode of a document)
+        IconButton {
+            id: calculatorTool
+            objectName: "calculatorButton"
+            parent: toolBank
+            property bool offered: app.calculator !== null
+            iconName: "xqt-calculator"
+            checked: calculator.item !== null && calculator.item.visible
+            label: qsTr("Calculator")
+            tip: qsTr("Calculator") + win.keyNote("calculator")
+            onClicked: calculator.item.toggle()
         }
         IconButton {
             id: replayTool

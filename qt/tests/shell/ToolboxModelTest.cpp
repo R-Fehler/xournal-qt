@@ -5,6 +5,9 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <algorithm>
+#include <QJsonObject>
+#include <QJsonDocument>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QSet>
@@ -46,11 +49,42 @@ QStringList idsOf(const QVariantList& l) {
 }
 }  // namespace
 
+TEST(ToolboxModel, anArrangementFromBeforeTheCalculatorGetsItOnce) {
+    ToolboxModel m(nullptr, nullptr);
+    for (const QString& mode: ToolboxModel::modes()) {
+        for (const char* bar: {"rail", "top"}) {
+            for (const QVariant& v: m.items(ToolboxModel::barOfMode(mode, bar))) {
+                if (v.toMap().value("app") == "calculator") {
+                    m.remove(v.toMap().value("id").toString());
+                }
+            }
+        }
+    }
+    const auto has = [](const ToolboxModel& model, const QString& bar) {
+        const QVariantList l = model.items(bar);
+        return std::count_if(l.begin(), l.end(), [](const QVariant& v) { return v.toMap().value("app") == "calculator"; });
+    };
+    // Taken off by hand: it stays off
+    const QString json = m.toJson();
+    ToolboxModel same(nullptr, nullptr);
+    ASSERT_TRUE(same.fromJson(json));
+    EXPECT_EQ(has(same, "rail"), 0);
+    // Saved before there was one
+    QJsonObject old = QJsonDocument::fromJson(json.toUtf8()).object();
+    old.remove("offered");
+    ToolboxModel upgraded(nullptr, nullptr);
+    ASSERT_TRUE(upgraded.fromJson(QString::fromUtf8(QJsonDocument(old).toJson())));
+    EXPECT_EQ(has(upgraded, "rail"), 1);
+    EXPECT_EQ(has(upgraded, "read.rail"), 1);
+    EXPECT_EQ(has(upgraded, "text.top"), 1) << "a text file has no rail while it is written";
+    EXPECT_EQ(has(upgraded, "text.rail"), 0);
+}
+
 TEST(ToolboxModel, theDefaultTools) {
     ToolboxModel m(nullptr, nullptr);
     EXPECT_EQ(typesOf(m.entries()),
               QStringList({"pen", "pen", "pen", "pen", "pen", "|", "highlighter", "highlighter", "|", "eraser", "|",
-                           "shape", "text", "sticky", "|", "laser", "|", "@hand", "@select", "@snip", "@pdfText"}))
+                           "shape", "text", "sticky", "|", "laser", "|", "@hand", "@select", "@snip", "@pdfText", "@calculator"}))
             << "the user's tools, then the app's tools on the rail";
     const QVariantList tools = m.tools();
     // Five pens, in the order of a pen case: black, blue, red, green, orange (the author, 2026-12-16)
@@ -95,7 +129,7 @@ TEST(ToolboxModel, addChangeDuplicateAndRemove) {
     const QString id = m.add({{"type", "pen"}, {"color", "#123456"}, {"role", ""}, {"width", 4}});
     ASSERT_FALSE(id.isEmpty());
     EXPECT_EQ(m.indexOf(id), m.indexOf(m.recentOfType("laser")) + 1) << "after the user's last tool";
-    EXPECT_EQ(m.entries().last().toMap().value("app"), "pdfText") << "the app's tools still end the rail";
+    EXPECT_EQ(m.entries().last().toMap().value("app"), "calculator") << "the app's tools still end the rail";
     EXPECT_EQ(changed.count(), 1);
     EXPECT_TRUE(m.update(id, {{"width", 2.5}, {"fill", QVariantMap{{"on", true}}}}));
     EXPECT_EQ(m.entry(id).value("width").toDouble(), 2.5);
@@ -242,7 +276,7 @@ TEST(ToolboxModel, storedAsJsonAfterAPause) {
     EXPECT_EQ(future.tools().size(), 12);
     // Without an eraser: one is added; unknown tools are left out; dividers tidied
     ToolboxModel odd([] {
-        return QString(R"({"version":2,"rail":[{"divider":true,"id":"d1"},{"type":"pen","id":"e1"},)"
+        return QString(R"({"version":2,"offered":["calculator"],"rail":[{"divider":true,"id":"d1"},{"type":"pen","id":"e1"},)"
                        R"({"type":"ufo","id":"e2"},{"divider":true,"id":"d2"},{"divider":true,"id":"d3"},)"
                        R"({"type":"pen","id":"e1"}]})");
     }, nullptr);
@@ -302,7 +336,7 @@ TEST(ToolboxModel, eachModeHasItsOwnBars) {
     EXPECT_EQ(ToolboxModel::barOfMode("ink", "rail"), "rail");
     EXPECT_EQ(ToolboxModel::barOfMode("read", "top"), "read.top");
     const QStringList read = typesOf(m.items("read.rail"));
-    EXPECT_EQ(read, QStringList({"@hand", "@pdfText", "|", "@search", "@bookmark", "|", "@zoom", "@present"}));
+    EXPECT_EQ(read, QStringList({"@hand", "@pdfText", "|", "@search", "@bookmark", "|", "@zoom", "@present", "@calculator"}));
     const QStringList text = typesOf(m.items("text.rail"));
     for (const char* name: {"@mdBold", "@mdItalic", "@mdHeading1", "@mdBulletList", "@mdLink", "@mdImage"}) {
         EXPECT_TRUE(text.contains(name)) << name;
@@ -367,14 +401,14 @@ TEST(ToolboxModel, eachModeHasItsOwnBars) {
 // pen written into the reading tools by hand is dropped
 TEST(ToolboxModel, anArrangementWithoutModesIsInks) {
     ToolboxModel m(nullptr, nullptr);
-    ASSERT_TRUE(m.fromJson(R"({"version":2,"active":"e7","rail":[{"id":"e7","type":"pen","color":"#112233"},
+    ASSERT_TRUE(m.fromJson(R"({"version":2,"offered":["calculator"],"active":"e7","rail":[{"id":"e7","type":"pen","color":"#112233"},
                                {"id":"a9","app":"search"}],"top":[{"id":"a1","app":"save"}]})"));
     EXPECT_EQ(typesOf(m.items("rail")), QStringList({"pen", "eraser", "@search"}));
     EXPECT_EQ(m.active(), "e7");
     EXPECT_EQ(typesOf(m.items("read.rail")),
-              QStringList({"@hand", "@pdfText", "|", "@search", "@bookmark", "|", "@zoom", "@present"}));
+              QStringList({"@hand", "@pdfText", "|", "@search", "@bookmark", "|", "@zoom", "@present", "@calculator"}));
     EXPECT_FALSE(m.items("text.rail").isEmpty());
-    ASSERT_TRUE(m.fromJson(R"({"version":2,"rail":[{"id":"e1","type":"eraser"}],"top":[],
+    ASSERT_TRUE(m.fromJson(R"({"version":2,"offered":["calculator"],"rail":[{"id":"e1","type":"eraser"}],"top":[],
                                "modes":{"read":{"rail":[{"id":"e1","type":"highlighter"},{"id":"a1","app":"image"},
                                                         {"id":"a2","app":"hand"}],"top":[]}}})"));
     EXPECT_EQ(typesOf(m.items("read.rail")), QStringList({"@hand"})) << "nothing that writes";
@@ -392,7 +426,7 @@ TEST(ToolboxModel, unknownJsonGivesTheFirstLayout) {
 TEST(ToolboxModel, appItemsHaveOneHomeAndGoIntoTheCatalogWhenRemoved) {
     // Unknown names, and a second place of one, are dropped
     ToolboxModel odd([] {
-        return QString(R"({"version":2,"rail":[{"id":"e1","type":"pen"},{"id":"a2","app":"hand"},)"
+        return QString(R"({"version":2,"offered":["calculator"],"rail":[{"id":"e1","type":"pen"},{"id":"a2","app":"hand"},)"
                        R"({"id":"a3","app":"teleporter"},{"id":"a4","app":"hand"}],)"
                        R"("top":[{"id":"a5","app":"hand"},{"id":"a6","app":"save"}]})");
     }, nullptr);
@@ -525,8 +559,8 @@ TEST(ToolboxModel, backToTheFirstLayoutKeepsTheUsersTools) {
     EXPECT_EQ(m.groupOf(laser), "") << "out of their groups";
     EXPECT_EQ(m.barOf(mine), "rail");
     EXPECT_EQ(m.entry(mine).value("color"), "#336699");
-    EXPECT_EQ(typesOf(m.entries()).mid(typesOf(m.entries()).size() - 5),
-              QStringList({"|", "@hand", "@select", "@snip", "@pdfText"}));
+    EXPECT_EQ(typesOf(m.entries()).mid(typesOf(m.entries()).size() - 6),
+              QStringList({"|", "@hand", "@select", "@snip", "@pdfText", "@calculator"}));
     EXPECT_EQ(typesOf(m.topItems()), typesOf(ToolboxModel(nullptr, nullptr).topItems()));
     EXPECT_EQ(m.unplaced(), QStringList({"new", "curtain", "spotlight"}));
     const QStringList ids = idsOf(m.entries()) + idsOf(m.topItems());

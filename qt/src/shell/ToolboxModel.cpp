@@ -245,7 +245,7 @@ QStringList ToolboxModel::appItemNames() {
             "hand", "select", "snip", "pdfText", "write", "geometry", "touchDrawing",
             // its commands
             "record", "open", "save", "milestone", "share", "print", "image", "sticker", "addPage", "search", "read",
-            "replay", "present", "fullScreen", "zen", "tags", "favourite", "bookmark", "settings", "new",
+            "replay", "present", "fullScreen", "zen", "tags", "favourite", "bookmark", "settings", "calculator", "new",
             // (on no bar at a first start: the catalog offers them)
             "curtain", "spotlight"};
 }
@@ -277,7 +277,7 @@ QStringList ToolboxModel::appItemNamesOf(const QString& mode) {
         // (nothing that changes the document; copying from it, moving in it and showing it)
         return {"hand",    "select", "snip",   "pdfText",    "search", "bookmark", "zoom",      "present",
                 "read",    "replay", "fullScreen", "zen",    "open",   "save",     "share",     "print",
-                "favourite", "settings", "new", "curtain",   "spotlight"};
+                "favourite", "settings", "new", "curtain",   "spotlight", "calculator"};
     }
     QStringList names = appItemNames();
     if (mode == "text") {
@@ -302,14 +302,15 @@ QStringList ToolboxModel::defaultRailApps(const QString& mode) {
                 "mdRule",       "mdPageBreak"};
     }
     if (mode == "read") {
-        return {"hand", "pdfText", "|", "search", "bookmark", "|", "zoom", "present"};
+        return {"hand", "pdfText", "|", "search", "bookmark", "|", "zoom", "present", "calculator"};
     }
-    return {"hand", "select", "snip", "pdfText"};
+    return {"hand", "select", "snip", "pdfText", "calculator"};
 }
 
 QStringList ToolboxModel::defaultTopLayout(const QString& mode) {
     if (mode == "text") {
-        return {"open", "save", "milestone", "share", "print", "|", "sticker", "addPage", "write", "|", "record", "|",
+        return {"open", "save", "milestone", "share", "print", "|", "sticker", "addPage", "write", "|", "record",
+                "calculator", "|",  // (a text file has no rail while it is written)
                 "search", "read", "replay", "present", "fullScreen", "zen", "|", "tags", "favourite", "bookmark", "|",
                 "settings"};
     }
@@ -1111,6 +1112,7 @@ QString ToolboxModel::toJson() const {
         }
     }
     root["modes"] = others;
+    root["offered"] = QJsonArray{"calculator"};
     return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact));
 }
 
@@ -1192,6 +1194,22 @@ bool ToolboxModel::fromJson(const QString& json) {
         const bool stored = o.value(RAIL).isArray() && o.value(TOP).isArray();
         listOf(barOfMode(mode, RAIL)) = stored ? read(o.value(RAIL).toArray()) : layoutOf(defaultRailApps(mode), n);
         listOf(barOfMode(mode, TOP)) = stored ? read(o.value(TOP).toArray()) : layoutOf(defaultTopLayout(mode), n);
+    }
+    // An arrangement of before there was a calculator gets it once, where a first start has it (the author, 2026-12-29)
+    if (!root.value("offered").toArray().contains("calculator")) {
+        n = 0;
+        for (const QVariant& v: allItems()) {
+            n = std::max(n, idOf(v).mid(1).toInt());
+        }
+        for (const QString& mode: modes()) {
+            const auto isIt = [](const QVariant& v) { return v.toMap().value("app") == "calculator"; };
+            const QString railBar = barOfMode(mode, RAIL);
+            const QString topBar = barOfMode(mode, TOP);
+            const QVariantList there = itemsOn(railBar) + itemsOn(topBar);
+            if (std::none_of(there.begin(), there.end(), isIt)) {
+                listOf(mode == "text" ? topBar : railBar).append(appItem(QString("a%1").arg(++n), "calculator"));
+            }
+        }
     }
     recent.clear();
     for (const QJsonValue& v: root.value("recent").toArray()) {
