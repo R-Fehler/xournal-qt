@@ -26,7 +26,8 @@ The App Store has a licence problem (below); installing on your own iPad does no
   release only. vcpkg's own iOS triplets are not tested by vcpkg. The ports with autotools need to be told that they are
   built for another system (`VCPKG_MAKE_BUILD_TRIPLET`), else they try to run what they built
   ([vcpkg#52351](https://github.com/microsoft/vcpkg/issues/52351)). Poppler gets its `fontconfig` feature. Checked.
-- Whether they all build is what `xqt-ios.yml` answers; its result goes here.
+- Whether they all build is not known yet: `xqt-ios.yml` tries it, but on 2026-12-29 GitHub had no free Mac for it. The
+  Typst library did build, for the simulator.
 - As on Android: static pkg-config flags (`XQT_STATIC_DEPS` in `XojDeps.cmake`), a `fonts.conf` of our own, and
   KSyntaxHighlighting built by us. Likely.
 
@@ -70,6 +71,45 @@ Facts, not legal advice. The app is under the GPL, with the copyright of all Xou
 - An exception would need the consent of every Xournal++ contributor, and of poppler's. Any one of them could have the app
   taken down.
 - Source code and an unsigned `.ipa` to install oneself do not go through Apple's store.
+
+## On a Mac: begin here
+The author has a Mac mini (M1). It is much quicker than the CI: a build takes minutes, and an iPad on its cable gets the app
+from Xcode. Nothing of the app's code has been changed for iOS yet; this is what reading it showed.
+
+**To install** (about 60 GB free; not tried yet):
+```sh
+xcode-select --install                       # and Xcode itself from the App Store, started once, with its iOS platform
+softwareupdate --install-rosetta             # Qt 6.11's simulator libraries are for Intel
+brew install cmake ninja ccache pkgconf autoconf autoconf-archive automake libtool bison gperf aqtinstall
+aqt install-qt mac ios 6.11.2 ios -m qtmultimedia -O ~/Qt
+aqt install-qt mac desktop 6.11.2 clang_64 -m qtmultimedia -O ~/Qt   # the tools of the build (QT_HOST_PATH)
+```
+An Apple Silicon simulator without Rosetta support does not start an Intel app; Xcode 26 may offer the simulator's "universal"
+variant for that. The iPad itself is arm64 and does not have this problem, so it is the better first target if it is at hand.
+
+**Then, in this order:**
+1. **The C libraries**: the commands of `xqt-ios.yml` (vcpkg at the baseline, `--triplet=arm64-ios` for the iPad,
+   `x64-ios` for the simulator, `--host-triplet=arm64-osx-release`).
+2. **A script `qt/scripts/ios-build.sh`** after the model of `android-build.sh`: `deps`, `ksyntax`, `app`.
+3. **CMake**: iOS wherever `CMakeLists.txt` asks for `ANDROID` (app only, no tests and CLI); `XQT_STATIC_DEPS` on in
+   `XojDeps.cmake`; a `XqtIos.cmake` with an `Info.plist` of our own (microphone, Files app, document types).
+4. **The app's files** (templates, icons, fonts, models) go into the `.app` as files, and `XQT_RESOURCE_DIR` points there.
+   Android's way, Qt resources copied at the start, does not carry over: Qt has no `BIG_RESOURCES` for iOS with Xcode.
+5. **`main.cpp`**: what `AndroidSetup.cpp` does (the folders of GLib, a `fonts.conf`, here with `/System/Library/Fonts`), one
+   window, one instance, and `FileOpenFilter`, which is macOS only today.
+
+**Places that need a branch for iOS:**
+
+| Place | Why |
+| --- | --- |
+| `SystemApps.cpp`, `PdfPrinting.cpp`, `AppController.cpp` | `QProcess` is not in Qt for iOS (checked: the feature is off). `QPrinter` and its dialogs are there |
+| `src/util/Util.cpp` | `std::system` does not exist in the iOS SDK; an upstream file: leave it out of the build or replace it (ADR 0002) |
+| `TypstLibrary.cpp`, `OrtRuntime.cpp` | they open a library file; linked in statically instead. Both may be off at first |
+| `SystemApps::canShowInFileManager`, `canTrash` | as on Android: no |
+| `XojDeps.cmake` | `APPLE` is also true for iOS: `libintl` comes from vcpkg, not from Homebrew |
+| `SessionRecovery.cpp`, `AudioControl.cpp`, `Library.cpp`, `AppContext.cpp`, `PathUtil.cpp` | decide by macOS or Android today; `Q_OS_MACOS` is not set on iOS, `__APPLE__` is |
+
+**Pictures of the app:** `xcrun simctl io booted screenshot page.png`. The same in the CI is step 2 of the plan.
 
 ## Without a Mac
 - **Building and the simulator:** GitHub's Macs, free for a public repository. The simulator has no Pencil.
