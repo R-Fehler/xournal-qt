@@ -732,14 +732,14 @@ std::string inRadians(const std::string& s, const std::string& half) {
 }
 
 /// The integrals in an expression that stand for a value of their own (not those inside another function of x)
-std::vector<std::string> integralsIn(const std::string& s) {
+std::vector<std::string> callsIn(const std::string& s, const std::string& function) {
     std::vector<std::string> found;
     for (size_t i = 0; i < s.size();) {
         const size_t end = wordEnd(s, i);
         const std::string word = s.substr(i, end - i);
-        if (end < s.size() && s[end] == '(' && (word == "integrate" || word == "sum" || word == "product" || word == "diff")) {
+        if (end < s.size() && s[end] == '(' && (word == "integrate" || word == "sum" || word == "product" || word == "diff" || word == function)) {
             const size_t close = bracketEnd(s, end);
-            if (word == "integrate") {
+            if (word == function) {
                 found.push_back(s.substr(i, close - i));
             }
             i = close;
@@ -1326,14 +1326,89 @@ struct Engine::Private: Scope {
         return false;
     }
 
+    /// Only a warning for the engine, but what it calculated is not what was typed, or only under a condition nobody would read
+    static bool changesMeaning(const std::string& warning) {
+        static constexpr std::array<const char*, 11> SUCH{"Additional arguments", "Misplaced",         "Floating point", "were expanded with zeroes", "Elements were removed", "Too many elements",
+                                                          "Original value",       "solution requires", "requires that",  "Unexpected unit",           "Conversion of only part"};
+        return std::any_of(SUCH.begin(), SUCH.end(), [&](const char* s) { return warning.find(s) != std::string::npos; });
+    }
     static std::string messages() {
         std::string out;
         for (; CALCULATOR->message(); CALCULATOR->nextMessage()) {
-            if (CALCULATOR->message()->type() == MESSAGE_ERROR) {
+            if (CALCULATOR->message()->type() == MESSAGE_ERROR || changesMeaning(CALCULATOR->message()->message())) {
                 out += (out.empty() ? "" : "\n") + CALCULATOR->message()->message();
             }
         }
         return out;
+    }
+
+    /// A solve(…) that leaves a real solution out without a word, as the engine does for e^x + e^-x = 5. Looked for by changes of the
+    /// sign of the equation's two sides; what cannot be looked at so is left as it is.
+    static bool losesSolution(const std::string& solve, EvaluationOptions eval) {
+        eval.approximation = APPROXIMATION_APPROXIMATE;
+        CALCULATOR->startControl(LOOK_LIMIT_MS);
+        const MathStructure call = CALCULATOR->parse(solve, eval.parse_options);
+        std::vector<double> found;
+        const std::function<bool(const MathStructure&)> read = [&](const MathStructure& m) {
+            if (m.isNumber() && !m.number().includesInfinity()) {
+                found.push_back(m.number().hasImaginaryPart() ? std::numeric_limits<double>::quiet_NaN() : m.number().floatValue());
+                return true;
+            }
+            for (size_t i = 0; i < m.size(); ++i) {
+                if (!read(m[i])) {
+                    return false;
+                }
+            }
+            return m.isVector() && m.size() > 0;
+        };
+        const bool readable = read(CALCULATOR->calculate(solve, eval)) && call.isFunction() && call.size() > 0 && call[0].isComparison() &&
+                              call[0].comparisonType() == COMPARISON_EQUALS;
+        bool lost = false;
+        if (readable) {
+            MathStructure difference(call[0][0]);
+            difference.subtract(call[0][1]);
+            MathStructure unknown;
+            for (const int id: {VARIABLE_ID_Z, VARIABLE_ID_Y, VARIABLE_ID_X}) {
+                const MathStructure one(CALCULATOR->getVariableById(id));
+                if (difference.contains(one)) {
+                    unknown = one;
+                }
+            }
+            const auto at = [&](double x) {
+                Number n;
+                n.setFloat(x);
+                MathStructure m(difference);
+                m.replace(unknown, MathStructure(n));
+                m.eval(eval);
+                return m.isNumber() && m.number().isReal() ? m.number().floatValue() : std::numeric_limits<double>::quiet_NaN();
+            };
+            std::vector<double> places{0.0123};
+            for (double x = 0.0437; x < 1000; x *= 1.25) {
+                places.push_back(x);
+                places.insert(places.begin(), -x);
+            }
+            double from = 0, value = std::numeric_limits<double>::quiet_NaN();
+            for (size_t i = 0; i < places.size() && unknown.isVariable() && !lost && !CALCULATOR->aborted(); ++i) {
+                const double next = at(places[i]);
+                if (value * next < 0) {
+                    double low = from, high = places[i], below = value;
+                    for (int k = 0; k < 50; ++k) {
+                        const double middle = (low + high) / 2, v = at(middle);
+                        (v * below > 0 ? low : high) = middle;
+                        below = v * below > 0 ? v : below;
+                    }
+                    // (a pole changes the sign too)
+                    const bool root = std::abs(at(low)) < 1e-6 * std::min(std::abs(value), std::abs(next));
+                    lost = root && std::none_of(found.begin(), found.end(), [&](double f) { return std::abs(f - low) < 1e-6 * (1 + std::abs(low)); });
+                }
+                from = places[i];
+                value = next;
+            }
+            lost = lost && !CALCULATOR->aborted();
+        }
+        CALCULATOR->stopControl();
+        messages();
+        return lost;
     }
 
     /// integrate(f;a;b;x) to infinity by numbers (CalcIntegral), written so that it can stand in its place. `late`: not in time.
@@ -1443,7 +1518,7 @@ struct Engine::Private: Scope {
         CALCULATOR->clearMessages();
         // Each integral has to have a value: two that have none could cancel out
         bool byNumbers = false;
-        for (const std::string& one: integralsIn(expression)) {
+        for (const std::string& one: callsIn(expression, "integrate")) {
             const bool toInfinity = mentions(one, "infinity");
             if ((one == expression && !toInfinity) || r.solve) {
                 continue;  // (seen by its result)
@@ -2539,7 +2614,7 @@ struct Engine::Private: Scope {
 
         // An integral with limits has to have a value of its own (libqalculate gives the antiderivative of one that is not finite)
         bool byNumbers = false;
-        for (const std::string& one: integralsIn(expression)) {
+        for (const std::string& one: callsIn(expression, "integrate")) {
             if (std::count(one.begin(), one.end(), ';') < 2) {
                 continue;
             }
@@ -2586,6 +2661,11 @@ struct Engine::Private: Scope {
             messages();
             if (plain) {
                 return fail(Result::Problem::NoResult, "undefined");
+            }
+        }
+        for (const std::string& one: callsIn(expression, "solve")) {
+            if (losesSolution(one, eval)) {
+                return fail(Result::Problem::NoResult, "engine:Not all solutions were found.");
             }
         }
         // As typed once more, so that the unit asked for stays; what is thrown by chance only once

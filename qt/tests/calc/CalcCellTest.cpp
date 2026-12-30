@@ -606,6 +606,22 @@ TEST_F(CalcSheetTest, matricesStayInTheirOrder) {
     }
 }
 
+/// The engine finds only one of the two for e^x + e^-x
+TEST_F(CalcSheetTest, noSolutionIsLeftOut) {
+    for (const char* two: {"solve(exp(x) + exp(-x) = 3)", "solve(exp(x) + 4 * exp(-x) = 5)", "2 * solve(3 * exp(x) + exp(-x) = 7)"}) {
+        EXPECT_EQ(trouble(two), "0 engine:Not all solutions were found.") << two;
+    }
+    check({{"solve(exp(x) - exp(-x) = 5)", "\\mathrm{solve}\\left(\\exp\\left(x\\right)-\\exp\\left(-x\\right)=5\\right) &\\approx 1.647231146"},
+           {"solve(1/x = 0.5)", "\\mathrm{solve}\\left(\\frac{1}{x}=0.5\\right) &= 2"},
+           {"solve(x^3 = 8)", "\\mathrm{solve}\\left({x}^{3}=8\\right) &= 2"},
+           {"solve(tan(x) = 1)", "\\mathrm{solve}\\left(\\tan\\left(x\\right)=1\\right) &= \\pi n+\\frac{\\pi }{4}"}});
+}
+
+/// What the engine only warns of
+TEST_F(CalcSheetTest, ignoredArgumentsAreAnError) {
+    EXPECT_EQ(trouble("elements([1 2 3]; 7)").substr(0, 29), "0 engine:Additional arguments");
+}
+
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
 TEST(CalcCell, theCalculatorsLinesAsSource) {
