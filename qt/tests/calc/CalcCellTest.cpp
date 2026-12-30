@@ -481,6 +481,40 @@ TEST_F(CalcSheetTest, anExponentIsAValue) {
     EXPECT_EQ(last("3 m^2 * 5"), "3\\,{\\mathrm{m}}^{2}\\times 5 &= 15\\,{\\mathrm{m}}^{2}");
 }
 
+/// The formula drawn is the one calculated: 2·3² is not (2·3)²
+TEST_F(CalcSheetTest, theFormulaKeepsItsBrackets) {
+    check({{"(2*3)^2", "{\\left(2\\times 3\\right)}^{2} &= 36"},
+           {"(3 m)^2", "{\\left(3\\,\\mathrm{m}\\right)}^{2} &= 9\\,{\\mathrm{m}}^{2}"},
+           {"(2/3)^2", "{\\left(\\frac{2}{3}\\right)}^{2} &= \\frac{4}{9} \\approx 0.4444444444"},
+           {"(2^3)^2", "{\\left({2}^{3}\\right)}^{2} &= 64"},
+           {"2^3^2", "{2}^{{3}^{2}} &= 512"},
+           {"(2i)^2", "{\\left(2i\\right)}^{2} &= -4"},
+           {"(10%)^2", "{\\left(10\\mathrm{\\%}\\right)}^{2} &= \\frac{1}{100} = 0.01"},
+           {"5 (3)^2", "5\\times {3}^{2} &= 45"},      // (53²)
+           {"2 * (3/4)", "2\\times \\frac{3}{4} &= \\frac{3}{2} = 1.5"},  // (2 ¾)
+           {"(5 > 3) * 2", "\\left(5>3\\right)\\times 2 &= 2"},
+           {"(5 ± 1) - 3", "\\left(5\\pm 1\\right)-3 &= 2.0\\pm 1.0"},
+           {"a = 5\na & 4", "a\\;\\mathrm{\\&}\\;4 &= 4"},
+           {"A = [1 2; 3 4]\nB = [0 1; 1 0]\n(A*B)^-1", "{\\left(AB\\right)}^{-1} &= \\begin{pmatrix}\\frac{3}{2}&-\\frac{1}{2}\\\\-2&1\\end{pmatrix}"},
+           {"A = [1 2; 3 4]\nB = [0 1; 1 0]\nA/(B*A)", "A{\\left(BA\\right)}^{-1} &= \\begin{pmatrix}0&1\\\\1&0\\end{pmatrix}"}});
+}
+
+/// …with its numbers as they were typed, and = only for what is equal
+TEST_F(CalcSheetTest, roundedIsNotEqual) {
+    check({{"a = 123456789012", "a &= 123456789012 \\approx 1.23456789\\times 10^{11}"},
+           {"10^11 + 1", "{10}^{11}+1 &\\approx 10^{11}"},
+           {"1.00000000001", "1.00000000001 &\\approx 1"},
+           {"l = 12345678901 m", "l &= 12345678901\\,\\mathrm{m}"},
+           {"2 * 12345678901 m", "2\\times 12345678901\\,\\mathrm{m} &\\approx 24691357.8\\,\\mathrm{km}"},
+           {"1 bar to psi", "1\\,\\mathrm{bar} &\\approx 14.50377377\\,\\mathrm{psi}"},
+           {"1 lb to kg", "1\\,\\mathrm{lb} &= 0.45359237\\,\\mathrm{kg}"},
+           {"1/3 to hex", "\\frac{1}{3} &\\approx \\mathrm{0x0.55555555}"},
+           {"2.5 to bin", "2.5 &= \\mathrm{0b10.1}"},
+           {"255 to hex", "255 &= \\mathrm{0xFF}"},
+           {"1.4 * 287 J/(kg K) * 2 K / 0.7", "\\frac{1.4\\times 2\\,\\mathrm{K}\\times 287\\,\\mathrm{J}}{0.7\\,\\mathrm{kg}\\,\\mathrm{K}} &= 1.148\\,\\frac{\\mathrm{J}}{\\mathrm{g}}"},
+           {"12/3 m", "\\frac{12\\,\\mathrm{m}}{3} &= 4\\,\\mathrm{m}"}});
+}
+
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
 TEST(CalcCell, theCalculatorsLinesAsSource) {

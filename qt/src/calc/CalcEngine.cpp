@@ -183,12 +183,61 @@ bool isHalf(const MathStructure& m) {
                           m.type() == STRUCT_DIVISION && m[0].isOne() && m[1].isNumber() && m[1].number().equals(Number(2, 1));
 }
 
+/// a > 3, a and b: what is drawn with a sign of its own, beside those of sums and products
+bool isStatement(const MathStructure& m) {
+    switch (m.type()) {
+        case STRUCT_COMPARISON:
+        case STRUCT_LOGICAL_AND:
+        case STRUCT_LOGICAL_OR:
+        case STRUCT_LOGICAL_XOR:
+        case STRUCT_LOGICAL_NOT:
+        case STRUCT_BITWISE_AND:
+        case STRUCT_BITWISE_OR:
+        case STRUCT_BITWISE_XOR:
+        case STRUCT_BITWISE_NOT: return true;
+        default: return false;
+    }
+}
+
+/// Has a ± that no bracket, root or fraction is around
+bool openUncertainty(const std::string& t) {
+    int depth = 0;
+    for (size_t i = 0; i < t.size(); ++i) {
+        depth += t[i] == '{' || t[i] == '(' ? 1 : t[i] == '}' || t[i] == ')' ? -1 : 0;
+        if (depth == 0 && (t.compare(i, 4, "\\pm ") == 0 || t.compare(i, 10, "plus.minus") == 0)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 std::string inBrackets(const MathStructure& m, const Style& style) {
     const std::string t = texOf(m, style);
-    return m.isAddition() || m.type() == STRUCT_NEGATE || (m.isNumber() && m.number().isNegative()) || t.find("\\pm ") != std::string::npos ||
-                           t.find("plus.minus") != std::string::npos ?
-                   style.brackets(t) :
-                   t;
+    const bool needed = m.isAddition() || m.type() == STRUCT_NEGATE || isStatement(m) ||
+                        (m.isNumber() && (m.number().isNegative() || (m.number().hasImaginaryPart() && m.number().hasRealPart()))) || openUncertainty(t);
+    return needed ? style.brackets(t) : t;
+}
+
+/// What stands before an exponent. Without brackets it would only belong to the last part of 2·3, 3 m or 2i, and of 2/3 and 2³ one
+/// could not tell.
+std::string baseOf(const MathStructure& m, const Style& style) {
+    const std::string t = texOf(m, style);
+    bool whole = false;
+    switch (m.type()) {
+        case STRUCT_VARIABLE:
+        case STRUCT_SYMBOLIC:
+        case STRUCT_VECTOR: whole = true; break;
+        case STRUCT_UNIT: whole = !t.starts_with("{}"); break;
+        case STRUCT_NUMBER: whole = std::all_of(t.begin(), t.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)) || std::string(".,{}\"").find(c) != std::string::npos; }); break;
+        case STRUCT_POWER: whole = isHalf(m[1]); break;
+        case STRUCT_FUNCTION: {
+            const auto id = m.function()->id();
+            whole = id != FUNCTION_ID_INTEGRATE && id != FUNCTION_ID_DIFFERENTIATE && id != FUNCTION_ID_LIMIT && !openUncertainty(t) && m.function()->referenceName() != MATRIX_POWER;
+            break;
+        }
+        default: break;
+    }
+    return whole ? t : style.brackets(t);
 }
 
 std::string Style::name(const std::string& n) const {
@@ -264,7 +313,10 @@ std::string texOf(const MathStructure& m, const Style& style) {
             const auto parts = partsOf(m, style);
             std::string out;
             for (size_t i = 0; i < parts.size(); ++i) {
-                const std::string t = texOf(*parts[i], style);
+                std::string t = texOf(*parts[i], style);
+                if (isStatement(*parts[i]) || openUncertainty(t)) {
+                    t = style.brackets(t);
+                }
                 out += (i > 0 && !t.starts_with("-") ? "+" : "") + t;
             }
             return out;
@@ -277,9 +329,17 @@ std::string texOf(const MathStructure& m, const Style& style) {
                 if (i > 0 && parts[i]->isOne() && isUnit(i + 1)) {
                     continue;  // (100 km/h: the engine reads 100 times 1 km/h)
                 }
-                const std::string t = inBrackets(*parts[i], style);
-                // (a digit behind something is never only put beside it: 200 × 5 %)
-                const bool digit = !t.empty() && (std::isdigit(static_cast<unsigned char>(t[0])) != 0 || t[0] == '.');
+                std::string t = inBrackets(*parts[i], style);
+                if (i + 1 < parts.size() && parts[i]->isFunction() && parts[i]->function()->id() == FUNCTION_ID_LIMIT) {
+                    t = style.brackets(t);
+                }
+                // (a digit behind something is never only put beside it: 200 × 5 %, 5 × 3², 2 × 3/4)
+                size_t first = t.find_first_not_of('{');
+                const std::string fraction = style.typst ? "frac(" : "\\frac{";
+                if (first != std::string::npos && !isUnit(i) && t.compare(first, fraction.size(), fraction) == 0) {
+                    first = t.find_first_not_of("{(", first + fraction.size());
+                }
+                const bool digit = first != std::string::npos && (std::isdigit(static_cast<unsigned char>(t[first])) != 0 || t[first] == '.');
                 out += i == 0 ? "" : parts[i]->isNumber() || digit ? style.times() : isUnit(i) ? style.thin() : space;
                 out += t;
             }
@@ -288,11 +348,11 @@ std::string texOf(const MathStructure& m, const Style& style) {
         case STRUCT_DIVISION: return style.fraction(texOf(m[0], style), texOf(m[1], style));
         case STRUCT_INVERSE:
             if (m[0].isVector()) {
-                return style.power(texOf(m[0], style), "-1");
+                return style.power(baseOf(m[0], style), "-1");
             }
             return style.fraction("1", texOf(m[0], style));
         case STRUCT_POWER:
-            return isHalf(m[1]) ? style.root(texOf(m[0], style)) : style.power(inBrackets(m[0], style), texOf(m[1], style));
+            return isHalf(m[1]) ? style.root(texOf(m[0], style)) : style.power(baseOf(m[0], style), texOf(m[1], style));
         case STRUCT_UNIT:
             if (!m.prefix() && m.unit() == CALCULATOR->getDegUnit()) {
                 return style.typst ? "degree" : "{}^{\\circ}";
@@ -327,7 +387,7 @@ std::string texOf(const MathStructure& m, const Style& style) {
                 return style.root(texOf(m[0], style), texOf(m[1], style));
             }
             if (m.function()->referenceName() == MATRIX_POWER && m.size() == 2) {
-                return style.power(inBrackets(m[0], style), texOf(m[1], style));
+                return style.power(baseOf(m[0], style), texOf(m[1], style));
             }
             if (style.pro) {
                 return functionTex(m, style);
@@ -372,7 +432,23 @@ std::string texOf(const MathStructure& m, const Style& style) {
                                                                        (style.typst ? "!=" : "\\neq ");
                 return texOf(m[0], style) + sign + texOf(m[1], style);
             }
-            [[fallthrough]];
+            return style.name(m.print(style.print));
+        case STRUCT_LOGICAL_AND:
+        case STRUCT_LOGICAL_XOR:
+        case STRUCT_BITWISE_AND:
+        case STRUCT_BITWISE_OR:
+        case STRUCT_BITWISE_XOR: {
+            const std::string sign = m.type() == STRUCT_LOGICAL_AND ? "and" : m.type() == STRUCT_LOGICAL_XOR || m.type() == STRUCT_BITWISE_XOR ? "xor" : m.type() == STRUCT_BITWISE_AND ? "&" : "|";
+            std::string out;
+            for (size_t i = 0; i < m.size(); ++i) {
+                const bool simple = !isStatement(m[i]) || m[i].isComparison();
+                const std::string t = texOf(m[i], style);
+                out += (i ? style.typst ? " \"" + sign + "\" " : "\\;" + style.name(sign) + "\\;" : "") + (simple ? t : style.brackets(t));
+            }
+            return out;
+        }
+        case STRUCT_LOGICAL_NOT:
+        case STRUCT_BITWISE_NOT: return style.name("not") + style.brackets(texOf(m[0], style));
         default: return style.name(m.print(style.print));
     }
 }
@@ -1430,11 +1506,7 @@ struct Engine::Private: Scope {
         }
         if (rational) {
             // Rounded when what is written is another number
-            PrintOptions plain;
-            plain.interval_display = INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
-            Number shown;
-            shown.set(replaced(exact.number().print(plain), "−", "-"));
-            out.decimal.rounded = !shown.equals(exact.number());
+            out.decimal.rounded = losesDigits(exact, style.print);
             Number size(exact.number());
             size.abs();
             if (!out.exact.empty() && size.isGreaterThan(Number(1, 1))) {
@@ -1834,10 +1906,13 @@ struct Engine::Private: Scope {
         }
         names = drawnNames();
         names.letters.insert(parameterNames.begin(), parameterNames.end());
-        CALCULATOR->setPrecision(SHOWN_DIGITS);
+        CALCULATOR->setPrecision(digitsIn(body));
         Style style = proStyle(names, decimal, false);
+        style.print.min_exp = digitsIn(body);
         style.print.number_fraction_format = FRACTION_DECIMAL;
         style.print.place_units_separately = false;
+        style.print.use_unit_prefixes = !cell;
+        style.print.improve_division_multipliers = false;
         parsed.format(style.print);
         for (const bool typst: {false, true}) {
             style.typst = typst;
@@ -1859,6 +1934,15 @@ struct Engine::Private: Scope {
         out.understood = f.shown;
         own[name] = std::move(f);
         return {};
+    }
+    /// So many digits show every number of a text as it was typed
+    static int digitsIn(const std::string& typed) {
+        int most = SHOWN_DIGITS, now = 0;
+        for (const char c: typed) {
+            now = std::isdigit(static_cast<unsigned char>(c)) ? now + 1 : c == '.' || c == ',' ? now : 0;
+            most = std::max(most, now);
+        }
+        return std::min(most, 100);
     }
     void forgetValue(const std::string& name) {
         if (assigned.erase(name) > 0) {
@@ -2029,6 +2113,30 @@ struct Engine::Private: Scope {
             i = end;
         }
         return out;
+    }
+
+    /// Something in it has more digits than are shown
+    static bool losesDigits(const MathStructure& m, const PrintOptions& print) {
+        return contains(m, [&](const MathStructure& s) {
+            if (!s.isNumber()) {
+                return false;
+            }
+            const Number& n = s.number();
+            if (n.hasImaginaryPart()) {
+                return losesDigits(MathStructure(n.realPart()), print) || losesDigits(MathStructure(n.imaginaryPart()), print);
+            }
+            if (!n.isRational() || n.isApproximate()) {
+                return !n.includesInfinity();
+            }
+            PrintOptions plain = print;
+            plain.use_unicode_signs = UNICODE_SIGNS_OFF;
+            plain.decimalpoint_sign = ".";
+            plain.number_fraction_format = FRACTION_DECIMAL;
+            plain.base = 10;
+            Number shown;
+            shown.set(n.print(plain));
+            return !shown.equals(n);
+        });
     }
 
     static bool contains(const MathStructure& m, const std::function<bool(const MathStructure&)>& what) {
@@ -2222,8 +2330,15 @@ struct Engine::Private: Scope {
         style.print.number_fraction_format = FRACTION_DECIMAL;
         style.print.place_units_separately = false;  // (F/(20 mm²) as typed)
         style.print.use_unit_prefixes = !r.cell;  // (12e-6/K as typed, not 12/MK)
+        style.print.improve_division_multipliers = false;  // (1.4 / 3 as typed, not 7/15)
+        const int digits = digitsIn(typed);
+        CALCULATOR->setPrecision(digits);  // (a number as it was typed, not rounded as a result)
+        style.print.min_exp = digits;
         out.understood = written(parsed, r.cell);
+        CALCULATOR->setPrecision(SHOWN_DIGITS);
+        style.print.min_exp = SHOWN_DIGITS;
         style.print.use_unit_prefixes = true;
+        style.print.improve_division_multipliers = true;
         style.print.place_units_separately = true;
         out.given = typed.find(" to ") == std::string::npos && isQuantity(parsed);
         out.statement = exact.isComparison() || exact.isLogicalOr() || exact.isLogicalAnd();
@@ -2247,6 +2362,13 @@ struct Engine::Private: Scope {
             out.decimal = {style.name(s), style.name(s), s, false};
             style.typst = false;
             out.decimal.tex = style.name(s);
+            ParseOptions back;
+            back.base = base;
+            Number shown;
+            std::string digitsOnly = s;
+            digitsOnly.erase(s.starts_with("-") ? 1 : 0, 2);
+            shown.set(digitsOnly, back);
+            out.decimal.rounded = decimal.isApproximate() || !shown.equals(decimal.number());
         } else if (factors && whole && exact.number().isGreaterThan(Number(1, 1)) && exact.number().isLessThan(Number(1, 1, 12))) {
             out.decimal = factorsOf(std::stoll(exact.number().print()));
         } else if (unknown || (!plusMinus && !byNumbers && worthShowing(exact, parts) && !whole)) {
@@ -2260,16 +2382,7 @@ struct Engine::Private: Scope {
         }
         if (out.decimal.empty() && !unknown && !(exact.isVector() && !out.exact.empty())) {
             out.decimal = written(decimal);
-            const bool rational = exact.isNumber() && exact.number().isRational() && !exact.isApproximate();
-            if (rational) {
-                PrintOptions plain;
-                plain.interval_display = INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
-                Number shown;
-                shown.set(replaced(exact.number().print(plain), "−", "-"));
-                out.decimal.rounded = !shown.equals(exact.number());
-            } else {
-                out.decimal.rounded = byNumbers || (!plusMinus && decimal.isApproximate());
-            }
+            out.decimal.rounded = byNumbers || (!plusMinus && (decimal.isApproximate() || losesDigits(decimal, style.print)));
             if (out.exact.tex == out.decimal.tex) {
                 out.exact = {};
             }
