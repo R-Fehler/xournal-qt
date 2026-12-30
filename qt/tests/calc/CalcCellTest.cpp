@@ -514,6 +514,26 @@ TEST_F(CalcSheetTest, roundedIsNotEqual) {
            {"1.4 * 287 J/(kg K) * 2 K / 0.7", "\\frac{1.4\\times 2\\,\\mathrm{K}\\times 287\\,\\mathrm{J}}{0.7\\,\\mathrm{kg}\\,\\mathrm{K}} &= 1.148\\,\\frac{\\mathrm{J}}{\\mathrm{g}}"},
            {"12/3 m", "\\frac{12\\,\\mathrm{m}}{3} &= 4\\,\\mathrm{m}"}});
 }
+/// The x of an integral is not the x given to a function
+TEST_F(CalcSheetTest, aParameterIsNoUnknown) {
+    EXPECT_EQ(trouble("d(x) = diff(x^2)\nd(3)"), "1 unknown:x");                  // (0, the derivative of 9)
+    EXPECT_EQ(trouble("J(x) = integrate(x^2; 0; x)\nJ(3)"), "1 unknown:x");       // (27)
+    EXPECT_EQ(trouble("g(x) = x^2\nd(x) = diff(g(x))\nd(3)"), "2 unknown:x");
+    EXPECT_EQ(trouble("h(a) = integrate(a * x; 0; 1)\nintegrate(h(x); 0; 2)"), "1 unknown:x");  // (2/3)
+    check({{"J(x) = integrate(y^2; 0; x; y)\nJ(3)", "J\\left(3\\right) &= 9"},
+           {"K(y) = integrate(x * y; 0; 1)\nK(4)", "K\\left(4\\right) &= 2"},
+           {"h(a) = integrate(a * x; 0; 1)\nintegrate(h(y); 0; 2; y)", "\\int_{0}^{2} h\\left(y\\right)\\,dy &= 1"},
+           {"g(x) = x^2 + x\ndiff(g(2x))", "\\frac{d}{dx}\\left(g\\left(2x\\right)\\right) &= 8x+2"},
+           {"S(n) = sum(x; 1; n)\nS(4)", "S\\left(4\\right) &= 10"}});
+}
+
+/// …and what is given is one value wherever it stands
+TEST_F(CalcSheetTest, anUncertainParameterIsOneValue) {
+    check({{"f(x) = x - x\nf(5 ± 1)", "f\\left(5\\pm 1\\right) &= 0"},        // (0 ± 1.4)
+           {"g(x) = x^2 + x\ng(5 ± 1)", "g\\left(5\\pm 1\\right) &= 30\\pm 11"},  // (30 ± 10)
+           {"g(x) = x^2 + x\nh(x) = g(x) - x^2\nh(5 ± 1)", "h\\left(5\\pm 1\\right) &= 5.0\\pm 1.0"},
+           {"g(x) = x^2 + x\na = 5 ± 1\ng(a)", "g\\left(a\\right) &= 30\\pm 11"}});
+}
 
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 

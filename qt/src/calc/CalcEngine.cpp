@@ -874,6 +874,15 @@ struct Inside {
     std::string defining;                                        ///< …this one
     bool draw = false;
     int depth = 0;
+    std::set<std::string> bound = {};                            ///< the variables of the integrals, sums… around it: no parameter's value may bring one along
+};
+
+/// integrate(…), diff(…): what is inside its first value has a variable of its own
+struct Bound {
+    size_t level = 0;             ///< brackets open around its values
+    std::set<std::string> names;  ///< x
+    size_t at = 0;                ///< the value it is at
+    size_t place = 0;             ///< that of its variable
 };
 
 }  // namespace
@@ -1221,6 +1230,7 @@ struct Engine::Private: Scope {
                     given[f->second.parameters[v]] = named(values[v], solve, wrong);
                 }
                 if (wrong.empty()) {
+                    given = eachOneValue(std::move(given), f->second);
                     out += "(" + proExpression(f->second.marked.empty() ? f->second.body : f->second.marked, f->second.decimal, wrong, {.values = &given, .of = &f->second, .depth = 1}) + ")";
                 }
                 continue;
@@ -1229,6 +1239,33 @@ struct Engine::Private: Scope {
             out += v ? v->referenceName() : solve && word == "xqtX" ? "x" : word;
         }
         return out;
+    }
+    int passed = 0;  ///< values with an uncertainty given to functions in this calculation
+    /// f(5 ± 1) for f(x) = x − x: the x is one value wherever it stands, not one of its own each time
+    std::map<std::string, std::string> eachOneValue(std::map<std::string, std::string> given, const OwnFunction& f) {
+        for (auto& [parameter, value]: given) {
+            const bool uncertainOne = value.find("±") != std::string::npos || value.find("+/-") != std::string::npos || mentions(value, "uncertainty");
+            if (!uncertainOne || f.body.find(parameter) == f.body.rfind(parameter) || passed >= 50) {
+                continue;
+            }
+            KnownVariable* v = variable("xqtpassed" + std::to_string(passed));
+            if (!v) {
+                continue;
+            }
+            EvaluationOptions eval;
+            eval.approximation = APPROXIMATION_APPROXIMATE;
+            eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+            CALCULATOR->startControl(LOOK_LIMIT_MS);
+            const MathStructure m = CALCULATOR->calculate(value, eval);
+            const bool good = !CALCULATOR->aborted() && messages().empty() && finished(m);
+            CALCULATOR->stopControl();
+            if (good) {
+                v->set(m);
+                ++passed;
+                value = "(" + v->referenceName() + ")";
+            }
+        }
+        return given;
     }
     /// Has a function of the user's: xqtf(
     static bool callsOwn(const std::string& in) {
@@ -1343,6 +1380,7 @@ struct Engine::Private: Scope {
                 return out;
             }
         }
+        passed = 0;
         std::string expression = named(typed, r.solve, out.error);
         if (!out.error.empty()) {
             out.problem = out.error == "long" ? Result::Problem::Timeout : Result::Problem::NoResult;
@@ -1398,7 +1436,7 @@ struct Engine::Private: Scope {
             CALCULATOR->stopControl();
             return !aborted;
         };
-        const bool plusMinus = isUncertain(r.expression) || (calls && (expression.find("+/-") != std::string::npos || expression.find("±") != std::string::npos || usesUncertain(expression)));
+        const bool plusMinus = passed > 0 || isUncertain(r.expression) || (calls && (expression.find("+/-") != std::string::npos || expression.find("±") != std::string::npos || usesUncertain(expression)));
         if (byNumbers || plusMinus || !within(exact)) {
             exact.setUndefined();  // (then only the decimal is shown)
         }
@@ -1951,6 +1989,29 @@ struct Engine::Private: Scope {
         }
     }
 
+    /// The variables of a call as integrate(…), whose bracket opens at `at`
+    static std::optional<Bound> boundBy(const std::string& function, const std::string& s, size_t at, const std::string& decimal) {
+        static const std::map<std::string, size_t> PLACES{{"integrate", 3}, {"integral", 3}, {"diff", 1}, {"solve", 1}, {"sum", 3}, {"product", 3}, {"limit", 2}, {"extremum", 1}, {"romberg", 4}, {"montecarlo", 4}, {"solve2", 2}, {"multisolve", 1}, {"dsolve", 9}};
+        const auto place = PLACES.find(function);
+        const size_t end = closing(s, at);
+        if (place == PLACES.end() || end == std::string::npos) {
+            return std::nullopt;
+        }
+        const std::vector<std::string> values = valuesIn(s.substr(at + 1, end - at - 2), decimal);
+        if (values.empty()) {
+            return std::nullopt;
+        }
+        Bound out{.names = {}, .place = place->second};
+        const bool given = place->second < values.size();
+        for (const char* n: {"x", "y", "z"}) {
+            // (that of a call without one is x, else y, else z. An equation of y(x) has both)
+            if (given ? mentions(values[place->second], n) || (function == "solve2" && mentions(values.back(), n)) : mentions(values[0], n) && (out.names.empty() || function == "dsolve")) {
+                out.names.insert(n);
+            }
+        }
+        return out;
+    }
+
     /// As typed → for the engine: the decimal comma, ; between the values of a function, the letters with a value (which win
     /// over a unit of that name) and ans. A call of a function of the user's becomes its definition with the values in it, or
     /// (`in.draw`) what is drawn as that call. `wrong`: what cannot be meant.
@@ -1961,6 +2022,16 @@ struct Engine::Private: Scope {
             return out;
         }
         std::vector<char> open;
+        std::vector<Bound> bounds;
+        const auto boundHere = [&] {
+            std::set<std::string> names = in.bound;
+            for (const Bound& b: bounds) {
+                if (b.at == 0 || b.at == b.place) {
+                    names.insert(b.names.begin(), b.names.end());
+                }
+            }
+            return names;
+        };
         const auto digit = [&](size_t i) { return i < typed.size() && std::isdigit(static_cast<unsigned char>(typed[i])); };
         for (size_t i = 0; i < typed.size() && wrong.empty();) {
             if (out.size() > 20000) {
@@ -2011,8 +2082,21 @@ struct Engine::Private: Scope {
             if (!word.empty()) {
                 const bool call = end < typed.size() && typed[end] == '(';
                 const auto needs = [&](const std::string& what) { return in.of && std::find(in.of->uses.begin(), in.of->uses.end(), what) != in.of->uses.end(); };
+                if (call && !own.contains(word)) {
+                    if (auto one = boundBy(word, typed, end, decimal)) {
+                        one->level = open.size() + 1;
+                        bounds.push_back(std::move(*one));
+                    }
+                }
                 if (in.values && in.values->contains(word)) {
-                    out += "(" + in.values->at(word) + ")";
+                    // d(x) = diff(x^2): d(3) is not the derivative of 3^2. Nor is an x that comes along the x of an integral
+                    const std::string& value = in.values->at(word);
+                    for (const std::string& n: boundHere()) {
+                        if (word == n ? value != n : mentions(value, n)) {
+                            wrong = "unknown:" + n;
+                        }
+                    }
+                    out += "(" + value + ")";
                 } else if ((call && needs(word + "(") && !own.contains(word)) || (needs(word) && !assigned.contains(word))) {
                     wrong = "gone:" + word;  // (else it would be read as a unit)
                 } else if (call && !in.defining.empty() && word == in.defining) {
@@ -2033,9 +2117,13 @@ struct Engine::Private: Scope {
                     for (size_t v = 0; v < values.size(); ++v) {
                         Inside value = in;
                         ++value.depth;
+                        value.bound = boundHere();
                         values[v] = proExpression(values[v], decimal, wrong, value);
                         given[f.parameters[v]] = values[v];
                         list += (v == 0 ? "" : ";") + values[v];
+                    }
+                    if (!in.draw && !in.uses) {
+                        given = eachOneValue(std::move(given), f);
                     }
                     if (in.draw) {
                         out += drawn(word, values.size())->referenceName() + "(" + list + ")";
@@ -2085,6 +2173,11 @@ struct Engine::Private: Scope {
                 open.push_back(c);
             } else if ((c == ')' || c == ']') && !open.empty()) {
                 open.pop_back();
+                while (!bounds.empty() && bounds.back().level > open.size()) {
+                    bounds.pop_back();
+                }
+            } else if ((c == ';' || c == ',') && !bounds.empty() && bounds.back().level == open.size()) {
+                ++bounds.back().at;
             }
             out += c == ',' && !open.empty() && open.back() == '(' ? ';' : c;
             ++i;
@@ -2228,12 +2321,13 @@ struct Engine::Private: Scope {
             }
         }
         std::string wrong;
+        passed = 0;
         std::string expression = proExpression(typed, r.decimal, wrong);
         const std::string toDraw = wrong.empty() ? proExpression(typed, r.decimal, wrong, {.draw = true}) : "";
         if (!wrong.empty()) {
             return fail(wrong == "long" ? Result::Problem::Timeout : Result::Problem::NoResult, wrong);
         }
-        const bool plusMinus = isUncertain(expression) || expression.find("±") != std::string::npos || expression.find("+/-") != std::string::npos ||
+        const bool plusMinus = passed > 0 || isUncertain(expression) || expression.find("±") != std::string::npos || expression.find("+/-") != std::string::npos ||
                                usesUncertain(expression);
         EvaluationOptions eval;
         eval.parse_options.unknowns_enabled = true;
