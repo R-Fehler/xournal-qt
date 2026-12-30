@@ -369,7 +369,9 @@ std::string texOf(const MathStructure& m, const Style& style) {
                     first = t.find_first_not_of("{(", first + fraction.size());
                 }
                 const bool digit = first != std::string::npos && (std::isdigit(static_cast<unsigned char>(t[first])) != 0 || t[first] == '.');
-                out += i == 0 ? "" : parts[i]->isNumber() || digit ? style.times() : isUnit(i) ? style.thin() : space;
+                out += i == 0 ? "" : parts[i]->isNumber() || digit ? style.times() :
+                       isUnit(i) || (t == "e" && std::isdigit(static_cast<unsigned char>(out.back())) != 0) ? style.thin() :  // (6 e - 1 is not 6e-1)
+                                                                                                             space;
                 out += t;
             }
             return out;

@@ -261,7 +261,7 @@ TEST_F(CalcSheetTest, namesMayBeWords) {
               "\\mathrm{load} &= 3\\,\\mathrm{kN} \\\\\n{\\mathrm{area}}_{\\mathrm{net}} &= 2\\,{\\mathrm{m}}^{2} \\\\\np &= "
               "\\frac{\\mathrm{load}}{{\\mathrm{area}}_{\\mathrm{net}}} = 1.5\\,\\mathrm{kPa}");
     // Names that mean something to the engine: the document's win
-    EXPECT_EQ(rows("e = 5 mm\n2 * e"), "e &= 5\\,\\mathrm{mm} \\\\\n2e &= 10\\,\\mathrm{mm}");
+    EXPECT_EQ(rows("e = 5 mm\n2 * e"), "e &= 5\\,\\mathrm{mm} \\\\\n2\\,e &= 10\\,\\mathrm{mm}");
     EXPECT_EQ(rows("sigma_max = 3 MPa\nx = 2\nx * sigma_max").find("textcolor"), std::string::npos) << rowsOf(0);
     EXPECT_EQ(rows("min = 4\nmin + 1").find("textcolor"), std::string::npos) << rowsOf(0);
     EXPECT_EQ(rows("E = 210 GPa\nm = 3 kg\ng = 9.81 N/kg\nm * g").find("textcolor"), std::string::npos) << rowsOf(0);
@@ -667,6 +667,12 @@ TEST_F(CalcSheetTest, temperaturesAndTheirDifferences) {
         EXPECT_EQ(trouble(start + wrong), "3 undefined") << wrong;
     }
     EXPECT_EQ(last("v = [1; 2]\nv - [3; 4]"), "v-\\begin{pmatrix}3\\\\4\\end{pmatrix} &= \\begin{pmatrix}-2\\\\-2\\end{pmatrix}");
+}
+
+/// 6 times Euler's number less 1 is not written as 6 · 10⁻¹ is: copied and pasted it was 0.6
+TEST_F(CalcSheetTest, eulersNumberIsNoExponent) {
+    EXPECT_EQ(last("6*e - 1"), "6\\,e-1 &\\approx 15.30969097");
+    EXPECT_EQ(last("e * (-4) - 28"), "e\\left(-4\\right)-28 &= -4\\,e-28 \\approx -38.87312731");
 }
 
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
