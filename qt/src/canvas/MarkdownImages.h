@@ -49,6 +49,10 @@ std::string markdownFor(const std::string& link, const std::string& alt = {});
 /// Save a picture (the clipboard's) as a PNG: its link, or nullopt with `error`.
 std::optional<std::string> savePicture(const DocumentSession& session, const QImage& image, QString& error,
                                        const QDateTime& now = QDateTime::currentDateTime());
+/// The picture of a plot (a `js` cell's, qt/docs/features/calc-cells.md), as "plot.svg" or the next free name ("plot-2.svg"). `old`: the link of
+/// the one it replaces, which is written over if that is a plot of the app's as it wrote it, by the checksum in the file; anything
+/// else stays, and the new one gets a name of its own. Its link, or nullopt with `error`.
+std::optional<std::string> savePlot(const DocumentSession& session, const std::string& svg, const std::string& old, QString& error);
 /// Copy a picture file there (`source`: what QFile opens, `name`: its file name): its link, or nullopt with `error`.
 /// A file that is in the folder already is linked as it is.
 std::optional<std::string> addPictureFile(const DocumentSession& session, const QString& source, const QString& name,

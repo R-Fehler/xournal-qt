@@ -10,6 +10,7 @@ in `qml/` (the QML module `xqt-ui`, URI `XournalQt`; `qt/cmake/XqtApp.cmake` lis
 | `AppController` (`AppController.cpp` and the `App*.cpp` files beside it, one per area) | one window's QML API, the context property `app`: its tabs (`TabManager`), the current document's properties and every action the UI offers |
 | `CurrentDocument` | the current tab's session and view and their signals, relayed in one place |
 | `WindowContext` | what a window's feature objects get from it: the services, its tabs, its current document (`AppController::windowContext`) |
+| `CellsControl` | the calculating cells of the Markdown text being written (`app.cells`, [calc-cells.md](../../docs/features/calc-cells.md)) |
 | `AudioControl`, `TimelineControl` | recording and playing (`app.audio`), the replay (`app.timeline`) |
 | `PluginControl` | plugins in the window (`app.plugins`, [plugins.md](../../docs/features/plugins.md)): their commands, the window's operations (selection, tool, view, files), the permission question, dialogs, the live dialog and its preview |
 | `TypstControl`, `TypstDocument` | Typst files (`app.typst`, [typst.md](../../docs/features/typst.md)): each open one's editor, pages, errors and the way between them; the PDF's export |

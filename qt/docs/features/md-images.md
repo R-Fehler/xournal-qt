@@ -53,6 +53,8 @@ notes and PDFs. Related: [markdown-boxes.md](markdown-boxes.md) (drawing, formul
     inside the file from the next save on, below);
   - notes not saved yet: none ("Pictures can be added once the document is saved.").
 
+- A plot of a `js` cell ([calc-cells.md](calc-cells.md)) is `name.assets/plot.svg`, written over by the next run if it is unchanged.
+
 ## The menu of a picture
 
 The right mouse button on a picture, or a finger or the pen held on it, opens its menu (`PictureMenu.qml`; a sheet on a

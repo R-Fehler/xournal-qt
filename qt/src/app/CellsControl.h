@@ -33,6 +33,11 @@ class MarkdownEditor;
 class SourceControl;
 class SourceDocument;
 
+namespace plugins {
+class CellRunner;
+struct CellRun;
+}  // namespace plugins
+
 namespace calc {
 class Calculator;
 class Session;
@@ -46,7 +51,8 @@ class CellsControl final: public QObject {
     /// A Markdown text is being written
     Q_PROPERTY(bool writing READ writing NOTIFY changed)
     /// The cell the cursor is in or in whose output ({}: none): {language, index, problem ("": none) and its line (from 1), changed
-    /// (its output was changed by hand: it is left alone), low (the cursor is in the lower half of the view)}
+    /// (its output was changed by hand: it is left alone), low (the cursor is in the lower half of the view); of a `js` cell: running,
+    /// outdated (its output is of older code), note (what else there is to say about its last run)}
     Q_PROPERTY(QVariantMap cell READ cell NOTIFY changed)
 
 public:
@@ -63,9 +69,14 @@ public:
     void look();
     /// The window shows documents for reading only
     void setLocked(bool on);
+    /// Pictures of the text at this link were written again: show them
+    void setPicturesChanged(std::function<void(const std::string&)> tell) { picturesChanged = std::move(tell); }
     /// The window's calculator, when it is asked for
     void setCalculator(std::function<QObject*()> get) { calculator = std::move(get); }
 
+    /// Runs the `js` cell at the cursor, after those before it (their values are its own): never by itself, only when asked. Its output
+    /// is written below it, and those of the ones before it that were outdated or had none.
+    Q_INVOKABLE void run();
     /// The results that were changed by hand become ordinary text, and new ones are written above them.
     Q_INVOKABLE void writeAnew();
     /// The calculator gets what is defined up to the cell at the cursor: a copy, which the document never looks at again.
@@ -97,6 +108,11 @@ private:
     void write(bool now);
     void applyBeside(const md::EditSet& edits);
     void apply(const md::format::Edit& edit);
+    /// Changes of the text as one step of their own; the cursor stays with its words
+    void applyStep(const md::EditSet& edits);
+    void ran(const plugins::CellRun& result);
+    /// The Markdown of a run of cell `index`, its plots saved (nullopt: they could not be, `error` says why)
+    std::optional<std::string> outputOf(const plugins::CellRun& result, size_t number, size_t index, QString& error);
 
     WindowContext window;
     SourceControl& sources;
@@ -113,6 +129,17 @@ private:
     QElapsedTimer sinceEdit;
     QVariantMap shown;
     std::unique_ptr<calc::Sheet> sheet;
+    std::function<void(const std::string&)> picturesChanged;
+    std::unique_ptr<plugins::CellRunner> runner;
+    /// What runs, or ran last: where, and of which code
+    struct Run {
+        QPointer<QObject> where;
+        std::vector<std::string> sums;  ///< of each `js` cell that runs (md::cells::sourceSum), the asked one is the last
+        QString error;                  ///< "": none, of the cell with this number, at its line (from 1, 0: not known)
+        int cell = -1;
+        int line = 0;
+        QString note;
+    } last;
     std::map<QObject*, std::unique_ptr<calc::Session>> given;  ///< what the calculator got, by document
 };
 

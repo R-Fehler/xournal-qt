@@ -53,8 +53,8 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
     the document's session to the calculator.
 - [ ] For the author, about `calc` cells: may the boxes of a page share their values (now each text has its own)? `9.81 m/s^2` is an error once
   `m` has a value: right, or should the unit win behind a number? To be tried on a phone and a tablet.
-- [ ] Then **`js` cells**: only on Run, with the plugins' limits (no files, no network, 2 s). A plot is a picture beside the file
-  and an ordinary image line.
+- [x] **`js` cells**: only on Run, with the plugins' limits; text, tables, and plots as pictures beside the file.
+- [ ] Mark an old output of a `js` cell on the page itself, not only on the pill of the cell with the cursor.
 
 ## The round of 2027-01 (picked by the author on 2026-12-27)
 

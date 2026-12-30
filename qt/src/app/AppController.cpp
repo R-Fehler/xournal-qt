@@ -2943,6 +2943,7 @@ void AppController::makeAudioControl() {
     cellsControl = std::make_unique<CellsControl>(windowContext(), *sourceControl, [this]() -> SourceDocument* {
         return markdownActive() ? static_cast<SourceDocument*>(sourceControl->besideSource()) : nullptr;
     });
+    cellsControl->setPicturesChanged([this](const std::string& link) { relayoutPictures(link); });
     cellsControl->setCalculator([this] { return calculatorObject(); });
     connect(this, &AppController::markdownChanged, cellsControl.get(), &CellsControl::look);
     typstControl = std::make_unique<TypstControl>(windowContext());

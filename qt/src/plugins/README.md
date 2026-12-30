@@ -12,9 +12,10 @@ run plugins too.
 | `PluginScript`, `PluginBridge` | one plugin's `QJSEngine` (made on its first command): the API module `"xournal"` built by `api.js` as frozen objects over the bridge, which only the bootstrap holds; each call becomes an operation (`ops::Context::apply`) or a dialog of the window |
 | `LiveDialog` | a plugin's non-modal dialog with a preview: the window calls `change()` on every edit (the plugin returns shapes; it may not write) and `insert()` (one transaction) |
 | `Watchdog` | interrupts JavaScript that runs longer than 2 s (`QJSEngine::setInterrupted` from its thread); paused while a dialog is open |
+| `CellScript`, `cell.mjs` | the `js` cells of a Markdown text ([calc-cells.md](../../docs/features/calc-cells.md)): a fresh engine for each run, on a thread of its own, with `print` and `plot` and nothing else; no plugin, no API |
 | `ImportCheck` | the modules a plugin loads stay inside its folder (static imports only) |
 
-**Rules**: plugins run on the UI thread, never during a stroke; nothing of the engine is exposed but the frozen API;
+**Rules**: plugins (not `js` cells) run on the UI thread, never during a stroke; nothing of the engine is exposed but the frozen API;
 every change is an operation of `qt/src/ops` inside the command's transaction; a failure rolls back.
 
 **May depend on**: `xqt-ops` (and through it the session), Qt Qml. Nothing depends on it but the app and the CLI.

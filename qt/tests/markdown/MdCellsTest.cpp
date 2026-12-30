@@ -354,3 +354,30 @@ TEST(MdEditSet, randomCompositions) {
         ASSERT_EQ(applied(after, inverse(composed(a, b))), text);
     }
 }
+
+// --- `js` cells: is an output of the code there is now? -----------------------------------------------------------------------------
+
+TEST(MdCellsJs, anOutputIsOldWhenItsCodeOrWhatItUsesChanged) {
+    const auto sumOf = [](const std::string& t, size_t i) { return cells::sourceSum(cells::find(t), i); };
+    const std::string text = "```calc\nF = 1\ng(x) = x\n```\n\n```js\nlet a = 1\n```\n\n```js\nprint(a)\n```\n\n```js\nprint(F)\n```\n";
+    const auto changed = [&](const std::string& from, const std::string& to) {
+        std::string t = text;
+        return t.replace(t.find(from), from.size(), to);
+    };
+    EXPECT_NE(sumOf(text, 2), sumOf(changed("a = 1", "a = 2"), 2)) << "a cell before it";
+    EXPECT_EQ(sumOf(text, 1), sumOf(changed("print(a)", "print(b)"), 1)) << "one after it does not count";
+    EXPECT_EQ(sumOf(text, 2), sumOf(changed("F = 1", "F = 2"), 2)) << "a value it does not use";
+    EXPECT_NE(sumOf(text, 3), sumOf(changed("F = 1", "F = 2"), 3));
+
+    std::string t = text;
+    auto all = cells::find(t);
+    const auto edit = cells::write(t, all[2], "```\n1\n```", cells::sourceSum(all, 2));
+    ASSERT_TRUE(edit);
+    t.replace(edit->at, edit->removed.size(), edit->inserted);
+    all = cells::find(t);
+    ASSERT_EQ(all[2].output, cells::Cell::Output::Ours);
+    EXPECT_FALSE(cells::outdated(all, 2));
+    EXPECT_FALSE(cells::outdated(all, 1)) << "it has none";
+    t.replace(t.find("a = 1"), 5, "a = 3");
+    EXPECT_TRUE(cells::outdated(cells::find(t), 2));
+}

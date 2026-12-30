@@ -11,7 +11,9 @@
 #include "session/DocumentSession.h"
 #include "session/TextFile.h"
 
+#include "CellScript.h"
 #include "CurrentDocument.h"
+#include "MarkdownImages.h"
 #include "MarkdownEditor.h"
 #include "SourceControl.h"
 #include "SourceDocument.h"
@@ -41,12 +43,12 @@ CellsControl::CellsControl(const WindowContext& window, SourceControl& sources, 
 #ifdef XQT_HAVE_CALCULATOR
     soon.setSingleShot(true);
     connect(&soon, &QTimer::timeout, this, &CellsControl::calculate);
+#endif
     connect(&window.current, &CurrentDocument::changed, this, &CellsControl::look);
     connect(&window.current, &CurrentDocument::textEditingChanged, this, &CellsControl::look);
     connect(&window.current, &CurrentDocument::markdownCursorChanged, this, &CellsControl::look);
     connect(&window.current, &CurrentDocument::fileChanged, this, &CellsControl::look);
     connect(&sources, &SourceControl::currentChanged, this, &CellsControl::look);
-#endif
 }
 
 CellsControl::~CellsControl() = default;
@@ -72,7 +74,7 @@ void CellsControl::setLocked(bool on) {
 // --- the text ------------------------------------------------------------------------------------------------------------
 
 CellsControl::Place CellsControl::text() const {
-    if (locked || !available()) {
+    if (locked) {
         return {};
     }
     for (SourceDocument* d: {panel ? panel() : nullptr, sources.current()}) {
@@ -152,7 +154,7 @@ void CellsControl::look() {
         seen = std::move(t);
         cells = place ? md::cells::find(seen) : std::vector<md::cells::Cell>();
         sinceEdit.start();
-        if (std::any_of(cells.begin(), cells.end(), [](const auto& c) { return c.language == "calc"; })) {
+        if (available() && std::any_of(cells.begin(), cells.end(), [](const auto& c) { return c.language == "calc"; })) {
             soon.start(SOON);
         } else {
             soon.stop();
@@ -175,6 +177,23 @@ void CellsControl::lookAtCursor() {
                {"line", 0},
                {"changed", c.output == md::cells::Cell::Output::Changed},
                {"low", lowIn(place)}};
+        if (c.language == "js") {
+            const std::string sum = md::cells::sourceSum(cells, *at);
+            const bool here = last.where && last.where == placeAlive && !last.sums.empty();
+            now["running"] = here && runner && runner->busy() && last.sums.back() == sum;
+            now["outdated"] = md::cells::outdated(cells, *at);
+            if (here && !last.error.isEmpty() && last.cell >= 0 && last.cell < static_cast<int>(last.sums.size())) {
+                // (in the cell it is in; at the one that was asked for: that it is in an earlier one)
+                if (last.sums[static_cast<size_t>(last.cell)] == sum) {
+                    now["problem"] = last.error;
+                    now["line"] = last.line;
+                } else if (last.sums.back() == sum) {
+                    now["problem"] = last.line > 0 ? tr("In a cell above, line %1: %2").arg(last.line).arg(last.error) : tr("In a cell above: %1").arg(last.error);
+                }
+            } else if (here && last.sums.back() == sum) {
+                now["note"] = last.note;
+            }
+        }
 #ifdef XQT_HAVE_CALCULATOR
         const auto number = static_cast<size_t>(
                 std::count_if(cells.begin(), cells.begin() + static_cast<std::ptrdiff_t>(*at), [](const auto& one) { return one.language == "calc"; }));
@@ -311,7 +330,16 @@ void CellsControl::writeAnew() {
     if (edits.empty()) {
         return;
     }
-    // One step of its own: from the first comment to the last
+    const bool script = cells[*at].language == "js";
+    applyStep(edits);
+    look();
+    script ? run() : settle();
+}
+
+void CellsControl::applyStep(const md::EditSet& edits) {
+    if (edits.empty()) {
+        return;
+    }
     const size_t from = edits.front().at, to = edits.back().at + edits.back().removed.size();
     md::EditSet inside = edits;
     for (md::Replacement& e: inside) {
@@ -319,8 +347,130 @@ void CellsControl::writeAnew() {
     }
     const size_t cursor = md::movedBy(edits, cursorOf(place));
     apply({from, to, md::applied(seen.substr(from, to - from), inside), cursor, cursor});
+}
+
+// --- `js` cells -------------------------------------------------------------------------------------------------------------
+
+void CellsControl::run() {
+    if (!place || !placeAlive || (runner && runner->busy())) {
+        return;
+    }
+    settle();  // (the values of the `calc` cells above)
+    const auto at = md::cells::at(cells, cursorOf(place));
+    if (!at || cells[*at].language != "js") {
+        return;
+    }
+    last = {};
+    last.where = placeAlive;
+    std::vector<plugins::CellCode> codes;
+    size_t calcs = 0;
+    for (size_t i = 0; i <= *at; ++i) {
+        if (cells[i].language == "calc") {
+            ++calcs;
+            continue;
+        }
+        plugins::CellCode code{QString::fromStdString(cells[i].code), {}};
+#ifdef XQT_HAVE_CALCULATOR
+        if (sheet && calcs > 0) {
+            // (a number, a list, or a list of rows)
+            for (const auto& [name, rows]: sheet->numbers(calcs)) {
+                QVariantList all;
+                for (const auto& row: rows) {
+                    QVariantList one(row.begin(), row.end());
+                    all.append(row.size() == 1 ? one.front() : QVariant(one));
+                }
+                code.values.insert(QString::fromStdString(name), all.size() == 1 ? all.front() : QVariant(all));
+            }
+        }
+#endif
+        codes.push_back(std::move(code));
+        last.sums.push_back(md::cells::sourceSum(cells, i));
+    }
+    if (!runner) {
+        runner = std::make_unique<plugins::CellRunner>();
+        connect(runner.get(), &plugins::CellRunner::done, this, &CellsControl::ran);
+    }
+    runner->run(std::move(codes));
+    lookAtCursor();
+}
+
+std::optional<std::string> CellsControl::outputOf(const plugins::CellRun& result, size_t number, size_t index, QString& error) {
+    // The links of the plots it has now, in order: the same files again, unless something else shows them too
+    static const QRegularExpression picture(QStringLiteral(R"(^!\[(?:[^\]\\]|\\.)*\]\((\S+)\)$)"), QRegularExpression::MultilineOption);
+    std::vector<std::string> old;
+    if (const md::cells::Cell& c = cells[index]; c.output == md::cells::Cell::Output::Ours) {
+        for (auto it = picture.globalMatch(QString::fromStdString(c.body)); it.hasNext();) {
+            const std::string link = it.next().captured(1).toStdString();
+            const size_t first = seen.find(link);
+            old.push_back(first != std::string::npos && seen.find(link, first + 1) == std::string::npos ? link : std::string());
+        }
+    }
+    DocumentSession* document = window.session();
+    size_t plot = 0;
+    return plugins::markdownOf(result.outputs[number], [&](const plugins::CellPlot& p) -> std::optional<std::string> {
+        const std::string before = plot < old.size() ? old[plot] : std::string();
+        ++plot;
+        const auto link = document ? MarkdownImages::savePlot(*document, plugins::svgOf(p), before, error) : std::nullopt;
+        if (!link) {
+            return std::nullopt;
+        }
+        if (*link == before && picturesChanged) {
+            const std::string again = *link;
+            QMetaObject::invokeMethod(this, [this, again] { picturesChanged(again); }, Qt::QueuedConnection);
+        }
+        return MarkdownImages::markdownFor(*link);  // (its title is in the picture: here it would be a caption too)
+    });
+}
+
+void CellsControl::ran(const plugins::CellRun& result) {
+    if (!place || !placeAlive || last.where != placeAlive) {
+        last = {};  // (the text is no longer written here)
+        lookAtCursor();
+        return;
+    }
     look();
-    settle();
+    if (!result.error.isEmpty()) {
+        // (what it gave before stays, and is outdated)
+        last.error = result.error;
+        last.cell = std::max(0, result.cell);
+        last.line = result.line;
+        lookAtCursor();
+        return;
+    }
+    md::EditSet edits;
+    size_t number = 0;
+    for (size_t i = 0; i < cells.size() && number < last.sums.size(); ++i) {
+        if (cells[i].language != "js") {
+            continue;
+        }
+        const std::string sum = md::cells::sourceSum(cells, i);
+        if (sum != last.sums[number]) {
+            last.note = tr("The text was changed while it ran: run it again");
+            edits.clear();
+            break;
+        }
+        const bool asked = number + 1 == last.sums.size();
+        if (cells[i].output != md::cells::Cell::Output::Changed && (asked || cells[i].output == md::cells::Cell::Output::None || md::cells::outdated(cells, i))) {
+            QString error;
+            const auto body = outputOf(result, number, i, error);
+            if (!body) {
+                last.error = error;
+                last.cell = static_cast<int>(number);
+                edits.clear();
+                break;
+            }
+            if (asked && body->empty()) {
+                last.note = tr("It printed nothing. print(value) writes a value here");
+            }
+            if (auto edit = md::cells::write(seen, cells[i], *body, sum)) {
+                edits.push_back(std::move(*edit));
+            }
+        }
+        ++number;
+    }
+    applyStep(edits);
+    look();
+    lookAtCursor();
 }
 
 // --- the calculator --------------------------------------------------------------------------------------------------------

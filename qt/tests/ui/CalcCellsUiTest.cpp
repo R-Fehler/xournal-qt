@@ -433,3 +433,123 @@ TEST_P(CalcCellsBoxTest, onAPageOfNotes) {
     controller->redo();
     EXPECT_TRUE(has(box(), "= 60\\,\\mathrm{GPa}")) << box();
 }
+
+// --- `js` cells ---------------------------------------------------------------------------------------------------------------------
+
+namespace {
+class JsCellsUiTest: public CalcCellsUiTest {
+protected:
+    /// Run, pressed
+    void run() {
+        ASSERT_TRUE(until([&] { return findInScene("cellRun", true) && findInScene("cellRun", true)->isEnabled(); }));
+        ASSERT_NO_FATAL_FAILURE(clickOn("cellRun"));
+        ASSERT_TRUE(until([&] { return !cell()["running"].toBool(); }, 10000));
+        wait(50);
+    }
+    fs::path assets() const { return file.parent_path() / "beam.assets"; }
+};
+}  // namespace
+
+TEST_F(JsCellsUiTest, onlyRunRunsThem) {
+    const std::string text = "```calc\nF = 12 kN\n```\n\n```js\nlet n = 2\nprint(F * n)\n```\n\n```js\nprint([{n: n, name: 'two'}])\n```\n";
+    ASSERT_NO_FATAL_FAILURE(open(text));
+    ASSERT_NO_FATAL_FAILURE(writeAt("print([{n: n"));
+    ASSERT_TRUE(comes("12\\,\\mathrm{kN}"));
+    write(" ");
+    settled();
+    EXPECT_FALSE(has(this->text(), "ran=")) << "neither opening nor typing runs it";
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(comes("| n | name |\n| ---: | --- |\n| 2 | two |"));
+    EXPECT_TRUE(has(this->text(), "```\n24000\n```")) << "the one before it had none: it has its output too\n" << this->text();
+    EXPECT_FALSE(cell()["outdated"].toBool());
+    shot("js-table");
+    // One step back takes the outputs of the run
+    const std::string after = this->text();
+    editor().undo();
+    EXPECT_FALSE(has(this->text(), "ran="));
+    editor().redo();
+    EXPECT_EQ(this->text(), after);
+    // Changed: its output is older, and says so here, not in the file
+    ASSERT_NO_FATAL_FAILURE(writeAt("let n = 2"));
+    write("5");
+    settled();
+    EXPECT_TRUE(cell()["outdated"].toBool());
+    EXPECT_TRUE(has(this->text(), "24000"));
+    shot("js-outdated");
+    ASSERT_NO_FATAL_FAILURE(writeAt("name: 'two"));
+    EXPECT_TRUE(cell()["outdated"].toBool()) << "it uses n";
+    // Another value above it
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(comes("300000"));
+    ASSERT_TRUE(comes("| 25 | two |"));
+}
+
+TEST_F(JsCellsUiTest, aMistakeIsSaidAndTheOldOutputStays) {
+    ASSERT_NO_FATAL_FAILURE(open("```js\nprint('good')\n```\n"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("print('good')"));
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(comes("```\ngood\n```"));
+    write("\nnothing.here");
+    ASSERT_NO_FATAL_FAILURE(run());
+    EXPECT_TRUE(cell()["problem"].toString().contains("nothing is not defined")) << cell()["problem"].toString().toStdString();
+    EXPECT_EQ(cell()["line"].toInt(), 2);
+    EXPECT_TRUE(has(text(), "```\ngood\n```"));
+    write("3");
+    EXPECT_EQ(cell()["problem"].toString(), "") << "of the code it was of";
+    EXPECT_TRUE(cell()["outdated"].toBool());
+}
+
+TEST_F(JsCellsUiTest, aPlotIsAPictureBesideTheFile) {
+    ASSERT_NO_FATAL_FAILURE(open("```js\nplot(x => Math.sin(x), 0, 6.3, {title: 'Sine', x: 't in s', y: 'v'})\n```\n\nText\n"));
+    fs::create_directories(assets());
+    test::writeFile(assets() / "plot.svg", "mine");
+    ASSERT_NO_FATAL_FAILURE(writeAt("Math.sin"));
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(comes("![](beam.assets/plot-2.svg)"));
+    const std::string one = text();
+    const fs::path picture = assets() / "plot-2.svg";
+    ASSERT_TRUE(fs::exists(picture)) << one;
+    EXPECT_EQ(test::readFile(assets() / "plot.svg"), "mine") << "not the app's";
+    shot("js-plot");
+    // Run again: the same file
+    const std::string first = test::readFile(picture);
+    ASSERT_NO_FATAL_FAILURE(writeAt("0, 6"));
+    write("0");
+    ASSERT_NO_FATAL_FAILURE(run());
+    EXPECT_NE(test::readFile(picture), first);
+    EXPECT_FALSE(fs::exists(assets() / "plot-3.svg"));
+    // The user drew on it: theirs now
+    const std::string theirs = test::readFile(picture) + "<!-- mine -->";
+    test::writeFile(picture, theirs);
+    write("1");
+    ASSERT_NO_FATAL_FAILURE(run());
+    EXPECT_EQ(test::readFile(picture), theirs);
+    EXPECT_TRUE(fs::exists(assets() / "plot-3.svg"));
+    EXPECT_TRUE(has(text(), "plot-3.svg")) << text();
+}
+
+TEST_F(JsCellsUiTest, inTheSource) {
+    ASSERT_NO_FATAL_FAILURE(open("```js\nprint(1 + 1)\n```\n"));
+    ASSERT_NO_FATAL_FAILURE(source());
+    ASSERT_NO_FATAL_FAILURE(sourceAt("print(1"));
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(comes("```\n2\n```"));
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_FALSE(has(text(), "ran="));
+}
+
+TEST_F(JsCellsUiTest, aPlotNeedsASavedDocument) {
+    makeController();
+    controller->newDocument();
+    ASSERT_NO_FATAL_FAILURE(loadWindow({.size = QSize(412, 915), .activate = true}));
+    cells = controller->property("cells").value<QObject*>();
+    window->findChild<QQuickItem*>("canvas")->forceActiveFocus();
+    view().startMarkdown(0, true, 100, 100);
+    QGuiApplication::clipboard()->setText("```js\nplot([1, 2, 3])\n```\n");
+    key(Qt::Key_V, Qt::ControlModifier);
+    editor().setCursorPosition(10);
+    ASSERT_NO_FATAL_FAILURE(run());
+    EXPECT_FALSE(cell()["problem"].toString().isEmpty()) << "no place for the picture yet";
+    EXPECT_FALSE(has(editor().text(), "ran="));
+    shot("js-phone");
+}

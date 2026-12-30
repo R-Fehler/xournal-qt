@@ -13,9 +13,15 @@ Rectangle {
     property Item region: null
     property Item source: null
     readonly property var cell: app.cells.cell
-    readonly property bool there: cell.language !== undefined && cell.language === "calc"
+    readonly property bool there: cell.language !== undefined && (cell.language === "js" || app.cells.available)
+    readonly property bool script: there && cell.language === "js"
+    readonly property bool running: script && cell.running === true
     readonly property bool altered: there && cell.changed
     readonly property string problem: there ? cell.problem : ""
+    readonly property string message: altered ? qsTr("The results were changed by hand: they stay as they are")
+                                      : problem !== "" ? (cell.line > 0 ? qsTr("Line %1: %2").arg(cell.line).arg(problem) : problem)
+                                      : script && cell.note ? cell.note
+                                      : script && cell.outdated && !running ? qsTr("The results are older than the code") : ""
     signal calculatorAsked()
 
     /// The cursor is in the lower half: the pill is above then, and stays there while the cell is the same one
@@ -61,10 +67,9 @@ Rectangle {
         Label {
             objectName: "cellMessage"
             visible: text !== ""
-            text: pill.altered ? qsTr("The results were changed by hand: they stay as they are")
-                  : pill.problem !== "" ? qsTr("Line %1: %2").arg(pill.cell.line).arg(pill.problem) : ""
+            text: pill.message
             textFormat: Text.PlainText
-            color: pill.altered ? "#50555b" : "#b3261e"
+            color: pill.problem !== "" && !pill.altered ? "#b3261e" : "#50555b"
             font.pixelSize: 13
             wrapMode: Text.Wrap
             maximumLineCount: 4
@@ -81,8 +86,18 @@ Rectangle {
             text: qsTr("Write new ones")
             onClicked: app.cells.writeAnew()
         }
+        // (never by itself: what a file brings along is only run when asked for)
+        Action {
+            objectName: "cellRun"
+            visible: pill.script && !pill.altered
+            enabled: !pill.running
+            text: pill.running ? qsTr("Running…") : qsTr("Run")
+            icon.source: app.iconUrl("xqt-play")
+            onClicked: app.cells.run()
+        }
         Action {
             objectName: "cellCalculator"
+            visible: !pill.script
             readonly property bool alone: !pill.altered && pill.problem === ""
             text: qsTr("Open in calculator")
             icon.source: app.iconUrl("xqt-calculator")

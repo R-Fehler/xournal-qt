@@ -733,7 +733,10 @@ blocks:
       - name: Watchdog
         path: qt/src/plugins/Watchdog.h
         what: stops JavaScript that runs longer than 2 s
-    docs: [qt/src/plugins/README.md, qt/docs/features/plugins.md]
+      - name: CellScript
+        path: qt/src/plugins/CellScript.h
+        what: runs the js cells of a Markdown text, with nothing of the app; tables and plots of what they give
+    docs: [qt/src/plugins/README.md, qt/docs/features/plugins.md, qt/docs/features/calc-cells.md]
   - id: ops
     name: ops
     layer: document

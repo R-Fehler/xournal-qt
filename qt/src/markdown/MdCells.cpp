@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <set>
 
 #include "MdDocument.h"
 #include "MdText.h"
@@ -229,6 +230,52 @@ std::optional<Replacement> write(std::string_view text, const Cell& cell, const 
     const size_t next = text::nextLine(text, cell.end);
     const bool apart = next >= text.size() || text::blank(text::lineAt(text, next));
     return replace(cell.end, cell.end, nl + nl + block + (apart ? "" : nl));
+}
+
+std::string sourceSum(const std::vector<Cell>& cells, size_t index) {
+    const auto wordAt = [](std::string_view s, size_t i) {
+        const auto part = [](char c) { return c == '_' || (c & 0x80) != 0 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
+        size_t end = i;
+        while (end < s.size() && part(s[end])) {
+            ++end;
+        }
+        return s.substr(i, end - i);
+    };
+    std::set<std::string_view> used;
+    std::string all;
+    for (size_t c = 0; c <= index && c < cells.size(); ++c) {
+        if (cells[c].language != "js") {
+            continue;
+        }
+        const std::string_view code = cells[c].code;
+        for (size_t i = 0; i < code.size();) {
+            const std::string_view word = wordAt(code, i);
+            if (!word.empty()) {
+                used.insert(word);
+            }
+            i += std::max<size_t>(1, word.size());
+        }
+        all += cells[c].code + "\n// ---\n";
+    }
+    std::string above;
+    bool needed = false;
+    for (size_t c = 0; c < index && c < cells.size(); ++c) {
+        if (cells[c].language != "calc") {
+            continue;
+        }
+        above += cells[c].code + "\n# ---\n";
+        const std::string_view code = cells[c].code;
+        for (size_t l = 0; l < code.size(); l = text::nextLine(code, l)) {
+            const std::string_view line = trimmed(text::lineAt(code, l));
+            const std::string_view name = wordAt(line, 0);
+            needed = needed || (!name.empty() && line.find('=') != std::string_view::npos && used.contains(name));
+        }
+    }
+    return checksum(needed ? above + all : all);
+}
+
+bool outdated(const std::vector<Cell>& cells, size_t index) {
+    return index < cells.size() && cells[index].language == "js" && cells[index].output == Cell::Output::Ours && cells[index].ranAs != sourceSum(cells, index);
 }
 
 EditSet release(std::string_view text, const Cell& cell) {

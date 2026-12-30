@@ -8,6 +8,8 @@ add_library(xqt-plugins STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/plugins/ImportCheck.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/plugins/Watchdog.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/plugins/Watchdog.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/plugins/CellScript.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/plugins/CellScript.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/plugins/PluginScript.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/plugins/PluginScript.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/plugins/PluginHost.h
@@ -16,7 +18,10 @@ target_include_directories(xqt-plugins PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src/
 target_link_libraries(xqt-plugins PUBLIC Qt6::Qml xqt-ops)
 set_target_properties(xqt-plugins PROPERTIES AUTOMOC ON)
 qt_add_resources(xqt-plugins xqt_plugins_api PREFIX /xqt-plugins BASE "${CMAKE_CURRENT_LIST_DIR}/../src/plugins"
-    FILES "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/api.js")
+    FILES "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/api.js" "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/cell.mjs")
+# (the ticks of the axes: the function plotter's, tested with it)
+qt_add_resources(xqt-plugins xqt_plugins_ticks PREFIX /xqt-plugins BASE "${CMAKE_CURRENT_LIST_DIR}/../resources/plugins/function-plotter/lib"
+    FILES "${CMAKE_CURRENT_LIST_DIR}/../resources/plugins/function-plotter/lib/ticks.mjs")
 
 # The CLI's "plugin" commands (qt/cli/PluginRun.cpp: plugin commands on documents, without a window)
 if(TARGET xournal-qt-cli)
@@ -41,6 +46,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/plugins/PluginTestSupport.h
         ${CMAKE_CURRENT_LIST_DIR}/../tests/plugins/PluginHostTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/plugins/PlotterTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/plugins/CellScriptTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/plugins/ExamplesTest.cpp)
     target_link_libraries(xqt-plugins-tests PRIVATE xqt-plugins xqt-test-support Qt6::Test GTest::gtest)
     target_include_directories(xqt-plugins-tests PRIVATE "${TEST_CONFIG_DIR}")

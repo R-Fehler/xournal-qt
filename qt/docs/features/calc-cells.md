@@ -27,7 +27,7 @@ calculator's engine ([calculator.md](calculator.md)); Markdown itself knows noth
 
 ## The form in the file
 
-- A **cell** is a fenced code block (three or more back ticks or tildes) whose first word is `calc`. It is a block of the text itself:
+- A **cell** is a fenced code block (three or more back ticks or tildes) whose first word is `calc` or `js` (below). It is a block of the text itself:
   one in a list, in a quote or in a longer fence (an example) is a code block like any other. One without its last fence is still
   being typed, and not a cell yet.
 - Its **output** is what stands between `<!-- xqt:result SUM -->` and `<!-- /xqt:result -->` below it, before the next cell. `SUM`
@@ -108,6 +108,50 @@ away from what a fast one found.
 - In the source ([source-editor.md](source-editor.md)) results wait while steps can still be done again, as a change would take
   them away; they come with the next change or when the file is saved.
 
+## `js` cells: only on Run
+
+A code block with the language `js` is JavaScript whose output is written below it, in the same form. It **never runs by itself**: not
+when a file is opened, not while typing, only when **Run** is pressed, on the pill of the cell the cursor is in. A file from somebody else
+does nothing by being opened. A code block that is only an example is an ordinary one until somebody runs it; ` ```javascript ` is
+never a cell.
+
+````md
+```js
+const rows = [1, 2, 3].map(t => ({t: t, work: F * t}))
+print(rows)
+plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
+```
+````
+
+| In a cell | Gives |
+|---|---|
+| `print(a, b, …)` (`console.log` too) | text, in a block of code, so that nothing in it is read as Markdown |
+| `print(list of objects)`, `print(list of rows)` | a table; a first row of names is its head |
+| `plot(y)`, `plot(x, y)`, `plot([[x, y], …])` | a plot of numbers; what is no number is a gap |
+| `plot(f, from, to)` | a function |
+| `plot([{x, y, name, points}, …])` | several curves |
+| `{title, x, y, points: true}` as the last argument of `plot` | its title, the names of the axes, dots instead of a line |
+
+- **Run runs the cells before it too**, from the top, in a fresh engine: `let n` in one cell is known in the next. Of the ones before, only
+  those get a new output that have none or an old one. A name can be declared once in a document.
+- **The values of the `calc` cells above** are there by their names, as plain numbers in SI units (`F = 12 kN` is 12000), vectors as lists,
+  matrices as lists of rows. They hide nothing of JavaScript.
+- **An output older than its code** is marked on the pill ("The results are older than the code"), not in the file's visible text. The first
+  comment has a second checksum for that (`ran=…`): of this cell's code, of the `js` cells before it, and of the `calc` cells above
+  if they define a name that is used.
+- **An error** is said on the pill, with its line. Nothing is written then, and the output from before stays.
+- A run is one step to undo.
+- **A plot** is an SVG in the document's folder of pictures (`beam.assets/plot.svg`, `plot-2.svg`; [md-images.md](md-images.md)) and
+  an ordinary image line. Run again, it is written over if the file is as the app wrote it (a checksum in its last line) and
+  nothing else in the text shows it; else the new one gets another name. Undo takes back the text and not the file: after an undo a
+  plot written over shows the newer curve until the cell is run again. A document that was never saved has no place for pictures.
+
+**What it cannot do**: files, network, anything of the app; `import` does not work. It stops after 2 seconds, and gives at most 20,000
+characters, tables of 500 rows and 30 columns, 10 plots of 20,000 points. It works on a thread of its own, so the app goes on meanwhile. A single
+long call inside the engine (sorting a huge list) is only stopped when it comes back; there is no limit for memory. Both are so for plugins too.
+
+Code: `CellScript` and `cell.mjs` (`qt/src/plugins/`), `MarkdownImages::savePlot`, `CellsControl::run`.
+
 ## A document has values of its own
 
 The cells of a text have a session of their own (`calc::Session`, [calculator.md](calculator.md)) and never see what the calculator
@@ -135,10 +179,12 @@ Code: `CellsControl` (`app.cells`), `CellPill.qml`, `CellAlongDialog.qml`; `chan
 writes results into the last step. A build without GMP/MPFR has no calculator: cells are code blocks there, and what stands below
 them stays.
 
-Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `CellLines*` (`-L calc`), `CalcCells*` (`-L ui`).
+Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `CellLines*` (`-L calc`), `CellScript*` (`-L plugins`), `CalcCells*`,
+`JsCells*` (`-L ui`).
 
 ## Limits
 
 - The text of a reference document beside the page is not watched while it is being written.
 - `9.81 m/s^2` is an error in a document with a value `m`: `N/kg`, or another name for the value.
+- That a `js` output is old is only seen with the cursor in its cell.
 - On the device: not tried on a phone or tablet yet.

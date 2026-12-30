@@ -64,6 +64,11 @@ std::string checksum(std::string_view text);
 /// The change that makes `body` the cell's output ("": it has none). `ranAs`: the checksum of the code it is of, where that is to
 /// be known later. Nothing to do, or an output that was changed: no change.
 std::optional<Replacement> write(std::string_view text, const Cell& cell, const std::string& body, const std::string& ranAs = {});
+/// What the output of a `js` cell is of: the checksum of its code, of the `js` cells before it, and of the `calc` cells above that
+/// define a name used in them (write()'s `ranAs`)
+std::string sourceSum(const std::vector<Cell>& cells, size_t index);
+/// It has an output of the app's that is of other code than it has now
+bool outdated(const std::vector<Cell>& cells, size_t index);
 /// A changed output becomes ordinary text: the changes that take its comments away. (write() puts a new output above it.)
 EditSet release(std::string_view text, const Cell& cell);
 

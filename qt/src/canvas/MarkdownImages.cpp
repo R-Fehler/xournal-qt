@@ -11,6 +11,7 @@
 #include "session/DocumentImages.h"
 #include "session/DocumentSession.h"
 
+#include "MdCells.h"
 #include "MdImages.h"
 
 namespace xqt::MarkdownImages {
@@ -103,6 +104,47 @@ std::optional<std::string> savePicture(const DocumentSession& session, const QIm
     const std::string name = newName(place->folder, "png", now);
     QSaveFile file(qpath(place->folder / pathOf(QString::fromStdString(name))));
     if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit()) {
+        error = QObject::tr("The picture could not be saved in %1.").arg(qpath(place->folder));
+        return std::nullopt;
+    }
+    md::images::changed();
+    return linkFor(*place, name);
+}
+
+std::optional<std::string> savePlot(const DocumentSession& session, const std::string& svg, const std::string& old, QString& error) {
+    const auto place = placeOf(session);
+    if (!place) {
+        error = QObject::tr("Pictures can be added once the document is saved.");
+        return std::nullopt;
+    }
+    constexpr std::string_view MARK = "<!-- xqt:plot ", CLOSE = " -->";
+    const auto isOwn = [&](const std::string& bytes) {
+        const size_t at = bytes.rfind(MARK);
+        const size_t from = at + MARK.size();
+        return at != std::string::npos && bytes.substr(from, 12) == md::cells::checksum(std::string_view(bytes).substr(0, at)) &&
+               std::string_view(bytes).substr(std::min(bytes.size(), from + 12)).substr(0, CLOSE.size()) == CLOSE &&
+               QString::fromStdString(bytes.substr(std::min(bytes.size(), from + 12 + CLOSE.size()))).trimmed().isEmpty();
+    };
+    const auto pathFor = [&](const std::string& name) { return qpath(place->folder / pathOf(QString::fromStdString(name))); };
+    std::string name;
+    if (const std::string start = linkFor(*place, ""); old.size() > start.size() && old.starts_with(start)) {
+        const std::string known = md::images::percentDecoded(std::string_view(old).substr(start.size()));
+        QFile file(pathFor(known));
+        const bool here = known.find_first_of("/\\") == std::string::npos && !QFileInfo(file.fileName()).isSymLink();
+        if (here && file.size() < 16 * 1024 * 1024 && file.open(QIODevice::ReadOnly) && isOwn(file.readAll().toStdString())) {
+            name = known;
+        }
+    }
+    QDir().mkpath(qpath(place->folder));
+    if (name.empty()) {
+        name = "plot.svg";
+        for (int n = 2; taken(place->folder / name); ++n) {
+            name = "plot-" + std::to_string(n) + ".svg";
+        }
+    }
+    const std::string all = svg + std::string(MARK) + md::cells::checksum(svg) + std::string(CLOSE) + "\n";
+    QSaveFile file(pathFor(name));
+    if (!file.open(QIODevice::WriteOnly) || file.write(all.data(), static_cast<qint64>(all.size())) < 0 || !file.commit()) {
         error = QObject::tr("The picture could not be saved in %1.").arg(qpath(place->folder));
         return std::nullopt;
     }

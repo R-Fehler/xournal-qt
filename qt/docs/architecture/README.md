@@ -692,13 +692,14 @@ The plugins of the process: one QJSEngine per plugin with the frozen API module 
 
 **Where**: [`qt/src/plugins/`](../../src/plugins/). **Target**: `xqt-plugins`. **Kind**: xournal-qt module.
 
-**Docs**: [plugins/README.md](../../src/plugins/README.md), [plugins.md](../features/plugins.md).
+**Docs**: [plugins/README.md](../../src/plugins/README.md), [plugins.md](../features/plugins.md), [calc-cells.md](../features/calc-cells.md).
 
 | Key class or file | What |
 | --- | --- |
 | [`PluginHost`](../../src/plugins/PluginHost.h) | finds and runs plugins; settings, logs; the window as PluginUi and its operations |
 | [`PluginScript, PluginBridge`](../../src/plugins/PluginScript.h) | a plugin's engine and the bridge behind the API (api.js) |
 | [`Watchdog`](../../src/plugins/Watchdog.h) | stops JavaScript that runs longer than 2 s |
+| [`CellScript`](../../src/plugins/CellScript.h) | runs the js cells of a Markdown text, with nothing of the app; tables and plots of what they give |
 
 Depends on:
 
