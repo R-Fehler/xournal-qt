@@ -18,10 +18,16 @@ target_include_directories(xqt-plugins PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src/
 target_link_libraries(xqt-plugins PUBLIC Qt6::Qml xqt-ops)
 set_target_properties(xqt-plugins PROPERTIES AUTOMOC ON)
 qt_add_resources(xqt-plugins xqt_plugins_api PREFIX /xqt-plugins BASE "${CMAKE_CURRENT_LIST_DIR}/../src/plugins"
-    FILES "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/api.js" "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/cell.mjs")
-# (the ticks of the axes: the function plotter's, tested with it)
+    FILES "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/api.js" "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/cell.mjs"
+          "${CMAKE_CURRENT_LIST_DIR}/../src/plugins/plot.mjs")
+# (the ticks of the axes and the curves of functions: the function plotter's, tested with it)
 qt_add_resources(xqt-plugins xqt_plugins_ticks PREFIX /xqt-plugins BASE "${CMAKE_CURRENT_LIST_DIR}/../resources/plugins/function-plotter/lib"
-    FILES "${CMAKE_CURRENT_LIST_DIR}/../resources/plugins/function-plotter/lib/ticks.mjs")
+    FILES "${CMAKE_CURRENT_LIST_DIR}/../resources/plugins/function-plotter/lib/ticks.mjs"
+          "${CMAKE_CURRENT_LIST_DIR}/../resources/plugins/function-plotter/lib/sample.mjs")
+# Bins, logarithmic ticks, the names of colours (each file is only read when a plot needs it)
+set(XQT_D3 array color format interpolate scale time time-format)
+list(TRANSFORM XQT_D3 REPLACE "(.+)" "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/d3/d3-\\1.js" OUTPUT_VARIABLE XQT_D3_FILES)
+qt_add_resources(xqt-plugins xqt_plugins_d3 PREFIX /xqt-plugins/d3 BASE "${CMAKE_CURRENT_LIST_DIR}/../3rdparty/d3" FILES ${XQT_D3_FILES})
 
 # The CLI's "plugin" commands (qt/cli/PluginRun.cpp: plugin commands on documents, without a window)
 if(TARGET xournal-qt-cli)

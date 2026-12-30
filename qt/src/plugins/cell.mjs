@@ -1,11 +1,12 @@
-// What a `js` cell of a Markdown text has besides JavaScript itself (qt/docs/features/calc-cells.md): print, plot. Nothing of the
+// What a `js` cell of a Markdown text has besides JavaScript itself (qt/docs/features/calc-cells.md): print, and the plots (plot.mjs). Nothing of the
 // app, no files, no network. What it gives is a list of plain values: the Markdown and the picture are made of it outside
 // (CellScript.cpp), which checks it again.
-import { niceStep, ticks, roundOut } from "./ticks.mjs"
+import { plotting, isPlain } from "./plot.mjs"
 
-const MOST_TEXT = 20000, MOST_ROWS = 500, MOST_COLUMNS = 30, MOST_POINTS = 20000, MOST_PLOTS = 10
+const MOST_TEXT = 20000, MOST_ROWS = 500, MOST_COLUMNS = 30, MOST_PLOTS = 10
 
-export function make(global) {
+/// `sources`: the texts of D3's files, by name
+export function make(global, sources) {
     let items = [], size = 0, plots = 0
     const texts = String, isArray = Array.isArray
 
@@ -15,7 +16,6 @@ export function make(global) {
     }
     /// A number with at most ten digits: 0.1 + 0.2 is 0.3 (a large one with more: 12345678901.5 is not 12345678900)
     function numberText(v) { return Number.isInteger(v) || !isFinite(v) ? texts(v) : texts(Number(v.toPrecision(Math.abs(v) < 1e9 ? 10 : 15))) }
-    function isPlain(v) { return v !== null && typeof v === "object" && !isArray(v) && !(v instanceof Date) && !(v instanceof Error) }
     function show(v, inside, depth) {
         if (typeof v === "number") return numberText(v)
         if (typeof v === "string") return inside ? JSON.stringify(v) : v
@@ -61,88 +61,33 @@ export function make(global) {
         items.push({ kind: "text", text: text })
     }
 
-    function numbers(v, what) {
-        if (!isArray(v)) throw new TypeError("plot: " + what + " is not a list of numbers")
-        if (v.length > MOST_POINTS) throw new RangeError("too many points: at most " + MOST_POINTS)
-        // (what is no number, or missing, is a gap)
-        return Array.from(v, x => typeof x === "number" && isFinite(x) ? x : null)
-    }
-    function curve(x, y, options) {
-        y = numbers(y, "y")
-        x = x === undefined ? y.map((_, i) => i) : numbers(x, "x")
-        if (x.length !== y.length) throw new RangeError("plot: " + x.length + " values of x, but " + y.length + " of y")
-        return { x: x, y: y, name: options.name === undefined ? "" : texts(options.name), points: options.points === true }
-    }
-    function sampled(f, from, to, options) {
-        if (typeof from !== "number" || typeof to !== "number" || !(to > from)) throw new TypeError("plot(f, from, to): from where to where?")
-        const x = Array.from({ length: 401 }, (_, i) => from + (to - from) * i / 400)
-        return curve(x, x.map(v => f(v)), options)
-    }
-    /// plot(y) · plot(x, y) · plot(f, from, to) · plot([{x, y, name, points}, …]); then options: {title, x, y, points, name}
-    function plot(...given) {
+    const drawing = plotting(name => sources[name], function (plot) {
         if (++plots > MOST_PLOTS) throw new RangeError("too many plots: at most " + MOST_PLOTS)
-        const options = given.length > 1 && isPlain(given[given.length - 1]) ? given.pop() : {}
-        const what = given[0]
-        let curves
-        if (typeof what === "function") curves = [sampled(what, given[1], given[2], options)]
-        else if (isPlain(what) || (isArray(what) && what.length > 0 && what.every(isPlain))) {
-            curves = (isArray(what) ? what : [what]).map(c => curve(c.x, c.y, { name: c.name, points: c.points === undefined ? options.points : c.points }))
-        } else if (isArray(what) && what.length > 0 && what.every(isArray)) curves = [curve(what.map(p => p[0]), what.map(p => p[1]), options)]
-        else if (given.length > 1) curves = [curve(what, given[1], options)]
-        else curves = [curve(undefined, what, options)]
-        if (curves.length > 12) throw new RangeError("too many curves: at most 12")
-        let box = null, count = 0
-        for (const c of curves) {
-            count += c.x.length
-            for (let i = 0; i < c.x.length; ++i) {
-                const a = c.x[i], b = c.y[i]
-                if (a === null || b === null) continue
-                if (box === null) box = [a, a, b, b]
-                if (a < box[0]) box[0] = a
-                if (a > box[1]) box[1] = a
-                if (b < box[2]) box[2] = b
-                if (b > box[3]) box[3] = b
-            }
-        }
-        if (count > MOST_POINTS) throw new RangeError("too many points: at most " + MOST_POINTS)
-        if (box === null) throw new RangeError("plot: there is nothing to draw")
-        /// As many digits as tell a tick from the next one
-        function tickText(v, step) {
-            if (Math.abs(v) < step * 1e-6) return "0"
-            const place = n => Math.floor(Math.log10(n) + 1e-9)
-            const rounded = Number(v.toPrecision(Math.max(1, Math.min(15, place(Math.abs(v)) - place(step) + 1))))
-            return Math.abs(v) >= 1e6 || Math.abs(v) < 1e-4 ? rounded.toExponential().replace("e+", "e") : texts(rounded)
-        }
-        function axis(min, max, length, gap, rounded) {
-            const most = Math.max(Math.abs(min), Math.abs(max))
-            // (what differs by less than numbers can tell is one value)
-            if (!(max - min > most * 1e-11) || !(max - min > 1e-290)) { const by = most > 1e-290 ? most / 2 : 1; min -= by; max += by }
-            if (!isFinite((max - min) * 2)) throw new RangeError("plot: the numbers are too large")
-            const step = niceStep(max - min, length, gap)
-            if (rounded) [min, max] = roundOut(min, max, step)
-            return { min: min, max: max, ticks: ticks(min, max, step).map(t => ({ v: t.v, label: tickText(t.v, step) })) }
-        }
-        items.push({
-            kind: "plot", curves: curves, title: texts(options.title === undefined ? "" : options.title),
-            xName: texts(options.x === undefined ? "" : options.x), yName: texts(options.y === undefined ? "" : options.y),
-            x: axis(box[0], box[1], 400, 55, false), y: axis(box[2], box[3], 230, 30, true)
-        })
+        items.push(plot)
+    })
+    // (a value of a calc cell with one of these names is meant more likely than they are)
+    const kinds = {}
+    for (const name of Object.keys(drawing)) {
+        global[name] = drawing[name]
+        if (name !== "plot") kinds[name] = drawing[name]
     }
 
     const own = [], hidden = {}
     global.print = print
-    global.plot = plot
     global.console = { log: print, info: print, warn: print, error: print }
     return {
         /// The next cell begins, with these values (by name; not over what is there already)
         begin: function (values, functions) {
-            for (const name of own) delete global[name]
+            for (const name of own) {
+                delete global[name]
+                if (kinds[name]) global[name] = kinds[name]
+            }
             own.length = 0
             // (a function is there from the start of a script: not before the cell it is written in)
             for (const name of functions.hide) { hidden[name] = global[name]; global[name] = undefined }
             for (const name of functions.show) global[name] = hidden[name]
             for (const name of Object.keys(values)) {
-                if (global[name] !== undefined) continue  // (undefined: a var of a later cell)
+                if (global[name] !== undefined && global[name] !== kinds[name]) continue  // (undefined: a var of a later cell)
                 Object.defineProperty(global, name, { value: values[name], writable: true, configurable: true, enumerable: true })
                 own.push(name)
             }

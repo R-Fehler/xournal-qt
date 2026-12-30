@@ -9,6 +9,7 @@
 
 #include <chrono>
 #include <functional>
+#include <array>
 #include <memory>
 #include <optional>
 #include <string>
@@ -24,18 +25,32 @@ namespace xqt::plugins {
 
 struct CellPlot {
     struct Curve {
+        enum class Kind { Line, Bars, Band, Errors } kind = Kind::Line;
         std::vector<std::optional<std::pair<double, double>>> points;  ///< nothing: a gap
+        /// Of each point x0, x1, y0, y1: a bar's box, the band's y0 and y1, the ends of the error bars ({}: for a line)
+        std::vector<std::array<double, 4>> extents;
         QString name;
-        bool dots = false;
+        QString color = QStringLiteral("#1a5fb4");  ///< #rrggbb
+        bool line = true;       ///< its points are joined
+        QString dash;           ///< of that line, as SVG has it ("": it is solid)
+        double width = 1.8;
+        QChar marker;           ///< one of . o s ^ v D x + * (null: none)
+        double size = 5;
+        double alpha = 1;
     };
     struct Axis {
         QString name;
         double min = 0, max = 1;
-        std::vector<std::pair<double, QString>> ticks;
+        std::vector<std::pair<double, QString>> ticks;  ///< ("": only a line of the grid)
+        bool log = false;
     };
     QString title;
     std::vector<Curve> curves;
     Axis x, y;
+    double width = 480, height = 300;
+    bool grid = true, legend = true;
+    bool equal = false;                  ///< one unit is as long on both axes
+    std::vector<double> level, upright;  ///< lines right across, at a y and at an x
 };
 /// The picture, as SVG
 std::string svgOf(const CellPlot& plot);

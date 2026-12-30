@@ -1028,9 +1028,8 @@ TEST_F(JsCellsUiTest, theTextGoesOnWhileItRuns) {
     ASSERT_NO_FATAL_FAILURE(start());
     editor().setCursorPosition(0);
     write("Above\n\n");
-    over();
+    EXPECT_TRUE(until([&] { return has(text(), "```\ndoneX\n```"); }, 10000)) << text();
     EXPECT_TRUE(has(text(), "```\n\n<!-- xqt:result ")) << text();
-    EXPECT_TRUE(has(text(), "```\ndoneX\n```")) << text();
     EXPECT_TRUE(text().starts_with("Above")) << text();
     // The writing ends meanwhile, another document is shown
     ASSERT_NO_FATAL_FAILURE(writeAt("print('done"));

@@ -170,7 +170,8 @@ TEST(CellScript, plots) {
     ASSERT_EQ(r.outputs[0].size(), 5u);
     const CellPlot& p = r.outputs[0][0].plot;
     ASSERT_EQ(p.curves.size(), 1u);
-    EXPECT_EQ(p.curves[0].points.size(), 401u);
+    EXPECT_GT(p.curves[0].points.size(), 20u) << "as many as the curve needs";
+    EXPECT_EQ(p.curves[0].points.front(), std::pair(-2.0, 4.0));
     EXPECT_EQ(p.y.min, 0);
     EXPECT_EQ(p.y.max, 4);
     EXPECT_FALSE(p.x.ticks.empty());
@@ -209,6 +210,196 @@ TEST(CellScript, theAxesSayWhereTheCurveIs) {
         }
     }
     EXPECT_TRUE(has(md("plot([-1e308, 1e308])"), "too large"));
+}
+
+namespace {
+CellPlot plotted(const QString& code, const QVariantMap& values = {}) {
+    const CellRun r = run(code, values);
+    EXPECT_EQ(r.error, "") << code.toStdString();
+    if (r.outputs[0].empty() || r.outputs[0][0].kind != Kind::Plot) {
+        ADD_FAILURE() << "no plot: " << code.toStdString();
+        return {};
+    }
+    // (a picture to look at: XQT_PLOT_SHOTS=<folder>)
+    if (const QString folder = qEnvironmentVariable("XQT_PLOT_SHOTS"); !folder.isEmpty()) {
+        static int count = 0;
+        QFile f(folder + QStringLiteral("/%1.svg").arg(++count, 2, 10, QLatin1Char('0')));
+        if (f.open(QIODevice::WriteOnly)) {
+            f.write(QByteArray::fromStdString(svgOf(r.outputs[0][0].plot)));
+        }
+    }
+    return r.outputs[0][0].plot;
+}
+int count(const std::string& s, const std::string& what) {
+    int n = 0;
+    for (size_t at = 0; (at = s.find(what, at)) != std::string::npos; at += what.size()) {
+        ++n;
+    }
+    return n;
+}
+QStringList labels(const CellPlot::Axis& a) {
+    QStringList out;
+    for (const auto& [v, label]: a.ticks) {
+        if (!label.isEmpty()) {
+            out << label;
+        }
+    }
+    return out;
+}
+}  // namespace
+
+TEST(CellPlots, aFunctionNeedsNoLimits) {
+    const CellPlot sine = plotted("plot(Math.sin)");
+    EXPECT_EQ(sine.x.min, -10);
+    EXPECT_EQ(sine.x.max, 10);
+    EXPECT_EQ(sine.y.min, -1);
+    EXPECT_EQ(sine.y.max, 1);
+    // A pole neither squashes the rest flat nor is a line from top to bottom
+    const CellPlot tan = plotted("plot(Math.tan)");
+    EXPECT_LT(tan.y.max, 50);
+    EXPECT_GT(tan.y.max, 1);
+    const auto& points = tan.curves[0].points;
+    EXPECT_GE(std::count(points.begin(), points.end(), std::nullopt), 6);
+    for (size_t i = 1; i < points.size(); ++i) {
+        if (points[i] && points[i - 1]) {
+            EXPECT_GE(points[i]->second, points[i - 1]->second - 1e-9) << "tan only rises, at " << points[i]->first;
+        }
+    }
+    EXPECT_EQ(plotted("plot(x => x, 0, 5)").x.max, 5);
+    EXPECT_EQ(plotted("plot([Math.sin, Math.cos], 0, 6)").curves.size(), 2u);
+    EXPECT_EQ(plotted("plot([{x: [2, 4], y: [1, 2]}, {y: x => x / 2}])").x.min, 2) << "over what the others have";
+    EXPECT_NEAR(plotted("plot(Math.sqrt)").curves[0].points[0]->first, 0, 1e-6) << "from where it has values";
+    EXPECT_TRUE(has(md("plot(x => NaN)"), "nothing to draw"));
+    EXPECT_TRUE(has(md("plot(x => x, 5)"), "from where to where"));
+    EXPECT_TRUE(has(md("plot(x => x, 5, 1)"), "from where to where"));
+    EXPECT_EQ(run("plot(x => Math.random())").error, "") << "noise ends too";
+    EXPECT_TRUE(has(md("plot(x => nothing.there)"), "nothing"));
+}
+
+TEST(CellPlots, stylesWithMatplotlibsWords) {
+    CellPlot p = plotted("plot([1, 2, 3], [1, 4, 9], {label: 'a', color: 'tomato', linestyle: '--', linewidth: 3, marker: 's', markersize: 6, alpha: 0.5,"
+                         " title: 'T', xlabel: 'x in m', ylabel: 'y'})");
+    const auto& c = p.curves[0];
+    EXPECT_EQ(c.name, "a");
+    EXPECT_EQ(c.color, "#ff6347");
+    EXPECT_EQ(c.marker, u's');
+    EXPECT_EQ(c.width, 4);
+    EXPECT_EQ(c.size, 8);
+    EXPECT_EQ(p.x.name, "x in m");
+    const std::string svg = svgOf(p);
+    EXPECT_TRUE(has(svg, "stroke-dasharray=\"6 4\"") && has(svg, "stroke-opacity=\"0.5\"")) << svg;
+
+    p = plotted("plot([1, 2, 3], 'r--o')");
+    EXPECT_EQ(p.curves[0].color, "#c01c28");
+    EXPECT_EQ(p.curves[0].dash, "6 4");
+    EXPECT_EQ(p.curves[0].marker, u'o');
+    p = plotted("plot([1, 2, 3], [1, 2, 3], 'g^')");
+    EXPECT_FALSE(p.curves[0].line) << "a marker alone: no line";
+    p = plotted("plot([{y: [1, 2], c: 'C1', ls: ':'}, {y: [2, 1], label: 'b'}], {lw: 3})");
+    EXPECT_EQ(p.curves[0].color, "#c01c28");
+    EXPECT_EQ(p.curves[1].width, 4) << "said for all";
+    EXPECT_EQ(plotted("plot([1, 2], {color: '#ABCDEF'})").curves[0].color, "#abcdef");
+    EXPECT_EQ(plotted("plot([1, 2], {color: 'tab:orange'})").curves[0].color, "#ffa500");
+
+    // What it does not know it says, instead of leaving it out
+    EXPECT_TRUE(has(md("plot([1, 2], {colour: 'red'})"), "no option \"colour\""));
+    EXPECT_TRUE(has(md("plot([1, 2], {color: 'rde'})"), "no colour \"rde\""));
+    EXPECT_TRUE(has(md("plot([1, 2], {linestyle: '~'})"), "no linestyle"));
+    EXPECT_TRUE(has(md("plot([1, 2], {marker: 'q'})"), "no marker"));
+    EXPECT_TRUE(has(md("plot([1, 2], 'r%')"), "no format"));
+    EXPECT_TRUE(has(md("plot([1, 2], {alpha: 2})"), "alpha"));
+    EXPECT_FALSE(has(svgOf(plotted("plot([1, 2], {color: 'red', label: '\"/><script>'})")), "<script"));
+}
+
+TEST(CellPlots, rangesAndSize) {
+    CellPlot p = plotted("plot(x => x * x, 0, 10, {xlim: [1, 3], ylim: [0, 5], figsize: [4, 4], grid: false, axhline: 4, axvline: [2, 50]})");
+    EXPECT_EQ(p.x.min, 1);
+    EXPECT_EQ(p.x.max, 3);
+    EXPECT_EQ(p.y.max, 5);
+    EXPECT_EQ(p.width, 384);
+    EXPECT_FALSE(has(svgOf(p), "#e3e5e8"));
+    EXPECT_EQ(count(svgOf(p), "stroke=\"#202124\""), 2) << "the line at 50 is out of view";
+    // What is outside is cut off at the edge
+    p = plotted("plot([0, 10], [0, 10], {xlim: [4, 6], ylim: [0, 8]})");
+    EXPECT_TRUE(has(svgOf(p), "<path d=\"M27.0 144.0L464.0 79.0\"")) << svgOf(p);
+    const CellPlot circle = plotted("const t = Array.from({length: 101}, (_, i) => i / 50 * Math.PI)\nplot(t.map(Math.cos), t.map(Math.sin), {aspect: 'equal'})");
+    EXPECT_TRUE(circle.equal);
+    for (const char* wrong: {"xlim: 5", "xlim: [3, 1]", "ylim: [1, 1]", "figsize: [100, 1]", "aspect: 'wide'", "xscale: 'cubic'"}) {
+        EXPECT_TRUE(has(md(QStringLiteral("plot([1, 2], {%1})").arg(wrong)), "error 1: ")) << wrong;
+    }
+}
+
+TEST(CellPlots, logarithmicAxes) {
+    CellPlot p = plotted("semilogy([1, 2, 3], [1, 100, 10000])");
+    EXPECT_TRUE(p.y.log);
+    EXPECT_FALSE(p.x.log);
+    EXPECT_EQ(labels(p.y), (QStringList{"1", "10", "100", "1000", "10000"}));
+    p = plotted("loglog(x => x ** 2, 0.01, 1000)");
+    EXPECT_TRUE(p.x.log && p.y.log);
+    EXPECT_LT(p.curves[0].points.size(), 200u) << "a straight line there needs few points";
+    EXPECT_NEAR(p.curves[0].points.back()->second, 1e6, 1);
+    p = plotted("semilogx(Math.log10)");
+    EXPECT_EQ(p.x.min, 0.1);
+    p = plotted("plot([1, 2, 3], [-1, 0, 10], {yscale: 'log'})");
+    EXPECT_GT(p.y.min, 0) << "what is not above 0 is not there";
+    EXPECT_TRUE(svgOf(p).find("nan") == std::string::npos && svgOf(p).find("inf") == std::string::npos);
+    EXPECT_GE(labels(plotted("semilogy([200, 300, 400])").y).size(), 2) << "less than a decade";
+    EXPECT_LE(labels(plotted("semilogy([1e-200, 1e200])").y).size(), 12);
+    EXPECT_GE(labels(plotted("semilogy([1e-200, 1e200])").y).size(), 4);
+    EXPECT_TRUE(has(md("semilogy([-1, -2])"), "above 0"));
+    EXPECT_TRUE(has(md("loglog([1, 2], {xlim: [0, 5]})"), "above 0"));
+}
+
+TEST(CellPlots, otherKinds) {
+    CellPlot p = plotted("bar(['Mon', 'Tue', 'Wed'], [3, 5, -2], {color: 'C2'})");
+    EXPECT_EQ(p.curves[0].kind, CellPlot::Curve::Kind::Bars);
+    EXPECT_EQ(labels(p.x), (QStringList{"Mon", "Tue", "Wed"}));
+    EXPECT_LE(p.y.min, -2);
+    EXPECT_EQ(plotted("bar([1, 2], [3, 5])").y.min, 0);
+
+    p = plotted("hist([1, 2, 2, 3, 3, 3, 4, 4, 5], {bins: 4})");
+    ASSERT_EQ(p.curves[0].points.size(), 4u);
+    EXPECT_EQ(p.curves[0].points[2]->second, 3);
+    EXPECT_EQ(p.curves[0].points[3]->second, 3) << "the last one has its end";
+    EXPECT_EQ(plotted("hist([1, 2, 3, 4], {bins: [0, 2, 10]})").curves[0].points[1], std::pair(6.0, 3.0));
+    p = plotted("hist(Array.from({length: 1000}, (_, i) => Math.sin(i) * 3), {density: true})");
+    double area = 0;
+    for (size_t i = 0; i < p.curves[0].points.size(); ++i) {
+        area += p.curves[0].points[i]->second * (p.curves[0].extents[i][1] - p.curves[0].extents[i][0]);
+    }
+    EXPECT_NEAR(area, 1, 1e-9);
+    EXPECT_EQ(plotted("hist([5, 5, 5])").curves[0].points.size(), 1u);
+    p = plotted("scatter([1, 2], [1, 2])");
+    EXPECT_LT(p.x.min, 1) << "a dot is not cut off by the frame";
+    EXPECT_TRUE(has(md("hist([])"), "nothing to draw"));
+    EXPECT_TRUE(has(md("hist([1, 2], {bins: 0})"), "bins"));
+
+    p = plotted("errorbar([1, 2, 3], [10, 12, 15], {yerr: 1, xerr: [0.1, 0.2, 0.3]})");
+    EXPECT_EQ(p.curves[0].kind, CellPlot::Curve::Kind::Errors);
+    EXPECT_EQ(p.curves[0].extents[1], (std::array<double, 4>{1.8, 2.2, 11, 13}));
+    EXPECT_FALSE(p.curves[0].line);
+    EXPECT_EQ(plotted("errorbar([1, 2], [3, 4], {yerr: [[1, 1], [2, 2]]})").curves[0].extents[0][3], 5) << "below and above";
+    EXPECT_TRUE(has(md("errorbar([1, 2], [3, 4], {yerr: [1]})"), "yerr"));
+
+    p = plotted("fill_between([0, 1, 2], [1, 3, 2], [0, 1, 0], {label: 'range'})");
+    EXPECT_EQ(p.curves[0].kind, CellPlot::Curve::Kind::Band);
+    EXPECT_EQ(p.curves[0].alpha, 0.3);
+    EXPECT_FALSE(plotted("scatter([1, 2], [3, 4])").curves[0].line);
+    EXPECT_EQ(plotted("scatter([[1, 5], [2, 6]])").curves[0].points[1], std::pair(2.0, 6.0));
+
+    // Several kinds in one picture
+    p = plotted("plot([{kind: 'fill_between', x: [0, 1, 2], y: [2, 3, 4], y2: [0, 1, 2], label: 'between'}, {x: [0, 1, 2], y: [1, 2, 3], label: 'mean'},"
+                " {kind: 'errorbar', x: [0, 1, 2], y: [1.2, 1.9, 3.1], yerr: 0.3, label: 'measured'}, {kind: 'bar', x: [0, 1, 2], y: [0.5, 0.4, 0.7], width: 0.2, label: 'bars', color: 'y'}])");
+    EXPECT_EQ(p.curves.size(), 4u);
+    EXPECT_TRUE(has(md("plot([{kind: 'pie', y: [1]}])"), "no kind"));
+}
+
+TEST(CellPlots, theNamesBelongToTheUser) {
+    EXPECT_EQ(md("const bar = 5, hist = 2\nprint(bar + hist)"), "```\n7\n```");
+    EXPECT_EQ(md("print(scatter)", {{"scatter", 0.3}}), "```\n0.3\n```") << "a value of a calc cell is meant";
+    const CellRun r = runCells({{"print(typeof bar)", {{"bar", 5.0}}}, {"print(typeof bar)", {}}});
+    EXPECT_EQ(r.outputs[1][0].text, "function");
+    EXPECT_EQ(md("print(typeof d3, typeof exports)\nsemilogy([1, 10])\nprint(typeof d3)"), "```\nundefined undefined\n```\n\n![](p.svg)\n\n```\nundefined\n```");
 }
 
 TEST(CellScript, onAThreadOfItsOwn) {

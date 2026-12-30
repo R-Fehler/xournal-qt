@@ -1182,6 +1182,9 @@ blocks:
       - name: boost-math/
         path: qt/3rdparty/boost-math/
         what: integrates to infinity (calculator)
+      - name: d3/
+        path: qt/3rdparty/d3/
+        what: bins, logarithmic ticks, names of colours (plots of cells)
       - name: microtex/
         path: qt/3rdparty/microtex/
         what: formulas

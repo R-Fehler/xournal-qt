@@ -1191,6 +1191,7 @@ Libraries compiled in: md4c and MicroTeX (Markdown), libogg and libvorbis (audio
 | --- | --- |
 | [`md4c/`](../../3rdparty/md4c/) | the Markdown parser |
 | [`boost-math/`](../../3rdparty/boost-math/) | integrates to infinity (calculator) |
+| [`d3/`](../../3rdparty/d3/) | bins, logarithmic ticks, names of colours (plots of cells) |
 | [`microtex/`](../../3rdparty/microtex/) | formulas |
 | [`onnxruntime/`](../../3rdparty/onnxruntime/) | ONNX Runtime's C API headers |
 

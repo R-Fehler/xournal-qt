@@ -139,9 +139,9 @@ plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
 | `print(a, b, …)` (`console.log` too) | text, in a block of code, so that nothing in it is read as Markdown |
 | `print(list of objects)`, `print(list of rows)` | a table; a first row of names is its head |
 | `plot(y)`, `plot(x, y)`, `plot([[x, y], …])` | a plot of numbers; what is no number is a gap |
-| `plot(f, from, to)` | a function |
-| `plot([{x, y, name, points}, …])` | several curves |
-| `{title, x, y, points: true}` as the last argument of `plot` | its title, the names of the axes, dots instead of a line |
+| `plot(f)`, `plot(f, from, to)`, `plot([f, g], from, to)` | functions; without limits over what else is in the plot, else from −10 to 10 |
+| `plot([{x, y, label, …}, …])` | several curves, each with options of its own |
+| `scatter`, `bar`, `hist`, `errorbar`, `fill_between`, `semilogx`, `semilogy`, `loglog` | the other kinds of plot, see below |
 
 - **Run runs the cells before it too**, from the top, in a fresh engine: `let n` in one cell is known in the next. Of the ones before, only
   those get a new output that have none or an old one. A name can be declared once in a document, and a
@@ -165,6 +165,36 @@ plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
 What `print` shows: numbers with ten digits (from 10⁹ on with 15), what a file cannot hold (a NUL, an escape sequence) as `�`. The ticks
 of a plot have as many digits as tell one from the next.
 
+### Plots, with Matplotlib's words
+
+Options are the last argument, in `{…}`, as JavaScript has no `color='red'`. Each call is a finished plot: there is no `show()`, and
+several curves are one list. An option that does not exist is an error that names those that do.
+
+```js
+plot(x => Math.exp(-x) * Math.cos(5 * x), 0, 4, {label: 'model', color: 'red', linestyle: '--', xlabel: 't in s', ylim: [-1, 1]})
+plot([{x: t, y: v, label: 'measured', kind: 'errorbar', yerr: 0.2}, {y: x => 9.81 * x, label: 'model'}], {title: 'Fall'})
+```
+
+| | |
+|---|---|
+| Of a curve | `label`, `color` (a name, `#rrggbb`, `C0` to `C9`, a letter), `linestyle` (`-`, `--`, `:`, `-.`, `none`), `linewidth`, `marker` (`. o s ^ v D x + *`), `markersize`, `alpha`, `fmt` (`'r--o'`, also in front of the options); short: `c`, `ls`, `lw`, `ms`. Said in the options of the plot they are for all curves |
+| Of the plot | `title`, `xlabel`, `ylabel`, `xlim`, `ylim`, `xscale: 'log'`, `yscale: 'log'`, `grid: false`, `legend: false`, `figsize` (inches, `[5, 3.125]`), `aspect: 'equal'`, `axhline`, `axvline` (a number or a list) |
+| `scatter(x, y)` | dots |
+| `bar(x, y)` | bars, `width` for theirs; `x` may be names (`['Mon', 'Tue']`), as in `plot` too |
+| `hist(data)` | how often: `bins` (a number, or the edges), `range`, `density: true` |
+| `errorbar(x, y, {yerr, xerr})` | ± a number, a list, or `[below, above]` |
+| `fill_between(x, y, y2)` | the area between them (`y2` is 0 when it is left out) |
+| `semilogx`, `semilogy`, `loglog` | `plot` with logarithmic axes; what is not above 0 is a gap |
+| `kind` | in a list of curves: `'plot'`, `'scatter'`, `'bar'`, `'errorbar'`, `'fill_between'` |
+
+- The older names `x`, `y` (of the axes), `name` and `points: true` still work.
+- A function is sampled where it bends, with gaps at jumps and poles (the function plotter's `sample.mjs`), and a pole does not say how high
+  the plot is: `plot(Math.tan)` can be read. On a logarithmic axis it is sampled in the logarithm.
+- Bins, the ticks of logarithmic axes and the names of colours are D3's (`qt/3rdparty/d3`); the SVG is our own (`svgOf`), without
+  clip paths or styles, so that every program shows it.
+- These names are the user's too: `const bar = 5` or a value `bar` of a `calc` cell hides the function.
+- There are no 3D plots, heat maps, `subplots` or animations.
+
 **What it cannot do**: files, network, anything of the app; `import` does not work. It stops after 2 seconds, and gives at most 20,000
 characters, tables of 500 rows and 30 columns, 10 plots of 20,000 points. It works on a thread of its own, so the app goes on meanwhile. A single
 long call inside the engine (sorting a huge list) is only stopped when it comes back; there is no limit for memory. Both are so for plugins too.
@@ -180,7 +210,7 @@ outputs are older than their code: "2 plots are older than their code (pages 1 a
 
 Autosaves and the copies for a crash never ask and never run anything. Nor does a file from somebody else run anything: it asks when it is saved.
 
-Code: `CellScript` and `cell.mjs` (`qt/src/plugins/`), `MarkdownImages::savePlot` and `plotRun`, `CellsControl::run`, `CellsStale.cpp` and
+Code: `CellScript`, `cell.mjs` and `plot.mjs` (`qt/src/plugins/`), `MarkdownImages::savePlot` and `plotRun`, `CellsControl::run`, `CellsStale.cpp` and
 `CellStaleMarks.qml` (the marks), `CellsControl::runAll` and `staleToAsk` with `StaleCellsDialog.qml` (`win.withFreshCells`, the question).
 
 ## A document has values of its own
@@ -234,7 +264,7 @@ Code: `CellsControl` (`app.cells`), `CellPill.qml`, `CellAlongDialog.qml`; `chan
 writes results into the last step. A build without GMP/MPFR has no calculator: cells are code blocks there, and what stands below
 them stays.
 
-Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `CellLines*` (`-L calc`), `CellScript*` (`-L plugins`), `CalcCells*`,
+Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `CellLines*` (`-L calc`), `CellScript*`, `CellPlots*` (`-L plugins`; `XQT_PLOT_SHOTS=<folder>` keeps their pictures), `CalcCells*`,
 `CellTexts*`, `JsCells*`, `StaleCells*`, `StaleSave*` (`-L ui`).
 
 ## Limits
