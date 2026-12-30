@@ -13,8 +13,8 @@ export function make(global) {
         size += length
         if (size > MOST_TEXT) throw new RangeError("too much output: at most " + MOST_TEXT + " characters")
     }
-    /// A number with at most ten digits: 0.1 + 0.2 is 0.3
-    function numberText(v) { return Number.isInteger(v) || !isFinite(v) ? texts(v) : texts(Number(v.toPrecision(10))) }
+    /// A number with at most ten digits: 0.1 + 0.2 is 0.3 (a large one with more: 12345678901.5 is not 12345678900)
+    function numberText(v) { return Number.isInteger(v) || !isFinite(v) ? texts(v) : texts(Number(v.toPrecision(Math.abs(v) < 1e9 ? 10 : 15))) }
     function isPlain(v) { return v !== null && typeof v === "object" && !isArray(v) && !(v instanceof Date) && !(v instanceof Error) }
     function show(v, inside, depth) {
         if (typeof v === "number") return numberText(v)
@@ -22,11 +22,17 @@ export function make(global) {
         if (typeof v === "function") return "function " + v.name
         if (depth > 4) return "…"
         if (isArray(v)) return "[" + v.slice(0, 1000).map(x => show(x, true, depth + 1)).join(", ") + (v.length > 1000 ? ", …" : "") + "]"
+        if (v instanceof Set) return "Set " + show(Array.from(v), true, depth)
+        if (v instanceof Map) return "Map " + show(Array.from(v), true, depth)
+        if (v instanceof RegExp) return texts(v)
         if (isPlain(v)) return "{" + Object.keys(v).slice(0, 200).map(k => k + ": " + show(v[k], true, depth + 1)).join(", ") + "}"
         return texts(v)
     }
     function isTable(v) {
-        return isArray(v) && v.length > 0 && (v.every(isArray) || v.every(isPlain))
+        if (!isArray(v) || !(v.length > 0)) return false
+        const row = isArray(v[0]) ? isArray : isPlain
+        for (let i = 0; i < v.length; ++i) if (!row(v[i])) return false  // (one that is missing is none)
+        return v.some(r => (isArray(r) ? r : Object.keys(r)).length > 0)
     }
     function table(rows) {
         if (rows.length > MOST_ROWS) throw new RangeError("too many rows for a table: at most " + MOST_ROWS)
@@ -35,6 +41,7 @@ export function make(global) {
             // (a first row of names is the head)
             const named = rows.length > 1 && rows[0].length > 0 && rows[0].every(x => typeof x === "string") && !rows[1].every(x => typeof x === "string")
             const width = Math.max(...rows.map(r => r.length))
+            if (width > MOST_COLUMNS) throw new RangeError("too many columns for a table: at most " + MOST_COLUMNS)
             head = Array.from({ length: width }, (_, i) => named && i < rows[0].length ? rows[0][i] : "")
             cells = (named ? rows.slice(1) : rows).map(r => Array.from({ length: width }, (_, i) => r[i]))
         } else {
@@ -122,17 +129,20 @@ export function make(global) {
         })
     }
 
-    const own = []
+    const own = [], hidden = {}
     global.print = print
     global.plot = plot
     global.console = { log: print, info: print, warn: print, error: print }
     return {
         /// The next cell begins, with these values (by name; not over what is there already)
-        begin: function (values) {
+        begin: function (values, functions) {
             for (const name of own) delete global[name]
             own.length = 0
+            // (a function is there from the start of a script: not before the cell it is written in)
+            for (const name of functions.hide) { hidden[name] = global[name]; global[name] = undefined }
+            for (const name of functions.show) global[name] = hidden[name]
             for (const name of Object.keys(values)) {
-                if (name in global) continue
+                if (global[name] !== undefined) continue  // (undefined: a var of a later cell)
                 Object.defineProperty(global, name, { value: values[name], writable: true, configurable: true, enumerable: true })
                 own.push(name)
             }

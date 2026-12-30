@@ -144,7 +144,8 @@ plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
 | `{title, x, y, points: true}` as the last argument of `plot` | its title, the names of the axes, dots instead of a line |
 
 - **Run runs the cells before it too**, from the top, in a fresh engine: `let n` in one cell is known in the next. Of the ones before, only
-  those get a new output that have none or an old one. A name can be declared once in a document.
+  those get a new output that have none or an old one. A name can be declared once in a document, and a
+  function is there from its cell on, not in the cells before it.
 - **The values of the `calc` cells above** are there by their names, as plain numbers in SI units (`F = 12 kN` is 12000), vectors as lists,
   matrices as lists of rows. They hide nothing of JavaScript.
 - **An output older than its code stays, and is marked**: "Older than the code" at its upper right corner, wherever the cursor is, while the
@@ -153,7 +154,7 @@ plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
   `js` cells before it, and of the `calc` cells above if they define a name that is used (then any change in them counts).
 - **Run all**, beside Run when the document has more than one `js` cell, runs all of them, in all texts, and writes all their outputs, as one step to
   undo. Outputs changed by hand stay. If a cell fails, no output is written.
-- **An error** is said on the pill, with its line. Nothing is written then, and the output from before stays.
+- **An error**, or anything else that is thrown, is said on the pill, with its line. Nothing is written then, and the output from before stays.
 - A run is one step to undo.
 - **A plot** is an SVG in the document's folder of pictures (`beam.assets/plot.svg`, `plot-2.svg`; [md-images.md](md-images.md)) and
   an ordinary image line. Run again, it is written over if the file is as the app wrote it (a checksum in its last line) and
@@ -161,7 +162,8 @@ plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
   plot written over shows the newer curve. The last line of the file says which run it is of (`ran=…`, as in the text), so such a plot
   is marked as well, until the cell is run again. A plot without it (made before there was one) is only marked by its code. A document that was never saved has no place for pictures.
 
-The ticks of a plot have as many digits as tell one from the next.
+What `print` shows: numbers with ten digits (from 10⁹ on with 15), what a file cannot hold (a NUL, an escape sequence) as `�`. The ticks
+of a plot have as many digits as tell one from the next.
 
 **What it cannot do**: files, network, anything of the app; `import` does not work. It stops after 2 seconds, and gives at most 20,000
 characters, tables of 500 rows and 30 columns, 10 plots of 20,000 points. It works on a thread of its own, so the app goes on meanwhile. A single

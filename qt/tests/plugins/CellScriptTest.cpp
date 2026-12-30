@@ -66,6 +66,55 @@ TEST(CellScript, valuesOfTheCalcCellsAbove) {
     EXPECT_EQ(r.outputs[2].at(0).text, "2 3");
 }
 
+/// All cells are one script, but a function is there from its cell on, and only once
+TEST(CellScript, functionsBelongToTheirCell) {
+    CellRun r = runCells({{"function f() { return 1 }\nprint(f())", {}}, {"\nfunction f() { return 2 }\nprint(f())", {}}});
+    EXPECT_TRUE(r.error.contains("f has already been declared")) << "(the first cell gave 2) " << r.error.toStdString();
+    EXPECT_EQ(r.cell, 1);
+    EXPECT_EQ(r.line, 2);
+    r = runCells({{"print(1)\nprint(f(2))", {}}, {"function f(x) { return x }", {}}});
+    EXPECT_FALSE(r.error.isEmpty()) << "it is written further down";
+    EXPECT_EQ(r.cell, 0);
+    EXPECT_EQ(r.line, 2);
+    r = runCells({{"print(typeof g, 'function g')\nconst h = () => { function g() {} }", {}}, {"print(g(3))\nfunction g(x) { return k(x) + a }\nfunction k(x) { return 2 * x }", {{"a", 1.0}}}, {"print(g(4), a)", {{"a", 5.0}}}});
+    ASSERT_EQ(r.error, "");
+    EXPECT_EQ(r.outputs[0].at(0).text, "undefined function g");
+    EXPECT_EQ(r.outputs[1].at(0).text, "7");
+    EXPECT_EQ(r.outputs[2].at(0).text, "13 5");
+    r = runCells({{"print(a * 2)", {{"a", 3.0}}}, {"var a = 5\nprint(a)", {{"a", 3.0}}}});
+    ASSERT_EQ(r.error, "");
+    EXPECT_EQ(r.outputs[0].at(0).text, "6");
+    EXPECT_EQ(r.outputs[1].at(0).text, "5");
+}
+
+/// An output is replaced by nothing only when the cell gives nothing, not when it was broken off
+TEST(CellScript, whatIsThrownIsAnErrorWhateverItIs) {
+    for (const char* what: {"5", "null", "undefined", "'text'", "{}", "[1]"}) {
+        const CellRun r = runCells({{"print(1)", {}}, {QStringLiteral("print(2)\nthrow %1").arg(what), {}}});
+        EXPECT_FALSE(r.error.isEmpty()) << what;
+        EXPECT_EQ(r.cell, 1) << what;
+        EXPECT_EQ(r.line, 2) << what;
+    }
+    // Lines of the cell, not of the app's part, nor of a stack that is full
+    const CellRun r = runCells({{"print(1)\nplot([])", {}}, {"print(2)", {}}});
+    EXPECT_EQ(r.cell, 0);
+    EXPECT_EQ(r.line, 2);
+    EXPECT_LE(run("const f = () => f()\nf()").line, 2);
+}
+
+TEST(CellScript, whatIsShownIsWhatThereIs) {
+    EXPECT_EQ(md("print(12345678901.5, 0.1 + 0.2, 1/3, 123456789.125)"), "```\n12345678901.5 0.3 0.3333333333 123456789.1\n```");
+    EXPECT_EQ(md("print(new Set([1, 'a']), new Map([[1, 2]]), /ab/g)"), "```\nSet [1, \"a\"] Map [[1, 2]] /ab/g\n```");
+    EXPECT_EQ(md("print([{}])"), "```\n[{}]\n```");
+    EXPECT_EQ(md("print([{a: 1}, , {a: 2}])"), "```\n[{a: 1}, , {a: 2}]\n```");
+    // Vectors of the calc cells are lists like any other
+    const QVariantMap calc{{"v", QVariantList{1.0, 2.0}}, {"M", QVariantList{QVariantList{1.0, 2.0}, QVariantList{3.0, 4.0}}}};
+    EXPECT_EQ(md("print(v)\nprint(M)\nplot(v)\nprint(Array.isArray(M[0]), v.map(x => 2 * x))", calc),
+              "```\n[1, 2]\n```\n\n|  |  |\n| ---: | ---: |\n| 1 | 2 |\n| 3 | 4 |\n\n![](p.svg)\n\n```\ntrue [2, 4]\n```");
+    // Nothing that a file cannot hold
+    EXPECT_EQ(md("print('a\\0b\\x1b[31m\\ud800c\\t\U0001F600')"), "```\na\uFFFDb\uFFFD[31m\uFFFDc\t\U0001F600\n```");
+}
+
 TEST(CellScript, errorsHaveTheirCellAndLine) {
     CellRun r = runCells({{"let a = 1\nprint(a)", {}}, {"\nlet b = 2\nc.d()\n", {}}});
     EXPECT_TRUE(r.error.contains("c is not defined")) << r.error.toStdString();

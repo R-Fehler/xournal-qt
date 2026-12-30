@@ -9,6 +9,7 @@
 #include <QJSEngine>
 #include <QJSValue>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QVariantList>
 
 #include "Watchdog.h"
@@ -32,6 +33,48 @@ QString xml(const QString& s) {
     return out.toHtmlEscaped();
 }
 
+/// What a document can hold: a NUL or an escape sequence makes the file one that is not opened again
+QString plain(QString s) {
+    for (qsizetype i = 0; i < s.size(); ++i) {
+        const char16_t c = s[i].unicode();
+        const bool pair = s[i].isHighSurrogate() && i + 1 < s.size() && s[i + 1].isLowSurrogate();
+        if ((c < 0x20 && c != u'\t' && c != u'\n' && c != u'\r') || c == 0x7f || c >= 0xfffe || (s[i].isSurrogate() && !pair)) {
+            s[i] = QChar(QChar::ReplacementCharacter);
+        }
+        i += pair ? 1 : 0;
+    }
+    return s;
+}
+
+/// Lists as lists of JavaScript's own, for which Array.isArray and plot are made
+QJSValue valueOf(QJSEngine& js, const QVariant& v) {
+    if (v.typeId() != QMetaType::QVariantList) {
+        return js.toScriptValue(v);
+    }
+    const QVariantList list = v.toList();
+    QJSValue out = js.newArray(static_cast<uint>(list.size()));
+    for (qsizetype i = 0; i < list.size(); ++i) {
+        out.setProperty(static_cast<quint32>(i), valueOf(js, list[i]));
+    }
+    return out;
+}
+
+/// The functions a cell declares, with their lines (from 1)
+std::vector<std::pair<QString, int>> functionsOf(QJSEngine& js, const QString& code) {
+    std::vector<std::pair<QString, int>> out;
+    static const QRegularExpression declared(QStringLiteral("\\bfunction\\s*\\*?\\s*([\\w$]+)"), QRegularExpression::UseUnicodePropertiesOption);
+    for (auto it = declared.globalMatch(code); it.hasNext();) {
+        const auto m = it.next();
+        const QString name = m.captured(1);
+        // (not one inside another, nor what only looks like one in a text: beside such a `let` it would be a second)
+        if (std::none_of(out.begin(), out.end(), [&](const auto& f) { return f.first == name; }) &&
+            js.evaluate(QStringLiteral("(function () { let ") + name + u';' + code + QStringLiteral("\n})")).isError()) {
+            out.emplace_back(name, static_cast<int>(code.left(m.capturedStart()).count(u'\n')) + 1);
+        }
+    }
+    return out;
+}
+
 /// What the script gave, taken from plain values
 std::vector<CellItem> itemsOf(const QVariantList& all, QString& problem) {
     std::vector<CellItem> out;
@@ -41,18 +84,20 @@ std::vector<CellItem> itemsOf(const QVariantList& all, QString& problem) {
         const QString kind = m.value("kind").toString();
         CellItem item;
         if (kind == "text") {
-            item.text = m.value("text").toString();
+            item.text = plain(m.value("text").toString());
             size += item.text.size();
         } else if (kind == "table") {
             item.kind = CellItem::Kind::Table;
             item.head = m.value("head").toStringList();
-            for (const QString& h: item.head) {
+            for (QString& h: item.head) {
+                h = plain(h);
                 size += h.size();
             }
             for (const QVariant& r: m.value("rows").toList()) {
                 QStringList row = r.toStringList();
                 row.resize(item.head.size());
-                for (const QString& c: row) {
+                for (QString& c: row) {
+                    c = plain(c);
                     size += c.size();
                 }
                 item.rows.push_back(std::move(row));
@@ -74,7 +119,7 @@ std::vector<CellItem> itemsOf(const QVariantList& all, QString& problem) {
                 }
                 return to;
             };
-            item.plot.title = m.value("title").toString();
+            item.plot.title = plain(m.value("title").toString());
             item.plot.x = axis("x", "xName");
             item.plot.y = axis("y", "yName");
             qsizetype points = 0;
@@ -128,8 +173,11 @@ CellRun runCells(const std::vector<CellCode>& cells, std::chrono::milliseconds l
     // One script of all cells, as `let` and `const` are a script's own: between two of them the next one's values are put in
     QJSValue values = js.newArray(static_cast<uint>(cells.size()));
     QString all;
+    QJSValue functions = js.newArray(static_cast<uint>(cells.size()));  // (for each cell: to hide when it begins, to show)
+    std::vector<QString> declared;
     std::vector<int> starts;  // (the line before each cell's first)
     int lines = 0;
+    QStringList later;
     for (size_t i = 0; i < cells.size(); ++i) {
         // Each is right by itself: a bracket is not closed by the next one
         const QJSValue one = js.evaluate(QStringLiteral("(function () {") + cells[i].code + QStringLiteral("\n})"), QStringLiteral("cell"));
@@ -143,13 +191,40 @@ CellRun runCells(const std::vector<CellCode>& cells, std::chrono::milliseconds l
             out.line = std::min(one.property(QStringLiteral("lineNumber")).toInt(), static_cast<int>(cells[i].code.count(u'\n')) + (cells[i].code.endsWith(u'\n') ? 0 : 1));
             return out;
         }
-        values.setProperty(static_cast<quint32>(i), js.toScriptValue(cells[i].values));
+        values.setProperty(static_cast<quint32>(i), js.newObject());
+        for (auto it = cells[i].values.begin(); it != cells[i].values.end(); ++it) {
+            values.property(static_cast<quint32>(i)).setProperty(it.key(), valueOf(js, it.value()));
+        }
+        QStringList own;
+        for (const auto& [name, line]: functionsOf(js, cells[i].code)) {
+            // (the later one would be that of the cells before as well)
+            if (std::find(declared.begin(), declared.end(), name) != declared.end()) {
+                watchdog.disarm();
+                out.cell = static_cast<int>(i);
+                out.line = line;
+                out.error = QStringLiteral("SyntaxError: Identifier %1 has already been declared").arg(name);
+                return out;
+            }
+            declared.push_back(name);
+            own << name;
+        }
+        QJSValue f = js.newObject();
+        f.setProperty(QStringLiteral("hide"), js.newArray());
+        f.setProperty(QStringLiteral("show"), i > 0 ? js.toScriptValue(own) : js.newArray());
+        functions.setProperty(static_cast<quint32>(i), f);
+        if (i > 0) {
+            later << own;
+        }
     }
+    // Before the first line, as functions are there from the start of a script on
+    all = later.isEmpty() ? QString() : QStringLiteral("__xqtNext(true);");
+    functions.setProperty(QStringLiteral("later"), js.toScriptValue(later));
     QJSValue outputs = js.newArray(static_cast<uint>(cells.size()));
-    QJSValue step = js.evaluate(QStringLiteral("(function (begin, values, outputs) { let at = -1; return function () {"
-                                               " const before = begin(at + 1 < values.length ? values[at + 1] : {});"
+    QJSValue step = js.evaluate(QStringLiteral("(function (begin, values, outputs, functions) { let at = -1; return function (first) {"
+                                               " if (first === true) { begin(values[0], {hide: functions.later, show: []}); return; }"
+                                               " const before = begin(at + 1 < values.length ? values[at + 1] : {}, functions[at + 1] || {hide: [], show: []});"
                                                " if (at >= 0) outputs[at] = before; ++at; } })"))
-                            .call({begin, values, outputs});
+                            .call({begin, values, outputs, functions});
     step.call();
     js.globalObject().setProperty(QStringLiteral("__xqtNext"), step);
     for (const CellCode& c: cells) {
@@ -163,17 +238,31 @@ CellRun runCells(const std::vector<CellCode>& cells, std::chrono::milliseconds l
         all += code;
     }
 
-    const QJSValue result = js.evaluate(all, QStringLiteral("cells"));
+    QStringList trace;  // ("name:line:column:file" of each call; also when what is thrown is no Error)
+    const QJSValue result = js.evaluate(all, QStringLiteral("cells"), 1, &trace);
+    const bool failed = result.isError() || !trace.isEmpty();
     // (what it gave is read while it is watched too: a value may have a function behind it)
     std::vector<QVariantList> given;
-    if (!result.isError()) {
+    if (!failed) {
         for (size_t i = 0; i < cells.size(); ++i) {
             given.push_back(outputs.property(static_cast<quint32>(i)).toVariant().toList());
         }
     }
     const bool late = watchdog.disarm();
-    if (late || result.isError()) {
-        const int line = result.property(QStringLiteral("lineNumber")).toInt();
+    if (late || failed) {
+        // (the line of the cell, not the one in print or plot; what goes too deep has none)
+        int line = 0;
+        static const QRegularExpression place(QStringLiteral(":(\\d+):-?\\d+:(?:file:)?cells$"));
+        for (const QString& call: trace) {
+            const auto m = place.match(call);
+            if (m.hasMatch() && m.captured(1).toLongLong() > 0 && m.captured(1).toLongLong() <= lines) {
+                line = m.captured(1).toInt();
+                break;
+            }
+        }
+        if (line == 0 && trace.isEmpty()) {
+            line = result.property(QStringLiteral("lineNumber")).toInt();
+        }
         size_t cell = 0;
         while (cell + 1 < starts.size() && line > starts[cell + 1]) {
             ++cell;
