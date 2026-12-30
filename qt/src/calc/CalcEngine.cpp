@@ -1810,6 +1810,71 @@ struct Engine::Private: Scope {
         }
         return f;
     }
+    /// Rows and columns; 0 × 0: a number
+    using Shape = std::pair<size_t, size_t>;
+    /// That of a formula, as far as it can be told without calculating (nullopt: it cannot). `wrong`: a sum of different ones, which the
+    /// engine would make by repeating the smaller, or A⁰, which is only the number 1 for it.
+    static std::optional<Shape> shapeOf(const MathStructure& m, bool& wrong) {
+        constexpr Shape NUMBER{0, 0};
+        if (m.isVariable() && m.variable()->isKnown()) {
+            return shapeOf(static_cast<KnownVariable*>(m.variable())->get(), wrong);
+        }
+        if (m.isVector()) {
+            return m.isMatrix() ? Shape{m.rows(), m.columns()} : Shape{1, m.size()};
+        }
+        if (m.isNumber() || m.isUnit()) {
+            return NUMBER;
+        }
+        std::vector<std::optional<Shape>> parts;
+        for (size_t i = 0; i < m.size(); ++i) {
+            parts.push_back(shapeOf(m[i], wrong));
+        }
+        if (parts.empty()) {
+            return std::nullopt;
+        }
+        if (m.isAddition() && std::any_of(parts.begin(), parts.end(), [&](const auto& p) { return p && *p != NUMBER; })) {
+            for (size_t i = 0; i < parts.size(); ++i) {
+                if (!parts[i] && !m[i].containsUnknowns()) {  // (cross(a; b) + c: a column and a row)
+                    EvaluationOptions eval;
+                    eval.approximation = APPROXIMATION_APPROXIMATE;
+                    eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+                    MathStructure value(m[i]);
+                    CALCULATOR->startControl(LOOK_LIMIT_MS);
+                    value.eval(eval);
+                    CALCULATOR->stopControl();
+                    messages();
+                    parts[i] = value.isVector() ? std::optional(value.isMatrix() ? Shape{value.rows(), value.columns()} : Shape{1, value.size()}) :
+                               value.isNumber() ? std::optional(NUMBER) :
+                                                  std::nullopt;
+                }
+            }
+        }
+        std::optional<Shape> all = parts[0];
+        if (m.isPower()) {
+            const MathStructure& e = m[1].isVariable() && m[1].variable()->isKnown() ? static_cast<KnownVariable*>(m[1].variable())->get() : m[1];
+            wrong = wrong || (all && *all != NUMBER && *all != Shape{1, 1} && e.isZero());
+            return all;
+        }
+        if (!m.isAddition() && !m.isMultiplication() && m.type() != STRUCT_NEGATE) {
+            return std::nullopt;
+        }
+        for (size_t i = 1; i < parts.size(); ++i) {
+            if (!all || !parts[i]) {
+                all = m.isAddition() && all ? all : m.isAddition() ? parts[i] : std::nullopt;
+            } else if (*all == NUMBER) {
+                all = parts[i];
+            } else if (*parts[i] != NUMBER) {
+                if (m.isAddition()) {
+                    wrong = wrong || *all != *parts[i];
+                } else {
+                    all = Shape{all->first, parts[i]->second};
+                    all = *all == Shape{1, 1} ? NUMBER : *all;
+                }
+            }
+        }
+        return all;
+    }
+
     MathFunction* matrixPower = nullptr;
     /// A⁻¹·r is drawn as such: for matrices the side counts, and the engine would make the fraction r/A of it, as of r·A⁻¹
     void keepMatrixInverses(MathStructure& m) {
@@ -2353,6 +2418,16 @@ struct Engine::Private: Scope {
         CALCULATOR->stopControl();
         CALCULATOR->clearMessages();
         keepMatrixInverses(parsed);
+        if (contains(parsed, [](const MathStructure& m) { return m.isVector() || m.isFunction() || (m.isVariable() && m.variable()->isKnown() && static_cast<KnownVariable*>(m.variable())->get().isVector()); })) {
+            MathStructure whole;
+            CALCULATOR->parse(&whole, CALCULATOR->unlocalizeExpression(expression.substr(0, expression.find(" to ")), eval.parse_options), eval.parse_options);
+            CALCULATOR->clearMessages();
+            bool wrongShapes = false;
+            shapeOf(whole, wrongShapes);
+            if (wrongShapes) {
+                return fail(Result::Problem::NoResult, "undefined");
+            }
+        }
 
         // An integral with limits has to have a value of its own (libqalculate gives the antiderivative of one that is not finite)
         bool byNumbers = false;

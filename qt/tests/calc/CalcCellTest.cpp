@@ -544,6 +544,18 @@ TEST_F(CalcSheetTest, unitsAreNotMadeUp) {
            {"5 J/kg to Gy", "\\frac{5\\,\\mathrm{J}}{\\mathrm{kg}} &= 5\\,\\mathrm{Gy}"}});
     EXPECT_EQ(last("(5 m/s)^2").find("Gy"), std::string::npos) << rowsOf(0);
 }
+/// The engine repeats the rows of the smaller one, and A⁰ is the number 1 for it
+TEST_F(CalcSheetTest, onlyMatricesOfOneSizeAreAdded) {
+    const std::string start = "A = [1 2; 3 4]\nv = [1; 2]\nw = [1 2]\nn = 0\nf(M) = M + v\n";
+    for (const char* wrong: {"A + v", "A - w", "v + w", "[1;2;3] + [1;2]", "A^0", "A^n + A", "f(A)", "transpose(v) + v", "cross([1;2;3]; [4;5;6]) + [1;2;3]"}) {
+        EXPECT_EQ(trouble(start + wrong), "5 undefined") << wrong;
+    }
+    check({{start + "A*v + v", "Av+v &= \\begin{pmatrix}6\\\\13\\end{pmatrix}"},
+           {start + "f(v)", "f\\left(v\\right) &= \\begin{pmatrix}2\\\\4\\end{pmatrix}"},
+           {start + "w*v + 3", "wv+3 &= 8"},
+           {start + "det(A) + v", "\\mathrm{det}\\left(A\\right)+v &= \\begin{pmatrix}-1\\\\0\\end{pmatrix}"},
+           {"cross([1 2 3]; [4 5 6]) + [1 2 3]", "\\mathrm{cross}\\left(\\begin{pmatrix}1&2&3\\end{pmatrix};\\,\\begin{pmatrix}4&5&6\\end{pmatrix}\\right)+\\begin{pmatrix}1&2&3\\end{pmatrix} &= \\begin{pmatrix}-2&8&0\\end{pmatrix}"}});
+}
 
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
