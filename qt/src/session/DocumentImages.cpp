@@ -31,6 +31,10 @@ std::string utf8(const fs::path& p) {
     const std::u8string s = p.u8string();
     return std::string(s.begin(), s.end());
 }
+std::string bytesOf(const fs::path& p) {
+    std::ifstream in(p, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
 }  // namespace
 
 std::string assetsName(const fs::path& document) {
@@ -146,7 +150,8 @@ void unpack(const fs::path& document, const fs::path& pictures) {
             continue;
         }
         std::error_code sec;
-        if (fs::exists(target, sec) && fs::file_size(target, sec) == it->file_size(fec)) {
+        // (as many bytes are not the same ones: a plot drawn again and not saved)
+        if (fs::exists(target, sec) && fs::file_size(target, sec) == it->file_size(fec) && bytesOf(target) == bytesOf(it->path())) {
             continue;
         }
         fs::create_directories(target.parent_path(), sec);
@@ -285,7 +290,7 @@ bool unpackXopp(const fs::path& xopp) {
             continue;
         }
         std::error_code ec;
-        if (fs::exists(target, ec) && fs::file_size(target, ec) == data.size()) {
+        if (fs::exists(target, ec) && fs::file_size(target, ec) == data.size() && bytesOf(target) == data) {
             continue;
         }
         fs::create_directories(target.parent_path(), ec);

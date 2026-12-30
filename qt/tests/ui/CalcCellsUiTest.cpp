@@ -26,11 +26,15 @@
 #include "UiFixture.h"
 #include "canvas/ViewController.h"
 #include "markdown/MdBox.h"
+#include "markdown/MdImages.h"
 #include "control/layer/LayerController.h"
 #include "model/Document.h"
 #include "model/Layer.h"
 #include "model/Text.h"
 #include "model/XojPage.h"
+#include "session/AppContext.h"
+#include "session/DocumentImages.h"
+#include "session/DocumentMode.h"
 #include "session/DocumentSession.h"
 #include "model/MarkdownText.h"
 #include "session/TextDocument.h"
@@ -1140,6 +1144,155 @@ TEST_F(JsCellsUiTest, aPlotNeedsASavedDocument) {
     EXPECT_FALSE(cell()["problem"].toString().isEmpty()) << "no place for the picture yet";
     EXPECT_FALSE(has(editor().text(), "ran="));
     shot("js-phone");
+}
+
+// --- plots in documents of pages: kept inside them -----------------------------------------------------------------------------------
+
+namespace {
+enum class Kind { TextDocument, PageOfAPdf, BoxOnAPdf, BoxInNotes };
+class PlotsInsideTest: public JsCellsUiTest, public ::testing::WithParamInterface<Kind> {
+protected:
+    /// All Markdown of the document
+    std::string all() const { return allOf(*session().getDocument()); }
+    static std::string allOf(Document& doc) {
+        std::string out;
+        for (size_t p = 0; p < doc.getPageCount(); ++p) {
+            for (const Text* t: md::boxesOf(*doc.getPage(p))) {
+                out += t->getText() + "\n";
+            }
+        }
+        return out;
+    }
+    void put(const std::string& t) {
+        const bool pageText = GetParam() == Kind::TextDocument || GetParam() == Kind::PageOfAPdf;
+        view().startMarkdown(0, pageText, 60, 100);
+        ASSERT_TRUE(until([&] { return view().getMarkdownEditor() != nullptr; }));
+        editor().replaceBeforeCursor(0, t);
+    }
+    /// The bytes of the picture of a link, as they are for the document now
+    static std::string picture(const std::string& link) {
+        const std::string at = md::images::resolve(link);
+        return at.empty() ? std::string() : test::readFile(at);
+    }
+    void saved() {
+        ASSERT_TRUE(controller->save());
+        ASSERT_TRUE(until([&] { return !controller->anySaving() && !controller->modified(); }, 20000));
+    }
+    void keep(const std::string& name) const {
+        if (const QString folder = qEnvironmentVariable("XQT_CELL_SHOTS"); !folder.isEmpty()) {
+            fs::copy_file(file, fs::path(folder.toStdString()) / (std::to_string(static_cast<int>(GetParam())) + name + file.extension().string()),
+                          fs::copy_options::overwrite_existing);
+        }
+    }
+};
+INSTANTIATE_TEST_SUITE_P(All, PlotsInsideTest, ::testing::Values(Kind::TextDocument, Kind::PageOfAPdf, Kind::BoxOnAPdf, Kind::BoxInNotes));
+}  // namespace
+
+TEST_P(PlotsInsideTest, areInTheFileAsTheyWereLastSaved) {
+    const fs::path root = fs::path(tmp.path().toStdString()) / "Library";
+    fs::create_directories(root);
+    makeController();
+    controller->setLibraryRoot(root);
+    const bool isPdf = GetParam() != Kind::BoxInNotes;
+    file = root / (isPdf ? "beam.pdf" : "beam.xopp");
+    ASSERT_NO_FATAL_FAILURE(loadWindow({.size = QSize(1200, 860), .activate = true}));
+    cells = controller->property("cells").value<QObject*>();
+    if (GetParam() == Kind::TextDocument) {
+        DocumentMode::store(*controller->context().getSettings(), DocumentMode::Mode::Pdf);
+        ASSERT_TRUE(controller->createTextDocument("beam"));
+    } else if (isPdf) {
+        test::makeTextPdf(root / "lecture.pdf", {"One", "Two"}, {});
+        ASSERT_TRUE(controller->openPath(test::qstr(root / "lecture.pdf")));
+        ASSERT_TRUE(controller->saveAsHybrid(QUrl::fromLocalFile(test::qstr(file))));
+    } else {
+        controller->newDocument();
+        ASSERT_TRUE(controller->saveAs(QUrl::fromLocalFile(test::qstr(file))));
+    }
+    window->findChild<QQuickItem*>("canvas")->forceActiveFocus();
+    ASSERT_NO_FATAL_FAILURE(put("```calc\nL = 4\nplot(x * L; x; 0; 5)\n```\n\n```js\nplot(x => x * L, 0, 50)\n```\n"));
+    editor().setCursorPosition(editor().text().find("L = 4") + 5);
+    write("0");
+    ASSERT_TRUE(until([&] { return has(editor().text(), "](beam.assets/plot.svg)"); }, 15000)) << editor().text();
+    settled();
+    editor().setCursorPosition(editor().text().find("x => x") + 3);
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(until([&] { return has(editor().text(), "](beam.assets/plot-2.svg)"); }, 15000)) << editor().text();
+    shot(QString("inside-%1").arg(static_cast<int>(GetParam())));
+    view().endTextEditing();
+    settled();
+    ASSERT_NO_FATAL_FAILURE(saved());
+    keep("-first");
+    EXPECT_FALSE(fs::exists(root / "beam.assets")) << "nothing beside it";
+    EXPECT_TRUE(has(picture("beam.assets/plot.svg"), ">200</text>"));
+    EXPECT_TRUE(has(picture("beam.assets/plot-2.svg"), ">2000</text>"));
+
+    // Another value, saved again
+    view().startMarkdown(0, GetParam() == Kind::TextDocument || GetParam() == Kind::PageOfAPdf, 62, 105);
+    ASSERT_TRUE(until([&] { return view().getMarkdownEditor() != nullptr; }));
+    ASSERT_NO_FATAL_FAILURE(writeAt("L = 40"));
+    write("0");
+    ASSERT_TRUE(until([&] { return has(picture("beam.assets/plot.svg"), ">2000</text>"); }, 15000));
+    settled();
+    editor().setCursorPosition(editor().text().find("x => x") + 3);
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(until([&] { return has(picture("beam.assets/plot-2.svg"), ">20000</text>"); }, 15000));
+    view().endTextEditing();
+    settled();
+    const std::string text = all();
+    const std::string one = picture("beam.assets/plot.svg"), two = picture("beam.assets/plot-2.svg");
+    ASSERT_NO_FATAL_FAILURE(saved());
+    keep("-second");
+
+    // On another computer: only what is in the file
+    controller->closeTab(controller->tabManager().currentIndex());
+    fs::remove_all(DocumentImages::workFolder(file));
+    md::images::changed();
+    EXPECT_EQ(picture("beam.assets/plot.svg"), "");
+    ASSERT_TRUE(controller->openPath(test::qstr(file)));
+    ASSERT_TRUE(until([&] { return controller->tabManager().currentSession() != nullptr; }));
+    settled();
+    EXPECT_EQ(all(), text);
+    EXPECT_EQ(picture("beam.assets/plot.svg"), one);
+    EXPECT_EQ(picture("beam.assets/plot-2.svg"), two);
+    EXPECT_TRUE(cells->property("stale").toList().isEmpty()) << "nothing is older than its code";
+    EXPECT_FALSE(controller->modified());
+    shot(QString("inside-%1-again").arg(static_cast<int>(GetParam())));
+}
+
+/// Its picture was drawn again and the document closed without saving: opened again it is that of its text
+TEST_P(PlotsInsideTest, closedWithoutSavingTheOldOneIsBack) {
+    const fs::path root = fs::path(tmp.path().toStdString()) / "Library";
+    fs::create_directories(root);
+    makeController();
+    controller->setLibraryRoot(root);
+    file = root / (GetParam() == Kind::BoxInNotes ? "beam.xopp" : "beam.pdf");
+    ASSERT_NO_FATAL_FAILURE(loadWindow({.size = QSize(1200, 860), .activate = true}));
+    cells = controller->property("cells").value<QObject*>();
+    controller->newDocument();
+    ASSERT_TRUE(GetParam() == Kind::BoxInNotes ? controller->saveAs(QUrl::fromLocalFile(test::qstr(file))) :
+                                                 controller->saveAsHybrid(QUrl::fromLocalFile(test::qstr(file))));
+    window->findChild<QQuickItem*>("canvas")->forceActiveFocus();
+    ASSERT_NO_FATAL_FAILURE(put("```calc\nL = 2\nplot(x * L; x; 0; 5)\n```\n"));
+    editor().setCursorPosition(editor().text().find("L = 2") + 5);
+    write("0");
+    ASSERT_TRUE(until([&] { return has(picture("beam.assets/plot.svg"), ">100</text>"); }, 15000)) << editor().text();
+    view().endTextEditing();
+    settled();
+    ASSERT_NO_FATAL_FAILURE(saved());
+    const std::string before = picture("beam.assets/plot.svg");
+    // 20 → 30: a picture that may have as many bytes
+    view().startMarkdown(0, GetParam() == Kind::TextDocument || GetParam() == Kind::PageOfAPdf, 62, 105);
+    ASSERT_NO_FATAL_FAILURE(writeAt("L = 2"));
+    key(Qt::Key_Backspace);
+    write("3");
+    ASSERT_TRUE(until([&] { return picture("beam.assets/plot.svg") != before; }, 15000));
+    settled();
+    view().endTextEditing();
+    controller->closeTab(controller->tabManager().currentIndex());
+    ASSERT_TRUE(controller->openPath(test::qstr(file)));
+    settled();
+    EXPECT_TRUE(has(all(), "L = 20")) << all();
+    EXPECT_EQ(picture("beam.assets/plot.svg"), before);
 }
 
 // --- outputs older than the code ----------------------------------------------------------------------------------------------------

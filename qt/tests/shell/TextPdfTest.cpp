@@ -396,6 +396,30 @@ TEST_F(TextPdf, picturesOfNotesAreCarriedInsideTheXopp) {
     EXPECT_EQ(attachment(root / "Physics" / "lecture.pdf", *link), carried[0].second);
 }
 
+// A plot that was drawn again and not saved may have as many bytes as the one in the file: that of the file comes back
+TEST_F(TextPdf, theFilesPictureWinsOverAnotherOneOfTheSameSize) {
+    for (const bool pdf: {true, false}) {
+        AppController c;
+        c.setLibraryRoot(root);
+        c.newDocument();
+        const fs::path file = root / (pdf ? "plots.pdf" : "plots.xopp");
+        ASSERT_TRUE(pdf ? current(c).saveAsHybrid(file).ok : current(c).saveAs(file).ok);
+        QString error;
+        const auto link = MarkdownImages::savePlot(current(c), "<svg>1</svg>\n", "aaaaaaaaaaaa", "", error);
+        ASSERT_TRUE(link) << error.toStdString();
+        MarkdownFile::setText(current(c), "![](" + *link + ")\n");
+        ASSERT_TRUE(current(c).save().ok);
+        const fs::path work = DocumentImages::workFolder(file) / "plots.assets" / "plot.svg";
+        const std::string saved = readFile(work);
+        ASSERT_EQ(MarkdownImages::savePlot(current(c), "<svg>2</svg>\n", "bbbbbbbbbbbb", *link, error), link);
+        ASSERT_EQ(readFile(work).size(), saved.size());
+        ASSERT_NE(readFile(work), saved);
+        c.closeTab(c.tabManager().currentIndex());
+        ASSERT_TRUE(c.openPath(qstr(file)));
+        EXPECT_EQ(readFile(work), saved) << (pdf ? "PDF" : ".xopp");
+    }
+}
+
 // The work folders in the app cache have an owner (qt/docs/features/md-images.md): those not used for 60 days go at
 // start; a document opened marks its own as used.
 TEST_F(TextPdf, oldWorkFoldersArePruned) {

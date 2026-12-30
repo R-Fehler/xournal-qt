@@ -50,7 +50,7 @@ The user guide for getting the Markdown out again is [user/markdown-from-pdf.md]
   the paths the links name (`name.assets/image-….png`, [md-images.md](md-images.md)).
 - An incremental save replaces the data of `name.md` in its file specification (a new stream, as for the
   `document.xopp`). A picture the file does not have yet is added (a new file specification in the name tree); the
-  ones it has stay as they are, also those the text no longer links to (a full write drops them). When the set of
+  ones it has are only written again if they changed (a plot drawn again), and those the text no longer links to stay (a full write drops them). When the set of
   the other attachments changes (the first save of a text document written by an older build, the file renamed, the
   text removed), the file is written anew in full once.
 

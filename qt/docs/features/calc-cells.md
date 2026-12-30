@@ -147,7 +147,9 @@ plot(M(x) to kN*m; x; 0 m; L)
 - **The file** is one like that of a `js` cell (below): `beam.assets/plot.svg`. The first comment of the output and the last line of the file have the
   checksum of the pictures (`ran=…`), so the file is only written when a curve changes, and after an undo it is drawn again. A document that was
   never saved has no place for it: the pill says so, and the plot comes with the next change after it was saved. Closed without saving, the
-  file may show the newer curve until something is written.
+  file beside a `.md` may show the newer curve until something is written.
+- **In a PDF or a `.xopp`** (a text document, a page's text, a box) the pictures are inside the file, and any PDF viewer shows them on the
+  page. A plot drawn again is replaced there on the next save; closed without saving, that of the file is back (`PlotsInsideTest`).
 - The engine calculates the points on its own thread, at most 4 seconds.
 
 Code: `plot` in `CalcEngine.cpp`, `Engine::setPlotter`, `plugins::plotOf`, `CellsControl::written`.
