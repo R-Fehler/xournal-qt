@@ -659,6 +659,13 @@ void CellsControl::ran(const plugins::CellRun& result) {
         const std::string sum = md::cells::sourceSum(whole(), above.size() + i);
         if (sum != last.sums[number]) {
             last.note = tr("The text was changed while it ran: run it again");
+            // (said at the cell that was asked for, as it is now)
+            for (size_t j = i, n = number; j < cells.size(); ++j) {
+                if (cells[j].language == "js" && n++ + 1 == last.sums.size()) {
+                    last.sums.back() = md::cells::sourceSum(whole(), above.size() + j);
+                    break;
+                }
+            }
             edits.clear();
             break;
         }

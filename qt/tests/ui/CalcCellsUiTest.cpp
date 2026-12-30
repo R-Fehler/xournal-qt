@@ -5,6 +5,7 @@
  * @license GNU GPLv2 or later
  */
 #include <iostream>
+#include <random>
 
 #include <QClipboard>
 #include <QElapsedTimer>
@@ -15,6 +16,7 @@
 
 #include "Calculator.h"
 #include "CalcSession.h"
+#include "CalcSheet.h"
 #include "CanvasView.h"
 #include "CellTexts.h"
 #include "CellsControl.h"
@@ -285,6 +287,67 @@ TEST_F(CalcCellsUiTest, inTheSourceToo) {
     key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier);
     EXPECT_EQ(text(), after);
     EXPECT_EQ(area()->property("cursorPosition").toInt(), at + 1) << "not at the results";
+}
+
+/// The source as the pages (CellTextsUiTest.writtenAtRandom…): the results are right, and taking back all of it is the text from before
+TEST_F(CalcCellsUiTest, inTheSourceWrittenAtRandom) {
+    const int rounds = std::max(25, qEnvironmentVariableIntValue("XQT_CELL_ROUNDS"));
+    const std::string start = "mine 1\r\n\r\n```calc\r\np = 7\r\nq = p^2\r\n```\r\nmine 2\r\n\r\n~~~calc\r\nq + p\r\n~~~\r\n\r\n> ```calc\r\n> mine 3\r\n> ```\r\n\r\n````calc\r\ns = q\r\n````";
+    ASSERT_NO_FATAL_FAILURE(open(start));
+    ASSERT_NO_FATAL_FAILURE(source());
+    settled();
+    std::mt19937 random(5);
+    const std::vector<std::string> places{"p = 7", "q = p^2", "q + p", "s = q", "mine 1", "mine 2", "mine 3"};
+    for (int round = 0; round < rounds; ++round) {
+        const std::string& at = places[random() % places.size()];
+        if (random() % 3 == 0 && has(text(), at)) {
+            ASSERT_NO_FATAL_FAILURE(sourceAt(at));
+        }
+        switch (random() % 8) {
+            case 0: write("1"); break;
+            case 1: write("\nk = p"); break;
+            case 2: write(" + 2"); break;
+            case 3: key(Qt::Key_Z, Qt::ControlModifier); break;
+            case 4: key(Qt::Key_Z, Qt::ControlModifier | Qt::ShiftModifier); break;
+            case 5: key(Qt::Key_Backspace); break;
+            default: wait(static_cast<int>(random() % 500)); break;
+        }
+    }
+    write("0");
+    settled();
+    wait(1500);
+    std::vector<std::string> codes;
+    const std::string now = text();
+    const auto found = md::cells::find(now);
+    for (const md::cells::Cell& c: found) {
+        codes.push_back(c.code);
+    }
+    calc::Sheet fresh;
+    fresh.setCells(codes);
+    ASSERT_TRUE(fresh.finish(20000));
+    for (size_t i = 0; i < found.size(); ++i) {
+        if (found[i].output != md::cells::Cell::Output::Changed) {  // (the cursor was in it: the user's now)
+            EXPECT_EQ(found[i].body, fresh.cells()[i].output) << i << "\n" << now;
+        }
+    }
+    const auto all = [&](Qt::KeyboardModifiers with) {
+        for (std::string before; before != text();) {
+            before = text();
+            key(Qt::Key_Z, with);
+        }
+    };
+    all(Qt::ControlModifier);
+    std::string first = start;
+    std::erase(first, '\r');
+    EXPECT_EQ(text(), first);
+    all(Qt::ControlModifier | Qt::ShiftModifier);
+    EXPECT_EQ(text(), now);
+    // The line breaks of the file are as they were, those of the results too
+    ASSERT_TRUE(controller->save());
+    std::string saved = test::readFile(file);
+    EXPECT_EQ(std::count(saved.begin(), saved.end(), '\r'), std::count(saved.begin(), saved.end(), '\n'));
+    std::erase(saved, '\r');
+    EXPECT_EQ(saved, now);
 }
 
 TEST_F(CalcCellsUiTest, theCursorRightAtTheEndOfTheCellStays) {
@@ -695,6 +758,94 @@ TEST_F(CellTextsUiTest, savedWhileWritingAndClosedRightAfter) {
     settled();
 }
 
+/// Written here and there, taken back and done again, a document is what a fresh calculation of it gives, and what the user wrote is
+/// as written. XQT_CELL_ROUNDS=<n>: more of them.
+TEST_F(CellTextsUiTest, writtenAtRandomItIsAsCalculatedAnew) {
+    const int rounds = std::max(8, qEnvironmentVariableIntValue("XQT_CELL_ROUNDS"));
+    ASSERT_NO_FATAL_FAILURE(notes());
+    session().insertNewPage(1);
+    // (words of the user's in the texts: `mine` and a number)
+    ASSERT_NO_FATAL_FAILURE(put(1, "mine 1\n\n" + cellOf("r = p + 1\ns = 2 * q") + "mine 2\n\n" + cellOf("s + r"), 60, 100));
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("p = 7\nq = p^2") + "\nmine 3 is `calc`\n", 60, 60));
+    ASSERT_NO_FATAL_FAILURE(put(0, "- mine 4\n\n  ```calc\n  p\n  ```\n\n" + cellOf("p = 3\nq * p"), 60, 420));
+    ASSERT_NO_FATAL_FAILURE(put(1, "mine 5, no cell\n", 60, 600));
+    const auto asCalculated = [&] {
+        std::vector<CellText> texts = cellTexts(session(), nullptr);
+        std::vector<std::string> codes;
+        for (const CellText& t: texts) {
+            for (const md::cells::Cell& c: t.cells) {
+                codes.push_back(c.code);
+            }
+        }
+        calc::Sheet fresh;
+        fresh.setCells(codes);
+        ASSERT_TRUE(fresh.finish(20000));
+        size_t n = 0;
+        for (const CellText& t: texts) {
+            for (const md::cells::Cell& c: t.cells) {
+                EXPECT_EQ(c.body, fresh.cells()[n].output) << "cell " << n << "\n" << all();
+                EXPECT_NE(c.output, md::cells::Cell::Output::Changed) << all();
+                ++n;
+            }
+        }
+        EXPECT_EQ(n, 4u) << all();
+    };
+    const auto mine = [](const std::string& s) {
+        size_t n = 0;
+        for (size_t at = 0; (at = s.find("mine ", at)) != std::string::npos; ++at) {
+            ++n;
+        }
+        return n;
+    };
+    ASSERT_NO_FATAL_FAILURE(writeIn("p = 7"));  // (all are calculated once)
+    write("0");
+    view().endTextEditing();
+    ASSERT_NO_FATAL_FAILURE(asCalculated());
+    std::mt19937 random(11);
+    std::vector<std::string> states{all()};
+    const std::vector<std::string> places{"p = 7", "q = p^2", "r = p + 1", "s = 2 * q", "p = 3", "q * p", "s + r", "mine 1", "mine 2", "mine 3 is"};
+    for (int round = 0; round < rounds; ++round) {
+        ASSERT_NO_FATAL_FAILURE(writeIn(places[random() % places.size()]));
+        const size_t written = mine(all());
+        for (int n = 1 + static_cast<int>(random() % 7); n > 0; --n) {
+            switch (random() % 7) {
+                case 0: write("0"); break;
+                case 1: write("\nk = p"); break;
+                case 2: write(" + 2"); break;
+                case 3: editor().undo(); break;
+                case 4: editor().redo(); break;
+                case 5: wait(static_cast<int>(random() % 600)); break;
+                default: write("("); editor().undo(); break;
+            }
+        }
+        view().endTextEditing();
+        ASSERT_EQ(mine(all()), written) << "seed 11, round " << round << "\n" << all();
+        ASSERT_NO_FATAL_FAILURE(asCalculated()) << "round " << round;
+        ASSERT_FALSE(HasFailure()) << "round " << round;
+        if (all() != states.back()) {
+            states.push_back(all());
+        }
+    }
+    // A step of the page is what was written in one text, with all that follows from it
+    // (one of what was typed and taken back at once is of nothing)
+    const auto step = [&](bool back) {
+        const std::string before = all();
+        for (int n = 0; n < rounds && all() == before; ++n) {
+            back ? controller->undo() : controller->redo();
+        }
+    };
+    for (size_t i = states.size() - 1; i > 0; --i) {
+        step(true);
+        ASSERT_EQ(all(), states[i - 1]) << i;
+    }
+    settled();
+    EXPECT_EQ(all(), states.front());
+    for (size_t i = 1; i < states.size(); ++i) {
+        step(false);
+        ASSERT_EQ(all(), states[i]) << i;
+    }
+}
+
 TEST_F(CellTextsUiTest, jsSeesTheTextsAbove) {
     ASSERT_NO_FATAL_FAILURE(notes());
     ASSERT_NO_FATAL_FAILURE(put(0, cellOf("F = 12 kN"), 60, 60));
@@ -848,6 +999,62 @@ TEST_F(JsCellsUiTest, aPlotIsAPictureBesideTheFile) {
     EXPECT_EQ(test::readFile(picture), theirs);
     EXPECT_TRUE(fs::exists(assets() / "plot-3.svg"));
     EXPECT_TRUE(has(text(), "plot-3.svg")) << text();
+}
+
+/// What happens while a cell runs: its output goes below the code it is of, or nowhere
+TEST_F(JsCellsUiTest, theTextGoesOnWhileItRuns) {
+    const std::string slow = "```js\nconst t = Date.now()\nwhile (Date.now() - t < 700);\nprint('done')\n```\n\nText\n";
+    ASSERT_NO_FATAL_FAILURE(open(slow));
+    const auto start = [&] {
+        ASSERT_TRUE(until([&] { return findInScene("cellRun", true) && findInScene("cellRun", true)->isEnabled(); }));
+        ASSERT_NO_FATAL_FAILURE(clickOn("cellRun"));
+        ASSERT_TRUE(until([&] { return cell()["running"].toBool(); }));
+    };
+    const auto over = [&] { wait(1100); };
+    // Its code is changed meanwhile
+    ASSERT_NO_FATAL_FAILURE(writeAt("print('done"));
+    ASSERT_NO_FATAL_FAILURE(start());
+    write("X");
+    over();
+    EXPECT_FALSE(has(text(), "xqt:result")) << text();
+    EXPECT_TRUE(has(text(), "print('doneX')"));
+    EXPECT_TRUE(cell()["note"].toString().contains("changed while it ran")) << cell()["note"].toString().toStdString();
+    // Something above and below it
+    ASSERT_NO_FATAL_FAILURE(start());
+    editor().setCursorPosition(0);
+    write("Above\n\n");
+    over();
+    EXPECT_TRUE(has(text(), "```\n\n<!-- xqt:result ")) << text();
+    EXPECT_TRUE(has(text(), "```\ndoneX\n```")) << text();
+    EXPECT_TRUE(text().starts_with("Above")) << text();
+    // The writing ends meanwhile, another document is shown
+    ASSERT_NO_FATAL_FAILURE(writeAt("print('done"));
+    write("Y");
+    const std::string before = text();
+    ASSERT_NO_FATAL_FAILURE(start());
+    const fs::path other = file.parent_path() / "other.md";
+    test::writeFile(other, "```js\nprint('other')\n```\n");
+    ASSERT_TRUE(controller->openPath(test::qstr(other)));
+    ASSERT_TRUE(until([&] { return has(text(), "'other'"); }));
+    over();
+    EXPECT_EQ(text(), "```js\nprint('other')\n```\n") << "not that of the other document";
+    ASSERT_TRUE(controller->openPath(test::qstr(file)));
+    ASSERT_TRUE(until([&] { return has(text(), "Above"); }));
+    EXPECT_EQ(text(), before);
+    // Only to be read any more
+    ASSERT_NO_FATAL_FAILURE(writeAt("print('done"));
+    ASSERT_NO_FATAL_FAILURE(start());
+    window->setProperty("readOnly", true);
+    over();
+    EXPECT_EQ(text(), before);
+    window->setProperty("readOnly", false);
+    // …and closed
+    ASSERT_NO_FATAL_FAILURE(writeAt("print('done"));
+    ASSERT_NO_FATAL_FAILURE(start());
+    ASSERT_TRUE(controller->save());
+    QMetaObject::invokeMethod(controller.get(), "closeTab", Q_ARG(int, 0));
+    over();
+    EXPECT_EQ(text(), "```js\nprint('other')\n```\n");
 }
 
 TEST_F(JsCellsUiTest, inTheSource) {
