@@ -724,6 +724,16 @@ std::vector<BlockSpan> topLevelSpans(std::string_view src, const Document& doc) 
         } else {
             end = nextLine(src, first);
         }
+        if (b.kind == BlockKind::Table) {
+            // Its last lines may have no text: the line below its head, rows of empty cells
+            while (end < src.size()) {
+                const std::string_view line = lineAt(src, end);
+                if (line.find('|') == std::string_view::npos || line.find_first_not_of("|:- \t\r") != std::string_view::npos) {
+                    break;
+                }
+                end = nextLine(src, end);
+            }
+        }
         spans.push_back({first, std::max(end, first)});
         prevEnd = spans.back().end;
     }

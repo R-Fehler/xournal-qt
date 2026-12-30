@@ -263,6 +263,19 @@ TEST(MdCells, randomDamageNeverCostsWords) {
     }
 }
 
+/// What js cells give for print('') or empty cells of a table: still found as the app's, and not once more below at the next run
+TEST(MdCells, outputsWithEmptyBlocks) {
+    for (const std::string body: {"```\n\n```", "|  |\n| --- |\n\n```\n\n```", "| a |\n| --- |\n|  |\n|  |\n\n```\n\n```\n\n```\n\n\n```", "|  |  |\n| ---: | --- |\n| 1 |  |\n\n```\nx\n```"}) {
+        for (const std::string below: {"", "\ntext\n", "---\n"}) {
+            const std::string text = written("```js\nprint('')\n```\n" + below, body);
+            const auto all = cells::find(text);
+            ASSERT_EQ(all.size(), 1U);
+            EXPECT_EQ(all[0].output, Output::Ours) << text;
+            EXPECT_EQ(all[0].body, body);
+        }
+    }
+}
+
 TEST(MdCells, insertsLines) {
     // `|`: the cursor before and after
     const auto put = [](std::string text, const std::vector<std::string>& lines = {"a = 1", "b = 2"}) {
