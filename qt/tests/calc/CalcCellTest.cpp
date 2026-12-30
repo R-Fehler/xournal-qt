@@ -557,6 +557,37 @@ TEST_F(CalcSheetTest, onlyMatricesOfOneSizeAreAdded) {
            {"cross([1 2 3]; [4 5 6]) + [1 2 3]", "\\mathrm{cross}\\left(\\begin{pmatrix}1&2&3\\end{pmatrix};\\,\\begin{pmatrix}4&5&6\\end{pmatrix}\\right)+\\begin{pmatrix}1&2&3\\end{pmatrix} &= \\begin{pmatrix}-2&8&0\\end{pmatrix}"}});
 }
 
+/// Numbers next to signs the engine would take into them
+TEST_F(CalcSheetTest, aNumberEndsWhereItEnds) {
+    check({{"2e-3²", "{0.002}^{2} &= \\frac{1}{250000} = 0.000004"},  // (2 · 10^(-3²))
+           {"2e3³ * 2", "{2000}^{3}\\times 2 &= 1.6\\times 10^{10}"},
+           {"3e0!", "\\mathrm{factorial}\\left(3\\right) &= 6"},
+           {"3.*(5 - 2)", "3\\left(5-2\\right) &= 9"},                 // (each by each: 3)
+           {"3.·4", "3\\times 4 &= 12"},
+           {"6./(5 - 2)", "\\frac{6}{5-2} &= 2"}});
+}
+
+/// Words the engine knows, but not as what they are here
+TEST_F(CalcSheetTest, forgottenNamesHaveNoValue) {
+    for (const char* name: {"rho", "phi", "sigma", "alpha", "c_1", "a_0", "sigma_0", "V_m", "m_p", "G_0", "no", "No", "gross", "Min"}) {
+        EXPECT_EQ(trouble(std::string("2 * ") + name), std::string("0 missing:") + name);
+        EXPECT_EQ(trouble(std::string("5 ") + name + " * 2"), std::string("0 missing:") + name);
+    }
+    EXPECT_EQ(trouble("2 * ρ"), "0 missing:rho");
+    EXPECT_EQ(trouble("1/sin(h)"), "0 missing:h");
+    EXPECT_EQ(trouble("2 * Now"), "0 chance:Now");
+    EXPECT_EQ(trouble("k_B * N_A * 2 * mu_0 * epsilon_0 * speed_of_light"), "");
+}
+
+TEST_F(CalcSheetTest, aPrefixMakesNoOtherUnit) {
+    check({{"5 aC * 3", "5\\,\\mathrm{aC}\\times 3 &= 15\\,\\mathrm{aC}"},                                   // (abcoulombs)
+           {"3.7e16 S * 2", "3.7\\times 10^{16}\\,\\mathrm{S}\\times 2 &= 7.4\\times 10^{16}\\,\\mathrm{S}"},  // (74 PS, horsepower)
+           {"3.7e14 S * 2", "3.7\\times 10^{14}\\,\\mathrm{S}\\times 2 &= 740\\,\\mathrm{TS}"},
+           {"1e17 a * 3", "10^{15}\\,\\mathrm{ha}\\times 3 &= 3\\times 10^{15}\\,\\mathrm{ha}"},                // (Pa)
+           {"5 µΩ * 3", "5\\,\\mu\\Omega\\times 3 &= 15\\,\\mu\\Omega"},
+           {"100 W/kg * 2", "\\frac{2\\times 100\\,\\mathrm{W}}{\\mathrm{kg}} &= 200\\,\\frac{\\mathrm{mW}}{\\mathrm{g}}"}});
+}
+
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
 TEST(CalcCell, theCalculatorsLinesAsSource) {

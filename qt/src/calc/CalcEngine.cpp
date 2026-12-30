@@ -1021,7 +1021,11 @@ struct Engine::Private: Scope {
         MathStructure m;
         CALCULATOR->clearMessages();
         CALCULATOR->parse(&m, CALCULATOR->unlocalizeExpression(word, parse), parse);
-        const bool said = CALCULATOR->message() != nullptr;
+        bool said = CALCULATOR->message() != nullptr;
+        // …and that is what the engine reads: of Min (mega-inches) it would make the smallest of nothing
+        MathStructure read;
+        CALCULATOR->parse(&read, CALCULATOR->unlocalizeExpression("5 " + word, ParseOptions()), ParseOptions());
+        said = said || contains(read, [](const MathStructure& s) { return s.isFunction() || s.isVariable() || s.isSymbolic(); });
         CALCULATOR->clearMessages();
         const std::function<bool(const MathStructure&)> only = [&only](const MathStructure& s) {
             if (s.isUnit()) {
@@ -1184,6 +1188,19 @@ struct Engine::Private: Scope {
         for (const char* dose: DOSES) {
             if (::Unit* u = CALCULATOR->getActiveUnit(dose)) {
                 u->setSystem("");  // (never chosen for a result: (5 m/s)^2 is no radiation dose)
+            }
+        }
+        for (::Unit* u: CALCULATOR->units) {
+            if (u->referenceName() == "Gy_p_s") {
+                u->setSystem("");  // (nor is 100 W/kg)
+            }
+        }
+        // 5 aC are attocoulombs, though the engine knows abcoulombs (10 C) by this name too
+        if (::Unit* u = CALCULATOR->getActiveUnit("aC")) {
+            for (size_t i = u->countNames(); i > 0; --i) {
+                if (u->getName(i).name == "aC") {
+                    u->removeName(i);
+                }
             }
         }
     }
@@ -1511,7 +1528,7 @@ struct Engine::Private: Scope {
         style.print.division_sign = DIVISION_SIGN_SLASH;
         style.print.multiplication_sign = MULTIPLICATION_SIGN_X;
         const auto written = [&](MathStructure m) {
-            m.format(style.print);
+            format(m, style.print);
             Form f;
             style.typst = false;
             f.tex = texOf(m, style);
@@ -2125,9 +2142,13 @@ struct Engine::Private: Scope {
                     i = end;
                     continue;
                 }
+                const size_t begin = out.size();
                 while (digit(i) || (i < typed.size() && typed[i] == '.') || (decimal == "," && i < typed.size() && typed[i] == ',' && digit(i + 1))) {
                     out += typed[i] == ',' ? '.' : typed[i];
                     ++i;
+                }
+                if (out.back() == '.') {
+                    out.pop_back();  // (3.*(a - b) is no .* of two lists)
                 }
                 if (i < typed.size() && (typed[i] == 'E' || typed[i] == 'e') &&
                     (digit(i + 1) || (i + 1 < typed.size() && (typed[i + 1] == '-' || typed[i + 1] == '+') && digit(i + 2)))) {
@@ -2135,6 +2156,11 @@ struct Engine::Private: Scope {
                     out += typed[i + 1];
                     for (i += 2; digit(i); ++i) {
                         out += typed[i];
+                    }
+                    const size_t behind = typed.find_first_not_of(' ', i);
+                    if (behind != std::string::npos && (typed[behind] == '!' || typed.compare(behind, 2, "²") == 0 || typed.compare(behind, 2, "³") == 0)) {
+                        out.insert(begin, "(");  // (2e-3² would be 2 · 10^(-3²), 2e-3! would be 2e - 3!)
+                        out += ")";
                     }
                 }
                 continue;
@@ -2305,6 +2331,24 @@ struct Engine::Private: Scope {
         });
     }
 
+    /// As m.format(), without the prefixes that make another unit of one: 74 PS (petasiemens) would be horsepower, and
+    /// 74 Pa (petaare) a pressure
+    static void format(MathStructure& m, PrintOptions print) {
+        const MathStructure before(m);
+        m.format(print);
+        if (print.use_unit_prefixes && contains(m, [](const MathStructure& s) {
+                if (!s.isUnit() || !s.prefix() || s.prefix()->value().isOne()) {
+                    return false;
+                }
+                const std::string name = s.prefix()->preferredDisplayName(true, true).name + s.unit()->preferredDisplayName(true, true).name;
+                const ::Unit* other = CALCULATOR->getActiveUnit(name);
+                return other && other != s.unit();
+            })) {
+            m = before;
+            print.use_unit_prefixes = false;
+            m.format(print);
+        }
+    }
     static bool contains(const MathStructure& m, const std::function<bool(const MathStructure&)>& what) {
         if (what(m)) {
             return true;
@@ -2507,7 +2551,7 @@ struct Engine::Private: Scope {
         const auto written = [&](MathStructure m, bool asTyped = false) {
             const std::optional<Places> places = asTyped ? std::optional<Places>(m) : std::nullopt;
             style.typed = places ? &*places : nullptr;
-            m.format(style.print);
+            format(m, style.print);
             Form f;
             style.typst = false;
             f.tex = texOf(m, style);

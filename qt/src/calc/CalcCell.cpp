@@ -51,9 +51,22 @@ const std::set<std::string>& withUnknowns() {
     static const std::set<std::string> all{"integrate", "diff", "solve", "solve2", "multisolve", "dsolve", "limit", "sum", "product", "integral", "extremum", "romberg", "montecarlo"};
     return all;
 }
-bool byChance(const std::string& word) {
+bool byChance(std::string word) {
     static const std::set<std::string> all{"now", "today", "tomorrow", "yesterday", "uptime", "time", "timestamp"};
+    // (the engine knows most names in capitals too)
+    std::transform(word.begin(), word.end(), word.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     return word.starts_with("rand") || all.contains(word);
+}
+/// A constant's name that is more likely a value of one's own that was not given: rho is the "plastic number" 1.32, c_1 a
+/// radiation constant and no is 0 for the engine
+bool ratherForgotten(std::string name) {
+    static const std::set<std::string> physics{"mu_0", "epsilon_0", "k_B", "N_A"};
+    if (letterNode(name)) {
+        return !physics.contains(name);
+    }
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    static const std::set<std::string> words{"no", "yes", "gross", "gro", "plastic", "ppq"};
+    return words.contains(name);
 }
 }  // namespace
 
@@ -236,6 +249,10 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
             while (to < s.size() && isWordSign(s[to])) {
                 ++to;
             }
+            if (to == i + length && to < s.size() && static_cast<unsigned char>(s[to]) >= 0x80 &&
+                names.unit(s.substr(i, length + signLength(s, to)))) {  // (µΩ)
+                to += signLength(s, to);
+            }
             if (!greek.empty()) {
                 const bool below = to > i + length && s[i + length] == '_';
                 end = below || !(to > i + length && names.unit(s.substr(i, to - i))) ? (below ? to : i + length) : to;
@@ -287,6 +304,7 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
             if (call && names.function(name)) {
                 open.push_back({.call = true, .after = power.value_or(Before::Closed)});
                 power.reset();
+                plainDivision = false;
                 before = Before::Nothing;
                 ++i;
                 continue;
@@ -307,6 +325,7 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
             if (call && names.engineFunction(typed)) {
                 open.push_back({.call = true, .unknowns = withUnknowns().contains(name), .after = power.value_or(Before::Closed)});
                 power.reset();
+                plainDivision = false;
                 before = Before::Nothing;
                 ++i;
                 continue;
@@ -328,7 +347,7 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                 continue;
             }
             if (name == "pi" || name == "e" || name == "i" || name == "inf" || name == "infinity" || name == "ans" || name == "Ans" ||
-                (unknowns && (name == "x" || name == "y" || name == "z")) || (!single && names.constant(typed))) {
+                (unknowns && (name == "x" || name == "y" || name == "z")) || (!single && !ratherForgotten(name) && names.constant(typed))) {
                 become(Before::Value);
                 continue;
             }

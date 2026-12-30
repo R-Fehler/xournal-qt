@@ -67,7 +67,8 @@ One calculation a line, in the engine's own language as in the calculator's Pro 
   `_` is written below. `to`, `pi`, `ans` and the like are taken.
 - **A name without a value is an error** at its line, with the name: `F / A` is never one farad by one ampere. A word is a unit only
   where a unit belongs: behind a number, a bracket or another unit, in a chain of units (`5 kg m / s^2`), after `to`. A single
-  capital letter behind a sign with spaces around it (`12 kN / A`) is a value. A constant has its long name (`speed_of_light`).
+  capital letter behind a sign with spaces around it (`12 kN / A`) is a value. A constant has its long name (`speed_of_light`):
+  a letter with or without an index (`rho`, `c_1`, `m_p`) is a value that was not given, but for `mu_0`, `epsilon_0`, `k_B` and `N_A`.
 - **A name of the document wins** over a unit, function or constant of that name: after `min = 4`, `min + 1` is 5.
   `load(3)` after `load = 3 kN` is an error, as it could be a product.
 - **Behind a number or another unit it is the unit**, also when there is a value of that name: after `m = 5 kg`, `9.81 m/s^2`, `12 kN/m`,
