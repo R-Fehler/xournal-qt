@@ -89,6 +89,12 @@ TEST(CalcReader, letters) {
     EXPECT_EQ(of("\\varepsilon_0"), "electric_constant");
 }
 
+TEST(CalcReader, degreesBelowTheLineAsOtherUnits) {
+    EXPECT_EQ(of("600 J / 2 K"), "(((600*J))/((2*K)))");
+    EXPECT_EQ(of("600 J / 2 °C"), "(((600*J))/((2*°C)))");
+    EXPECT_EQ(of("600 J / 2 °F + 1"), "(((600*J))/((2*°F)))+1");
+}
+
 TEST(CalcReader, typst) {
     EXPECT_EQ(value("$ frac(1, 2) + 1/2 $"), "1");
     EXPECT_EQ(value("$sqrt(16) + root(3, 27)$"), "7");

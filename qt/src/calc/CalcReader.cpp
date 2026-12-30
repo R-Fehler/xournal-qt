@@ -1082,6 +1082,9 @@ private:
         if (peek() == '"') {
             return typst;
         }
+        if (!typst && s.compare(p, 2, "°") == 0 && (peek(2) == 'C' || peek(2) == 'F') && !latin(peek(3))) {
+            return true;  // (600 J / 2 °C: not 300 J times °C)
+        }
         const std::string w = word();
         return !typst && !w.empty() && w != "to" && w != "x" && unitNode(w) && peek(w.size()) != '(' && peek(w.size()) != '_';
     }
