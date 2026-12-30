@@ -298,6 +298,7 @@ TEST(CellPlots, stylesWithMatplotlibsWords) {
     p = plotted("plot([{y: [1, 2], c: 'C1', ls: ':'}, {y: [2, 1], label: 'b'}], {lw: 3})");
     EXPECT_EQ(p.curves[0].color, "#c01c28");
     EXPECT_EQ(p.curves[1].width, 4) << "said for all";
+    EXPECT_EQ(p.curves[1].color, "#1a5fb4") << "the first of the colours: the other curve has its own";
     EXPECT_EQ(plotted("plot([1, 2], {color: '#ABCDEF'})").curves[0].color, "#abcdef");
     EXPECT_EQ(plotted("plot([1, 2], {color: 'tab:orange'})").curves[0].color, "#ffa500");
 

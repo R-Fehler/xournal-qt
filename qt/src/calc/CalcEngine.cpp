@@ -2806,6 +2806,13 @@ struct Engine::Private: Scope {
         }
         // kN m^2 → kN·m²
         std::string units = trimmed(text.substr(end)), out;
+        // us → µs (a u alone is the unit of masses)
+        for (size_t i = 0; i + 1 < units.size(); ++i) {
+            const bool begins = i == 0 || !std::isalpha(static_cast<unsigned char>(units[i - 1]));
+            if (units[i] == 'u' && begins && std::isalpha(static_cast<unsigned char>(units[i + 1]))) {
+                units.replace(i, 1, "µ");
+            }
+        }
         bool raised = false;
         for (const char c: units) {
             static const std::map<char, std::string> RAISED{{'-', "⁻"}, {'0', "⁰"}, {'1', "¹"}, {'2', "²"}, {'3', "³"}, {'4', "⁴"}, {'5', "⁵"}, {'6', "⁶"}, {'7', "⁷"}, {'8', "⁸"}, {'9', "⁹"}};

@@ -890,6 +890,9 @@ TEST_F(CalcPlotTest, unitsAsAskedForAndInTheRightSize) {
     set({"plot(x * 1 kN to N; 0; 4)"});
     EXPECT_EQ(asked.yName, "x * 1 kN in N");
     expectAt(0, {0, 1000, 2000, 3000, 4000});
+    set({"plot(t/(1 s); t; 0 s; 500 us)"});
+    EXPECT_EQ(asked.xName, "t in µs");
+    EXPECT_NEAR(asked.to, 500, 1e-9);
     set({"plot(x^3; x; 0 mm; 40 mm)"});
     EXPECT_TRUE(asked.yName.find("³") != std::string::npos || asked.yName.find("L") != std::string::npos) << asked.yName;
 }

@@ -81,7 +81,7 @@ export function plotting(load, add) {
     }
 
     /// How a curve looks. `o`: its options; `all`: those of the plot, for what it does not say itself
-    function styled(kind, o, all, index) {
+    function styled(kind, o, all, taken) {
         const own = o.fmt === undefined ? {} : format(o.fmt)
         const say = name => o[name] !== undefined ? o[name] : own[name] !== undefined ? own[name] : all[name]
         const label = o.label !== undefined ? o.label : o.name !== undefined ? o.name : all.label !== undefined ? all.label : all.name
@@ -98,7 +98,7 @@ export function plotting(load, add) {
         const color = say("color"), alpha = say("alpha"), width = say("linewidth"), size = say("markersize")
         if (alpha !== undefined && !(finite(alpha) && alpha >= 0 && alpha <= 1)) fail("alpha is not a number from 0 to 1")
         return {
-            kind: kind, label: label === undefined ? "" : texts(label), color: color === undefined ? COLORS[index % COLORS.length] : colorOf(color),
+            kind: kind, label: label === undefined ? "" : texts(label), color: color === undefined ? COLORS[taken.colors++ % COLORS.length] : colorOf(color),
             line: drawn, dash: drawn ? DASHES[line] : "", width: width === undefined ? 1.8 : Math.min(40, positive(width, "linewidth") * 4 / 3),
             marker: marker, size: size === undefined ? 0 : Math.min(80, positive(size, "markersize") * 4 / 3),
             alpha: alpha === undefined ? (kind === "fill_between" ? 0.3 : 1) : alpha
@@ -116,13 +116,13 @@ export function plotting(load, add) {
     }
 
     /// One curve: {kind, x, y, …} → its points, or its function
-    function curveOf(c, all, index) {
+    function curveOf(c, all, taken) {
         const kind = c.kind === undefined ? "plot" : texts(c.kind)
         if (KINDS.indexOf(kind) < 0) fail("no kind \"" + kind + "\"; there are " + KINDS.join(", "))
         const given = {}
         for (const k of Object.keys(c)) if (["kind", "x", "y", "y2", "from", "to"].indexOf(k) < 0) given[k] = c[k]
         const o = checked(given, OF_CURVE)
-        const out = styled(kind, o, all, index)
+        const out = styled(kind, o, all, taken)
         const say = name => o[name] !== undefined ? o[name] : all[name]
         if (typeof c.y === "function") {
             if ((c.from === undefined) !== (c.to === undefined) || (c.from !== undefined && !(finite(c.from) && finite(c.to) && c.to > c.from))) {
@@ -237,7 +237,8 @@ export function plotting(load, add) {
         const o = checked(rest, OF_PLOT), all = checked(extra, OF_CURVE)
         if (all.fmt !== undefined) { const f = format(all.fmt); for (const k of Object.keys(f)) if (all[k] === undefined) all[k] = f[k] }
         if (list.length > MOST_CURVES) throw new RangeError("too many curves: at most " + MOST_CURVES)
-        const curves = list.map((c, i) => curveOf(c, all, i))
+        const taken = { colors: 0 }  // (a curve with a colour of its own takes none of these)
+        const curves = list.map(c => curveOf(c, all, taken))
 
         const scale = (v, what) => {
             if (v !== undefined && v !== "log" && v !== "linear") fail(what + " is \"log\" or \"linear\"")
