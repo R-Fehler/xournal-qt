@@ -620,6 +620,7 @@ Parses (md4c), lays out (Pango), paginates and draws (cairo) Markdown text, with
 | [`MdHtml`](../../src/markdown/MdHtml.h) | the small set of HTML that is drawn |
 | [`MdReferences`](../../src/markdown/MdReferences.h) | numbers, references to them, footnotes |
 | [`MdMath`](../../src/markdown/MdMath.h) | formulas by MicroTeX |
+| [`MdCells`](../../src/markdown/MdCells.h) | `calc` and `js` cells, and the output the app wrote below them: only that is ever replaced |
 
 Depends on:
 

@@ -1,0 +1,69 @@
+/*
+ * xournal-qt: cells in a Markdown text (qt/docs/features/calc-cells.md): code blocks whose language is `calc` or `js`, and the
+ * output the app wrote below them. Finds them and says which change of the text puts an output there; what a cell gives is
+ * calculated elsewhere.
+ *
+ * An output is ordinary Markdown between two comments:
+ *
+ *     <!-- xqt:result 3f2a9c1b07de -->
+ *
+ *     $$ … $$
+ *
+ *     <!-- /xqt:result -->
+ *
+ * The number is a checksum of what is between them. Only when it fits is that the app's own and may be replaced. A user
+ * who changed something there, or lost one of the comments, keeps the text as it is.
+ *
+ * Qt-free.
+ *
+ * @license GNU GPLv2 or later
+ */
+#pragma once
+
+#include <cstddef>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "MdEditSet.h"
+
+namespace xqt::md::cells {
+
+struct Cell {
+    std::string language;  ///< "calc", "js"
+    size_t begin = 0;      ///< the start of its first fence's line
+    size_t end = 0;        ///< the end of its last fence's line (before its line break)
+    size_t codeBegin = 0;  ///< where its lines are: [codeBegin, codeEnd)
+    size_t codeEnd = 0;
+    std::string code;      ///< its lines as they count (LF; without the indentation of its fence)
+
+    enum class Output {
+        None,
+        Ours,    ///< as the app wrote it
+        Changed  ///< there is one, but not as the app wrote it: never touched
+    };
+    Output output = Output::None;
+    size_t outputBegin = 0;  ///< of an output: the start of its first comment
+    size_t outputEnd = 0;    ///< …the end of its last one (before its line break; of a changed one without it: of the first)
+    std::string body;        ///< …what is between them (LF)
+    std::string ranAs;       ///< …the checksum of the code it is of ("": not said)
+    bool ended = false;      ///< …it has both comments
+};
+
+/// The cells of a text, in order. Only blocks of the text itself, with both fences: one in a list or a quote is a code block
+/// like any other.
+std::vector<Cell> find(std::string_view text);
+/// Whether find() can find anything (without parsing the text).
+bool mayContain(std::string_view text);
+
+/// 12 hexadecimal digits of a text; line breaks of any kind, spaces at the ends of lines and empty lines around it do not count.
+std::string checksum(std::string_view text);
+
+/// The change that makes `body` the cell's output ("": it has none). `ranAs`: the checksum of the code it is of, where that is to
+/// be known later. Nothing to do, or an output that was changed: no change.
+std::optional<Replacement> write(std::string_view text, const Cell& cell, const std::string& body, const std::string& ranAs = {});
+/// A changed output becomes ordinary text: the changes that take its comments away. (write() puts a new output above it.)
+EditSet release(std::string_view text, const Cell& cell);
+
+}  // namespace xqt::md::cells

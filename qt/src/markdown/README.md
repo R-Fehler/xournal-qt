@@ -19,6 +19,8 @@ in `canvas` (`MarkdownEditor`, `MarkdownSession`, `MarkdownFile`).
 | `MdHighlight` | code highlighting (KSyntaxHighlighting, optional) |
 | `MdRaw` | a Markdown file shown as its source: lines as they are, in colours |
 | `MdSelect` | the text a box shows selected and copied (a `.md` read only) |
+| `MdCells` | cells (`calc`, `js`) and what the app wrote below them; which change writes an output ([calc-cells.md](../../docs/features/calc-cells.md)) |
+| `MdEditSet` | changes of a text: together, undone, and where a place goes |
 | `MdTasks`, `MdBookmarks`, `MdPassages` | task lines (to-dos), bookmark comments, passages for the library's search |
 | `EmojiData`, `EmojiFont`, `Grapheme` | emoji by shortcode, the bundled colour emoji font, stepping by grapheme cluster |
 

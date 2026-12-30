@@ -53,6 +53,7 @@ certain way is in [decisions/](../decisions/README.md); what changed in a releas
 | --- | --- |
 | [markdown-boxes.md](markdown-boxes.md) | Markdown written on a page: drawing, formulas, emoji |
 | [md-editor.md](md-editor.md) | `.md` and text files as documents, the format bar |
+| [calc-cells.md](calc-cells.md) | calculating cells: `calc` code blocks with their results below them |
 | [md-references.md](md-references.md) | numbered headings, figures and formulas, references, footnotes |
 | [md-images.md](md-images.md) | images in Markdown |
 | [md-pdf.md](md-pdf.md) | text documents kept as PDF |

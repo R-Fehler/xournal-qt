@@ -61,6 +61,10 @@ add_library(xqt-markdown STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdRaw.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdSelect.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdSelect.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdCells.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdCells.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdEditSet.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdEditSet.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdTasks.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdTasks.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdPassages.h
@@ -103,6 +107,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdHighlightTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdPaginateTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdBookmarksTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdCellsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdPassagesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdRawTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdSelectTest.cpp
