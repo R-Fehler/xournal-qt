@@ -471,6 +471,61 @@ TEST_F(CalcCellsUiTest, theHistoryOfTheKeysGoesIntoANewCell) {
     EXPECT_TRUE(has(text(), "Text\n\n```calc\n2+3\n4/5\n```\n")) << text();
 }
 
+TEST_F(CalcCellsUiTest, aPlotFollowsTheValues) {
+    ASSERT_NO_FATAL_FAILURE(open("```calc\nL = 4\nplot(x * L; x; 0; 5)\n2 * L\n```\n\nText\n"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("L = 4"));
+    write("0");
+    ASSERT_TRUE(comes("](beam.assets/plot.svg)"));
+    ASSERT_TRUE(comes("80"));
+    const fs::path picture = file.parent_path() / "beam.assets" / "plot.svg";
+    const std::string first = test::readFile(picture);
+    EXPECT_TRUE(has(first, ">200</text>")) << first.substr(0, 300);
+    EXPECT_TRUE(has(text(), " ran=")) << text();
+    EXPECT_TRUE(cell()["problem"].toString().isEmpty()) << cell()["problem"].toString().toStdString();
+    shot("calc-plot");
+    // Other values: the same file, with another curve
+    ASSERT_NO_FATAL_FAILURE(writeAt("\nText"));
+    write("!");
+    settled();
+    ASSERT_NO_FATAL_FAILURE(writeAt("L = 40"));
+    write("0");
+    ASSERT_TRUE(until([&] { return has(test::readFile(picture), ">2000</text>"); }, 15000));
+    settled();
+    EXPECT_EQ(std::distance(fs::directory_iterator(picture.parent_path()), fs::directory_iterator()), 1) << "no second file";
+    EXPECT_EQ(text().find("plot.svg"), text().rfind("plot.svg"));
+    // Undone, its curve comes back as well
+    for (int i = 0; i < 5 && !has(text(), "L = 40\n"); ++i) {
+        key(Qt::Key_Z, Qt::ControlModifier);
+    }
+    ASSERT_TRUE(has(text(), "L = 40\n")) << text();
+    EXPECT_TRUE(until([&] { return has(test::readFile(picture), ">200</text>"); }, 15000));
+    settled();
+    EXPECT_EQ(text().find("plot.svg"), text().rfind("plot.svg"));
+    // What does not matter to it leaves the file alone
+    const auto written = fs::last_write_time(picture);
+    ASSERT_NO_FATAL_FAILURE(writeAt("2 * L"));
+    write(" + 1");
+    ASSERT_TRUE(comes("81"));
+    settled();
+    EXPECT_EQ(fs::last_write_time(picture), written);
+}
+
+TEST_F(CalcCellsUiTest, aPlotNeedsASavedDocument) {
+    makeController();
+    controller->newDocument();
+    ASSERT_NO_FATAL_FAILURE(loadWindow({.size = QSize(1200, 860), .activate = true}));
+    cells = controller->property("cells").value<QObject*>();
+    window->findChild<QQuickItem*>("canvas")->forceActiveFocus();
+    view().startMarkdown(0, true, 100, 100);
+    ASSERT_TRUE(until([&] { return view().getMarkdownEditor() != nullptr; }));
+    editor().replaceBeforeCursor(0, "```calc\nplot(x)\n2 + 3\n```\n");
+    editor().setCursorPosition(editor().text().find("+ 3") + 3);
+    write("0");
+    ASSERT_TRUE(until([&] { return has(editor().text(), "= 32"); }, 15000)) << editor().text();
+    EXPECT_FALSE(has(editor().text(), "](") || has(editor().text(), "plot0")) << editor().text();
+    EXPECT_FALSE(cell()["note"].toString().isEmpty()) << "the pill says why there is no plot";
+}
+
 TEST_F(CalcCellsUiTest, onAPhone) {
     ASSERT_NO_FATAL_FAILURE(open("```calc\nF = 12 kN\ns = F / Q\n```\n\nText\n", {412, 915}));
     ASSERT_NO_FATAL_FAILURE(writeAt("F / Q"));

@@ -213,6 +213,15 @@ private:
     std::optional<std::string> outputOf(const std::vector<plugins::CellItem>& output, const md::cells::Cell& cell, const std::string& ranAs,
                                         const std::vector<const std::string*>& texts, QString& error);
 
+    /// The links of the plots in the app's own output of a cell, in order ("": also shown somewhere else, so not to be written over)
+    static std::vector<std::string> plotsOf(const md::cells::Cell& cell, const std::vector<const std::string*>& texts);
+    /// The change that brings what was calculated into a cell of `text`; the pictures of its plots are saved, unless they are there
+    /// as they are now. (`Calculated`: calc::Sheet::Cell)
+    template <class Calculated>
+    std::optional<md::Replacement> written(const std::string& text, const md::cells::Cell& cell, const Calculated& result);
+    void showAgain(const std::string& picture);
+    QString plotProblem;  ///< a plot could not be saved ("": all were)
+
     WindowContext window;
     SourceControl& sources;
     std::function<SourceDocument*()> panel;

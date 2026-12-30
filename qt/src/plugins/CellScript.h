@@ -55,6 +55,14 @@ struct CellPlot {
 /// The picture, as SVG
 std::string svgOf(const CellPlot& plot);
 
+/// A plot of functions or numbers, as plot() of a script makes it. Nothing: `error` says why.
+struct PlotCurve {
+    std::function<double(double)> f;  ///< (null: it is x and y; no x: they are counted)
+    std::vector<double> x, y;
+    QString name;
+};
+std::optional<CellPlot> plotOf(const std::vector<PlotCurve>& curves, double from, double to, const QString& xName, const QString& yName, QString& error);
+
 struct CellItem {
     enum class Kind { Text, Table, Plot } kind = Kind::Text;
     QString text;

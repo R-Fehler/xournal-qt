@@ -209,6 +209,56 @@ std::vector<CellItem> itemsOf(const QVariantList& all, QString& problem) {
 }
 }  // namespace
 
+// --- a plot without a script ------------------------------------------------------------------------------------------------
+
+/// The functions of a plot, for the engine
+class PlotFunctions final: public QObject {
+    Q_OBJECT
+public:
+    explicit PlotFunctions(const std::vector<PlotCurve>& curves): curves(curves) {}
+    Q_INVOKABLE double at(int curve, double x) const { return curves[static_cast<size_t>(curve)].f(x); }
+
+private:
+    const std::vector<PlotCurve>& curves;
+};
+
+std::optional<CellPlot> plotOf(const std::vector<PlotCurve>& curves, double from, double to, const QString& xName, const QString& yName, QString& error) {
+    PlotFunctions functions(curves);
+    QJSEngine js;
+    QJSEngine::setObjectOwnership(&functions, QJSEngine::CppOwnership);
+    const QJSValue module = js.importModule(QStringLiteral(":/xqt-plugins/plot.mjs"));
+    QJSValue draw = js.evaluate(QStringLiteral(
+            "(function (plotting, functions, curves, from, to, names) { let out = null;"
+            " plotting(() => '', p => { out = p }).plot(curves.map((c, i) => c.x ? {x: c.x.length ? c.x : undefined, y: c.y, label: c.name}"
+            " : {y: x => functions.at(i, x), from: from, to: to, label: c.name}), names); return out; })"));
+    QJSValue list = js.newArray(static_cast<uint>(curves.size()));
+    for (size_t i = 0; i < curves.size(); ++i) {
+        QJSValue one = js.newObject();
+        one.setProperty(QStringLiteral("name"), curves[i].name);
+        if (!curves[i].f) {
+            const auto numbers = [&js](const std::vector<double>& all) {
+                QJSValue out = js.newArray(static_cast<uint>(all.size()));
+                for (size_t k = 0; k < all.size(); ++k) {
+                    out.setProperty(static_cast<quint32>(k), all[k]);
+                }
+                return out;
+            };
+            one.setProperty(QStringLiteral("x"), numbers(curves[i].x));
+            one.setProperty(QStringLiteral("y"), numbers(curves[i].y));
+        }
+        list.setProperty(static_cast<quint32>(i), one);
+    }
+    QJSValue names = js.newObject();
+    names.setProperty(QStringLiteral("xlabel"), xName);
+    names.setProperty(QStringLiteral("ylabel"), yName);
+    const QJSValue result = draw.call({module.property(QStringLiteral("plotting")), js.newQObject(&functions), list, from, to, names});
+    if (result.isError() || !result.isObject()) {
+        error = result.toString();
+        return std::nullopt;
+    }
+    return plotOf(result.toVariant().toMap());
+}
+
 // --- running ----------------------------------------------------------------------------------------------------------------
 
 CellRun runCells(const std::vector<CellCode>& cells, std::chrono::milliseconds limit) {
@@ -764,3 +814,5 @@ std::string svgOf(const CellPlot& p) {
 }
 
 }  // namespace xqt::plugins
+
+#include "CellScript.moc"

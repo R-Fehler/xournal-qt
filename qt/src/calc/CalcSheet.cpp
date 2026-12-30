@@ -103,7 +103,13 @@ void Sheet::take(const Result& result) {
         shown.problem = Result::Problem::NoResult;
         shown.error = l.error;
     }
-    rows.push_back(cellRow(l, shown));
+    if (shown.ok && !shown.plot.empty()) {
+        writeRows();
+        now.output += (now.output.empty() ? "" : "\n\n") + plotPlace(now.plots.size());
+        now.plots.push_back(std::move(shown.plot));
+    } else if (!(l.name.empty() && l.expression.starts_with("plot"))) {  // (a plot that failed leaves no row with a question mark)
+        rows.push_back(cellRow(l, shown));
+    }
     if (!shown.ok) {
         const bool late = shown.problem == Result::Problem::Timeout;
         now.troubles.push_back({l.line, l.lines, shown.error, problemOf(shown.error, late)});
@@ -125,8 +131,15 @@ void Sheet::take(const Result& result) {
     ++line;
 }
 
+void Sheet::writeRows() {
+    if (!rows.empty()) {
+        now.output += (now.output.empty() ? "" : "\n\n") + cellOutput(rows);
+        rows.clear();
+    }
+}
+
 void Sheet::endCell() {
-    now.output = cellOutput(rows);
+    writeRows();
     done.push_back(std::exchange(now, {}));
     Engine::instance().mark(session, static_cast<int>(done.size()));
     beginCell();
@@ -197,6 +210,16 @@ QString Sheet::problemOf(const std::string& error, bool late) {
     }
     if (error.starts_with("taken:")) {
         return tr("%1 already means something: choose another name").arg(what);
+    }
+    if (error.starts_with("plot:")) {
+        return error == "plot:units"  ? tr("The values to plot have different units") :
+               error == "plot:limits" ? tr("A plot goes from a smaller value to a larger one, both with the same unit: plot(M(x); x; 0 m; L)") :
+               error == "plot:sizes"  ? tr("The two lists are not of the same length") :
+               error == "plot:nothing" ? tr("There is nothing to draw: it has no values there. With units a plot needs its limits: plot(M(x); x; 0 m; L)") :
+                                         tr("A plot is written plot(f(x)), plot(f(x); x; 0 m; L), plot([f(x); g(x)]; x; 0; 5) or plot(list)");
+    }
+    if (error == "blocked:plot") {
+        return tr("plot(…) stands alone on its line");
     }
     if (error == "comma") {
         return tr("Numbers have a decimal point here (3.5), and between values stands a ;");

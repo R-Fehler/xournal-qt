@@ -791,3 +791,134 @@ TEST_F(CellLinesTest, valuesStayValues) {
                 << past[static_cast<size_t>(i)].input.toStdString() << " as " << l.lines.front();
     }
 }
+
+// --- plot(…) ----------------------------------------------------------------------------------------------------------------
+
+namespace {
+/// Instead of a picture: what is to be drawn, and the functions at some places
+class CalcPlotTest: public CalcSheetTest {
+protected:
+    CalcPlotTest() {
+        Engine::setPlotter([this](const PlotAsk& ask, std::string& error) -> std::string {
+            asked = ask;
+            values.clear();
+            for (auto& c: asked.curves) {
+                std::vector<double> some;
+                for (int i = 0; c.f && i <= 4; ++i) {
+                    some.push_back(c.f(ask.from + (ask.to - ask.from) * i / 4));
+                }
+                c.f = nullptr;
+                values.push_back(some);
+            }
+            if (refuse) {
+                error = "no";
+                return {};
+            }
+            return "<svg>" + std::to_string(++drawn) + "</svg>";
+        });
+    }
+    ~CalcPlotTest() override { Engine::setPlotter({}); }
+    void expectAt(size_t curve, const std::vector<double>& all) {
+        ASSERT_TRUE(sheet.cells().at(0).troubles.empty()) << sheet.cells()[0].code << "\n" << sheet.cells()[0].troubles[0].code;
+        ASSERT_GT(values.size(), curve);
+        ASSERT_EQ(values[curve].size(), all.size());
+        for (size_t i = 0; i < all.size(); ++i) {
+            EXPECT_NEAR(values[curve][i], all[i], 1e-9 * (1 + std::abs(all[i]))) << i;
+        }
+    }
+    PlotAsk asked;
+    std::vector<std::vector<double>> values;
+    int drawn = 0;
+    bool refuse = false;
+};
+}  // namespace
+
+TEST_F(CalcPlotTest, aFunctionOfTheDocumentWithUnits) {
+    set({"q = 5 kN/m\nL = 4 m\nM(x) = q*x*(L-x)/2\nplot(M(x); x; 0 m; L)\nM(L/2)"});
+    EXPECT_EQ(asked.from, 0);
+    EXPECT_NEAR(asked.to, 4, 1e-12);
+    EXPECT_EQ(asked.xName, "x in m");
+    EXPECT_TRUE(asked.yName == "M(x) in kN·m" || asked.yName == "M(x) in m·kN" || asked.yName == "M(x) in kJ") << asked.yName;
+    expectAt(0, {0, 7.5, 10, 7.5, 0});
+    const auto& cell = sheet.cells().at(0);
+    EXPECT_TRUE(cell.troubles.empty()) << (cell.troubles.empty() ? "" : cell.troubles[0].code);
+    ASSERT_EQ(cell.plots.size(), 1u);
+    // Between the rows before and after it
+    const size_t at = cell.output.find("\n\n" + Sheet::plotPlace(0) + "\n\n");
+    ASSERT_NE(at, std::string::npos) << cell.output;
+    EXPECT_NE(cell.output.find("10", at), std::string::npos) << "the row after it";
+    EXPECT_EQ(cell.values.count("plottedpoint"), 0u);
+    EXPECT_EQ(cell.functions.count("plottedcurve"), 0u);
+}
+
+TEST_F(CalcPlotTest, howItCanBeWritten) {
+    set({"plot(x^2)"});
+    EXPECT_EQ(asked.from, -10);
+    EXPECT_EQ(asked.xName, "x");
+    EXPECT_EQ(asked.yName, "x^2");
+    expectAt(0, {100, 25, 0, 25, 100});
+    set({"plot(x^2; 0; 4)"});
+    expectAt(0, {0, 1, 4, 9, 16});
+    set({"plot(2*s; s; 0; 4)"});
+    EXPECT_EQ(asked.xName, "s");
+    expectAt(0, {0, 2, 4, 6, 8});
+    set({"plot([x; 2*x]; 0; 4)"});
+    ASSERT_EQ(asked.curves.size(), 2u);
+    EXPECT_EQ(asked.curves[1].label, "2*x");
+    expectAt(1, {0, 2, 4, 6, 8});
+    set({"x = 3\nplot(x; 0; 4)"});
+    expectAt(0, {0, 1, 2, 3, 4});  // (the x of a plot is its own, as that of a function)
+    set({"plot(diff(y^2; y; 1; x); 0; 4)"});
+    expectAt(0, {0, 2, 4, 6, 8});
+    set({"plot(integrate(y^2; 0; x; y); 0; 4)"});
+    EXPECT_TRUE(!sheet.cells()[0].troubles.empty() || std::abs(values[0][4] - 64.0 / 3) < 1e-9) << "right or an error";
+    set({"plot([3; 1; 4])"});
+    EXPECT_EQ(asked.curves[0].y, (std::vector<double>{3, 1, 4}));
+    set({"t = [0 s; 1 s; 2 s]\nv = [0 m/s; 9.81 m/s; 19.62 m/s]\nplot(t; v)"});
+    EXPECT_EQ(asked.curves[0].x, (std::vector<double>{0, 1, 2}));
+    EXPECT_NEAR(asked.curves[0].y[1], 9.81, 1e-9);
+    EXPECT_EQ(asked.xName, "t in s");
+    EXPECT_EQ(asked.yName, "v in m/s");
+    set({"plot(sin(x)/x)"});
+    EXPECT_EQ(sheet.cells()[0].plots.size(), 1u);
+}
+
+TEST_F(CalcPlotTest, unitsAsAskedForAndInTheRightSize) {
+    set({"plot(5 kg * 9.81 m/s^2 * h; h; 0 m; 200 cm)"});
+    EXPECT_EQ(asked.yName.substr(0, 28), "5 kg * 9.81 m/s^2 * h in J") << asked.yName;
+    EXPECT_NEAR(values[0][4], 98.1, 1e-6);
+    set({"plot(x * 1 kN to N; 0; 4)"});
+    EXPECT_EQ(asked.yName, "x * 1 kN in N");
+    expectAt(0, {0, 1000, 2000, 3000, 4000});
+    set({"plot(x^3; x; 0 mm; 40 mm)"});
+    EXPECT_TRUE(asked.yName.find("³") != std::string::npos || asked.yName.find("L") != std::string::npos) << asked.yName;
+}
+
+TEST_F(CalcPlotTest, whatIsWrongIsSaid) {
+    const auto code = [&](const std::string& line) { return trouble(line).substr(2); };
+    EXPECT_EQ(code("plot(x; x; 0 m; 3 s)"), "plot:limits");
+    EXPECT_EQ(code("plot(x; 3; 1)"), "plot:limits");
+    EXPECT_EQ(code("plot([x; x*1 m]; 1; 3)"), "plot:units");
+    EXPECT_EQ(code("plot()"), "plot:arguments");
+    EXPECT_EQ(code("plot(3)"), "plot:arguments");
+    EXPECT_EQ(code("plot([1; 2]; [1; 2; 3])"), "plot:sizes");
+    EXPECT_EQ(code("plot(x*foo; 0; 1)"), "missing:foo");
+    EXPECT_EQ(code("p = plot(x)"), "blocked:plot");
+    EXPECT_EQ(code("2*plot(x)"), "blocked:plot");
+    EXPECT_EQ(code("plot(sqrt(-1-x^2))"), "plot:nothing");
+    EXPECT_EQ(sheet.cells()[0].output, "") << "no row with a question mark";
+    refuse = true;
+    EXPECT_EQ(code("plot(x)"), "plot:nothing");
+    for (const char* e: {"plot:limits", "plot:units", "plot:arguments", "plot:nothing", "plot:sizes", "blocked:plot"}) {
+        EXPECT_FALSE(Sheet::problemOf(e).contains("plot:")) << e;
+    }
+}
+
+TEST_F(CalcPlotTest, whatFollowsIsNotChangedByIt) {
+    set({"F = 3\nplot(x*F)\nF + 1"});
+    EXPECT_NE(sheet.cells()[0].output.find("4"), std::string::npos);
+    set({"plot(x)", "G = 2"});
+    const int before = drawn;
+    set({"plot(x)", "G = 3"});
+    EXPECT_EQ(drawn, before) << "a cell that did not change is not drawn again";
+}

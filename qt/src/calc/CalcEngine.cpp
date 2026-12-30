@@ -2744,6 +2744,350 @@ struct Engine::Private: Scope {
         return contains(m, [](const MathStructure& s) { return s.isVariable() && s.variable() == CALCULATOR->getVariableById(VARIABLE_ID_C); });
     }
 
+    // --- plot(…) in a cell
+
+    /// A value as a number in SI units, and these units by their names ("": none)
+    struct Quantity {
+        double number = std::numeric_limits<double>::quiet_NaN();
+        std::string units;
+        MathStructure unit{1, 1, 0};  ///< …with prefixes and grams as the engine has them
+        double unitSize = 1;          ///< …how many SI units that is
+    };
+    static Quantity quantityOf(const MathStructure& m, EvaluationOptions eval) {
+        Quantity out;
+        eval.auto_post_conversion = POST_CONVERSION_BASE;
+        eval.mixed_units_conversion = MIXED_UNITS_CONVERSION_NONE;
+        const MathStructure base = CALCULATOR->convertToBaseUnits(m, eval);
+        double value = 1;
+        std::map<std::string, double> units;
+        for (size_t i = 0; i < (base.isMultiplication() ? base.size() : 1); ++i) {
+            const MathStructure& part = base.isMultiplication() ? base[i] : base;
+            const MathStructure& unit = part.isPower() ? part[0] : part;
+            if (part.isNumber() && part.number().isReal() && !part.number().includesInfinity()) {
+                value *= part.number().floatValue();
+            } else if (unit.isUnit() && (!part.isPower() || part[1].isNumber())) {
+                const double power = part.isPower() ? part[1].number().floatValue() : 1;
+                out.unitSize *= std::pow((unit.prefix() ? unit.prefix()->value().floatValue() : 1) * (unit.unit()->referenceName() == "g" ? 0.001 : 1), power);
+                out.unit.multiply(part);
+                if (unit.unit()->baseUnit() != CALCULATOR->getRadUnit()) {
+                    units[unit.unit()->referenceName()] += power;
+                }
+            } else {
+                return out;
+            }
+        }
+        for (const auto& [name, power]: units) {
+            out.units += power != 0 ? name + "^" + std::to_string(power) + " " : "";
+        }
+        out.number = value * out.unitSize;
+        return out;
+    }
+    /// The units a result would be shown in: their text, and how many of them an SI unit is
+    std::pair<std::string, double> shownUnits(MathStructure m, const EvaluationOptions& eval) {
+        const Quantity q = quantityOf(m, eval);
+        if (!std::isfinite(q.number) || q.number == 0 || q.units.empty()) {
+            return {"", 1};
+        }
+        const DrawnNames names = drawnNames();
+        Style style = proStyle(names, ".", false);
+        style.print.number_fraction_format = FRACTION_DECIMAL;
+        style.print.use_unicode_signs = UNICODE_SIGNS_OFF;
+        style.print.min_exp = 0;  // (no exponents: the number is only read again)
+        CALCULATOR->setPrecision(17);
+        format(m, style.print);
+        const std::string text = m.print(style.print);
+        CALCULATOR->setPrecision(WORKING_DIGITS);
+        const size_t end = std::min(text.find_first_not_of("-0123456789.E"), text.size());
+        Number shown;
+        shown.set(text.substr(0, end));
+        const double size = shown.floatValue();
+        if (end == 0 || !std::isfinite(size) || size == 0) {
+            return {"", 1};
+        }
+        // kN m^2 → kN·m²
+        std::string units = trimmed(text.substr(end)), out;
+        bool raised = false;
+        for (const char c: units) {
+            static const std::map<char, std::string> RAISED{{'-', "⁻"}, {'0', "⁰"}, {'1', "¹"}, {'2', "²"}, {'3', "³"}, {'4', "⁴"}, {'5', "⁵"}, {'6', "⁶"}, {'7', "⁷"}, {'8', "⁸"}, {'9', "⁹"}};
+            if (c == '^') {
+                raised = true;
+            } else if (const auto up = RAISED.find(c); raised && up != RAISED.end()) {
+                out += up->second;
+            } else if (raised && c == '(') {
+                // (m^(-1))
+            } else {
+                out += c == ' ' || c == '*' ? (out.ends_with("·") || out.ends_with("/") ? "" : "·") : raised && c == ')' ? "" : std::string(1, c);
+                raised = false;
+            }
+        }
+        return {out, size / q.number};
+    }
+
+    static Plotter& plotter() {
+        static Plotter one;
+        return one;
+    }
+    /// What is in the brackets of a line that is only plot(…)
+    static std::optional<std::string> plotted(const std::string& typed) {
+        if (!typed.starts_with("plot")) {
+            return std::nullopt;
+        }
+        const size_t open = typed.find_first_not_of(' ', 4);
+        if (open == std::string::npos || typed[open] != '(' || closing(typed, open) != typed.size()) {
+            return std::nullopt;
+        }
+        return typed.substr(open + 1, typed.size() - open - 2);
+    }
+
+    /// plot(f(x)) · plot(f(x); from; to) · plot(f(s); s; from; to) · plot([f(x); g(x)]; …) · plot(y) · plot(x; y)
+    std::string plot(const std::string& inside, const std::string& decimal, Result& out) {
+        std::vector<std::string> given = valuesIn(inside, decimal);
+        if (!plotter()) {
+            return "blocked:plot";
+        }
+        if (given.empty() || given.size() > 4 || std::any_of(given.begin(), given.end(), [](const std::string& s) { return s.empty(); })) {
+            return "plot:arguments";
+        }
+        const auto isLetter = [&](const std::string& s) { return isWord(s) && !assigned.contains(withGreekName(s)); };
+        std::string letter = "x";
+        if (given.size() == 4 || (given.size() == 2 && isLetter(given[1]))) {
+            if (!isWord(given[1])) {
+                return "plot:arguments";
+            }
+            letter = given[1];
+            given.erase(given.begin() + 1);
+        } else if (given.size() == 2 || !mentions(given[0], "x")) {
+            if (given.size() == 3) {
+                return "plot:arguments";
+            }
+            letter.clear();  // (lists of numbers)
+        }
+
+        EvaluationOptions eval;
+        eval.approximation = APPROXIMATION_APPROXIMATE;
+        eval.parse_options.unknowns_enabled = true;
+        eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+        std::string why;
+        const auto valueOf = [&](std::string typed) {
+            MathStructure m;
+            why = checkWords(typed, out.unitsNotValues);
+            const std::string expression = why.empty() ? withDifferences(proExpression(typed, decimal, why)) : "";
+            if (why.empty()) {
+                CALCULATOR->startControl(LIMIT_MS);
+                m = CALCULATOR->calculate(expression, eval);
+                why = CALCULATOR->aborted() ? "long" : "";
+                CALCULATOR->stopControl();
+                const std::string said = messages();
+                why = !why.empty() ? why : !said.empty() ? "engine:" + said : "";
+            }
+            return m;
+        };
+        PlotAsk ask;
+        const auto named = [](const std::string& what, const std::string& units) { return units.empty() ? what : what.empty() ? "in " + units : what + " in " + units; };
+
+        if (letter.empty()) {
+            std::vector<std::vector<double>> lists;
+            std::vector<std::string> units;
+            for (const std::string& one: given) {
+                const MathStructure m = valueOf(one);
+                if (!why.empty()) {
+                    return why;
+                }
+                std::vector<const MathStructure*> parts;
+                for (size_t i = 0; m.isVector() && i < m.size(); ++i) {
+                    for (size_t j = 0; m[i].isVector() && j < m[i].size(); ++j) {
+                        parts.push_back(&m[i][j]);
+                    }
+                    if (!m[i].isVector()) {
+                        parts.push_back(&m[i]);
+                    }
+                }
+                if (parts.empty()) {
+                    return "plot:arguments";
+                }
+                std::vector<Quantity> all;
+                const MathStructure* most = nullptr;
+                double size = 0;
+                std::string unit;
+                for (const MathStructure* p: parts) {
+                    all.push_back(quantityOf(*p, eval));
+                    if (std::abs(all.back().number) > size) {
+                        size = std::abs(all.back().number);
+                        most = p;
+                        unit = all.back().units;
+                    }
+                }
+                if (std::any_of(all.begin(), all.end(), [&](const Quantity& q) { return q.number != 0 && std::isfinite(q.number) && q.units != unit; })) {
+                    return "plot:units";
+                }
+                const auto [text, scale] = most ? shownUnits(*most, eval) : std::pair<std::string, double>("", 1);
+                units.push_back(text);
+                lists.emplace_back();
+                for (const Quantity& q: all) {
+                    lists.back().push_back(q.number * scale);
+                }
+            }
+            PlotAsk::Curve curve;
+            curve.y = lists.back();
+            if (lists.size() == 2) {
+                curve.x = lists.front();
+                if (curve.x.size() != curve.y.size()) {
+                    return "plot:sizes";
+                }
+                ask.xName = named(given[0].starts_with("[") ? "" : given[0], units[0]);
+            }
+            ask.yName = named(given.back().starts_with("[") ? "" : given.back(), units.back());
+            ask.curves.push_back(std::move(curve));
+            std::string error;
+            out.plot = plotter()(ask, error);
+            return out.plot.empty() ? "plot:nothing" : "";
+        }
+
+        // From where to where
+        Quantity from, to;
+        double xScale = 1;
+        std::string xUnits;
+        if (given.size() == 3) {
+            const MathStructure a = valueOf(given[1]);
+            if (!why.empty()) {
+                return why;
+            }
+            const MathStructure b = valueOf(given[2]);
+            if (!why.empty()) {
+                return why;
+            }
+            from = quantityOf(a, eval);
+            to = quantityOf(b, eval);
+            if (from.number == 0 && from.units.empty()) {
+                from.units = to.units;
+            } else if (to.number == 0 && to.units.empty()) {
+                to.units = from.units;
+                to.unit = from.unit;
+                to.unitSize = from.unitSize;
+            }
+            if (!(to.number > from.number) || from.units != to.units) {
+                return "plot:limits";
+            }
+            std::tie(xUnits, xScale) = shownUnits(std::abs(to.number) >= std::abs(from.number) ? b : a, eval);
+        } else {
+            from.number = -10;
+            to.number = 10;
+        }
+        ask.from = from.number * xScale;
+        ask.to = to.number * xScale;
+        ask.xName = named(letter, xUnits);
+
+        // Each curve is a function for this moment, by the rules of all functions; its value is taken at one point after the other
+        std::vector<std::string> parts{given[0]};
+        if (given[0].starts_with("[") && closing(given[0], 0) == given[0].size()) {
+            parts = valuesIn(given[0].substr(1, given[0].size() - 2), decimal);
+        }
+        if (parts.size() > 12) {
+            return "plot:arguments";
+        }
+        static const std::string POINT = "plottedpoint", CURVE = "plottedcurve";
+        KnownVariable* point = variable(POINT);
+        if (!point || own.contains(CURVE) || assigned.contains(POINT)) {
+            return "plot:arguments";
+        }
+        struct Cleaned {
+            Private& of;
+            ~Cleaned() {
+                of.own.erase(CURVE);
+                of.assigned.erase(POINT);
+            }
+        } cleaned{*this};
+        std::vector<MathStructure> formulas;
+        std::vector<std::string> asked;
+        for (std::string part: parts) {
+            const size_t in = part.rfind(" to ");
+            asked.push_back(in == std::string::npos ? "" : trimmed(part.substr(in + 4)));
+            part = trimmed(part.substr(0, in));
+            Result scratch;
+            assigned.erase(POINT);
+            if (why = define(CURVE + "(" + letter + ")", part, decimal, scratch, true); !why.empty()) {
+                return why;
+            }
+            out.unitsNotValues.insert(out.unitsNotValues.end(), scratch.unitsNotValues.begin(), scratch.unitsNotValues.end());
+            assigned.insert(POINT);
+            const std::string expression = withDifferences(proExpression(CURVE + "(" + POINT + ")", decimal, why));
+            if (!why.empty()) {
+                return why;
+            }
+            formulas.push_back(CALCULATOR->parse(CALCULATOR->unlocalizeExpression(expression, eval.parse_options), eval.parse_options));
+            if (const std::string said = messages(); !said.empty()) {
+                return "engine:" + said;
+            }
+            ask.curves.push_back({.f = {}, .x = {}, .y = {}, .label = parts.size() > 1 ? part : ""});
+            ask.yName = parts.size() == 1 ? part : "";
+        }
+
+        const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(LIMIT_MS);
+        bool late = false;
+        const auto at = [&](const MathStructure& formula, double x) {
+            late = late || CALCULATOR->aborted() || std::chrono::steady_clock::now() > until;
+            if (late) {
+                return MathStructure(0, 1, 0);
+            }
+            Number n;
+            n.setFloat(x / to.unitSize);
+            MathStructure place(n);
+            if (!to.units.empty()) {
+                place.multiply(to.unit);
+            }
+            point->set(place);
+            MathStructure m(formula);
+            m.eval(eval);
+            return m;
+        };
+        CALCULATOR->startControl(LIMIT_MS);
+        // What is typical of it says the units: not the pole of a tangent
+        std::vector<std::pair<double, MathStructure>> some;
+        std::string units;
+        bool mixed = false;
+        for (size_t c = 0; c < formulas.size(); ++c) {
+            std::vector<std::pair<double, MathStructure>> mine;
+            for (int i = 0; i <= 40; ++i) {
+                const MathStructure m = at(formulas[c], from.number + (to.number - from.number) * (i + 0.013) / 40.05);
+                const Quantity q = quantityOf(m, eval);
+                if (std::isfinite(q.number) && q.number != 0) {
+                    mixed = mixed || (!(some.empty() && mine.empty()) && q.units != units);
+                    units = q.units;
+                    mine.emplace_back(std::abs(q.number), m);
+                }
+            }
+            std::sort(mine.begin(), mine.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            if (!mine.empty()) {
+                some.push_back(mine[mine.size() * 9 / 10]);
+            }
+        }
+        std::string yUnits;
+        double yScale = 1;
+        if (!mixed && !some.empty() && !late) {
+            MathStructure m = std::max_element(some.begin(), some.end(), [](const auto& a, const auto& b) { return a.first < b.first; })->second;
+            m = CALCULATOR->convertToOptimalUnit(m, eval, true);  // (as for every result)
+            if (const auto wish = std::find_if(asked.begin(), asked.end(), [](const std::string& s) { return !s.empty(); }); wish != asked.end()) {
+                m = CALCULATOR->convert(m, *wish, eval);
+            }
+            std::tie(yUnits, yScale) = shownUnits(m, eval);
+            for (size_t c = 0; c < formulas.size(); ++c) {
+                ask.curves[c].f = [&, c](double x) { return quantityOf(at(formulas[c], x / xScale), eval).number * yScale; };
+            }
+            ask.yName = named(ask.yName, yUnits);
+            std::string error;
+            out.plot = plotter()(ask, error);
+        }
+        late = late || CALCULATOR->aborted();
+        CALCULATOR->stopControl();
+        messages();
+        hearAgain();
+        if (late) {
+            out.plot.clear();
+            return "long";
+        }
+        return mixed ? "plot:units" : out.plot.empty() ? "plot:nothing" : "";
+    }
+
     Result calculatePro(const Request& r) {
         Result out;
         const auto fail = [&](Result::Problem problem, const std::string& error) {
@@ -2787,7 +3131,19 @@ struct Engine::Private: Scope {
                 return fail(Result::Problem::NoResult, "assign");
             }
         }
+        if (const auto inside = r.cell && name.empty() ? plotted(typed) : std::nullopt) {
+            if (const std::string why = plot(*inside, r.decimal, out); !why.empty()) {
+                return fail(why == "long" ? Result::Problem::Timeout : Result::Problem::NoResult, why);
+            }
+            const DrawnNames names = drawnNames();
+            tellState(out, proStyle(names, r.decimal, false));
+            out.ok = true;
+            return out;
+        }
         if (r.cell) {
+            if (mentions(typed, "plot")) {
+                return fail(Result::Problem::NoResult, "blocked:plot");
+            }
             if (const std::string why = checkWords(typed, out.unitsNotValues); !why.empty()) {
                 return fail(Result::Problem::NoResult, why);
             }
@@ -3156,6 +3512,8 @@ struct Engine::Private: Scope {
         return out;
     }
 };
+
+void Engine::setPlotter(Plotter plotter) { Private::plotter() = std::move(plotter); }
 
 Engine& Engine::instance() {
     static Engine engine;

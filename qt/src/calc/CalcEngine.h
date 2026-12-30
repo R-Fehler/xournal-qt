@@ -82,6 +82,7 @@ struct Result {
     bool statement = false;  ///< the result says something by itself: x = 3 (Pro)
     std::optional<Formula> keys;  ///< a line of Pro as a formula of the keys, when it is one and gives the same there
     bool keysInDegrees = false;   ///< …with its angles in degrees (else in radians)
+    std::string plot;             ///< plot(…) in a cell: the picture (what the plotter made), and nothing else of the above
     bool told = false;            ///< the two below are filled (not for a look)
     std::map<std::string, Memory> memories;        ///< every one with a value after this calculation: Ans, PreAns, A…
     std::map<std::string, OwnFunction> functions;  ///< …and every function of the user's
@@ -100,9 +101,25 @@ struct NameInfo {
     std::string about;
 };
 
+/// What plot(…) in a cell draws, in the units that are shown: functions or lists of numbers
+struct PlotAsk {
+    struct Curve {
+        std::function<double(double)> f;  ///< not a number where it has no value (null: it is x and y)
+        std::vector<double> x, y;
+        std::string label;
+    };
+    std::vector<Curve> curves;
+    double from = -10, to = 10;  ///< of the functions
+    std::string xName, yName;
+};
+/// Draws it ("": it cannot be, `error` says why). Called on the engine's thread.
+using Plotter = std::function<std::string(const PlotAsk& ask, std::string& error)>;
+
 class Engine {
 public:
     static Engine& instance();
+    /// Who draws; before anything is calculated. Without one, plot(…) is an error.
+    static void setPlotter(Plotter plotter);
     ~Engine();
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;

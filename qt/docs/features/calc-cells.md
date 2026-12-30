@@ -119,6 +119,38 @@ away from what a fast one found.
 - In the source ([source-editor.md](source-editor.md)) results wait while steps can still be done again, as a change would take
   them away; they come with the next change or when the file is saved.
 
+### Plots in a `calc` cell
+
+A line that is only `plot(…)` draws a picture between the results, and draws it again when a value changes:
+
+````md
+```calc
+q = 5 kN/m
+L = 4 m
+M(x) = q*x*(L-x)/2
+plot(M(x); x; 0 m; L)
+```
+````
+
+| | |
+|---|---|
+| `plot(sin(x))` | from −10 to 10 |
+| `plot(M(x); 0 m; L)`, `plot(h(t); t; 0 s; 3 s)` | from where to where; the letter is `x` unless another is given |
+| `plot([sin(x); cos(x)]; 0; 6)` | several, with their formulas as names; they need the same unit |
+| `plot(v)`, `plot(t; v)` | lists of numbers |
+
+- **Units**: the axes say theirs ("x in m", "M(x) in kN·m"), chosen as for results; `plot(M(x) to N*m; …)` asks for one. With units a plot needs
+  its limits.
+- A curve follows the rules of a function of the document, and its letter is its own, also when the document has a value `x`.
+- For colours, titles and other kinds of plot there are `js` cells; the picture is drawn by the same code.
+- **The file** is one like that of a `js` cell (below): `beam.assets/plot.svg`. The first comment of the output and the last line of the file have the
+  checksum of the pictures (`ran=…`), so the file is only written when a curve changes, and after an undo it is drawn again. A document that was
+  never saved has no place for it: the pill says so, and the plot comes with the next change after it was saved. Closed without saving, the
+  file may show the newer curve until something is written.
+- The engine calculates the points on its own thread, at most 4 seconds.
+
+Code: `plot` in `CalcEngine.cpp`, `Engine::setPlotter`, `plugins::plotOf`, `CellsControl::written`.
+
 ## `js` cells: only on Run
 
 A code block with the language `js` is JavaScript whose output is written below it, in the same form. It **never runs by itself**: not

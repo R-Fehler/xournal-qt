@@ -40,12 +40,14 @@ public:
     struct Cell {
         std::string code;
         std::string output;  ///< Markdown ("": nothing is calculated in it)
+        std::vector<std::string> plots;  ///< the pictures (SVG) of its plot(…): where they belong `output` has plotPlace(i) on a line of its own
         std::vector<Trouble> troubles;
         std::vector<Trouble> notes;  ///< what may be meant otherwise, though it was calculated
         bool late = false;   ///< something in it took too long: another computer may have its result
         std::map<std::string, Memory> values;          ///< there are after it
         std::map<std::string, OwnFunction> functions;
     };
+    static std::string plotPlace(size_t index) { return "\x1aplot" + std::to_string(index) + "\x1a"; }
     /// The cells' code. Calculates what is new: calculated() when that is done (at once, if nothing is).
     void setCells(const std::vector<std::string>& codes);
     bool busy() const { return running; }
@@ -70,6 +72,8 @@ private:
     /// The cell after those that are done, from its first line
     void beginCell();
     void endCell();
+    /// The rows so far into the output
+    void writeRows();
     Request request() const;
     void take(const Result& result);
 

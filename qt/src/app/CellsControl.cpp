@@ -21,6 +21,7 @@
 #ifdef XQT_HAVE_CALCULATOR
 #include "Calculator.h"
 #include "CalcCell.h"
+#include "CalcEngine.h"
 #include "CalcSession.h"
 #include "CalcSheet.h"
 #else
@@ -49,6 +50,17 @@ CellsControl::CellsControl(const WindowContext& window, SourceControl& sources, 
 #ifdef XQT_HAVE_CALCULATOR
     soon.setSingleShot(true);
     connect(&soon, &QTimer::timeout, this, &CellsControl::calculate);
+    // plot(…) in a cell is drawn as that of a script
+    calc::Engine::setPlotter([](const calc::PlotAsk& ask, std::string& error) -> std::string {
+        std::vector<plugins::PlotCurve> curves;
+        for (const calc::PlotAsk::Curve& c: ask.curves) {
+            curves.push_back({c.f, c.x, c.y, QString::fromStdString(c.label)});
+        }
+        QString why;
+        const auto plot = plugins::plotOf(curves, ask.from, ask.to, QString::fromStdString(ask.xName), QString::fromStdString(ask.yName), why);
+        error = why.toStdString();
+        return plot ? plugins::svgOf(*plot) : std::string();
+    });
 #endif
     connect(&window.current, &CurrentDocument::changed, this, &CellsControl::look);
     connect(&window.current, &CurrentDocument::textEditingChanged, this, &CellsControl::look);
@@ -250,6 +262,8 @@ void CellsControl::lookAtCursor() {
             if (it != all.end() && !(soon.isActive() && it->line == line)) {
                 now["problem"] = it->words + (it->code.starts_with("missing:") ? furtherDown(it->code.substr(8), *at, it->line) : QString());
                 now["line"] = it->line + 1;
+            } else if (it == all.end() && !plotProblem.isEmpty() && !sheet->cells()[number].plots.empty()) {
+                now["note"] = plotProblem;
             } else if (it == all.end()) {
                 const auto& notes = sheet->cells()[number].notes;
                 auto n = std::find_if(notes.begin(), notes.end(), [&](const auto& t) { return line >= t.line && line < t.line + t.lines; });
@@ -275,6 +289,59 @@ void CellsControl::lookAtCursor() {
 }
 
 // --- the results -----------------------------------------------------------------------------------------------------------
+
+#ifdef XQT_HAVE_CALCULATOR
+template <class Calculated>
+std::optional<md::Replacement> CellsControl::written(const std::string& text, const md::cells::Cell& c, const Calculated& r) {
+    if (r.plots.empty()) {
+        return md::cells::write(text, c, r.output);
+    }
+    if (c.output == md::cells::Cell::Output::Changed) {
+        return std::nullopt;
+    }
+    std::vector<const std::string*> shownIn{&text};
+    for (const CellText& t: texts) {
+        const std::string& one = t.written ? seen : t.text;
+        if (one != text) {
+            shownIn.push_back(&one);
+        }
+    }
+    // Which pictures they are is said by their checksum, in the text and in the files: a text whose edit was undone gets its own again
+    std::string all, body = r.output;
+    for (const std::string& svg: r.plots) {
+        all += svg;
+    }
+    const std::string ranAs = md::cells::checksum(all);
+    const std::vector<std::string> old = plotsOf(c, shownIn);
+    DocumentSession* document = window.session();
+    for (size_t i = 0; i < r.plots.size(); ++i) {
+        const std::string before = i < old.size() ? old[i] : std::string();
+        std::optional<std::string> link;
+        QString error;
+        if (document && !before.empty() && MarkdownImages::plotRun(*document, before) == ranAs) {
+            link = before;
+        } else if (document) {
+            link = MarkdownImages::savePlot(*document, r.plots[i], ranAs, before, error);
+            if (link && *link == before) {
+                showAgain(*link);
+            }
+        }
+        const std::string place = calc::Sheet::plotPlace(i);
+        const size_t at = body.find(place);
+        if (link) {
+            body.replace(at, place.size(), MarkdownImages::markdownFor(*link));
+        } else {
+            plotProblem = error;
+            const size_t end = std::min(body.find_first_not_of('\n', at + place.size()), body.size());
+            body.erase(at, end - at);
+        }
+    }
+    while (body.ends_with('\n')) {
+        body.pop_back();
+    }
+    return md::cells::write(text, c, body, plotProblem.isEmpty() ? ranAs : std::string());
+}
+#endif
 
 void CellsControl::calculate() {
 #ifdef XQT_HAVE_CALCULATOR
@@ -393,7 +460,7 @@ void CellsControl::writeOthers() {
             if (t.written || (r.late && c.output == md::cells::Cell::Output::Ours)) {
                 continue;
             }
-            if (auto edit = md::cells::write(t.text, c, r.output)) {
+            if (auto edit = written(t.text, c, r)) {
                 edits.push_back(std::move(*edit));
             }
         }
@@ -441,6 +508,7 @@ bool CellsControl::write(bool now) {
     const auto& done = sheet->cells();
     const size_t cursor = cursorOf(place);
     md::EditSet edits;
+    std::vector<std::pair<const md::cells::Cell*, const calc::Sheet::Cell*>> results;
     size_t number = sums(above, above.size());
     bool wait = false;
     for (const md::cells::Cell& c: cells) {
@@ -458,16 +526,22 @@ bool CellsControl::write(bool now) {
             const int line = md::cells::lineOf(seen, c, cursor);
             wait = wait || std::any_of(r.troubles.begin(), r.troubles.end(), [&](const auto& t) { return line >= t.line && line < t.line + t.lines; });
         }
-        if (auto edit = md::cells::write(seen, c, r.output)) {
-            edits.push_back(std::move(*edit));
-        }
+        results.emplace_back(&c, &r);
     }
     if (wait) {
         soon.start(MISTAKE - static_cast<int>(std::min<qint64>(sinceEdit.elapsed(), MISTAKE)) + 1);
         return false;
     }
     // A step that was undone could not be done again after a change of the source: they wait for the next edit, or until it is saved
-    if (!edits.empty() && (now || !place.source || !place.source->canRedo())) {
+    if (now || !place.source || !place.source->canRedo()) {
+        plotProblem.clear();
+        for (const auto& [cell, result]: results) {
+            if (auto edit = written(seen, *cell, *result)) {
+                edits.push_back(std::move(*edit));
+            }
+        }
+    }
+    if (!edits.empty()) {
         writingNow = true;
         applyBeside(edits);
         writingNow = false;
@@ -597,10 +671,8 @@ plugins::CellCode CellsControl::codeOf(const md::cells::Cell& cell, size_t calcs
     return code;
 }
 
-std::optional<std::string> CellsControl::outputOf(const std::vector<plugins::CellItem>& output, const md::cells::Cell& c, const std::string& ranAs,
-                                                  const std::vector<const std::string*>& texts, QString& error) {
-    // The links of the plots it has now, in order: the same files again, unless something else shows them too
-    std::vector<std::string> old;
+std::vector<std::string> CellsControl::plotsOf(const md::cells::Cell& c, const std::vector<const std::string*>& texts) {
+    std::vector<std::string> out;
     if (c.output == md::cells::Cell::Output::Ours) {
         for (const std::string& link: md::cells::pictures(c)) {
             int shown = 0;
@@ -609,9 +681,21 @@ std::optional<std::string> CellsControl::outputOf(const std::vector<plugins::Cel
                     ++shown;
                 }
             }
-            old.push_back(shown == 1 ? link : std::string());
+            out.push_back(shown == 1 ? link : std::string());
         }
     }
+    return out;
+}
+
+void CellsControl::showAgain(const std::string& picture) {
+    if (picturesChanged) {
+        QMetaObject::invokeMethod(this, [this, picture] { picturesChanged(picture); }, Qt::QueuedConnection);
+    }
+}
+
+std::optional<std::string> CellsControl::outputOf(const std::vector<plugins::CellItem>& output, const md::cells::Cell& c, const std::string& ranAs,
+                                                  const std::vector<const std::string*>& texts, QString& error) {
+    const std::vector<std::string> old = plotsOf(c, texts);  // (the same files again)
     DocumentSession* document = window.session();
     size_t plot = 0;
     return plugins::markdownOf(output, [&](const plugins::CellPlot& p) -> std::optional<std::string> {
@@ -621,9 +705,8 @@ std::optional<std::string> CellsControl::outputOf(const std::vector<plugins::Cel
         if (!link) {
             return std::nullopt;
         }
-        if (*link == before && picturesChanged) {
-            const std::string again = *link;
-            QMetaObject::invokeMethod(this, [this, again] { picturesChanged(again); }, Qt::QueuedConnection);
+        if (*link == before) {
+            showAgain(*link);
         }
         return MarkdownImages::markdownFor(*link);  // (its title is in the picture: here it would be a caption too)
     });
