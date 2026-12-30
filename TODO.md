@@ -56,6 +56,7 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 - [ ] For the author, about `calc` cells: to be tried on a phone and a tablet.
 - [x] **`js` cells**: only on Run, with the plugins' limits; text, tables, and plots as pictures beside the file.
 - [x] An old output of a `js` cell stays and is marked on the page, also a plot whose file is of another run than the text (after an undo).
+- [x] Saving, exporting, printing or sharing with old outputs asks first: run all and go on, as it is, or cancel. "Run all" on the pill.
 
 ## The round of 2027-01 (picked by the author on 2026-12-27)
 

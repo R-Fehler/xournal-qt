@@ -8,7 +8,8 @@ Item {
     id: exportFlow
     anchors.fill: parent
     visible: false
-    function openExportDialog() {
+    function openExportDialog() { win.withFreshCells("export", chooseFile) }
+    function chooseFile() {
         const suggestion = (app.typst.current ? app.typst.suggestedPdf() : app.suggestedExportFile()).toString()
         if (suggestion !== "") {
             exportDialog.currentFolder = suggestion.substring(0, suggestion.lastIndexOf("/"))
@@ -18,7 +19,8 @@ Item {
     }
     // "Export as Markdown" (qt/docs/features/md-pdf.md): next to the document (Xournal++ files; asked before a file is
     // replaced), else where this dialog says
-    function exportMarkdown() {
+    function exportMarkdown() { win.withFreshCells("export", exportMarkdownNow) }
+    function exportMarkdownNow() {
         const file = app.markdownExportFile()
         if (file.toString() === "") {
             const suggestion = app.suggestedMarkdownExport().toString()

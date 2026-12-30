@@ -66,6 +66,7 @@ AdaptiveDialog {
             return
         }
         if (keepVersionsBox.visible && keepVersionsBox.checked) app.versions.on = true
-        if (!app.saveWithMessage(messageField.text, null)) saveOrAsk(null)
+        const words = messageField.text
+        win.withFreshCells("save", function() { if (!app.saveWithMessage(words, null)) saveOrAsk(null) })
     }
 }

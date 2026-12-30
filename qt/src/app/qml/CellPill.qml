@@ -96,6 +96,13 @@ Rectangle {
             onClicked: app.cells.run()
         }
         Action {
+            objectName: "cellRunAll"
+            visible: pill.script && pill.cell.several === true && !pill.running
+            text: qsTr("Run all")
+            Accessible.description: qsTr("Every js cell of the document, from the top")
+            onClicked: app.cells.runAll(false)
+        }
+        Action {
             objectName: "cellCalculator"
             visible: !pill.script
             readonly property bool alone: !pill.altered && pill.problem === ""

@@ -508,8 +508,11 @@ Item {
             return true
         }
         readonly property int dpi: dpiBox.currentIndex < dpis.length ? dpis[dpiBox.currentIndex] : screenDpi
-        onAccepted: app.exportPageImages(exported, folder, dpi, transparentBox.checked && pngChoice.checked,
-                                         pngChoice.checked ? "png" : "jpg")
+        onAccepted: {
+            const list = exported, to = folder, fine = dpi, clear = transparentBox.checked && pngChoice.checked
+            const type = pngChoice.checked ? "png" : "jpg"
+            win.withFreshCells("export", function() { app.exportPageImages(list, to, fine, clear, type) })
+        }
 
         FolderDialog {
             id: folderPicker

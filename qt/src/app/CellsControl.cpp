@@ -178,6 +178,7 @@ void CellsControl::look() {
     }
     if (std::string t = textOf(place); other || t != seen) {
         seen = std::move(t);
+        allProblem.clear();
         cells = place ? md::cells::find(seen) : std::vector<md::cells::Cell>();
         joined.clear();
         hasScripts = hasScripts || std::any_of(cells.begin(), cells.end(), [](const auto& c) { return c.language == "js"; });
@@ -215,7 +216,13 @@ void CellsControl::lookAtCursor() {
         if (c.language == "js") {
             const std::string sum = md::cells::sourceSum(whole(), above.size() + *at);
             const bool here = last.where && last.where == placeAlive && !last.sums.empty();
-            now["running"] = here && runner && runner->busy() && last.sums.back() == sum;
+            now["running"] = (here && runner && runner->busy() && last.sums.back() == sum) || all;
+            const auto isScript = [](const md::cells::Cell& one) { return one.language == "js"; };
+            auto scripts = std::count_if(cells.begin(), cells.end(), isScript);
+            for (const CellText& t: texts) {
+                scripts += t.written ? 0 : std::count_if(t.cells.begin(), t.cells.end(), isScript);
+            }
+            now["several"] = scripts > 1;
             now["outdated"] = md::cells::outdated(whole(), above.size() + *at) || (window.session() && plotsDiffer(*window.session(), c));
             if (here && !last.error.isEmpty() && last.cell >= 0 && last.cell < static_cast<int>(last.sums.size())) {
                 // (in the cell it is in; at the one that was asked for: that it is in an earlier one)
@@ -227,6 +234,9 @@ void CellsControl::lookAtCursor() {
                 }
             } else if (here && last.sums.back() == sum) {
                 now["note"] = last.note;
+            }
+            if (now["problem"].toString().isEmpty() && !allProblem.isEmpty()) {
+                now["problem"] = allProblem;
             }
         }
 #ifdef XQT_HAVE_CALCULATOR
@@ -541,6 +551,7 @@ void CellsControl::run() {
         return;
     }
     last = {};
+    allProblem.clear();
     last.where = placeAlive;
     std::vector<plugins::CellCode> codes;
     size_t calcs = 0;
@@ -550,45 +561,60 @@ void CellsControl::run() {
             ++calcs;
             continue;
         }
-        plugins::CellCode code{QString::fromStdString(all[i].code), {}};
-#ifdef XQT_HAVE_CALCULATOR
-        if (sheet && calcs > 0) {
-            // (a number, a list, or a list of rows)
-            for (const auto& [name, rows]: sheet->numbers(calcs)) {
-                QVariantList list;
-                for (const auto& row: rows) {
-                    QVariantList one(row.begin(), row.end());
-                    list.append(row.size() == 1 ? one.front() : QVariant(one));
-                }
-                code.values.insert(QString::fromStdString(name), list.size() == 1 ? list.front() : QVariant(list));
-            }
-        }
-#endif
-        codes.push_back(std::move(code));
+        codes.push_back(codeOf(all[i], calcs));
         last.sums.push_back(md::cells::sourceSum(all, i));
         last.above += i < above.size() ? 1 : 0;
     }
-    if (!runner) {
-        runner = std::make_unique<plugins::CellRunner>();
-        connect(runner.get(), &plugins::CellRunner::done, this, &CellsControl::ran);
-    }
-    runner->run(std::move(codes));
+    runnerNow().run(std::move(codes));
     lookAtCursor();
 }
 
-std::optional<std::string> CellsControl::outputOf(const plugins::CellRun& result, size_t number, size_t index, QString& error) {
+plugins::CellRunner& CellsControl::runnerNow() {
+    if (!runner) {
+        runner = std::make_unique<plugins::CellRunner>();
+        connect(runner.get(), &plugins::CellRunner::done, this, [this](const plugins::CellRun& result) { all ? allRanWith(result) : ran(result); });
+    }
+    return *runner;
+}
+
+plugins::CellCode CellsControl::codeOf(const md::cells::Cell& cell, size_t calcs) const {
+    plugins::CellCode code{QString::fromStdString(cell.code), {}};
+#ifdef XQT_HAVE_CALCULATOR
+    if (sheet && calcs > 0) {
+        // (a number, a list, or a list of rows)
+        for (const auto& [name, rows]: sheet->numbers(calcs)) {
+            QVariantList list;
+            for (const auto& row: rows) {
+                QVariantList one(row.begin(), row.end());
+                list.append(row.size() == 1 ? one.front() : QVariant(one));
+            }
+            code.values.insert(QString::fromStdString(name), list.size() == 1 ? list.front() : QVariant(list));
+        }
+    }
+#else
+    Q_UNUSED(calcs)
+#endif
+    return code;
+}
+
+std::optional<std::string> CellsControl::outputOf(const std::vector<plugins::CellItem>& output, const md::cells::Cell& c, const std::string& ranAs,
+                                                  const std::vector<const std::string*>& texts, QString& error) {
     // The links of the plots it has now, in order: the same files again, unless something else shows them too
     std::vector<std::string> old;
-    if (const md::cells::Cell& c = cells[index]; c.output == md::cells::Cell::Output::Ours) {
+    if (c.output == md::cells::Cell::Output::Ours) {
         for (const std::string& link: md::cells::pictures(c)) {
-            const size_t first = seen.find(link);
-            old.push_back(first != std::string::npos && seen.find(link, first + 1) == std::string::npos ? link : std::string());
+            int shown = 0;
+            for (const std::string* t: texts) {
+                for (size_t at = t->find(link); at != std::string::npos; at = t->find(link, at + 1)) {
+                    ++shown;
+                }
+            }
+            old.push_back(shown == 1 ? link : std::string());
         }
     }
     DocumentSession* document = window.session();
-    const std::string ranAs = md::cells::sourceSum(whole(), above.size() + index);
     size_t plot = 0;
-    return plugins::markdownOf(result.outputs[number], [&](const plugins::CellPlot& p) -> std::optional<std::string> {
+    return plugins::markdownOf(output, [&](const plugins::CellPlot& p) -> std::optional<std::string> {
         const std::string before = plot < old.size() ? old[plot] : std::string();
         ++plot;
         const auto link = document ? MarkdownImages::savePlot(*document, plugins::svgOf(p), ranAs, before, error) : std::nullopt;
@@ -618,6 +644,12 @@ void CellsControl::ran(const plugins::CellRun& result) {
         lookAtCursor();
         return;
     }
+    std::vector<const std::string*> shownIn{&seen};
+    for (const CellText& t: texts) {
+        if (!t.written) {
+            shownIn.push_back(&t.text);
+        }
+    }
     md::EditSet edits;
     size_t number = last.above;  // (the outputs in the texts before are left as they are)
     for (size_t i = 0; i < cells.size() && number < last.sums.size(); ++i) {
@@ -634,7 +666,7 @@ void CellsControl::ran(const plugins::CellRun& result) {
         if (cells[i].output != md::cells::Cell::Output::Changed && (asked || cells[i].output == md::cells::Cell::Output::None || md::cells::outdated(whole(), above.size() + i) ||
                                                                                  (window.session() && plotsDiffer(*window.session(), cells[i])))) {
             QString error;
-            const auto body = outputOf(result, number, i, error);
+            const auto body = outputOf(result.outputs[number], cells[i], sum, shownIn, error);
             if (!body) {
                 last.error = error;
                 last.cell = static_cast<int>(number);

@@ -1006,3 +1006,272 @@ TEST_F(StaleCellsUiTest, inBoxesOfOtherPages) {
     EXPECT_TRUE(until([&] { return cell()["language"].toString() == "js"; }));
     EXPECT_TRUE(has(editor().text(), "print(F)"));
 }
+
+// --- asked before saving ---------------------------------------------------------------------------------------------------------------
+
+namespace {
+class StaleSaveUiTest: public StaleCellsUiTest {
+protected:
+    /// A saved `.md` whose plot and text are older than the code now
+    void openStale(QSize size = {1200, 860}) {
+        ASSERT_NO_FATAL_FAILURE(open(TWO, size));
+        ASSERT_NO_FATAL_FAILURE(writeAt("print('b"));
+        ASSERT_NO_FATAL_FAILURE(run());
+        ASSERT_TRUE(comes("plot.svg)"));
+        ASSERT_TRUE(controller->save());
+        saved = test::readFile(file);
+        ASSERT_NO_FATAL_FAILURE(writeAt("F = 2"));
+        write("5");
+        settled();
+        ASSERT_EQ(stale(), 2);
+    }
+    QObject* dialog() const { return find("staleCellsDialog"); }
+    bool asked() const { return dialog()->property("opened").toBool(); }
+    bool asks() { return until([&] { return asked(); }, 3000); }
+    /// One of its buttons, where it is shown
+    void answer(const QString& name) {
+        ASSERT_TRUE(asks());
+        wait(100);
+        QQuickItem* stacked = findInScene(name + "Stacked", true);
+        ASSERT_NO_FATAL_FAILURE(clickOn(stacked ? name + "Stacked" : name));
+    }
+    bool written() {
+        return until([&] { return !session().isModified() && !controller->property("saving").toBool(); }, 10000);
+    }
+    std::string saved;
+};
+}  // namespace
+
+TEST_F(StaleSaveUiTest, runAllAndSave) {
+    ASSERT_NO_FATAL_FAILURE(openStale());
+    const std::string picture = test::readFile(assets() / "plot.svg"), before = text();
+    key(Qt::Key_S, Qt::ControlModifier);
+    ASSERT_TRUE(asks());
+    EXPECT_EQ(dialog()->property("words").toString(), "1 plot and 1 result are older than their code");
+    EXPECT_EQ(test::readFile(file), saved) << "nothing is written before the answer";
+    shot("stale-dialog");
+    key(Qt::Key_Return);  // (the default)
+    ASSERT_TRUE(until([&] { return !asked(); }, 5000));
+    ASSERT_TRUE(written());
+    EXPECT_NE(test::readFile(assets() / "plot.svg"), picture);
+    EXPECT_NE(test::readFile(file), saved);
+    ASSERT_TRUE(staleComes(0));
+    controller->undo();
+    EXPECT_EQ(text(), before) << "one step";
+}
+
+TEST_F(StaleSaveUiTest, asItIsIsAskedOnce) {
+    ASSERT_NO_FATAL_FAILURE(openStale());
+    key(Qt::Key_S, Qt::ControlModifier);
+    ASSERT_NO_FATAL_FAILURE(answer("staleAsItIs"));
+    ASSERT_TRUE(written());
+    EXPECT_TRUE(has(test::readFile(file), "F = 25"));
+    wait(500);
+    EXPECT_EQ(stale(), 2) << "still marked";
+    // Text that has nothing to do with it
+    ASSERT_NO_FATAL_FAILURE(writeAt("Text"));
+    write("s");
+    key(Qt::Key_S, Qt::ControlModifier);
+    ASSERT_TRUE(written());
+    EXPECT_FALSE(asked());
+    // Another value
+    ASSERT_NO_FATAL_FAILURE(writeAt("F = 25"));
+    write("6");
+    settled();
+    key(Qt::Key_S, Qt::ControlModifier);
+    ASSERT_TRUE(asks());
+    // Given up: not saved
+    const std::string inFile = test::readFile(file);
+    key(Qt::Key_Escape);
+    ASSERT_TRUE(until([&] { return !asked(); }));
+    wait(300);
+    EXPECT_TRUE(session().isModified());
+    EXPECT_EQ(test::readFile(file), inFile);
+}
+
+TEST_F(StaleSaveUiTest, aCellThatFailsKeepsItFromBeingSaved) {
+    ASSERT_NO_FATAL_FAILURE(open(std::string(TWO) + "\n```js\nmine\n```\n"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("print('b"));
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(controller->save());
+    const std::string inFile = test::readFile(file), picture = test::readFile(assets() / "plot.svg");
+    ASSERT_NO_FATAL_FAILURE(writeAt("print('b')"));
+    write("\nwrong.here");
+    settled();
+    key(Qt::Key_S, Qt::ControlModifier);
+    ASSERT_NO_FATAL_FAILURE(answer("staleRunAll"));
+    ASSERT_TRUE(until([&] { return dialog()->property("problem").toString() != ""; }, 5000));
+    EXPECT_TRUE(dialog()->property("problem").toString().contains("page 1, line 2")) << dialog()->property("problem").toString().toStdString();
+    EXPECT_TRUE(asked());
+    shot("stale-dialog-failed");
+    EXPECT_EQ(test::readFile(file), inFile);
+    EXPECT_EQ(test::readFile(assets() / "plot.svg"), picture);
+    ASSERT_NO_FATAL_FAILURE(answer("staleRunAll"));
+    ASSERT_TRUE(until([&] { return view().getMarkdownEditor() && cell()["language"].toString() == "js"; }));
+    EXPECT_TRUE(editor().text().substr(0, editor().cursorPosition()).ends_with("wrong.here"));
+    EXPECT_TRUE(session().isModified());
+    // (the cell nobody ever ran, below the last old one, was not what failed)
+    for (int i = 0; i < 10; ++i) {
+        key(Qt::Key_Backspace);
+    }
+    write("print(1)");
+    settled();
+    key(Qt::Key_S, Qt::ControlModifier);
+    ASSERT_NO_FATAL_FAILURE(answer("staleRunAll"));
+    ASSERT_TRUE(written());
+    EXPECT_FALSE(asked());
+    EXPECT_TRUE(has(test::readFile(file), "```js\nmine\n```\n")) << test::readFile(file);
+}
+
+TEST_F(StaleSaveUiTest, anAutosaveNeverAsksOrRuns) {
+    ASSERT_NO_FATAL_FAILURE(openStale());
+    const std::string before = text();
+    session().autosaveChanges();
+    wait(400);
+    EXPECT_FALSE(asked());
+    EXPECT_EQ(text(), before);
+}
+
+TEST_F(StaleSaveUiTest, whatWasChangedByHandIsNotAskedAbout) {
+    ASSERT_NO_FATAL_FAILURE(openStale());
+    ASSERT_NO_FATAL_FAILURE(writeAt("```\nb"));
+    write("y hand");
+    settled();
+    EXPECT_EQ(stale(), 1);
+    key(Qt::Key_S, Qt::ControlModifier);
+    ASSERT_TRUE(asks());
+    EXPECT_EQ(dialog()->property("words").toString(), "1 plot is older than its code");
+    ASSERT_NO_FATAL_FAILURE(answer("staleRunAll"));
+    ASSERT_TRUE(written());
+    EXPECT_TRUE(has(test::readFile(file), "by hand"));
+}
+
+TEST_F(StaleSaveUiTest, closingWaitsAndGivesUp) {
+    ASSERT_NO_FATAL_FAILURE(openStale());
+    const auto close = [&] {
+        window->close();
+        QObject* unsaved = find("unsavedDialog");
+        ASSERT_TRUE(waitOpened(unsaved, true));
+        wait(100);
+        ASSERT_NO_FATAL_FAILURE(clickOn("unsavedSave"));
+        ASSERT_TRUE(until([&] { return !unsaved->property("visible").toBool(); })) << "(it takes the clicks while it goes)";
+        ASSERT_TRUE(asks());
+    };
+    ASSERT_NO_FATAL_FAILURE(close());
+    key(Qt::Key_Escape);
+    wait(300);
+    EXPECT_TRUE(window->isVisible()) << "cancelled: it stays open";
+    EXPECT_EQ(controller->tabManager().count(), 1);
+    EXPECT_EQ(test::readFile(file), saved);
+    ASSERT_NO_FATAL_FAILURE(close());
+    ASSERT_NO_FATAL_FAILURE(answer("staleRunAll"));
+    ASSERT_TRUE(until([&] { return !window->isVisible() || controller->tabManager().count() == 0; }, 10000));
+    EXPECT_TRUE(has(test::readFile(file), "F = 25"));
+    const auto cellsNow = md::cells::find(test::readFile(file));
+    EXPECT_FALSE(md::cells::outdated(cellsNow, 1));
+    EXPECT_FALSE(md::cells::outdated(cellsNow, 2));
+}
+
+TEST_F(StaleSaveUiTest, exportAsksToo) {
+    ASSERT_NO_FATAL_FAILURE(openStale());
+    QObject* print = find("printDialog");
+    ASSERT_TRUE(print);
+    ASSERT_TRUE(QMetaObject::invokeMethod(print, "accepted"));
+    ASSERT_TRUE(asks());
+    EXPECT_EQ(dialog()->property("doing").toString(), "print");
+    key(Qt::Key_Escape);
+    ASSERT_TRUE(until([&] { return !asked(); }));
+    QObject* pictures = find("imageExportDialog");
+    ASSERT_TRUE(pictures);
+    ASSERT_TRUE(QMetaObject::invokeMethod(pictures, "accepted"));
+    ASSERT_TRUE(asks());
+    EXPECT_EQ(dialog()->property("doing").toString(), "export");
+    key(Qt::Key_Escape);
+    ASSERT_TRUE(until([&] { return !asked(); }));
+    QObject* item = find("exportPdfItem");
+    ASSERT_TRUE(item);
+    ASSERT_TRUE(QMetaObject::invokeMethod(item, "triggered"));
+    ASSERT_TRUE(asks());
+    EXPECT_EQ(dialog()->property("doing").toString(), "export");
+    QQuickItem* button = findInScene("staleRunAll", true);
+    ASSERT_TRUE(button);
+    EXPECT_EQ(button->property("text").toString(), "Run all and export");
+    key(Qt::Key_Escape);
+    ASSERT_TRUE(until([&] { return !asked(); }));
+    EXPECT_EQ(stale(), 2);
+}
+
+TEST_F(StaleSaveUiTest, onAPhoneWithBoxesOnTwoPages) {
+    makeController();
+    controller->newDocument();
+    ASSERT_NO_FATAL_FAILURE(loadWindow({.size = QSize(412, 915), .activate = true}));
+    file = fs::path(tmp.path().toStdString()) / "notes.xopp";
+    cells = controller->property("cells").value<QObject*>();
+    window->findChild<QQuickItem*>("canvas")->forceActiveFocus();
+    session().insertNewPage(1);
+    const auto put = [&](size_t page, double y, const std::string& t) {
+        view().startMarkdown(page, false, 60, y);
+        editor().replaceBeforeCursor(0, t);
+        settled();
+    };
+    const auto all = [&] {
+        std::string out;
+        for (size_t p = 0; p < session().getDocument()->getPageCount(); ++p) {
+            for (const Text* t: md::boxesOf(*session().getDocument()->getPage(p))) {
+                out += t->getText() + "\n";
+            }
+        }
+        return out;
+    };
+    put(0, 100, "```calc\nF = 2\n```\n");
+    put(0, 300, "```js\nprint(F)\n```\n");
+    put(1, 100, "```js\nprint(F + 1)\n```\n");
+    editor().setCursorPosition(8);
+    // From the pill: the whole document
+    ASSERT_TRUE(until([&] { return findInScene("cellRunAll", true) != nullptr; }));
+    shot("js-run-all-phone");
+    ASSERT_NO_FATAL_FAILURE(clickOn("cellRunAll"));
+    ASSERT_TRUE(until([&] { return has(all(), "```\n2\n```") && has(all(), "```\n3\n```"); }, 5000)) << all();
+    EXPECT_TRUE(until([&] { return view().getMarkdownEditor() != nullptr; })) << "the writing goes on";
+    view().endTextEditing();
+    ASSERT_TRUE(controller->saveAs(QUrl::fromLocalFile(test::qstr(file))));
+    controller->undo();
+    EXPECT_FALSE(has(all(), "ran=")) << "one step\n" << all();
+    controller->redo();
+    view().startMarkdown(0, false, 62, 105);
+    ASSERT_NO_FATAL_FAILURE(writeAt("F = 2"));
+    write("0");
+    settled();
+    const std::string before = all();
+    ASSERT_TRUE(QMetaObject::invokeMethod(window, "saveOrAsk", Q_ARG(QVariant, QVariant())));
+    ASSERT_TRUE(asks());
+    EXPECT_EQ(dialog()->property("words").toString(), "2 results are older than their code (pages 1 and 2)");
+    wait(400);
+    shot("stale-dialog-phone");
+    for (const char* doing: {"export", "print", "share", "save"}) {
+        dialog()->setProperty("doing", doing);
+        nextFrame();
+        for (const char* name: {"staleRunAll", "staleAsItIs", "staleCancel"}) {
+            QQuickItem* stacked = findInScene(QString(name) + "Stacked", true);
+            QQuickItem* button = stacked ? stacked : findInScene(name, true);
+            ASSERT_TRUE(button) << name;
+            const QRectF at = sceneRect(button);
+            EXPECT_TRUE(QRectF(0, 0, window->width(), window->height()).contains(at)) << doing << " " << name;
+            EXPECT_GE(at.height(), 40);
+        }
+    }
+    ASSERT_NO_FATAL_FAILURE(answer("staleRunAll"));
+    ASSERT_TRUE(written());
+    EXPECT_TRUE(has(all(), "```\n20\n```") && has(all(), "```\n21\n```")) << all();
+    controller->undo();
+    EXPECT_EQ(all(), before) << "both in one step";
+}
+
+TEST_F(StaleSaveUiTest, withoutJsCellsNothingIsAsked) {
+    ASSERT_NO_FATAL_FAILURE(open(CELL));
+    ASSERT_NO_FATAL_FAILURE(writeAt("F = 12"));
+    write("0");
+    key(Qt::Key_S, Qt::ControlModifier);
+    ASSERT_TRUE(written());
+    EXPECT_FALSE(asked());
+}

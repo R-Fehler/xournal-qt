@@ -18,6 +18,9 @@ Item {
             app.shareFile(file, toClipboard, !!withHistory)
             return
         }
+        win.withFreshCells("share", function() { sharePdfNow(toClipboard, withHistory) })
+    }
+    function sharePdfNow(toClipboard, withHistory) {
         const step = app.shareStep()
         if (step === "share" || step === "save") {
             app.sharePdf(toClipboard, !!withHistory)
@@ -31,6 +34,10 @@ Item {
     }
     // Share of a text file: the file itself; the open document's unsaved changes are saved first
     function shareTextFile(path, current, toClipboard) {
+        if (current) win.withFreshCells("share", function() { shareTextFileNow(path, true, toClipboard) })
+        else shareTextFileNow(path, false, toClipboard)
+    }
+    function shareTextFileNow(path, current, toClipboard) {
         if (current && app.textEditable && app.modified) {
             app.saveInBackground(function() { app.shareFile(path, toClipboard) })
         } else {
@@ -77,7 +84,7 @@ Item {
             if (sharePasswordField.visible) {
                 const password = sharePasswordField.text
                 sharePasswordField.text = ""
-                app.sharePdfProtected(password, toClipboard)
+                win.withFreshCells("share", function() { app.sharePdfProtected(password, toClipboard) })
             } else {
                 shareFlow.sharePdfOf(file, toClipboard, withHistoryBox.checked)
             }
@@ -167,7 +174,8 @@ Item {
                     shareDialog.close()
                     xournalFolderDialog.file = shareDialog.file
                     xournalFolderDialog.currentFolder = app.shareFolder()
-                    xournalFolderDialog.open()
+                    if (shareDialog.file === "") win.withFreshCells("export", function() { xournalFolderDialog.open() })
+                    else xournalFolderDialog.open()
                 }
             }
         }
@@ -246,6 +254,10 @@ Item {
         property string file: ""  // a library card's document; "": the current document
         property url suggestion
         function openFor(path) {
+            if (path === "") win.withFreshCells("export", function() { show("") })
+            else show(path)
+        }
+        function show(path) {
             file = path
             suggestion = app.suggestedArchiveFile(path)
             if (suggestion.toString() !== "")

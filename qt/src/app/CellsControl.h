@@ -40,7 +40,9 @@ class SourceDocument;
 
 namespace plugins {
 class CellRunner;
+struct CellItem;
 struct CellRun;
+struct CellCode;
 }  // namespace plugins
 
 namespace calc {
@@ -57,7 +59,8 @@ class CellsControl final: public QObject {
     Q_PROPERTY(bool writing READ writing NOTIFY changed)
     /// The cell the cursor is in or in whose output ({}: none): {language, index, problem ("": none) and its line (from 1), changed
     /// (its output was changed by hand: it is left alone), low (the cursor is in the lower half of the view), note (what else there is to say: a word read
-    /// as a unit though it has a value, or of the last run); of a `js` cell: running, outdated (its output is of older code, or a plot in it of another run)}
+    /// as a unit though it has a value, or of the last run); of a `js` cell: running, several (there are more of them in the document),
+    /// outdated (its output is of older code, or a plot in it of another run)}
     Q_PROPERTY(QVariantMap cell READ cell NOTIFY changed)
     /// Where the outputs of `js` cells begin that are older than the code, of the current document while it can be written: [{page (from 0),
     /// x, y (points on it, the output's upper right corner)}]. For marks over the pages: no file, print or export has them.
@@ -66,6 +69,8 @@ class CellsControl final: public QObject {
 public:
     /// `panel`: the text written in the panel beside the pages (null: none is). `panelPages`: its pages, which have its text then
     CellsControl(const WindowContext& window, SourceControl& sources, std::function<SourceDocument*()> panel, std::function<MarkdownSession*()> panelPages);
+    /// Ends the writing in the panel, and keeps it
+    void setPanelEnds(std::function<void()> end) { endPanel = std::move(end); }
     ~CellsControl() override;
 
     static bool available();
@@ -88,6 +93,19 @@ public:
     /// Runs the `js` cell at the cursor, after those before it (their values are its own): never by itself, only when asked. Its output
     /// is written below it, and those of the ones before it that were outdated or had none.
     Q_INVOKABLE void run();
+    /// Runs the `js` cells of the whole document from the top, in one engine, and writes their outputs as one undo step: allRan() says how it
+    /// went. `onlyStale`: only the outputs that are older than their code (and no cell below the last of them runs). Nothing is
+    /// written if one fails. Outputs changed by hand stay as they are.
+    Q_INVOKABLE void runAll(bool onlyStale);
+    /// A runAll() that goes on is given up: nothing is written, and allRan() does not come
+    Q_INVOKABLE void giveUpAll();
+    /// What is to be asked before the document is saved, exported …: its outputs that are older than the code, now. {} (nothing to ask: there
+    /// are none, or exactly these were accepted), else {words: "2 plots are older than their code (pages 1 and 3)"}
+    Q_INVOKABLE QVariantMap staleToAsk() const;
+    /// They are saved as they are: not asked again until a code, a value they use or a plot changes
+    Q_INVOKABLE void acceptStale();
+    /// The cursor goes to where runAll() stopped
+    Q_INVOKABLE bool goToFailure();
     /// The results that were changed by hand become ordinary text, and new ones are written above them.
     Q_INVOKABLE void writeAnew();
     /// The calculator gets what is defined up to the cell at the cursor: a copy, which the document never looks at again.
@@ -101,6 +119,8 @@ public:
 Q_SIGNALS:
     void changed();
     void staleChanged();
+    /// runAll() is done. `ok`: all outputs are written (or there was nothing to do), else `problem` says where and why not
+    void allRan(bool ok, const QString& problem);
 
 private:
     // --- outputs older than the code (CellsStale.cpp)
@@ -117,6 +137,30 @@ private:
     /// A plot of the output is of another run than the text: a run was undone, which gives back the text and not the file
     bool plotsDiffer(const DocumentSession& document, const md::cells::Cell& cell) const;
     void lookForStale();
+    /// These outputs, as a checksum of all that makes them old
+    std::string stateOf(const std::vector<CellText>& all, const std::vector<Stale>& stale) const;
+    /// Where in the document a byte of a text is (from 0)
+    size_t pageOf(const CellText& text, size_t offset) const;
+    void allRanWith(const plugins::CellRun& result);
+    /// Its texts are written: the open one as a step of its own, or, if there are others, all of them as one step of the pages
+    bool writeAll(const std::vector<CellText>& all, const std::vector<md::EditSet>& edits);
+    /// What is being written here belongs to the current document (not to the reference beside it)
+    bool placeIsCurrent() const;
+    /// A run of the whole document
+    struct AllRun {
+        QPointer<DocumentSession> document;
+        std::vector<CellText> texts;
+        std::vector<std::pair<size_t, size_t>> cells;  ///< of each `js` cell that runs: its text and which it is there
+        std::vector<std::string> sums;
+        std::vector<bool> wanted;  ///< its output is written
+        bool givenUp = false;
+    };
+    std::optional<AllRun> all;
+    std::pair<CellText, size_t> failed;  ///< goToFailure
+    int failedLine = 0;
+    QString allProblem;                      ///< of the last run of all, shown on the pill until something changes
+    std::map<QObject*, std::string> accepted;  ///< acceptStale, by document
+    std::function<void()> endPanel;
     /// The cursor into this cell of the text, at the end of its code or of a line of it (from 1)
     bool goTo(const CellText& text, size_t cell, int line = 0);
     QVariantList marks;
@@ -146,6 +190,9 @@ private:
     /// The code of the `calc` cells: of the texts above and this one, or of `all`
     std::vector<std::string> codes(bool all) const;
     calc::Sheet& sheetNow();
+    /// The code of a `js` cell with the values of the first `calcs` `calc` cells of the sheet
+    plugins::CellCode codeOf(const md::cells::Cell& cell, size_t calcs) const;
+    plugins::CellRunner& runnerNow();
     void calculate();
     /// What was calculated goes into the texts: this one, then the others
     void calculated();
@@ -162,8 +209,9 @@ private:
     /// Changes of the text as one step of their own; the cursor stays with its words
     void applyStep(const md::EditSet& edits);
     void ran(const plugins::CellRun& result);
-    /// The Markdown of a run of cell `index`, its plots saved (nullopt: they could not be, `error` says why)
-    std::optional<std::string> outputOf(const plugins::CellRun& result, size_t number, size_t index, QString& error);
+    /// The Markdown of a run of this cell, its plots saved (nullopt: they could not be, `error` says why)
+    std::optional<std::string> outputOf(const std::vector<plugins::CellItem>& output, const md::cells::Cell& cell, const std::string& ranAs,
+                                        const std::vector<const std::string*>& texts, QString& error);
 
     WindowContext window;
     SourceControl& sources;

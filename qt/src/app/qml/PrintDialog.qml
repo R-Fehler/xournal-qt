@@ -49,7 +49,10 @@ AdaptiveDialog {
         pages = "all"
         rangeField.text = "1-" + app.pageCount
     }
-    onAccepted: app.printDocument(withAnnotations, range)
+    onAccepted: {
+        const ink = withAnnotations, which = range
+        win.withFreshCells("print", function() { app.printDocument(ink, which) })
+    }
 
     ColumnLayout {
         width: dlg.availableWidth

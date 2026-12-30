@@ -19,6 +19,7 @@
 #pragma once
 
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 #include <QString>
@@ -48,6 +49,9 @@ std::vector<Target> targets(DocumentSession& session);
 
 /// Start a Markdown session on a target; false if it is not there any more.
 bool begin(DocumentSession& session, MarkdownSession& md, const Target& target);
+
+/// These texts get these sources, as one undo step (nothing else is being written meanwhile). In page order, as targets() gives them.
+void write(DocumentSession& session, const std::vector<std::pair<Target, std::string>>& texts);
 
 /// The document has text find and replace can change.
 bool canReplace(DocumentSession& session);

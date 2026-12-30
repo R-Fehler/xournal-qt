@@ -440,6 +440,7 @@ set(XQT_QML_FILES
     src/app/qml/CalculatorPanel.qml
     src/app/qml/CellPill.qml
     src/app/qml/CellStaleMarks.qml
+    src/app/qml/StaleCellsDialog.qml
     src/app/qml/CellAlongDialog.qml
     src/app/qml/CalculatorCopyMenu.qml
     src/app/qml/CalculatorPro.qml

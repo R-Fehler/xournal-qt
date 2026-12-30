@@ -143,6 +143,8 @@ plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
   document can be written, and on the pill. A tap on the mark puts the cursor into the cell, where Run is. The marks are drawn over the
   pages: no file, print or export has them. The first comment has a second checksum for that (`ran=…`): of this cell's code, of the
   `js` cells before it, and of the `calc` cells above if they define a name that is used (then any change in them counts).
+- **Run all**, beside Run when the document has more than one `js` cell, runs all of them, in all texts, and writes all their outputs, as one step to
+  undo. Outputs changed by hand stay. If a cell fails, no output is written.
 - **An error** is said on the pill, with its line. Nothing is written then, and the output from before stays.
 - A run is one step to undo.
 - **A plot** is an SVG in the document's folder of pictures (`beam.assets/plot.svg`, `plot-2.svg`; [md-images.md](md-images.md)) and
@@ -155,8 +157,19 @@ plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
 characters, tables of 500 rows and 30 columns, 10 plots of 20,000 points. It works on a thread of its own, so the app goes on meanwhile. A single
 long call inside the engine (sorting a huge list) is only stopped when it comes back; there is no limit for memory. Both are so for plugins too.
 
+**Before the document is saved**, also with Save as, when closing or quitting, and before it is exported, printed or shared, a dialog asks if
+outputs are older than their code: "2 plots are older than their code (pages 1 and 3)". Nothing is written before the answer.
+- **Run all and save** (Enter) runs the cells from the top down to the last old one, writes all old outputs as one step, and goes on. A cell that was
+  never run is not an old output and gets none. If a cell fails or takes too long, nothing is saved: the dialog says the page, the line
+  and why, and has **Go to the cell**.
+- **Save as it is** is remembered for exactly this state while the document is open: it asks again after a code, a value that is used or a
+  plot changed. The marks stay.
+- **Cancel** (Esc) leaves the document unsaved, and the window open.
+
+Autosaves and the copies for a crash never ask and never run anything. Nor does a file from somebody else run anything: it asks when it is saved.
+
 Code: `CellScript` and `cell.mjs` (`qt/src/plugins/`), `MarkdownImages::savePlot` and `plotRun`, `CellsControl::run`, `CellsStale.cpp` and
-`CellStaleMarks.qml` (the marks).
+`CellStaleMarks.qml` (the marks), `CellsControl::runAll` and `staleToAsk` with `StaleCellsDialog.qml` (`win.withFreshCells`, the question).
 
 ## A document has values of its own
 
@@ -210,7 +223,7 @@ writes results into the last step. A build without GMP/MPFR has no calculator: c
 them stays.
 
 Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `CellLines*` (`-L calc`), `CellScript*` (`-L plugins`), `CalcCells*`,
-`CellTexts*`, `JsCells*`, `StaleCells*` (`-L ui`).
+`CellTexts*`, `JsCells*`, `StaleCells*`, `StaleSave*` (`-L ui`).
 
 ## Limits
 
@@ -219,4 +232,7 @@ Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `Cel
 - The text of a reference document beside the page is not watched while it is being written.
 - Old outputs are looked for when a document is shown, when writing begins or ends, and after changes in a document that has `js` cells. A box
   with one that is pasted into a document that had none is marked once something is written.
+- Not asked about old outputs: a reference document that is saved, folders shared as a zip, and saves the app makes by itself.
+- A plot's file is written before the text: if the second of two plots cannot be written (a full disk), the first one is new already. It is
+  marked then.
 - On the device: not tried on a phone or tablet yet.

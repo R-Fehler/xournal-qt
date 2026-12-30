@@ -156,12 +156,16 @@ ApplicationWindow {
 
     // --- saving, closing, sharing, exporting (SaveFlow.qml, ShareFlow.qml, ExportFlow.qml) ----------------------------
     SaveFlow { id: saveFlow }
+    StaleCellsDialog { id: staleCellsDialog }
     ShareFlow { id: shareFlow }
     ExportFlow { id: exportFlow }
     // (what the tests and other files call on the window)
     function openSaveDialog(then, format) { saveFlow.openSaveDialog(then, format) }
     function setUpSaveDialog(format) { saveFlow.setUpSaveDialog(format) }
     function saveChosen(url, pdfChosen, then) { saveFlow.saveChosen(url, pdfChosen, then) }
+    /// Before the document is saved, exported …: asks when outputs of its js cells are older than their code, then `action`.
+    /// `doing`: "save", "export", "print" or "share"
+    function withFreshCells(doing, action) { staleCellsDialog.ask(doing, action) }
     function saveOrAsk(then) { saveFlow.saveOrAsk(then) }
     function requestCloseTab(index) { saveFlow.requestCloseTab(index) }
     function closeWindow() { saveFlow.closeWindow() }

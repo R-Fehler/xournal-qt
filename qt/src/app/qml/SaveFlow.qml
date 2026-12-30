@@ -25,7 +25,8 @@ Item {
     /// Save as, with the type: "xopp" (Xournal notes), "pdf" (a PDF with notes, editable: a hybrid PDF), or "" for
     /// the document's own (app.saveFormat(): a hybrid PDF stays a PDF, a .xopp a .xopp; new documents, annotated PDFs
     /// and images are PDFs with notes in PDF files mode, else .xopp).
-    function openSaveDialog(then, format) {
+    function openSaveDialog(then, format) { win.withFreshCells("save", function() { chooseFile(then, format) }) }
+    function chooseFile(then, format) {
         if (win.textDoc && app.textEditable) {
             app.saveInBackground(then ? then : null)  // (a text file is saved as itself: no file types)
             return
@@ -67,13 +68,14 @@ Item {
             app.openExternally()
         }
     }
-    function saveOrAsk(then) {
+    function saveOrAsk(then) { win.withFreshCells("save", function() { saveNow(then) }) }
+    function saveNow(then) {
         if (app.savesWithoutDialog()) {
             // In the background: the window stays usable; `then` runs once the file is written (with its tab
             // current), not at all if that failed (a message says why)
             app.saveInBackground(then ? then : null)
         } else {
-            openSaveDialog(then)
+            chooseFile(then)
         }
     }
 
@@ -268,7 +270,7 @@ Item {
             text: qsTr("\"%1\" has unsaved changes.").arg(app.title)
         }
         footer: DialogButtonBox {
-            Button { text: qsTr("Save"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
+            Button { objectName: "unsavedSave"; text: qsTr("Save"); DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole }
             Button { text: qsTr("Discard"); DialogButtonBox.buttonRole: DialogButtonBox.DestructiveRole }
             Button { text: qsTr("Cancel"); DialogButtonBox.buttonRole: DialogButtonBox.RejectRole }
             onAccepted: { unsavedDialog.close(); saveOrAsk(afterDiscardCheck) }

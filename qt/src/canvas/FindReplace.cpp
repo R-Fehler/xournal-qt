@@ -199,28 +199,34 @@ int replaceAll(DocumentSession& session, CanvasView* view, const QString& query,
         editor = nullptr;
         changes = collect(count);
     }
+    std::vector<std::pair<Target, std::string>> texts;
+    for (const Change& c: changes) {
+        if (std::string after = replace::apply(c.before, c.matches); after != c.before) {
+            texts.emplace_back(c.target, std::move(after));
+        }
+    }
+    write(session, texts);
+    return count;
+}
+
+void write(DocumentSession& session, const std::vector<std::pair<Target, std::string>>& texts) {
     auto step = std::make_unique<ReplaceUndoAction>();
     // From the last page backwards: a text that gets longer adds pages after it, which would move those of the texts
     // after it
-    for (auto it = changes.rbegin(); it != changes.rend(); ++it) {
-        const std::string after = replace::apply(it->before, it->matches);
-        if (after == it->before) {
-            continue;
-        }
+    for (auto it = texts.rbegin(); it != texts.rend(); ++it) {
         auto group = std::make_unique<GroupUndoAction>();
         MarkdownSession md(session);
         md.recordInto(group.get());
-        if (!begin(session, md, it->target)) {
+        if (!begin(session, md, it->first)) {
             continue;
         }
-        md.update(after);
+        md.update(it->second);
         md.finish();
         step->add(std::move(group));
     }
     if (!step->empty()) {
         session.getUndoRedoHandler()->addUndoAction(std::move(step));
     }
-    return count;
 }
 
 Step replaceCurrent(DocumentSession& session, CanvasView* view, const QString& query, const QString& with,
