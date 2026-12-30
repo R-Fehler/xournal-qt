@@ -75,6 +75,8 @@ One calculation a line, in the engine's own language as in the calculator's Pro 
   says so whenever a word with a value was read as a unit ("m is read as the unit here. For your value write 3 * m"); it is no error.
 - `x`, `y` and `z` are unknowns inside `solve`, `integrate`, `diff`, `sum` and the like, elsewhere names like others. Angles without
   a unit are radians, `log(x)` is the natural logarithm, as in Pro.
+- `inf` or `infinity` is infinity, also when the document has an `f`. The inverse of a matrix stays on its side in the formula (`A^-1 * r`, not a
+  fraction, which would not tell it from `r * A^-1`).
 - Not available: what gives something else each time (`rand`, `now`), currencies (their rates change), and what Pro has not either
   (files, commands).
 - After a line that failed its name has no value, also when it had one before: the lines below say so too, instead of going on

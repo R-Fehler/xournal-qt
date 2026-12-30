@@ -220,6 +220,30 @@ TEST_F(CalcSheetTest, vectorsAndUncertainties) {
     EXPECT_NE(rows("l = 5 ± 0.2 mm\nl * 3").find("15.00\\pm 0.60"), std::string::npos) << rowsOf(0);
 }
 
+TEST_F(CalcSheetTest, infIsInfinity) {
+    const std::string gauss = rows("integrate(exp(-x^2); -inf; inf)");
+    EXPECT_NE(gauss.find("\\int_{-\\infty"), std::string::npos) << gauss;
+    EXPECT_NE(gauss.find("&= \\sqrt{\\pi }"), std::string::npos) << gauss;
+    EXPECT_EQ(gauss.find("erf"), std::string::npos) << gauss;
+    // …also when the document has an f, or an n
+    set({"f(x) = x^2\nn = 3", "integrate(exp(-x^2); -inf; inf)"});
+    EXPECT_EQ(rowsOf(1), gauss);
+    EXPECT_NE(rows("integrate(x^3 / (exp(x) - 1); 0; inf)").find("6.49393940"), std::string::npos) << rowsOf(0);
+}
+
+TEST_F(CalcSheetTest, theInverseOfAMatrixStaysOnItsSide) {
+    const std::string start = "A = [2 1; 0 1]\nB = [1 0; 3 1]\n";
+    const auto last = [&](const std::string& line) {
+        const std::string all = rows(start + line);
+        return all.substr(all.rfind("\n") + 1);
+    };
+    EXPECT_TRUE(last("A^-1 * B").starts_with("{A}^{-1}B &= ")) << last("A^-1 * B");
+    EXPECT_TRUE(last("B * A^-1").starts_with("B{A}^{-1} &= ")) << last("B * A^-1");
+    EXPECT_TRUE(last("B / A").starts_with("B{A}^{-1} &= ")) << last("B / A");
+    EXPECT_EQ(last("A^-1 * B").substr(last("A^-1 * B").find("&=")), "&= \\begin{pmatrix}-1&-\\frac{1}{2}\\\\3&1\\end{pmatrix}");
+    EXPECT_EQ(last("6 / 4 m"), rows("6 / 4 m")) << "others as before";
+}
+
 TEST_F(CalcSheetTest, namesMayBeWords) {
     EXPECT_EQ(rows("load = 3 kN\narea_net = 2 m^2\np = load / area_net"),
               "\\mathrm{load} &= 3\\,\\mathrm{kN} \\\\\n{\\mathrm{area}}_{\\mathrm{net}} &= 2\\,{\\mathrm{m}}^{2} \\\\\np &= "

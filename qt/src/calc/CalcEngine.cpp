@@ -31,6 +31,8 @@ constexpr int WORKING_DIGITS = 20;       ///< calculated with
 constexpr int SHOWN_DIGITS = 10;    ///< shown
 constexpr int MAX_EXACT_DIGITS = 10;  ///< a fraction with more digits than this is shown as a decimal
 
+constexpr const char* MATRIX_POWER = "xqtmatrixpower";  ///< only drawn: A⁻¹
+
 /// Where the parts of the sums and products of a formula are, and which of the variables comes first in it
 struct Places {
     explicit Places(const MathStructure& of) { note(of); }
@@ -234,6 +236,9 @@ std::string texOf(const MathStructure& m, const Style& style) {
     switch (m.type()) {
         case STRUCT_NUMBER: {
             const Number& n = m.number();
+            if (n.isPlusInfinity() || n.isMinusInfinity()) {
+                return std::string(n.isMinusInfinity() ? "-" : "") + (style.typst ? "infinity" : "\\infty ");
+            }
             if (n.isRational() && !n.isInteger() && style.print.number_fraction_format == FRACTION_FRACTIONAL) {
                 Number top = n.numerator();
                 const bool negative = top.isNegative();
@@ -320,6 +325,9 @@ std::string texOf(const MathStructure& m, const Style& style) {
             }
             if (m.function()->id() == FUNCTION_ID_ROOT && m.size() == 2) {
                 return style.root(texOf(m[0], style), texOf(m[1], style));
+            }
+            if (m.function()->referenceName() == MATRIX_POWER && m.size() == 2) {
+                return style.power(inBrackets(m[0], style), texOf(m[1], style));
             }
             if (style.pro) {
                 return functionTex(m, style);
@@ -1684,6 +1692,37 @@ struct Engine::Private: Scope {
         }
         return f;
     }
+    MathFunction* matrixPower = nullptr;
+    /// A⁻¹·r is drawn as such: for matrices the side counts, and the engine would make the fraction r/A of it, as of r·A⁻¹
+    void keepMatrixInverses(MathStructure& m) {
+        for (size_t i = 0; i < m.size(); ++i) {
+            keepMatrixInverses(m[i]);
+        }
+        const size_t at = m.isDivision() ? 1 : 0;
+        const bool negative = m.isPower() && ((m[1].isNumber() && m[1].number().isNegative()) || m[1].isNegate());
+        if (!m.isInverse() && !m.isDivision() && !negative) {
+            return;
+        }
+        const bool matrix = !m[at].representsScalar() && contains(m[at], [](const MathStructure& s) {
+            return s.isVector() || (s.isVariable() && s.variable()->isKnown() && static_cast<KnownVariable*>(s.variable())->get().isVector());
+        });
+        if (!matrix) {
+            return;
+        }
+        if (!matrixPower) {
+            matrixPower = CALCULATOR->addFunction(new UserFunction("", MATRIX_POWER, "0", false, 2));
+        }
+        const MathStructure base(m[at]), exponent = negative ? MathStructure(m[1]) : MathStructure(-1, 1, 0);
+        MathStructure power;
+        power.set(matrixPower, &base, &exponent, NULL);
+        if (m.isDivision()) {
+            MathStructure product(m[0]);
+            product.multiply(power);
+            m.set(product);
+        } else {
+            m.set(power);
+        }
+    }
     /// The definition of `name` needs `what` ("g("), itself or through another
     [[nodiscard]] bool reaches(const std::vector<std::string>& uses, const std::string& what, int depth = 0) const {
         return depth > MAX_DEPTH || std::any_of(uses.begin(), uses.end(), [&](const std::string& u) {
@@ -1945,6 +1984,8 @@ struct Engine::Private: Scope {
                         in.uses->insert(word);
                     }
                     out += "(" + variable(word)->referenceName() + ")";
+                } else if (lower(word) == "inf") {
+                    out += "infinity";  // (the engine does not know the short one: it would read units, as in·f)
                 } else {
                     out += typed.substr(i, end - i);
                 }
@@ -2092,6 +2133,7 @@ struct Engine::Private: Scope {
         CALCULATOR->parse(&parsed, CALCULATOR->unlocalizeExpression(toDraw.substr(0, toDraw.find(" to ")), eval.parse_options), eval.parse_options);
         CALCULATOR->stopControl();
         CALCULATOR->clearMessages();
+        keepMatrixInverses(parsed);
 
         // An integral with limits has to have a value of its own (libqalculate gives the antiderivative of one that is not finite)
         bool byNumbers = false;
