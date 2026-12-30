@@ -129,6 +129,21 @@ TEST(MdDocument, TableAndLinks) {
     EXPECT_EQ(linked, 2);
 }
 
+// A rule right below "# Heading" is a block of its own, not the underline of the heading (which "Heading" and "#Heading" can have)
+TEST(MdDocument, spansOfARuleBelowAHeading) {
+    const std::string src = "# One\n---\n\nTwo\n---\n#Three\n===\n***\nafter";
+    const Document d = parse(src);
+    const auto spans = topLevelSpans(src, d);
+    ASSERT_EQ(spans.size(), 6u);
+    const auto of = [&](size_t i) { return src.substr(spans[i].begin, spans[i].end - spans[i].begin); };
+    EXPECT_EQ(of(0), "# One\n");
+    EXPECT_EQ(of(1), "---\n");
+    EXPECT_EQ(of(2), "Two\n---\n");
+    EXPECT_EQ(of(3), "#Three\n===\n");
+    EXPECT_EQ(of(4), "***\n");
+    EXPECT_EQ(of(5), "after");
+}
+
 // A fenced code block whose code starts with blank lines: the block begins at its fence and ends after its closing
 // fence, and the paragraph after it is a block of its own (not swallowed by the code block).
 TEST(MdDocument, spansOfCodeThatStartsWithBlankLines) {

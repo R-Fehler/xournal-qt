@@ -711,7 +711,11 @@ std::vector<BlockSpan> topLevelSpans(std::string_view src, const Document& doc) 
             }
         } else if (b.textEnd != NO_SOURCE && b.textEnd > first) {
             end = nextLine(src, b.textEnd - 1);
-            if (b.kind == BlockKind::Heading && end < src.size() && setextUnderline(lineAt(src, end))) {
+            // (what follows "# Heading" is no underline of it, but a rule or a text)
+            const std::string_view line = afterIndent(lineAt(src, first));
+            const size_t marks = std::min(line.find_first_not_of('#'), line.size());
+            const bool atx = marks > 0 && marks <= 6 && (marks == line.size() || line[marks] == ' ' || line[marks] == '\t' || line[marks] == '\r');
+            if (b.kind == BlockKind::Heading && !atx && end < src.size() && setextUnderline(lineAt(src, end))) {
                 end = nextLine(src, end);
             }
             // (and the "$$" or "\]" after a formula at its end, on a line of its own)
