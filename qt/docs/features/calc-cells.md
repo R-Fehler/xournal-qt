@@ -128,7 +128,7 @@ A line that is only `plot(…)` draws a picture between the results, and draws i
 q = 5 kN/m
 L = 4 m
 M(x) = q*x*(L-x)/2
-plot(M(x); x; 0 m; L)
+plot(M(x) to kN*m; x; 0 m; L)
 ```
 ````
 
@@ -139,7 +139,8 @@ plot(M(x); x; 0 m; L)
 | `plot([sin(x); cos(x)]; 0; 6)` | several, with their formulas as names; they need the same unit |
 | `plot(v)`, `plot(t; v)` | lists of numbers |
 
-- **Units**: the axes say theirs ("x in m", "M(x) in kN·m"), chosen as for results; `plot(M(x) to N*m; …)` asks for one. With units a plot needs
+- **Units**: the axes say theirs ("x in m", "M(x) in kN·m"), chosen as for results: a moment would be in kJ, and `plot(M(x) to kN*m; …)` asks for
+  another. With units a plot needs
   its limits.
 - A curve follows the rules of a function of the document, and its letter is its own, also when the document has a value `x`.
 - For colours, titles and other kinds of plot there are `js` cells; the picture is drawn by the same code.
