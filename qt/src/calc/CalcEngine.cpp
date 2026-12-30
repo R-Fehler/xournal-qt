@@ -225,7 +225,7 @@ bool openUncertainty(const std::string& t) {
 
 std::string inBrackets(const MathStructure& m, const Style& style) {
     const std::string t = texOf(m, style);
-    const bool needed = m.isAddition() || m.type() == STRUCT_NEGATE || isStatement(m) ||
+    const bool needed = m.isAddition() || (m.isMultiplication() && t.starts_with("-")) || m.type() == STRUCT_NEGATE || isStatement(m) ||
                         (m.isNumber() && (m.number().isNegative() || (m.number().hasImaginaryPart() && m.number().hasRealPart()))) || openUncertainty(t);
     return needed ? style.brackets(t) : t;
 }
@@ -349,6 +349,9 @@ std::string texOf(const MathStructure& m, const Style& style) {
         }
         case STRUCT_MULTIPLICATION: {
             const auto parts = partsOf(m, style);
+            if (parts.size() == 2 && (parts[0]->isMinusOne() || (parts[0]->type() == STRUCT_NEGATE && (*parts[0])[0].isOne())) && !parts[1]->isUnit()) {
+                return "-" + inBrackets(*parts[1], style);
+            }
             std::string out;
             for (size_t i = 0; i < parts.size(); ++i) {
                 const auto isUnit = [&](size_t j) { return j < parts.size() && parts[j]->containsType(STRUCT_UNIT, true) == 1; };
@@ -1086,6 +1089,12 @@ struct Engine::Private: Scope {
     [[nodiscard]] bool usesUncertain(const std::string& expression) const {
         return std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& u) { return mentions(expression, variables.at(u)->referenceName()); });
     }
+    /// A name in it has a temperature in °C
+    [[nodiscard]] bool usesDegrees(const std::string& expression) const {
+        return std::any_of(variables.begin(), variables.end(), [&](const auto& v) {
+            return hasDegrees(MathStructure(v.second)) && (mentions(expression, "xqt" + v.first) || mentions(expression, v.second->referenceName()));
+        });
+    }
     /// One to go on with on the keys: no unknowns in it, no x = 3
     /// The value without its units, in SI units; {}: it has none
     static std::vector<std::vector<double>> plainNumbers(MathStructure m) {
@@ -1527,6 +1536,7 @@ struct Engine::Private: Scope {
         }
         passed = 0;
         std::string expression = named(typed, r.solve, out.error);
+        expression = withDifferences(expression);
         if (!out.error.empty()) {
             out.problem = out.error == "long" ? Result::Problem::Timeout : Result::Problem::NoResult;
             return out;
@@ -1635,6 +1645,25 @@ struct Engine::Private: Scope {
             // (complex numbers only for who asks for them)
             out.problem = Result::Problem::Complex;
             return out;
+        }
+        if (!r.solve && (expression.find("°") != std::string::npos || hasDegrees(decimal) || usesDegrees(expression))) {
+            bool wrong = false;
+            const auto kelvin = differenceInKelvin(expression, decimal, eval, wrong);
+            if (wrong) {
+                out.error = "undefined";
+                out.problem = Result::Problem::NoResult;
+                return out;
+            }
+            if (kelvin) {
+                CALCULATOR->startControl(limit);
+                decimal = *kelvin;
+                decimal.eval(eval);
+                eval.approximation = plusMinus ? APPROXIMATION_APPROXIMATE : APPROXIMATION_EXACT;
+                exact = *kelvin;
+                exact.eval(eval);
+                CALCULATOR->stopControl();
+                messages();
+            }
         }
         out.ok = true;
 
@@ -2017,6 +2046,180 @@ struct Engine::Private: Scope {
             }
         }
         return all;
+    }
+
+    /// °C and °F among other units are differences: W/(m² °C), °C/min. The engine would take them from absolute zero on, 274.15 K.
+    std::string withDifferences(std::string s) {
+        const auto unitAt = [&](size_t i) {  // (a word that is a unit)
+            const size_t end = i < s.size() ? wordEnd(s, i) : i;
+            const std::string word = i < s.size() ? s.substr(i, end - i) : "";
+            return !word.empty() && word != "to" && !(end < s.size() && s[end] == '(') && isUnit(word);
+        };
+        for (const auto& [sign, kelvin]: {std::pair<std::string, std::string>{"°C", "K"}, {"°F", "(5/9*K)"}}) {
+            for (size_t at = 0; (at = s.find(sign, at)) != std::string::npos;) {
+                const size_t end = at + sign.size();
+                // What is before it: J/°C, J/(kg °C), K °C
+                size_t before = s.find_last_not_of(" *", at == 0 ? std::string::npos : at - 1);
+                before = at == 0 ? std::string::npos : before;
+                bool among = false;
+                if (before != std::string::npos) {
+                    size_t open = before;
+                    while (open > 0 && (s[open] == '(' || s[open] == ' ')) {
+                        --open;
+                    }
+                    among = s[open] == '/';
+                    size_t from = before;
+                    while (from > 0 && std::isalpha(static_cast<unsigned char>(s[from - 1]))) {
+                        --from;
+                    }
+                    // (behind an exponent: m^2 °C)
+                    size_t digits = before;
+                    while (digits > 0 && (std::isdigit(static_cast<unsigned char>(s[digits])) || s[digits] == '-')) {
+                        --digits;
+                    }
+                    among = among || (std::isalpha(static_cast<unsigned char>(s[from])) && wordEnd(s, from) == before + 1 && unitAt(from)) || (digits < before && s[digits] == '^');
+                }
+                size_t after = s.find_first_not_of(' ', end);
+                if (after != std::string::npos && !among) {
+                    among = s[after] == '^';
+                    if (s[after] == '/' || s[after] == '*') {
+                        after = s.find_first_not_of(" (", after + 1);
+                    }
+                    among = among || (after != std::string::npos && unitAt(after));
+                }
+                if (among) {
+                    s.replace(at, sign.size(), kelvin);
+                    at += kelvin.size();
+                } else {
+                    at = end;
+                }
+            }
+        }
+        return s;
+    }
+    static bool isDegree(const MathStructure& m) {
+        const ::Unit* kelvin = CALCULATOR->getUnitById(UNIT_ID_KELVIN);
+        return m.isUnit() && m.unit() != kelvin && m.unit()->baseUnit() == kelvin;
+    }
+    static bool hasDegrees(const MathStructure& m) {
+        return contains(m, [](const MathStructure& s) {
+            return isDegree(s) || (s.isVariable() && s.variable()->isKnown() && hasDegrees(static_cast<KnownVariable*>(s.variable())->get()));
+        });
+    }
+    /// 20 °C as 293.15 K (or, as a difference, as 20 K)
+    static void inKelvin(MathStructure& m, bool difference) {
+        if (m.isVariable() && m.variable()->isKnown() && hasDegrees(m)) {
+            m = MathStructure(static_cast<KnownVariable*>(m.variable())->get());
+        }
+        const auto kelvin = [difference](const MathStructure& unit, const MathStructure& number) {
+            const bool celsius = unit.unit() == CALCULATOR->getActiveUnit("°C");
+            MathStructure t(number);
+            if (!difference) {
+                t.add(celsius ? MathStructure(27315, 100, 0) : MathStructure(45967, 100, 0));
+            }
+            if (!celsius) {
+                t.multiply(MathStructure(5, 9, 0));
+            }
+            t.multiply(MathStructure(CALCULATOR->getUnitById(UNIT_ID_KELVIN)));
+            return t;
+        };
+        if (isDegree(m)) {
+            m = kelvin(m, MathStructure(1, 1, 0));
+            return;
+        }
+        // −5 °C, but not the second of 20 °C − 5 °C
+        const auto below = [](MathStructure& s) {
+            const bool minus = (s.type() == STRUCT_NEGATE && s.size() == 1) || (s.isMultiplication() && s.size() == 2 && s[0].isMinusOne());
+            if (!minus) {
+                return;
+            }
+            const MathStructure of(s[s.size() - 1]);
+            if (of.isMultiplication() && of.size() == 2 && of[0].isNumber() && isDegree(of[1])) {
+                s = of;
+                s[0].number().negate();
+            }
+        };
+        if (!m.isAddition()) {
+            below(m);
+        }
+        if (m.isMultiplication()) {
+            for (size_t i = 0; i < m.size(); ++i) {
+                if (isDegree(m[i])) {
+                    MathStructure number(1, 1, 0);
+                    for (size_t j = 0; j < m.size(); ++j) {
+                        if (m[j].isNumber()) {
+                            number.multiply(m[j]);
+                            m[j] = MathStructure(1, 1, 0);
+                        }
+                    }
+                    m[i] = kelvin(m[i], number);
+                }
+            }
+        }
+        for (size_t i = 0; i < m.size(); ++i) {
+            MathStructure& part = m[i];
+            const bool minus = part.type() == STRUCT_NEGATE || (part.isMultiplication() && part.size() == 2 && part[0].isMinusOne());
+            if (m.isAddition() && minus) {
+                i == 0 ? below(part) : below(part[part.size() - 1]);
+            }
+            inKelvin(m.isAddition() && minus && i > 0 ? part[part.size() - 1] : part, difference);
+        }
+    }
+    /// 80 °C − 20 °C are 60 K: the engine calls them 60 °C, and with these it would go on as with 333 K. What it calculates of the bare
+    /// numbers, though only the temperatures from absolute zero on have a meaning (20 °C / 80 °C = 0.25), is none.
+    enum class Degrees { Right, Difference, Wrong };
+    static Degrees temperatureIs(const MathStructure& formula, const MathStructure& result, EvaluationOptions eval) {
+        eval.approximation = APPROXIMATION_APPROXIMATE;
+        const auto in = [&](bool difference) {
+            MathStructure m(formula);
+            inKelvin(m, difference);
+            CALCULATOR->startControl(LIMIT_MS);
+            m.eval(eval);
+            CALCULATOR->stopControl();
+            const auto numbers = plainNumbers(m);
+            messages();
+            return numbers;
+        };
+        const auto same = [](const std::vector<std::vector<double>>& a, const std::vector<std::vector<double>>& b) {
+            bool all = a.size() == b.size() && !a.empty();
+            for (size_t i = 0; all && i < a.size(); ++i) {
+                all = a[i].size() == b[i].size();
+                for (size_t j = 0; all && j < a[i].size(); ++j) {
+                    all = std::abs(a[i][j] - b[i][j]) <= 1e-9 * (std::abs(a[i][j]) + std::abs(b[i][j])) + 1e-9 * (std::abs(a[i][j]) < 1e-9);
+                }
+            }
+            return all;
+        };
+        const auto absolute = in(false), here = plainNumbers(result);
+        if (absolute.empty() || here.empty() || same(absolute, here)) {
+            return Degrees::Right;
+        }
+        if (same(absolute, in(true))) {
+            return Degrees::Difference;
+        }
+        const MathStructure& unit = result.isMultiplication() && result.size() == 2 ? result[1] : result;
+        return isDegree(unit) || result.isVector() ? Degrees::Right : Degrees::Wrong;  // (2 · 20 °C are 40 °C, as one means it)
+    }
+
+    /// What to calculate instead when it is a difference (temperatureIs); `wrong`: there is no meaning in it
+    static std::optional<MathStructure> differenceInKelvin(const std::string& expression, const MathStructure& result, const EvaluationOptions& eval, bool& wrong) {
+        const size_t to = expression.find(" to ");
+        MathStructure formula;
+        CALCULATOR->parse(&formula, CALCULATOR->unlocalizeExpression(expression.substr(0, to), eval.parse_options), eval.parse_options);
+        const Degrees degrees = temperatureIs(formula, result, eval);
+        wrong = degrees == Degrees::Wrong;
+        if (degrees != Degrees::Difference) {
+            return std::nullopt;
+        }
+        inKelvin(formula, false);
+        if (to != std::string::npos && expression.find("°", to) == std::string::npos) {  // (60 K to mK, but they are not −213 °C)
+            CALCULATOR->startControl(LIMIT_MS);
+            formula.eval(eval);
+            formula = CALCULATOR->convert(formula, expression.substr(to + 4), eval);
+            CALCULATOR->stopControl();
+        }
+        messages();
+        return formula;
     }
 
     MathFunction* matrixPower = nullptr;
@@ -2604,7 +2807,7 @@ struct Engine::Private: Scope {
         }
         std::string wrong;
         passed = 0;
-        std::string expression = proExpression(typed, r.decimal, wrong);
+        std::string expression = withDifferences(proExpression(typed, r.decimal, wrong));
         const std::string toDraw = wrong.empty() ? proExpression(typed, r.decimal, wrong, {.draw = true}) : "";
         if (!wrong.empty()) {
             return fail(wrong == "long" ? Result::Problem::Timeout : Result::Problem::NoResult, wrong);
@@ -2686,6 +2889,21 @@ struct Engine::Private: Scope {
                 return fail(Result::Problem::NoResult, "undefined");
             }
         }
+        std::optional<MathStructure> kelvin;
+        if (hasDegrees(parsed)) {
+            bool wrong = false;
+            kelvin = differenceInKelvin(expression, exact, eval, wrong);
+            if (wrong) {
+                return fail(Result::Problem::NoResult, "undefined");
+            }
+            if (kelvin) {
+                exact = *kelvin;
+                CALCULATOR->startControl(LIMIT_MS);
+                exact.eval(eval);
+                CALCULATOR->stopControl();
+                messages();
+            }
+        }
         for (const std::string& one: callsIn(expression, "solve")) {
             if (losesSolution(one, eval)) {
                 return fail(Result::Problem::NoResult, "engine:Not all solutions were found.");
@@ -2697,6 +2915,9 @@ struct Engine::Private: Scope {
         CALCULATOR->startControl(LIMIT_MS);
         if (exact.isNumber() && exact.number().isRational() && !exact.isApproximate()) {
             // (it is that number)
+        } else if (kelvin) {
+            decimal = *kelvin;
+            decimal.eval(eval);
         } else if (lower(expression).find("rand") == std::string::npos) {
             decimal = CALCULATOR->calculate(expression, eval);
         } else {

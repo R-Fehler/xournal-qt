@@ -638,6 +638,37 @@ TEST_F(CalcSheetTest, theOrderDoesNotDependOnTheMemory) {
     }
 }
 
+/// A difference of temperatures is no temperature: with 60 °C of it the engine went on as with 333.15 K
+TEST_F(CalcSheetTest, temperaturesAndTheirDifferences) {
+    const std::string start = "T1 = 20 °C\nT2 = 80 °C\nq = T2 - T1\n";
+    const auto value = [&](const std::string& code) {
+        const std::string row = last(start + code);
+        return row.substr(std::min(row.size(), row.find('&')));
+    };
+    for (const auto& [code, result]: std::vector<std::pair<std::string, std::string>>{
+                 {"q", "&= 60\\,\\mathrm{K}"},
+                 {"q to K", "&= 60\\,\\mathrm{K}"},
+                 {"T2 - T1 to K", "&= 60\\,\\mathrm{K}"},
+                 {"T1 to K", "&= 293.15\\,\\mathrm{K}"},
+                 {"20 °C to °F", "&= 68\\,{}^{\\circ}\\mathrm{F}"},
+                 {"4186 J/(kg K) * 2 kg * q", "&= 502.32\\,\\mathrm{kJ}"},
+                 {"4186 J/(kg °C) * 2 kg * 60 K", "&= 502.32\\,\\mathrm{kJ}"},  // (1.83 kJ)
+                 {"5 W/(m^2 °C) * 2 m^2 * q", "&= 600\\,\\mathrm{W}"},
+                 {"1 °C/min to K/s", "&\\approx 0.01666666667\\,\\frac{\\mathrm{K}}{\\mathrm{s}}"},  // (4.57 K/s)
+                 {"12e-6/°C * 5 m * q", "&= 3.6\\,\\mathrm{mm}"},
+                 {"T1 + 5 K", "&= 298.15\\,\\mathrm{K}"},
+                 {"(T1 + T2)/2", "&= 50\\,{}^{\\circ}\\mathrm{C}"},
+                 {"8.314 J/(mol K) * T1", "&= 2.4372491\\,\\frac{\\mathrm{kJ}}{\\mathrm{mol}}"},
+                 {"100 °F - 32 °F", "&\\approx 37.77777778\\,\\mathrm{K}"},
+         }) {
+        EXPECT_EQ(value(code), result) << code;
+    }
+    for (const char* wrong: {"T1/T2", "1 - T1/T2", "T1^2", "1/T1", "sqrt(T1)"}) {
+        EXPECT_EQ(trouble(start + wrong), "3 undefined") << wrong;
+    }
+    EXPECT_EQ(last("v = [1; 2]\nv - [3; 4]"), "v-\\begin{pmatrix}3\\\\4\\end{pmatrix} &= \\begin{pmatrix}-2\\\\-2\\end{pmatrix}");
+}
+
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
 TEST(CalcCell, theCalculatorsLinesAsSource) {
