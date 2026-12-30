@@ -62,6 +62,7 @@ One calculation a line, in the engine's own language as in the calculator's Pro 
 
 - **A decimal point, and `;` between values, in every language**, so that a file gives the same everywhere. A comma is an error, not
   guessed at. So is a number behind a number (`1 000`): the engine would read one number.
+- **A sign the engine reads as something else is an error** too: `1:3` (a time for it), `~`, `^^`, `5 */ 3`, `1e5.2`, `0x1G`, empty brackets, money.
 - **Names** have letters, digits and `_`, up to 32, or are a Greek letter: `F`, `sigma_max`, `load`, `σ_1`. The part behind the first
   `_` is written below. `to`, `pi`, `ans` and the like are taken.
 - **A name without a value is an error** at its line, with the name: `F / A` is never one farad by one ampere. A word is a unit only
@@ -71,7 +72,7 @@ One calculation a line, in the engine's own language as in the calculator's Pro 
   `load(3)` after `load = 3 kN` is an error, as it could be a product.
 - **Behind a number or another unit it is the unit**, also when there is a value of that name: after `m = 5 kg`, `9.81 m/s^2`, `12 kN/m`,
   `3 m` and `5000 mm to m` are of metres, and `3 * m`, `m * g` and `12 kN / m` (with spaces) of the 5 kg. The parameter of a function
-  is no exception (`f(m) = 3 m`). In the formula a unit is upright and a value italic. As `3 m g` could be meant as a product, the pill
+  is no exception (`f(m) = 3 m`). Behind `^` it is always the value (`2^m`). In the formula a unit is upright and a value italic. As `3 m g` could be meant as a product, the pill
   says so whenever a word with a value was read as a unit ("m is read as the unit here. For your value write 3 * m"); it is no error.
 - `x`, `y` and `z` are unknowns inside `solve`, `integrate`, `diff`, `sum` and the like, elsewhere names like others. Angles without
   a unit are radians, `log(x)` is the natural logarithm, as in Pro.
@@ -83,7 +84,8 @@ One calculation a line, in the engine's own language as in the calculator's Pro 
   with the old one.
 
 What is written: each line as it was read, in the order typed, then its result, exact and, where that differs, as a decimal
-(`= \frac{1}{3} \approx 0.3333333333`, ten digits). A number with its unit has nothing to add. More than 15 lines are several blocks, so
+(`= \frac{1}{3} \approx 0.3333333333`, ten digits). What is typed keeps all its digits; `=` stands only before what is equal, `\approx` before what is
+rounded. A number with its unit has nothing to add. More than 15 lines are several blocks, so
 that they can be divided between pages. An error is in the file as `\textcolor{red}{A=\,?}` (a missing value) or a red question mark,
 without words, as a file has no language; what is wrong is said in the app.
 

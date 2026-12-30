@@ -152,6 +152,7 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
         UnitSignApart  ///< N / (what follows is a unit too, unless it looks like a quantity)
     };
     struct Open {
+        bool call = false;      ///< of a function: it may have nothing in it
         bool unknowns = false;  ///< inside integrate(…)
         bool units = false;     ///< J/(kg K)
         bool matrix = false;
@@ -165,6 +166,7 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
     bool plainDivision = false;  ///< 1/s
 
     const auto isUnitsPlace = [](Before b) { return b == Before::Unit || b == Before::UnitSign || b == Before::UnitSignApart; };
+    const auto nothing = [&before] { return before == Before::Nothing || before == Before::UnitSign || before == Before::UnitSignApart; };
     const auto become = [&](Before b) {
         before = power ? *power : b;
         power.reset();
@@ -179,12 +181,19 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
         }
         const bool spaceBefore = std::exchange(space, false);
         if (isDigit(c) || (c == '.' && i + 1 < s.size() && isDigit(s[i + 1]))) {
+            const size_t from = i;
             if (c == '0' && i + 1 < s.size() && std::string("xXbBoO").find(s[i + 1]) != std::string::npos) {
+                const char base = static_cast<char>(std::tolower(static_cast<unsigned char>(s[i + 1])));
                 while (i < s.size() && isWordSign(s[i])) {
                     ++i;
                 }
+                // (0x1G would be the constant G for the engine)
+                if (i == from + 2 || !std::all_of(s.begin() + static_cast<std::ptrdiff_t>(from + 2), s.begin() + static_cast<std::ptrdiff_t>(i), [base](char d) {
+                        return base == 'x' ? std::isxdigit(static_cast<unsigned char>(d)) != 0 : d >= '0' && d <= (base == 'b' ? '1' : '7');
+                    })) {
+                    return "number:" + s.substr(from, i - from);
+                }
             } else {
-                const size_t from = i;
                 while (i < s.size() && (isDigit(s[i]) || s[i] == '.')) {
                     ++i;
                 }
@@ -197,6 +206,9 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                         i = digits;
                         while (i < s.size() && isDigit(s[i])) {
                             ++i;
+                        }
+                        if (i < s.size() && s[i] == '.') {  // (1e5.2 would be 10 to the 5.2)
+                            return "number:" + s.substr(from, s.find_first_not_of("0123456789.", i) - from);
                         }
                     }
                 }
@@ -228,7 +240,7 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                 const bool below = to > i + length && s[i + length] == '_';
                 end = below || !(to > i + length && names.unit(s.substr(i, to - i))) ? (below ? to : i + length) : to;
                 name = end == i + length ? greek : below ? greek + s.substr(i + length, to - i - length) : s.substr(i, end - i);
-            } else if (sign == "°" && to == i + length + 1) {
+            } else if ((sign == "°" && to == i + length + 1) || names.unit(s.substr(i, to - i))) {  // (°C, Å)
                 end = to;
                 name = s.substr(i, to - i);
             }
@@ -257,6 +269,9 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
             };
             i = end;
             if (signsInWords().contains(name)) {
+                if (nothing() && name != "not") {
+                    return "unfinished";
+                }
                 target = target || (name == "to" && open.empty());
                 before = Before::Nothing;
                 power.reset();
@@ -270,7 +285,8 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                 continue;
             }
             if (call && names.function(name)) {
-                open.push_back({});
+                open.push_back({.call = true, .after = power.value_or(Before::Closed)});
+                power.reset();
                 before = Before::Nothing;
                 ++i;
                 continue;
@@ -289,7 +305,8 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                 return "chance:" + name;
             }
             if (call && names.engineFunction(typed)) {
-                open.push_back({.unknowns = withUnknowns().contains(name)});
+                open.push_back({.call = true, .unknowns = withUnknowns().contains(name), .after = power.value_or(Before::Closed)});
+                power.reset();
                 before = Before::Nothing;
                 ++i;
                 continue;
@@ -344,8 +361,11 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
             }
             case ')':
             case ']':
-                if (open.empty()) {
+                if (open.empty() || open.back().matrix != (c == ']')) {
                     return "bracket";
+                }
+                if (nothing() && !(open.back().call && s[s.find_last_not_of(" \t", i - 2)] == '(')) {  // ((3 +) or (): the engine would do without)
+                    return "unfinished";
                 }
                 before = open.back().after;
                 power.reset();
@@ -353,12 +373,22 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                 open.pop_back();
                 break;
             case '^':
-                if (before != Before::Nothing) {
-                    power = before;
+                if (nothing()) {
+                    return "sign:^";  // (5 ^^ 2 is an "exclusive or" for the engine)
                 }
+                power = before;
+                before = Before::Nothing;  // (2^m: no unit, whatever stands before the ^)
                 break;
             case '*':
             case '/':
+                if (nothing()) {
+                    // 5 ** 2 and 7 // 2 are signs of the engine; of 5 */ 3 it would leave one out
+                    const bool twice = i >= 2 && s[i - 2] == c && (i < 3 || s[i - 3] != c);
+                    const bool plusMinus = c == '/' && i >= 2 && s[i - 2] == '+' && i < s.size() && s[i] == '-';
+                    if (!twice && !plusMinus) {
+                        return "sign:" + sign;
+                    }
+                }
                 plainDivision = c == '/' && before == Before::Number && !apart;
                 times();
                 break;
@@ -370,12 +400,47 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                 before = Before::Nothing;
                 break;
             case '!':
-            case '%': break;
-            case '\'':
-            case '"': return "sign:" + sign;  // (feet and inches for the engine)
-            default:
+            case '%':
+                if (nothing() && !(i < s.size() && s[i] == '=')) {
+                    return "sign:" + sign;
+                }
+                break;
+            case ';':
+                if (nothing()) {
+                    return "unfinished";  // (a 0 for the engine)
+                }
+                before = Before::Nothing;
+                power.reset();
+                plainDivision = false;
+                break;
+            case '.':
+                if (nothing()) {
+                    return "sign:" + sign;
+                }
+                if (i < s.size() && (s[i] == '*' || s[i] == '/' || s[i] == '^')) {
+                    break;  // ([1 2] .* [3 4], each by each)
+                }
+                before = Before::Nothing;
+                power.reset();
+                break;
+            default: {
                 if (sign == "²" || sign == "³" || sign == "°" || sign == "‰") {
+                    if (nothing()) {
+                        return "sign:" + sign;
+                    }
                     break;
+                }
+                if (sign == "π" || sign == "∞") {
+                    become(Before::Value);
+                    break;
+                }
+                // Whatever else the engine makes something of: feet and inches of ' and ", hours and minutes of 1:3, 53 of 5 ~ 3
+                static const std::set<std::string> KNOWN{"=", "<", ">", "&", "|", "±", "√", "∛", "·", "⋅", "∙", "•", "×", "÷", "∕", "⁄", "−", "–", "≤", "≥", "≠"};
+                if (!KNOWN.contains(sign)) {
+                    return "sign:" + sign;
+                }
+                if (nothing() && (sign == "·" || sign == "⋅" || sign == "∙" || sign == "•" || sign == "×" || sign == "÷" || sign == "∕" || sign == "⁄")) {
+                    return "sign:" + sign;
                 }
                 plainDivision = false;
                 if (sign == "·" || sign == "×" || sign == "÷") {
@@ -384,10 +449,11 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                 }
                 before = Before::Nothing;
                 power.reset();
+            }
         }
     }
     // (the engine would do without what is missing)
-    return !open.empty() ? "bracket" : (before == Before::Nothing || before == Before::UnitSign || before == Before::UnitSignApart) ? "unfinished" : "";
+    return !open.empty() ? "bracket" : nothing() ? "unfinished" : "";
 }
 
 std::string withUnitMarks(const std::string& expression, const std::vector<CellUnit>& units) {

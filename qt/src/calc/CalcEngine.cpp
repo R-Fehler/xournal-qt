@@ -1992,6 +1992,11 @@ struct Engine::Private: Scope {
                 i = end;
                 continue;
             }
+            if (typed.compare(i, 3, "∞") == 0) {
+                out += "infinity";
+                i += 3;
+                continue;
+            }
             if (c == '(' || c == '[') {
                 open.push_back(c);
             } else if ((c == ')' || c == ']') && !open.empty()) {

@@ -42,6 +42,18 @@ protected:
         }
         return s;
     }
+    /// The last row of a code
+    std::string last(const std::string& code) {
+        const std::string all = rows(code);
+        const size_t at = all.rfind(" \\\\\n");
+        return at == std::string::npos ? all : all.substr(at + 4);
+    }
+    /// The last rows of codes, compared with what they should be
+    void check(const std::vector<std::pair<std::string, std::string>>& all) {
+        for (const auto& [code, row]: all) {
+            EXPECT_EQ(last(code), row) << code;
+        }
+    }
     std::string trouble(const std::string& code) {
         set({code});
         const auto& all = sheet.cells().at(0).troubles;
@@ -423,6 +435,50 @@ TEST_F(CalcSheetTest, theSameEverywhere) {
     for (size_t i = 0; i < 3; ++i) {
         EXPECT_EQ(other.cells()[i].output, once[i]);
     }
+}
+
+// --- wrong results that looked right: what a differential test against sympy found --------------------------------------------------
+
+/// Signs the engine makes something else of, without a word
+TEST_F(CalcSheetTest, nothingIsReadAsSomethingElse) {
+    const std::vector<std::pair<const char*, const char*>> all{
+            {"1:3", "sign::"},         // (1 hour 3 minutes: 1.05)
+            {"5 ~ 3", "sign:~"},       // (53)
+            {"~5", "sign:~"},          // (-6)
+            {"5 ^^ 2", "sign:^"},      // (exclusive or: 7)
+            {"5 */ 3", "sign:/"},      // (15)
+            {"5 *", "unfinished"},
+            {"(3 +) 2", "unfinished"},
+            {"1e5.2", "number:1e5.2"},  // (10 to the 5.2)
+            {"0x1G", "number:0x1G"},   // (1 times the constant G)
+            {"0x", "number:0x"},
+            {"0b12", "number:0b12"},
+            {"()", "unfinished"},      // (0)
+            {"5()", "unfinished"},
+            {";5", "unfinished"},
+            {"to 5", "unfinished"},    // (tonne byte times 5)
+            {"5$", "sign:$"},
+            {"{1 + 2} * 3", "sign:{"},
+            {"5 \xE2\x80\x94 3", "sign:\xE2\x80\x94"},  // (a long dash was a unit)
+            {"2\xC2\xBD", "sign:\xC2\xBD"},
+    };
+    for (const auto& [code, why]: all) {
+        EXPECT_EQ(trouble(code), std::string("0 ") + why) << code;
+    }
+    check({{"2 ** 3", "{2}^{3} &= 8"},
+           {"7 // 2", "\\mathrm{trunc}\\left(\\frac{7}{2}\\right) &= 3"},
+           {"5 +/- 0.2", "5\\pm 0.2 &= 5.00\\pm 0.20"},
+           {"2π", "2\\pi  &\\approx 6.283185307"},  // (was called unfinished)
+           {"1/∞", "\\frac{1}{\\infty } &= 0"},
+           {"5 Å", "&5\\,\\mathring{A}"},
+           {"[1 2] .* [3 4]", "\\mathrm{multiply}\\left(\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}\\right) &= \\begin{pmatrix}3&8\\end{pmatrix}"}});
+}
+
+/// Behind ^ there is never a unit, though a number stands before it
+TEST_F(CalcSheetTest, anExponentIsAValue) {
+    check({{"m = 3\n2^m", "{2}^{m} &= 8"}, {"a = 2\n5^-a", "\\frac{1}{{5}^{a}} &= \\frac{1}{25} = 0.04"}, {"h = 2\nx = 3\nx^h", "{x}^{h} &= 9"}});
+    EXPECT_EQ(trouble("2^m"), "0 missing:m");
+    EXPECT_EQ(last("3 m^2 * 5"), "3\\,{\\mathrm{m}}^{2}\\times 5 &= 15\\,{\\mathrm{m}}^{2}");
 }
 
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
