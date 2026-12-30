@@ -206,11 +206,21 @@ void CellsControl::lookAtCursor() {
             if (it != all.end() && !(soon.isActive() && it->line == line)) {
                 now["problem"] = it->words;
                 now["line"] = it->line + 1;
+            } else if (it == all.end()) {
+                const auto& notes = sheet->cells()[number].notes;
+                auto n = std::find_if(notes.begin(), notes.end(), [&](const auto& t) { return line >= t.line && line < t.line + t.lines; });
+                n = n == notes.end() ? notes.begin() : n;
+                if (n != notes.end()) {
+                    now["note"] = tr("Line %1: %2").arg(n->line + 1).arg(n->words);
+                }
             }
         } else if (c.language == "calc" && shown.value("index") == now["index"]) {
             // (being calculated: what was wrong stays until it is known)
             now["problem"] = shown.value("problem");
             now["line"] = shown.value("line");
+            if (shown.contains("note")) {
+                now["note"] = shown.value("note");
+            }
         }
 #endif
     }

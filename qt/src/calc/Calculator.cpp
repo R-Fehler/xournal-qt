@@ -1315,7 +1315,14 @@ CellLines Calculator::cellLines(const std::vector<int>& entries, const std::set<
         }
     }
     const auto sourceOf = [&](const Past& e) {
-        return cellSource(static_cast<const ProLine*>(proLine())->inputOf(e).toStdString(), e.fromPro() ? decimalSign.toStdString() : ".");
+        // (what was a value then: a line with 3 m is of metres, also when there is an m by now)
+        std::set<std::string> values;
+        for (const auto& [name, value]: session->values()) {
+            if (!e.fromPro() || showsValue(e.tex.toStdString(), name)) {
+                values.insert(name);
+            }
+        }
+        return cellSource(static_cast<const ProLine*>(proLine())->inputOf(e).toStdString(), e.fromPro() ? decimalSign.toStdString() : ".", values);
     };
     const auto replaceWord = [](const std::string& s, const std::string& word, const std::string& with) {
         std::string out;
@@ -1364,7 +1371,7 @@ CellLines Calculator::cellLines(const std::vector<int>& entries, const std::set<
                 for (const std::string& p: f->second.parameters) {
                     parameters += (parameters.empty() ? "" : "; ") + p;
                 }
-                one = cellSource(name + "(" + parameters + ") := " + f->second.body, f->second.decimal);
+                one = cellSource(name + "(" + parameters + ") := " + f->second.body, f->second.decimal, {f->second.uses.begin(), f->second.uses.end()});
             } else if (const auto v = values.find(name); v != values.end()) {
                 one = name + " = " + v->second.plain;
             } else {

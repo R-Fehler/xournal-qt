@@ -889,7 +889,8 @@ struct Engine::Private: Scope {
     }
 
     /// A line of a cell: "" or what is wrong with its words (CalcCell.h)
-    std::string checkWords(const std::string& typed, const std::vector<std::string>& parameters = {}) {
+    /// `typed` gets marks around its units, which are read as units then whatever has a value; `hidden`: the names that have one
+    std::string checkWords(std::string& typed, std::vector<std::string>& hidden, const std::vector<std::string>& parameters = {}) {
         const CellNames names{
                 .value = [this](const std::string& n) { return assigned.contains(n); },
                 .function = [this](const std::string& n) { return own.contains(n); },
@@ -900,7 +901,18 @@ struct Engine::Private: Scope {
                             Variable* v = CALCULATOR->getActiveVariable(n);
                             return v && v->isKnown() && !n.starts_with("xqt");
                         }};
-        return checkCell(typed, names, parameters);
+        if (typed.find_first_of(std::string{UNIT_BEGINS, UNIT_ENDS}) != std::string::npos) {
+            return "sign:?";
+        }
+        std::vector<CellUnit> units;
+        std::string why = checkCell(typed, names, parameters, &units);
+        for (const CellUnit& u: units) {
+            if (u.hides && std::find(hidden.begin(), hidden.end(), u.name) == hidden.end()) {
+                hidden.push_back(u.name);
+            }
+        }
+        typed = why.empty() ? withUnitMarks(typed, units) : typed;
+        return why;
     }
     std::map<std::string, bool> units;  ///< looked up before
     /// Only units, with their prefixes: kN, µm, °C, Nm
@@ -1125,7 +1137,7 @@ struct Engine::Private: Scope {
                     given[f->second.parameters[v]] = named(values[v], solve, wrong);
                 }
                 if (wrong.empty()) {
-                    out += "(" + proExpression(f->second.body, f->second.decimal, wrong, {.values = &given, .of = &f->second, .depth = 1}) + ")";
+                    out += "(" + proExpression(f->second.marked.empty() ? f->second.body : f->second.marked, f->second.decimal, wrong, {.values = &given, .of = &f->second, .depth = 1}) + ")";
                 }
                 continue;
             }
@@ -1753,13 +1765,14 @@ struct Engine::Private: Scope {
             parameterNames[parameterDrawn[at]] = p;
         }
         if (cell) {
-            if (const std::string why = body.find(name + "(") == std::string::npos ? checkWords(body, f.parameters) : ""; !why.empty()) {
+            f.marked = body;
+            if (const std::string why = body.find(name + "(") == std::string::npos ? checkWords(f.marked, out.unitsNotValues, f.parameters) : ""; !why.empty()) {
                 return why;  // (one that uses itself is said below)
             }
         }
         std::string wrong;
         std::set<std::string> uses;
-        const std::string drawnBody = proExpression(body, decimal, wrong, {.values = &parameters, .of = nullptr, .uses = &uses, .defining = name, .draw = true});
+        const std::string drawnBody = proExpression(f.marked.empty() ? body : f.marked, decimal, wrong, {.values = &parameters, .of = nullptr, .uses = &uses, .defining = name, .draw = true});
         f.uses.assign(uses.begin(), uses.end());
         if (!wrong.empty()) {
             return wrong;
@@ -1832,6 +1845,12 @@ struct Engine::Private: Scope {
                 break;
             }
             const char c = typed[i];
+            if (c == UNIT_BEGINS) {
+                const size_t end = std::min(typed.find(UNIT_ENDS, i), typed.size());
+                out += typed.substr(i + 1, end - i - 1);
+                i = std::min(end + 1, typed.size());
+                continue;
+            }
             if (digit(i) || (c == '.' && digit(i + 1))) {
                 if (c == '0' && i + 1 < typed.size() && std::string("xXbBoO").find(typed[i + 1]) != std::string::npos) {
                     const size_t end = wordEnd(typed, i);
@@ -1898,7 +1917,7 @@ struct Engine::Private: Scope {
                     if (in.draw) {
                         out += drawn(word, values.size())->referenceName() + "(" + list + ")";
                     } else if (wrong.empty()) {
-                        out += "(" + proExpression(f.body, f.decimal, wrong, {.values = &given, .of = &f, .depth = in.depth + 1}) + ")";
+                        out += "(" + proExpression(f.marked.empty() ? f.body : f.marked, f.decimal, wrong, {.values = &given, .of = &f, .depth = in.depth + 1}) + ")";
                     }
                     end = behind;
                 } else if (!call && assigned.contains(word)) {
@@ -2035,7 +2054,7 @@ struct Engine::Private: Scope {
             }
         }
         if (r.cell) {
-            if (const std::string why = checkWords(typed); !why.empty()) {
+            if (const std::string why = checkWords(typed, out.unitsNotValues); !why.empty()) {
                 return fail(Result::Problem::NoResult, why);
             }
         }

@@ -20,7 +20,7 @@ Rectangle {
     readonly property string problem: there ? cell.problem : ""
     readonly property string message: altered ? qsTr("The results were changed by hand: they stay as they are")
                                       : problem !== "" ? (cell.line > 0 ? qsTr("Line %1: %2").arg(cell.line).arg(problem) : problem)
-                                      : script && cell.note ? cell.note
+                                      : there && cell.note ? cell.note
                                       : script && cell.outdated && !running ? qsTr("The results are older than the code") : ""
     signal calculatorAsked()
 

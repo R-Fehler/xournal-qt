@@ -221,6 +221,17 @@ TEST_F(CalcCellsUiTest, aMistakeIsSaidAtItsLine) {
     EXPECT_TRUE(until([&] { return cell()["problem"].toString().isEmpty(); }));
 }
 
+TEST_F(CalcCellsUiTest, aUnitInPlaceOfAValueIsSaid) {
+    ASSERT_NO_FATAL_FAILURE(open("```calc\nm = 5 kg\ng = 9.81 m/s^2\nW = m * g\n```\n"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("9.81 m/s^2"));
+    ASSERT_TRUE(comes("= 49.05\\,\\mathrm{N}"));
+    EXPECT_TRUE(until([&] { return cell()["note"].toString().contains("3 * m"); })) << cell()["note"].toString().toStdString();
+    EXPECT_TRUE(cell()["note"].toString().contains("2")) << "the line";
+    EXPECT_EQ(cell()["problem"].toString(), "");
+    ASSERT_TRUE(findInScene("cellMessage", true));
+    shot("cell-unit-note");
+}
+
 TEST_F(CalcCellsUiTest, savedAtOnceTheResultsAreInTheFile) {
     ASSERT_NO_FATAL_FAILURE(open(CELL));
     ASSERT_NO_FATAL_FAILURE(writeAt("F = 12"));

@@ -51,8 +51,8 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
   - No live typing from the calculator into a cell. Its lines are tried out there, chosen in the history and put in with "Insert into
     cell"; when one needs a value the document does not have, `F = 12 kN` is offered along with it. "Open in calculator" on a cell offers
     the document's session to the calculator.
-- [ ] For the author, about `calc` cells: may the boxes of a page share their values (now each text has its own)? `9.81 m/s^2` is an error once
-  `m` has a value: right, or should the unit win behind a number? To be tried on a phone and a tablet.
+  - Behind a number a word is the unit (`9.81 m/s^2`), also when the document has a value of that name; the pill says so.
+- [ ] For the author, about `calc` cells: may the boxes of a page share their values (now each text has its own)? To be tried on a phone and a tablet.
 - [x] **`js` cells**: only on Run, with the plugins' limits; text, tables, and plots as pictures beside the file.
 - [ ] Mark an old output of a `js` cell on the page itself, not only on the pill of the cell with the cursor.
 

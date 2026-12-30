@@ -152,9 +152,27 @@ TEST(CalcCell, wordsWithoutAValue) {
     EXPECT_EQ(check("load(3)"), "product:load");
     EXPECT_EQ(check("2 * m"), "");
     EXPECT_EQ(check("12 kN / m"), "");      // (apart: the value, as a name wins)
-    EXPECT_EQ(check("12 kN/m"), "ambiguous:m");
-    EXPECT_EQ(check("3 m"), "ambiguous:m");  // (three metres, or three times m?)
-    EXPECT_EQ(check("5 kN to m"), "ambiguous:m");
+    // Behind a number or a unit it is the unit, though there is a value
+    const auto unitsIn = [&](const std::string& s, const std::vector<std::string>& parameters = {}) {
+        std::vector<CellUnit> all;
+        EXPECT_EQ(checkCell(s, some, parameters, &all), "") << s;
+        std::string out;
+        for (const CellUnit& u: all) {
+            EXPECT_EQ(s.substr(u.begin, u.end - u.begin), u.name);
+            out += (out.empty() ? "" : " ") + u.name + (u.hides ? "!" : "");
+        }
+        return out;
+    };
+    EXPECT_EQ(unitsIn("12 kN/m"), "kN m!");
+    EXPECT_EQ(unitsIn("3 m"), "m!");
+    EXPECT_EQ(unitsIn("9.81 m/s^2"), "m! s");
+    EXPECT_EQ(unitsIn("5 kN to m"), "kN m!");
+    EXPECT_EQ(unitsIn("300 J/(kg m)"), "J kg m!");
+    EXPECT_EQ(unitsIn("12 kN / m"), "kN");
+    EXPECT_EQ(unitsIn("3 * m"), "");
+    EXPECT_EQ(unitsIn("m * 2"), "");
+    EXPECT_EQ(unitsIn("2 sigma"), "");
+    EXPECT_EQ(unitsIn("3 A * A", {"A"}), "A!");
     EXPECT_EQ(check("integrate(x^2; 0; 3)"), "unknown:x");
     EXPECT_EQ(checkCell("a * x + b", none, {"a", "x", "b"}), "");
     EXPECT_EQ(checkCell("a * x + b", none, {"x"}), "missing:a");
@@ -211,8 +229,34 @@ TEST_F(CalcSheetTest, namesMayBeWords) {
     EXPECT_EQ(rows("sigma_max = 3 MPa\nx = 2\nx * sigma_max").find("textcolor"), std::string::npos) << rowsOf(0);
     EXPECT_EQ(rows("min = 4\nmin + 1").find("textcolor"), std::string::npos) << rowsOf(0);
     EXPECT_EQ(rows("E = 210 GPa\nm = 3 kg\ng = 9.81 N/kg\nm * g").find("textcolor"), std::string::npos) << rowsOf(0);
-    // …but 9.81 m/s^2 is not guessed at when there is an m
-    EXPECT_EQ(trouble("m = 3 kg\ng = 9.81 m/s^2"), "1 ambiguous:m");
+}
+
+TEST_F(CalcSheetTest, behindANumberItIsTheUnit) {
+    EXPECT_EQ(rows("m = 3 kg\ng = 9.81 m/s^2\nm * g\n3 * m\n3 m"),
+              "m &= 3\\,\\mathrm{kg} \\\\\ng &= \\frac{9.81\\,\\mathrm{m}}{{\\mathrm{s}}^{2}} = 9.81\\,\\frac{\\mathrm{m}}{{\\mathrm{s}}^{2}} \\\\\nmg &= 29.43\\,\\mathrm{N} \\\\\n3m &= 9\\,\\mathrm{kg} \\\\\n&3\\,\\mathrm{m}");
+    const auto& cell = sheet.cells()[0];
+    EXPECT_TRUE(cell.troubles.empty());
+    ASSERT_EQ(cell.notes.size(), 2U) << "said, as 3 m g could be meant as a product";
+    EXPECT_EQ(cell.notes[0].line, 1);
+    EXPECT_EQ(cell.notes[0].code, "unit:m");
+    EXPECT_TRUE(cell.notes[0].words.contains("3 * m"));
+    EXPECT_EQ(cell.notes[1].line, 4);
+    // Metre-grams, and it says so
+    rows("m = 3 kg\ng = 9.81 N/kg\n3 m g");
+    ASSERT_EQ(sheet.cells()[0].notes.size(), 1U);
+    EXPECT_TRUE(sheet.cells()[0].notes[0].words.contains("m, g")) << sheet.cells()[0].notes[0].words.toStdString();
+    // No values of that name: nothing to say
+    rows("a = 3 m\nb = 5 kN/m");
+    EXPECT_TRUE(sheet.cells()[0].notes.empty());
+    EXPECT_NE(rows("m = 3 kg\n5000 mm to m").find("5\\,\\mathrm{m}"), std::string::npos) << rowsOf(0);
+}
+
+TEST_F(CalcSheetTest, aFunctionKeepsItsUnits) {
+    // The parameter has the unit's name
+    EXPECT_EQ(rows("f(m) = 3 m * m\nf(2)"), "f\\left(m\\right) &= 3\\,\\mathrm{m}m \\\\\nf\\left(2\\right) &= 6\\,\\mathrm{m}");
+    EXPECT_EQ(sheet.cells()[0].notes.size(), 1U);
+    // A value of that name that comes later changes nothing in it
+    EXPECT_NE(rows("f(x) = 3 m * x\nm = 5 kg\nf(2)").find("f\\left(2\\right) &= 6\\,\\mathrm{m}"), std::string::npos) << rowsOf(0);
 }
 
 TEST_F(CalcSheetTest, whatIsMissingIsSaidAtItsLine) {
@@ -366,6 +410,24 @@ TEST(CalcCell, theCalculatorsLinesAsSource) {
     EXPECT_EQ(namesIn("sigma = F_1 / (A * 2) + sin(x)"), (std::vector<std::string>{"F_1", "A", "sin", "x"}));
 }
 
+TEST(CalcCell, valuesOfTheCalculatorGetTheirSign) {
+    const std::set<std::string> values{"m", "g", "A", "sigma"};
+    const auto source = [&](const std::string& s) { return cellSource(s, ".", values); };
+    EXPECT_EQ(source("3 m"), "3 * m");
+    EXPECT_EQ(source("3m"), "3 * m");
+    EXPECT_EQ(source("3 m g"), "3 * m * g");
+    EXPECT_EQ(source("W := 2 kN m^2"), "W = 2 kN * m^2");
+    EXPECT_EQ(source("12 kN/m"), "12 kN / m");
+    EXPECT_EQ(source("12 / 3 m"), "12 / 3 (m)") << "12/(3m), as the engine reads it";
+    EXPECT_EQ(source("3 J/(m kg)"), "3 J/(1 * m kg)");
+    EXPECT_EQ(source("m * g / A"), "m * g / A");
+    EXPECT_EQ(source("5 kN + 2 mm"), "5 kN + 2 mm");
+    EXPECT_EQ(cellSource("3 m", "."), "3 m");
+    EXPECT_TRUE(showsValue("3m", "m"));
+    EXPECT_FALSE(showsValue("3\\,\\mathrm{m}\\times \\sum", "m"));
+    EXPECT_TRUE(showsValue("2\\sigma ", "sigma"));
+}
+
 class CellLinesTest: public ::testing::Test {
 protected:
     void SetUp() override {
@@ -414,4 +476,33 @@ TEST_F(CellLinesTest, ansIsTheCalculationBefore) {
     const CellLines l = c.cellLines({1}, {}, true);
     EXPECT_EQ(l.lines, std::vector<std::string>{"(2 + 3) * 2"});
     EXPECT_TRUE(l.along.empty());
+}
+
+/// In Pro a letter with a value hides the unit, in a cell it is the other way round behind a number: what is put in gives the same
+TEST_F(CellLinesTest, valuesStayValues) {
+    pro("L := 3 m");
+    pro("m := 5 kg");
+    pro("g := 2");
+    pro("h(x) := 2 m x");
+    for (const char* l: {"3 m", "3 m g", "12 / 3 m", "m^2", "12 kN/m", "h(3)", "100/2 m g", "8 / 2 g + 1", "100/2m", "12 kN/m g", "7 / 2 kN m", "3 + 4 m / m", "(1 + 2) m / 3 g"}) {
+        pro(l);
+    }
+    EXPECT_EQ(c.cellLines({0}, {}, true).lines, std::vector<std::string>{"L = 3 m"}) << "it was a unit then";
+    EXPECT_EQ(c.cellLines({4}, {}, true).lines, std::vector<std::string>{"3 * m"});
+    EXPECT_EQ(c.cellLines({9}, {}, true).along, (std::vector<std::string>{"m = 5 kg", "h(x) = 2 * m x"}));
+    Sheet sheet;
+    const auto& past = c.currentSession()->past();
+    for (int i = 4; i < static_cast<int>(past.size()); ++i) {
+        const CellLines l = c.cellLines({i}, {}, true);
+        std::string code;
+        for (const std::string& one: l.along) {
+            code += one + "\n";
+        }
+        sheet.setCells({code + "r = " + l.lines.front()});
+        ASSERT_TRUE(sheet.finish(15000));
+        ASSERT_TRUE(sheet.cells()[0].troubles.empty()) << l.lines.front() << ": " << sheet.cells()[0].troubles[0].code;
+        EXPECT_TRUE(sheet.cells()[0].notes.empty()) << l.lines.front();
+        EXPECT_EQ(sheet.cells()[0].values.at("r").plain, past[static_cast<size_t>(i)].value.toStdString())
+                << past[static_cast<size_t>(i)].input.toStdString() << " as " << l.lines.front();
+    }
 }

@@ -41,6 +41,7 @@ public:
         std::string code;
         std::string output;  ///< Markdown ("": nothing is calculated in it)
         std::vector<Trouble> troubles;
+        std::vector<Trouble> notes;  ///< what may be meant otherwise, though it was calculated
         bool late = false;   ///< something in it took too long: another computer may have its result
         std::map<std::string, Memory> values;          ///< there are after it
         std::map<std::string, OwnFunction> functions;

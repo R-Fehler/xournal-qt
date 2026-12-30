@@ -109,6 +109,15 @@ void Sheet::take(const Result& result) {
         now.troubles.push_back({l.line, l.lines, shown.error, problemOf(shown.error, late)});
         now.late = now.late || late;
     }
+    if (shown.ok && !result.unitsNotValues.empty()) {
+        QStringList names;
+        for (const std::string& n: result.unitsNotValues) {
+            names.append(QString::fromStdString(n));
+        }
+        const QString words = names.size() == 1 ? tr("%1 is read as the unit here. For your value write 3 * %1").arg(names.front()) :
+                                                  tr("%1 are read as units here. For your value write 3 * %2").arg(names.join(QStringLiteral(", ")), names.front());
+        now.notes.push_back({l.line, l.lines, "unit:" + result.unitsNotValues.front(), words});
+    }
     if (result.told) {
         now.values = result.memories;
         now.functions = result.functions;
@@ -167,9 +176,6 @@ QString Sheet::problemOf(const std::string& error, bool late) {
     const QString what = e.mid(e.indexOf(u':') + 1).trimmed();
     if (error.starts_with("missing:")) {
         return tr("%1 has no value in this document. A value: %1 = 12 kN. A unit stands behind a number.").arg(what);
-    }
-    if (error.starts_with("ambiguous:")) {
-        return tr("%1 is a value of this document and a unit as well. For the value write 2 * %1, or give it another name").arg(what);
     }
     if (error.starts_with("unknown:")) {
         return tr("%1 is the unknown here, but has a value in this document. Give the value another name").arg(what);

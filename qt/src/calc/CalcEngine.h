@@ -63,6 +63,7 @@ struct OwnFunction {
     std::string decimal = ".";      ///< the decimal sign it was typed with
     std::vector<std::string> uses;  ///< the letters ("a") and own functions ("g(") it needs
     Form shown;                     ///< f(x) = x² + a
+    std::string marked = {};        ///< of a cell: the body with its units marked (withUnitMarks; "": it has no marks)
 };
 
 struct Result {
@@ -76,6 +77,7 @@ struct Result {
     Form degrees;  ///< 2° 30′ 15″ (a real number)
     Form factors;  ///< 2² × 3 (a whole number from 2)
     Form understood;  ///< what was calculated (Pro)
+    std::vector<std::string> unitsNotValues;  ///< names in a cell's line that were read as units, though there are values of that name
     bool given = false;      ///< it is only a number with its unit: there was nothing to calculate (Pro)
     bool statement = false;  ///< the result says something by itself: x = 3 (Pro)
     std::optional<Formula> keys;  ///< a line of Pro as a formula of the keys, when it is one and gives the same there

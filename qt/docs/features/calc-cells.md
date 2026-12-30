@@ -67,9 +67,12 @@ One calculation a line, in the engine's own language as in the calculator's Pro 
 - **A name without a value is an error** at its line, with the name: `F / A` is never one farad by one ampere. A word is a unit only
   where a unit belongs: behind a number, a bracket or another unit, in a chain of units (`5 kg m / s^2`), after `to`. A single
   capital letter behind a sign with spaces around it (`12 kN / A`) is a value. A constant has its long name (`speed_of_light`).
-- **A name of the document wins** over a unit, function or constant of that name: after `min = 4`, `min + 1` is 5. Where both could be
-  meant it is an error that says so: `9.81 m/s^2` or `3 m` after `m = 5 kg` (write `3 * m` for the value, `9.81 N/kg`, or call it
-  `m_1`), and `load(3)` after `load = 3 kN`.
+- **A name of the document wins** over a unit, function or constant of that name: after `min = 4`, `min + 1` is 5.
+  `load(3)` after `load = 3 kN` is an error, as it could be a product.
+- **Behind a number or another unit it is the unit**, also when there is a value of that name: after `m = 5 kg`, `9.81 m/s^2`, `12 kN/m`,
+  `3 m` and `5000 mm to m` are of metres, and `3 * m`, `m * g` and `12 kN / m` (with spaces) of the 5 kg. The parameter of a function
+  is no exception (`f(m) = 3 m`). In the formula a unit is upright and a value italic. As `3 m g` could be meant as a product, the pill
+  says so whenever a word with a value was read as a unit ("m is read as the unit here. For your value write 3 * m"); it is no error.
 - `x`, `y` and `z` are unknowns inside `solve`, `integrate`, `diff`, `sum` and the like, elsewhere names like others. Angles without
   a unit are radians, `log(x)` is the natural logarithm, as in Pro.
 - Not available: what gives something else each time (`rand`, `now`), currencies (their rates change), and what Pro has not either
@@ -170,7 +173,8 @@ own, so two boxes do not share values.
     to undo.
 - **Insert into cell** in the calculator, while a Markdown text is being written: below its history, for the calculations selected,
   and in the menu of a result of Pro. They become lines of the cell at the cursor (`sigma = F / A`), else a new cell below the
-  paragraph. Ans becomes the calculation it stood for. Values and functions they use and the document does not have are offered along
+  paragraph. In the calculator a value wins over the unit everywhere, so a value behind a number gets its sign: `3 m` becomes
+  `3 * m`. Ans becomes the calculation it stood for. Values and functions they use and the document does not have are offered along
   (`A = 20 mm^2`); each can be left out.
 
 There is no typing from the calculator straight into a cell, on purpose.
@@ -185,6 +189,5 @@ Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `Cel
 ## Limits
 
 - The text of a reference document beside the page is not watched while it is being written.
-- `9.81 m/s^2` is an error in a document with a value `m`: `N/kg`, or another name for the value.
 - That a `js` output is old is only seen with the cursor in its cell.
 - On the device: not tried on a phone or tablet yet.

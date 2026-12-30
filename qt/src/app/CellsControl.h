@@ -51,8 +51,8 @@ class CellsControl final: public QObject {
     /// A Markdown text is being written
     Q_PROPERTY(bool writing READ writing NOTIFY changed)
     /// The cell the cursor is in or in whose output ({}: none): {language, index, problem ("": none) and its line (from 1), changed
-    /// (its output was changed by hand: it is left alone), low (the cursor is in the lower half of the view); of a `js` cell: running,
-    /// outdated (its output is of older code), note (what else there is to say about its last run)}
+    /// (its output was changed by hand: it is left alone), low (the cursor is in the lower half of the view), note (what else there is to say: a word read
+    /// as a unit though it has a value, or of the last run); of a `js` cell: running, outdated (its output is of older code)}
     Q_PROPERTY(QVariantMap cell READ cell NOTIFY changed)
 
 public:

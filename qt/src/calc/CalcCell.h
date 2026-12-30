@@ -10,6 +10,7 @@
 #pragma once
 
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -36,12 +37,23 @@ struct CellNames {
     std::function<bool(const std::string& typed)> engineFunction;
     std::function<bool(const std::string& typed)> constant;  ///< of the engine
 };
+/// A word of a line that is read as a unit, as it stands where one belongs
+struct CellUnit {
+    size_t begin = 0, end = 0;  ///< its place in the line
+    std::string name;
+    bool hides = false;  ///< the document has a value (or the function a parameter) of that name: it is not meant here
+};
 /// "" when each word in the line has one meaning, else what is wrong: "missing:F" (no value; that includes a unit without a number
-/// before it), "ambiguous:m" (a value of the document where a unit may be meant), "unknown:x" (a value, and the unknown of
+/// before it), "unknown:x" (a value, and the unknown of
 /// solve(x^2 = 4; x)), "product:load" (a value before a bracket, which
 /// is a function too), "chance:rand" (another result each time), "sign:'", "comma", "digits:3" (a number behind another), "bracket"
-/// (one without the other), "unfinished". `parameters`: of the function it defines.
-std::string checkCell(const std::string& expression, const CellNames& names, const std::vector<std::string>& parameters = {});
+/// (one without the other), "unfinished". `parameters`: of the function it defines. `units`: gets the words that are units; behind a number
+/// or a unit (3 m, m/s^2) that is what a word is, also when the document has a value of that name.
+std::string checkCell(const std::string& expression, const CellNames& names, const std::vector<std::string>& parameters = {}, std::vector<CellUnit>* units = nullptr);
+/// The line with marks around its units, which the engine reads as they are (`withoutUnitMarks`: as it was)
+std::string withUnitMarks(const std::string& expression, const std::vector<CellUnit>& units);
+std::string withoutUnitMarks(std::string expression);
+constexpr char UNIT_BEGINS = '\x01', UNIT_ENDS = '\x02';
 
 /// Why a value cannot have this name ("": it can): "name" (it is no word), "taken" (to, pi, ans…)
 std::string checkCellName(const std::string& name);
@@ -55,8 +67,11 @@ std::string cellRow(const CellLine& line, const Result& result);
 /// The rows of a cell as Markdown ("": none). Many are several blocks, which pages can be divided between.
 std::string cellOutput(const std::vector<std::string>& rows);
 
-/// A line of Pro as one of a cell: "F = 12.5 kN" for "F:=12,5 kN" with a decimal comma, "solve(x^2=4; x)" for an equation
-std::string cellSource(const std::string& line, const std::string& decimal);
+/// A line of Pro as one of a cell: "F = 12.5 kN" for "F:=12,5 kN" with a decimal comma, "solve(x^2=4; x)" for an equation. `values`:
+/// the names that are values in it. Where a cell would read a unit they get their sign: "3 * m" for "3 m".
+std::string cellSource(const std::string& line, const std::string& decimal, const std::set<std::string>& values = {});
+/// Whether a formula (as TeX) shows this letter as a value: "3m", not "3\\,\\mathrm{m}"
+bool showsValue(const std::string& tex, const std::string& name);
 /// The names in a line, in order (not those of its own parameters, nor the one it defines)
 std::vector<std::string> namesIn(const std::string& line);
 

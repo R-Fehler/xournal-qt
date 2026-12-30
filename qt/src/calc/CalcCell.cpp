@@ -140,7 +140,7 @@ std::string checkCellName(const std::string& name) {
     return signsInWords().contains(name) || name == "pi" || name == "π" || name == "ans" || name == "Ans" || name == "PreAns" || name.starts_with("xqt") ? "taken" : "";
 }
 
-std::string checkCell(const std::string& s, const CellNames& names, const std::vector<std::string>& parameters) {
+std::string checkCell(const std::string& s, const CellNames& names, const std::vector<std::string>& parameters, std::vector<CellUnit>* units) {
     /// What is before the word: whether it can be a unit's place
     enum class Before {
         Nothing,       ///< the start, a sign
@@ -249,6 +249,12 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
         if (!name.empty()) {
             const std::string typed = s.substr(i, end - i);
             const bool call = end < s.size() && s[end] == '(';
+            const auto becomeUnit = [&, begin = i, end](bool hides) {
+                if (units) {
+                    units->push_back({begin, end, name, hides});
+                }
+                become(Before::Unit);
+            };
             i = end;
             if (signsInWords().contains(name)) {
                 target = target || (name == "to" && open.empty());
@@ -260,10 +266,7 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
             const bool together = (before == Before::Number || before == Before::Unit || before == Before::UnitSign || target);
             const bool unit = names.unit(typed);
             if (std::find(parameters.begin(), parameters.end(), name) != parameters.end()) {
-                if (together && unit) {
-                    return "ambiguous:" + name;
-                }
-                become(Before::Value);
+                together && unit ? becomeUnit(true) : become(Before::Value);
                 continue;
             }
             if (call && names.function(name)) {
@@ -279,10 +282,7 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                 if (unknowns && (name == "x" || name == "y" || name == "z")) {
                     return "unknown:" + name;
                 }
-                if (together && unit) {
-                    return "ambiguous:" + name;
-                }
-                become(Before::Value);
+                together && unit ? becomeUnit(true) : become(Before::Value);
                 continue;
             }
             if (byChance(name) && (names.engineFunction(typed) || names.constant(typed))) {
@@ -303,11 +303,11 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
             const bool place = target || before == Before::Number || before == Before::Closed || before == Before::Unit || before == Before::UnitSign ||
                                (before == Before::UnitSignApart && !ratherQuantity(typed)) || (before == Before::Value && !single);
             if (unit && place) {
-                become(Before::Unit);
+                becomeUnit(false);
                 continue;
             }
             if (unit && plainDivision && !ratherQuantity(typed)) {  // 50/s, 1/K
-                become(Before::Unit);
+                becomeUnit(false);
                 continue;
             }
             if (name == "pi" || name == "e" || name == "i" || name == "inf" || name == "infinity" || name == "ans" || name == "Ans" ||
@@ -388,6 +388,21 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
     }
     // (the engine would do without what is missing)
     return !open.empty() ? "bracket" : (before == Before::Nothing || before == Before::UnitSign || before == Before::UnitSignApart) ? "unfinished" : "";
+}
+
+std::string withUnitMarks(const std::string& expression, const std::vector<CellUnit>& units) {
+    std::string out;
+    size_t at = 0;
+    for (const CellUnit& u: units) {
+        out += expression.substr(at, u.begin - at) + UNIT_BEGINS + expression.substr(u.begin, u.end - u.begin) + UNIT_ENDS;
+        at = u.end;
+    }
+    return out + expression.substr(at);
+}
+
+std::string withoutUnitMarks(std::string expression) {
+    std::erase_if(expression, [](char c) { return c == UNIT_BEGINS || c == UNIT_ENDS; });
+    return expression;
 }
 
 std::string cellNameTex(const std::string& name) {
@@ -512,7 +527,85 @@ std::string cellOutput(const std::vector<std::string>& rows) {
     return out;
 }
 
-std::string cellSource(const std::string& line, const std::string& decimal) {
+namespace {
+/// 3 * m for 3 m, kN / m for kN/m: what is a value here is one in a cell too
+std::string withSigns(std::string s, const std::set<std::string>& values) {
+    if (values.empty()) {
+        return s;
+    }
+    const auto isValue = [&](const std::string& n) { return values.contains(n); };
+    // (every other word may be a unit: at worst there is a sign that was not needed)
+    const CellNames names{.value = isValue,
+                          .function = [](const std::string&) { return false; },
+                          .unit = [](const std::string&) { return true; },
+                          .engineFunction = [&](const std::string& n) { return !isValue(n); },
+                          .constant = [](const std::string&) { return true; }};
+    std::vector<CellUnit> units;
+    checkCell(s, names, {}, &units);
+    /// 12 / 3 m is 12/(3m) for the engine, 12 / 3 * m is not
+    const auto divided = [&s](size_t at) {
+        for (int depth = 0; at-- > 0;) {
+            depth += s[at] == ')' || s[at] == ']' ? 1 : s[at] == '(' || s[at] == '[' ? -1 : 0;
+            if (depth < 0 || (depth == 0 && std::string("*+-;=").find(s[at]) != std::string::npos)) {
+                return false;
+            }
+            if (depth == 0 && s[at] == '/') {
+                return true;
+            }
+        }
+        return false;
+    };
+    for (size_t k = units.size(); k-- > 0;) {
+        const CellUnit& u = units[k];
+        size_t before = u.begin;
+        while (before > 0 && s[before - 1] == ' ') {
+            --before;
+        }
+        if (!u.hides || before == 0) {
+            continue;
+        }
+        const char sign = s[before - 1];
+        if (sign == '*' || sign == '/') {
+            const size_t end = before - 1 > 0 && s[before - 2] == ' ' ? before - 2 : before - 1;
+            s.replace(end, u.begin - end, std::string(" ") + sign + " ");
+        } else if (sign == '(') {
+            s.insert(u.begin, "1 * ");
+        } else if (before >= 3 && s.compare(before - 2, 2, "to") == 0 && s[before - 3] == ' ') {
+            continue;  // (… to m: a unit, whatever it is called)
+        } else if (divided(u.begin)) {
+            s.insert(u.end, ")");
+            s.insert(u.begin, isDigit(sign) || sign == '.' ? "(" : "(1 * ");
+        } else {
+            s.replace(before, u.begin - before, " * ");
+        }
+    }
+    return s;
+}
+}  // namespace
+
+bool showsValue(const std::string& tex, const std::string& name) {
+    const auto letter = letterNode(name);
+    const std::string wanted = trimmed(letter ? letter->tex : name);
+    for (size_t i = 0; i < tex.size();) {
+        size_t end = i + 1;
+        if (tex[i] == '\\') {
+            while (end < tex.size() && std::isalpha(static_cast<unsigned char>(tex[end]))) {
+                ++end;
+            }
+            if (tex.compare(i, end - i, "\\mathrm") == 0) {
+                i = std::min(tex.find('}', end), tex.size() - 1) + 1;
+                continue;
+            }
+        }
+        if (tex.compare(i, end - i, wanted) == 0) {
+            return true;
+        }
+        i = end;
+    }
+    return false;
+}
+
+std::string cellSource(const std::string& line, const std::string& decimal, const std::set<std::string>& values) {
     std::string s = trimmed(line);
     for (size_t i = 0; i < s.size(); ++i) {
         if (s[i] == ',') {
@@ -523,8 +616,9 @@ std::string cellSource(const std::string& line, const std::string& decimal) {
         }
     }
     if (const size_t at = s.find(":="); at != std::string::npos) {
-        return trimmed(s.substr(0, at)) + " = " + trimmed(s.substr(at + 2));
+        return trimmed(s.substr(0, at)) + " = " + withSigns(trimmed(s.substr(at + 2)), values);
     }
+    s = withSigns(s, values);
     // An equation: the engine solves it for x
     int depth = 0;
     for (size_t i = 0; i < s.size(); ++i) {
