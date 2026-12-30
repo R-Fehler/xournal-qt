@@ -55,7 +55,7 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
   - Behind a number a word is the unit (`9.81 m/s^2`), also when the document has a value of that name; the pill says so.
 - [ ] For the author, about `calc` cells: to be tried on a phone and a tablet.
 - [x] **`js` cells**: only on Run, with the plugins' limits; text, tables, and plots as pictures beside the file.
-- [ ] Mark an old output of a `js` cell on the page itself, not only on the pill of the cell with the cursor.
+- [x] An old output of a `js` cell stays and is marked on the page, also a plot whose file is of another run than the text (after an undo).
 
 ## The round of 2027-01 (picked by the author on 2026-12-27)
 

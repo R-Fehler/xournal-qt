@@ -139,21 +139,24 @@ plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
   those get a new output that have none or an old one. A name can be declared once in a document.
 - **The values of the `calc` cells above** are there by their names, as plain numbers in SI units (`F = 12 kN` is 12000), vectors as lists,
   matrices as lists of rows. They hide nothing of JavaScript.
-- **An output older than its code** is marked on the pill ("The results are older than the code"), not in the file's visible text. The first
-  comment has a second checksum for that (`ran=…`): of this cell's code, of the `js` cells before it, and of the `calc` cells above
-  if they define a name that is used.
+- **An output older than its code stays, and is marked**: "Older than the code" at its upper right corner, wherever the cursor is, while the
+  document can be written, and on the pill. A tap on the mark puts the cursor into the cell, where Run is. The marks are drawn over the
+  pages: no file, print or export has them. The first comment has a second checksum for that (`ran=…`): of this cell's code, of the
+  `js` cells before it, and of the `calc` cells above if they define a name that is used (then any change in them counts).
 - **An error** is said on the pill, with its line. Nothing is written then, and the output from before stays.
 - A run is one step to undo.
 - **A plot** is an SVG in the document's folder of pictures (`beam.assets/plot.svg`, `plot-2.svg`; [md-images.md](md-images.md)) and
   an ordinary image line. Run again, it is written over if the file is as the app wrote it (a checksum in its last line) and
   nothing else in the text shows it; else the new one gets another name. Undo takes back the text and not the file: after an undo a
-  plot written over shows the newer curve until the cell is run again. A document that was never saved has no place for pictures.
+  plot written over shows the newer curve. The last line of the file says which run it is of (`ran=…`, as in the text), so such a plot
+  is marked as well, until the cell is run again. A plot without it (made before there was one) is only marked by its code. A document that was never saved has no place for pictures.
 
 **What it cannot do**: files, network, anything of the app; `import` does not work. It stops after 2 seconds, and gives at most 20,000
 characters, tables of 500 rows and 30 columns, 10 plots of 20,000 points. It works on a thread of its own, so the app goes on meanwhile. A single
 long call inside the engine (sorting a huge list) is only stopped when it comes back; there is no limit for memory. Both are so for plugins too.
 
-Code: `CellScript` and `cell.mjs` (`qt/src/plugins/`), `MarkdownImages::savePlot`, `CellsControl::run`.
+Code: `CellScript` and `cell.mjs` (`qt/src/plugins/`), `MarkdownImages::savePlot` and `plotRun`, `CellsControl::run`, `CellsStale.cpp` and
+`CellStaleMarks.qml` (the marks).
 
 ## A document has values of its own
 
@@ -207,12 +210,13 @@ writes results into the last step. A build without GMP/MPFR has no calculator: c
 them stays.
 
 Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `CellLines*` (`-L calc`), `CellScript*` (`-L plugins`), `CalcCells*`,
-`CellTexts*`, `JsCells*` (`-L ui`).
+`CellTexts*`, `JsCells*`, `StaleCells*` (`-L ui`).
 
 ## Limits
 
 - Moving, deleting, pasting or hiding a box or a page, find and replace, and undoing such a step do not calculate anything: the results are
   brought up to date the next time something is written in a text with `calc` cells.
 - The text of a reference document beside the page is not watched while it is being written.
-- That a `js` output is old is only seen with the cursor in its cell.
+- Old outputs are looked for when a document is shown, when writing begins or ends, and after changes in a document that has `js` cells. A box
+  with one that is pasted into a document that had none is marked once something is written.
 - On the device: not tried on a phone or tablet yet.

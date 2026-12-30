@@ -69,6 +69,8 @@ std::optional<Replacement> write(std::string_view text, const Cell& cell, const 
 std::string sourceSum(const std::vector<Cell>& cells, size_t index);
 /// It has an output of the app's that is of other code than it has now
 bool outdated(const std::vector<Cell>& cells, size_t index);
+/// The links of the pictures an output shows on lines of their own, in order
+std::vector<std::string> pictures(const Cell& cell);
 /// A changed output becomes ordinary text: the changes that take its comments away. (write() puts a new output above it.)
 EditSet release(std::string_view text, const Cell& cell);
 

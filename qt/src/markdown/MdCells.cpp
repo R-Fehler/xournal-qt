@@ -280,6 +280,22 @@ bool outdated(const std::vector<Cell>& cells, size_t index) {
     return index < cells.size() && cells[index].language == "js" && cells[index].output == Cell::Output::Ours && cells[index].ranAs != sourceSum(cells, index);
 }
 
+std::vector<std::string> pictures(const Cell& cell) {
+    std::vector<std::string> out;
+    const std::string_view body = cell.body;
+    for (size_t l = 0; l < body.size(); l = text::nextLine(body, l)) {
+        const std::string_view line = trimmed(text::lineAt(body, l));
+        const size_t link = line.rfind("](");
+        if (line.starts_with("![") && line.ends_with(")") && link != std::string_view::npos) {
+            const std::string_view to = line.substr(link + 2, line.size() - link - 3);
+            if (!to.empty() && to.find_first_of(" \t") == std::string_view::npos) {
+                out.emplace_back(to);
+            }
+        }
+    }
+    return out;
+}
+
 EditSet release(std::string_view text, const Cell& cell) {
     EditSet out;
     if (cell.output != Cell::Output::Changed) {

@@ -11,6 +11,7 @@
 #include <QGuiApplication>
 #include <QTemporaryDir>
 #include <QTest>
+#include <poppler.h>
 
 #include "Calculator.h"
 #include "CalcSession.h"
@@ -873,4 +874,135 @@ TEST_F(JsCellsUiTest, aPlotNeedsASavedDocument) {
     EXPECT_FALSE(cell()["problem"].toString().isEmpty()) << "no place for the picture yet";
     EXPECT_FALSE(has(editor().text(), "ran="));
     shot("js-phone");
+}
+
+// --- outputs older than the code ----------------------------------------------------------------------------------------------------
+
+namespace {
+class StaleCellsUiTest: public JsCellsUiTest {
+protected:
+    int stale() const { return static_cast<int>(cells->property("stale").toList().size()); }
+    static QString pdfText(const fs::path& file) {
+        GError* error = nullptr;
+        gchar* uri = g_filename_to_uri(file.string().c_str(), nullptr, nullptr);
+        PopplerDocument* doc = poppler_document_new_from_file(uri, nullptr, &error);
+        g_free(uri);
+        QString out;
+        for (int i = 0; doc && i < poppler_document_get_n_pages(doc); ++i) {
+            PopplerPage* page = poppler_document_get_page(doc, i);
+            gchar* words = poppler_page_get_text(page);
+            out += QString::fromUtf8(words);
+            g_free(words);
+            g_object_unref(page);
+        }
+        if (doc) {
+            g_object_unref(doc);
+        }
+        return out;
+    }
+    bool staleComes(int count) {
+        return until([&] { return stale() == count; }, 5000) || (ADD_FAILURE() << stale() << " instead of " << count << "\n" << text(), false);
+    }
+    static constexpr const char* TWO = "```calc\nF = 2\nG = 3\n```\n\n```js\nplot([1, F, 3], {title: 'Force'})\n```\n\nText\n\n```js\nprint('b')\n```\n";
+};
+}  // namespace
+
+TEST_F(StaleCellsUiTest, areMarkedAtTheOutputUntilRun) {
+    ASSERT_NO_FATAL_FAILURE(open(TWO));
+    ASSERT_NO_FATAL_FAILURE(writeAt("print('b"));
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(comes("plot.svg)"));
+    ASSERT_TRUE(staleComes(0));
+    // The code of the second: only it
+    write("c");
+    ASSERT_TRUE(staleComes(1));
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(staleComes(0));
+    // A value the first uses (the second runs after it, so it may differ too)
+    ASSERT_NO_FATAL_FAILURE(writeAt("F = 2"));
+    write("5");
+    ASSERT_TRUE(staleComes(2));
+    ASSERT_NO_FATAL_FAILURE(writeAt("Text"));
+    settled();
+    EXPECT_EQ(stale(), 2) << "wherever the cursor is";
+    EXPECT_FALSE(has(text(), "lder"));
+    QQuickItem* mark = findInScene("cellStale0", true);
+    ASSERT_TRUE(mark);
+    EXPECT_GE(mark->height(), 40);
+    shot("js-stale");
+    // Not in what is made of it
+    const fs::path pdf = file.parent_path() / "out.pdf";
+    ASSERT_TRUE(controller->exportPdf(QUrl::fromLocalFile(test::qstr(pdf))));
+    EXPECT_FALSE(pdfText(pdf).contains("Older"));
+    EXPECT_TRUE(pdfText(pdf).contains("Text"));
+    // Tapped: the cursor is in its cell
+    ASSERT_NO_FATAL_FAILURE(clickOn("cellStale0"));
+    EXPECT_TRUE(until([&] { return cell()["language"].toString() == "js" && cell()["index"].toInt() == 1; }));
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(staleComes(1));
+    // To be read there are none
+    window->setProperty("readOnly", true);
+    EXPECT_FALSE(findInScene("cellStale0", true));
+}
+
+TEST_F(StaleCellsUiTest, afterTheRunWasUndoneThePictureIsTheNewerOne) {
+    ASSERT_NO_FATAL_FAILURE(open(TWO));
+    ASSERT_NO_FATAL_FAILURE(writeAt("plot([1"));
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(comes("plot.svg)"));
+    const std::string one = text();
+    const std::string picture = test::readFile(assets() / "plot.svg");
+    write("0");
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_NE(test::readFile(assets() / "plot.svg"), picture);
+    ASSERT_TRUE(staleComes(0));
+    while (text() != one && editor().canUndo()) {
+        editor().undo();
+    }
+    ASSERT_EQ(text(), one);
+    EXPECT_FALSE(md::cells::outdated(md::cells::find(text()), 1)) << "the text is right";
+    ASSERT_TRUE(staleComes(1));
+    ASSERT_NO_FATAL_FAILURE(writeAt("plot([1"));
+    EXPECT_TRUE(cell()["outdated"].toBool());
+    ASSERT_NO_FATAL_FAILURE(run());
+    ASSERT_TRUE(staleComes(0));
+    EXPECT_EQ(test::readFile(assets() / "plot.svg"), picture);
+    // A plot from before, which does not say what it is of
+    std::string old = picture;
+    const size_t ran = old.find(" ran=");
+    ASSERT_NE(ran, std::string::npos);
+    old.erase(ran, 17);
+    test::writeFile(assets() / "plot.svg", old);
+    write("5");
+    ASSERT_TRUE(staleComes(1)) << "the code";
+    editor().undo();
+    ASSERT_TRUE(staleComes(0));
+}
+
+TEST_F(StaleCellsUiTest, inBoxesOfOtherPages) {
+    makeController();
+    controller->newDocument();
+    ASSERT_NO_FATAL_FAILURE(loadWindow({.size = QSize(412, 915), .activate = true}));
+    cells = controller->property("cells").value<QObject*>();
+    window->findChild<QQuickItem*>("canvas")->forceActiveFocus();
+    const auto put = [&](double y, const std::string& t) {
+        view().startMarkdown(0, false, 60, y);
+        editor().replaceBeforeCursor(0, t);
+        settled();
+    };
+    put(100, "```calc\nF = 2\n```\n");
+    put(300, "```js\nprint(F)\n```\n");
+    editor().setCursorPosition(8);
+    ASSERT_NO_FATAL_FAILURE(run());
+    view().endTextEditing();
+    settled();
+    EXPECT_EQ(stale(), 0);
+    view().startMarkdown(0, false, 62, 105);
+    ASSERT_NO_FATAL_FAILURE(writeAt("F = 2"));
+    write("1");
+    ASSERT_TRUE(staleComes(1));
+    shot("js-stale-phone");
+    ASSERT_NO_FATAL_FAILURE(clickOn("cellStale0"));
+    EXPECT_TRUE(until([&] { return cell()["language"].toString() == "js"; }));
+    EXPECT_TRUE(has(editor().text(), "print(F)"));
 }

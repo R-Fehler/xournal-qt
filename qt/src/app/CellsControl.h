@@ -33,6 +33,7 @@
 
 namespace xqt {
 
+class DocumentSession;
 class MarkdownEditor;
 class SourceControl;
 class SourceDocument;
@@ -56,8 +57,11 @@ class CellsControl final: public QObject {
     Q_PROPERTY(bool writing READ writing NOTIFY changed)
     /// The cell the cursor is in or in whose output ({}: none): {language, index, problem ("": none) and its line (from 1), changed
     /// (its output was changed by hand: it is left alone), low (the cursor is in the lower half of the view), note (what else there is to say: a word read
-    /// as a unit though it has a value, or of the last run); of a `js` cell: running, outdated (its output is of older code)}
+    /// as a unit though it has a value, or of the last run); of a `js` cell: running, outdated (its output is of older code, or a plot in it of another run)}
     Q_PROPERTY(QVariantMap cell READ cell NOTIFY changed)
+    /// Where the outputs of `js` cells begin that are older than the code, of the current document while it can be written: [{page (from 0),
+    /// x, y (points on it, the output's upper right corner)}]. For marks over the pages: no file, print or export has them.
+    Q_PROPERTY(QVariantList stale READ stale NOTIFY staleChanged)
 
 public:
     /// `panel`: the text written in the panel beside the pages (null: none is). `panelPages`: its pages, which have its text then
@@ -67,6 +71,9 @@ public:
     static bool available();
     bool writing() const { return static_cast<bool>(text()); }
     QVariantMap cell() const { return shown; }
+    QVariantList stale() const { return marks; }
+    /// The cursor goes into the cell of this one of `stale`
+    Q_INVOKABLE void goToStale(int index);
     /// Everything that is written has its results: before the text is saved
     void settle();
     /// The text, the cursor or where it is written may be another one.
@@ -93,8 +100,31 @@ public:
 
 Q_SIGNALS:
     void changed();
+    void staleChanged();
 
 private:
+    // --- outputs older than the code (CellsStale.cpp)
+    /// An output of a `js` cell that is not what its code gives now
+    struct Stale {
+        size_t text = 0;  ///< its text, of those looked at
+        size_t cell = 0;  ///< …its cell in it
+        size_t index = 0;  ///< …among the cells of all of them
+        bool plot = false;  ///< it has a plot
+    };
+    /// The texts of the current document that have cells, as they are now ({}: it cannot be written, or has no Markdown)
+    std::vector<CellText> documentTexts() const;
+    std::vector<Stale> staleIn(const std::vector<CellText>& all) const;
+    /// A plot of the output is of another run than the text: a run was undone, which gives back the text and not the file
+    bool plotsDiffer(const DocumentSession& document, const md::cells::Cell& cell) const;
+    void lookForStale();
+    /// The cursor into this cell of the text, at the end of its code or of a line of it (from 1)
+    bool goTo(const CellText& text, size_t cell, int line = 0);
+    QVariantList marks;
+    std::vector<std::pair<CellText, size_t>> markedCells;  ///< of each of `marks`: its text, and which it is there
+    QTimer marksSoon;
+    int laidLater = 0;      ///< so often the pages had not taken the text yet
+    bool hasScripts = false;  ///< there are `js` outputs in the document: looked at again after its changes
+
     /// Where the text is written: one of the two, or nothing
     struct Place {
         MarkdownEditor* page = nullptr;

@@ -4,7 +4,6 @@
 #include <set>
 
 #include <QQuickItem>
-#include <QRegularExpression>
 
 #include "canvas/CanvasView.h"
 #include "canvas/ViewController.h"
@@ -56,6 +55,20 @@ CellsControl::CellsControl(const WindowContext& window, SourceControl& sources, 
     connect(&window.current, &CurrentDocument::markdownCursorChanged, this, &CellsControl::look);
     connect(&window.current, &CurrentDocument::fileChanged, this, &CellsControl::look);
     connect(&sources, &SourceControl::currentChanged, this, &CellsControl::look);
+    // Old outputs of `js` cells: looked for in a document that comes, and after its changes if it has such cells
+    marksSoon.setSingleShot(true);
+    connect(&marksSoon, &QTimer::timeout, this, &CellsControl::lookForStale);
+    const auto again = [this] { marksSoon.start(SOON); };
+    connect(&window.current, &CurrentDocument::changed, this, again);
+    connect(&window.current, &CurrentDocument::fileChanged, this, again);
+    connect(&window.current, &CurrentDocument::textEditingChanged, this, again);
+    const auto ifSome = [this] {
+        if (hasScripts) {
+            marksSoon.start(SOON);
+        }
+    };
+    connect(&window.current, &CurrentDocument::undoRedoChanged, this, ifSome);
+    connect(&window.current, &CurrentDocument::pagesChanged, this, ifSome);
 }
 
 CellsControl::~CellsControl() = default;
@@ -75,6 +88,7 @@ void CellsControl::setLocked(bool on) {
         }
         locked = on;
         look();
+        lookForStale();
     }
 }
 
@@ -166,6 +180,10 @@ void CellsControl::look() {
         seen = std::move(t);
         cells = place ? md::cells::find(seen) : std::vector<md::cells::Cell>();
         joined.clear();
+        hasScripts = hasScripts || std::any_of(cells.begin(), cells.end(), [](const auto& c) { return c.language == "js"; });
+        if (hasScripts) {
+            marksSoon.start(SOON);
+        }
         sinceEdit.start();
         if (texts.empty() && !cells.empty()) {
             readOthers();
@@ -198,7 +216,7 @@ void CellsControl::lookAtCursor() {
             const std::string sum = md::cells::sourceSum(whole(), above.size() + *at);
             const bool here = last.where && last.where == placeAlive && !last.sums.empty();
             now["running"] = here && runner && runner->busy() && last.sums.back() == sum;
-            now["outdated"] = md::cells::outdated(whole(), above.size() + *at);
+            now["outdated"] = md::cells::outdated(whole(), above.size() + *at) || (window.session() && plotsDiffer(*window.session(), c));
             if (here && !last.error.isEmpty() && last.cell >= 0 && last.cell < static_cast<int>(last.sums.size())) {
                 // (in the cell it is in; at the one that was asked for: that it is in an earlier one)
                 if (last.sums[static_cast<size_t>(last.cell)] == sum) {
@@ -560,21 +578,20 @@ void CellsControl::run() {
 
 std::optional<std::string> CellsControl::outputOf(const plugins::CellRun& result, size_t number, size_t index, QString& error) {
     // The links of the plots it has now, in order: the same files again, unless something else shows them too
-    static const QRegularExpression picture(QStringLiteral(R"(^!\[(?:[^\]\\]|\\.)*\]\((\S+)\)$)"), QRegularExpression::MultilineOption);
     std::vector<std::string> old;
     if (const md::cells::Cell& c = cells[index]; c.output == md::cells::Cell::Output::Ours) {
-        for (auto it = picture.globalMatch(QString::fromStdString(c.body)); it.hasNext();) {
-            const std::string link = it.next().captured(1).toStdString();
+        for (const std::string& link: md::cells::pictures(c)) {
             const size_t first = seen.find(link);
             old.push_back(first != std::string::npos && seen.find(link, first + 1) == std::string::npos ? link : std::string());
         }
     }
     DocumentSession* document = window.session();
+    const std::string ranAs = md::cells::sourceSum(whole(), above.size() + index);
     size_t plot = 0;
     return plugins::markdownOf(result.outputs[number], [&](const plugins::CellPlot& p) -> std::optional<std::string> {
         const std::string before = plot < old.size() ? old[plot] : std::string();
         ++plot;
-        const auto link = document ? MarkdownImages::savePlot(*document, plugins::svgOf(p), before, error) : std::nullopt;
+        const auto link = document ? MarkdownImages::savePlot(*document, plugins::svgOf(p), ranAs, before, error) : std::nullopt;
         if (!link) {
             return std::nullopt;
         }
@@ -614,7 +631,8 @@ void CellsControl::ran(const plugins::CellRun& result) {
             break;
         }
         const bool asked = number + 1 == last.sums.size();
-        if (cells[i].output != md::cells::Cell::Output::Changed && (asked || cells[i].output == md::cells::Cell::Output::None || md::cells::outdated(whole(), above.size() + i))) {
+        if (cells[i].output != md::cells::Cell::Output::Changed && (asked || cells[i].output == md::cells::Cell::Output::None || md::cells::outdated(whole(), above.size() + i) ||
+                                                                                 (window.session() && plotsDiffer(*window.session(), cells[i])))) {
             QString error;
             const auto body = outputOf(result, number, i, error);
             if (!body) {
@@ -635,6 +653,7 @@ void CellsControl::ran(const plugins::CellRun& result) {
     applyStep(edits);
     look();
     lookAtCursor();
+    lookForStale();
 }
 
 // --- the calculator --------------------------------------------------------------------------------------------------------

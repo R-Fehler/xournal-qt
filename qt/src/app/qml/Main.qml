@@ -723,6 +723,7 @@ ApplicationWindow {
     ShownFileNote { id: shownFileNote }
 
     ViewPill { id: viewPill }
+    CellStaleMarks { z: 1; anchors.fill: canvas; canvasItem: canvas }
     // A calculating cell being written (qt/docs/features/calc-cells.md)
     CellPill {
         z: 47

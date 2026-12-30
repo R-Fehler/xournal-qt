@@ -233,6 +233,7 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsControl.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsStale.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.h
@@ -438,6 +439,7 @@ set(XQT_QML_FILES
     # (the calculator, qt/docs/features/calculator.md)
     src/app/qml/CalculatorPanel.qml
     src/app/qml/CellPill.qml
+    src/app/qml/CellStaleMarks.qml
     src/app/qml/CellAlongDialog.qml
     src/app/qml/CalculatorCopyMenu.qml
     src/app/qml/CalculatorPro.qml

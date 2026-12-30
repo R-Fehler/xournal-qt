@@ -111,26 +111,72 @@ std::optional<std::string> savePicture(const DocumentSession& session, const QIm
     return linkFor(*place, name);
 }
 
-std::optional<std::string> savePlot(const DocumentSession& session, const std::string& svg, const std::string& old, QString& error) {
+namespace {
+constexpr std::string_view PLOT_MARK = "<!-- xqt:plot ", PLOT_RUN = " ran=", PLOT_CLOSE = " -->";
+constexpr size_t SUM = 12;
+
+/// The last line of a plot: its checksum, and what it was made by
+struct PlotMark {
+    size_t at = 0;
+    std::string sum, ran;
+};
+std::optional<PlotMark> plotMark(std::string_view bytes) {
+    const size_t at = bytes.rfind(PLOT_MARK);
+    if (at == std::string_view::npos) {
+        return std::nullopt;
+    }
+    std::string_view rest = bytes.substr(at + PLOT_MARK.size());
+    PlotMark m{at, std::string(rest.substr(0, SUM)), {}};
+    rest.remove_prefix(std::min(rest.size(), SUM));
+    if (rest.starts_with(PLOT_RUN)) {
+        m.ran = std::string(rest.substr(PLOT_RUN.size(), SUM));
+        rest.remove_prefix(std::min(rest.size(), PLOT_RUN.size() + SUM));
+    }
+    const bool ends = rest.starts_with(PLOT_CLOSE) && rest.substr(PLOT_CLOSE.size()).find_first_not_of(" \t\r\n") == std::string_view::npos;
+    return ends ? std::optional(m) : std::nullopt;
+}
+/// The name of a picture in the document's own folder ("": it is elsewhere)
+std::string ownName(const Place& place, const std::string& link) {
+    const std::string start = linkFor(place, "");
+    if (link.size() <= start.size() || !link.starts_with(start)) {
+        return {};
+    }
+    const std::string name = md::images::percentDecoded(std::string_view(link).substr(start.size()));
+    return name.find_first_of("/\\") == std::string::npos ? name : std::string();
+}
+}  // namespace
+
+std::string plotRun(const DocumentSession& session, const std::string& link) {
+    const auto place = placeOf(session);
+    const std::string name = place ? ownName(*place, link) : std::string();
+    if (name.empty()) {
+        return {};
+    }
+    QFile file(qpath(place->folder / pathOf(QString::fromStdString(name))));
+    if (!file.open(QIODevice::ReadOnly)) {
+        return {};
+    }
+    file.seek(std::max<qint64>(0, file.size() - 256));
+    const auto mark = plotMark(file.read(256).toStdString());
+    return mark ? mark->ran : std::string();
+}
+
+std::optional<std::string> savePlot(const DocumentSession& session, const std::string& svg, const std::string& ranAs, const std::string& old,
+                                    QString& error) {
     const auto place = placeOf(session);
     if (!place) {
         error = QObject::tr("Pictures can be added once the document is saved.");
         return std::nullopt;
     }
-    constexpr std::string_view MARK = "<!-- xqt:plot ", CLOSE = " -->";
     const auto isOwn = [&](const std::string& bytes) {
-        const size_t at = bytes.rfind(MARK);
-        const size_t from = at + MARK.size();
-        return at != std::string::npos && bytes.substr(from, 12) == md::cells::checksum(std::string_view(bytes).substr(0, at)) &&
-               std::string_view(bytes).substr(std::min(bytes.size(), from + 12)).substr(0, CLOSE.size()) == CLOSE &&
-               QString::fromStdString(bytes.substr(std::min(bytes.size(), from + 12 + CLOSE.size()))).trimmed().isEmpty();
+        const auto mark = plotMark(bytes);
+        return mark && mark->sum == md::cells::checksum(std::string_view(bytes).substr(0, mark->at));
     };
     const auto pathFor = [&](const std::string& name) { return qpath(place->folder / pathOf(QString::fromStdString(name))); };
     std::string name;
-    if (const std::string start = linkFor(*place, ""); old.size() > start.size() && old.starts_with(start)) {
-        const std::string known = md::images::percentDecoded(std::string_view(old).substr(start.size()));
+    if (const std::string known = ownName(*place, old); !known.empty()) {
         QFile file(pathFor(known));
-        const bool here = known.find_first_of("/\\") == std::string::npos && !QFileInfo(file.fileName()).isSymLink();
+        const bool here = !QFileInfo(file.fileName()).isSymLink();
         if (here && file.size() < 16 * 1024 * 1024 && file.open(QIODevice::ReadOnly) && isOwn(file.readAll().toStdString())) {
             name = known;
         }
@@ -142,7 +188,7 @@ std::optional<std::string> savePlot(const DocumentSession& session, const std::s
             name = "plot-" + std::to_string(n) + ".svg";
         }
     }
-    const std::string all = svg + std::string(MARK) + md::cells::checksum(svg) + std::string(CLOSE) + "\n";
+    const std::string all = svg + std::string(PLOT_MARK) + md::cells::checksum(svg) + (ranAs.empty() ? "" : std::string(PLOT_RUN) + ranAs) + std::string(PLOT_CLOSE) + "\n";
     QSaveFile file(pathFor(name));
     if (!file.open(QIODevice::WriteOnly) || file.write(all.data(), static_cast<qint64>(all.size())) < 0 || !file.commit()) {
         error = QObject::tr("The picture could not be saved in %1.").arg(qpath(place->folder));

@@ -51,8 +51,12 @@ std::optional<std::string> savePicture(const DocumentSession& session, const QIm
                                        const QDateTime& now = QDateTime::currentDateTime());
 /// The picture of a plot (a `js` cell's, qt/docs/features/calc-cells.md), as "plot.svg" or the next free name ("plot-2.svg"). `old`: the link of
 /// the one it replaces, which is written over if that is a plot of the app's as it wrote it, by the checksum in the file; anything
-/// else stays, and the new one gets a name of its own. Its link, or nullopt with `error`.
-std::optional<std::string> savePlot(const DocumentSession& session, const std::string& svg, const std::string& old, QString& error);
+/// else stays, and the new one gets a name of its own. `ranAs`: the checksum of the code it is of (md::cells::sourceSum), kept in the
+/// file. Its link, or nullopt with `error`.
+std::optional<std::string> savePlot(const DocumentSession& session, const std::string& svg, const std::string& ranAs, const std::string& old,
+                                    QString& error);
+/// The `ranAs` of the plot at this link ("": it is none of the app's, is not there, or does not say)
+std::string plotRun(const DocumentSession& session, const std::string& link);
 /// Copy a picture file there (`source`: what QFile opens, `name`: its file name): its link, or nullopt with `error`.
 /// A file that is in the folder already is linked as it is.
 std::optional<std::string> addPictureFile(const DocumentSession& session, const QString& source, const QString& name,
