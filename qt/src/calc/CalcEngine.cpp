@@ -1133,7 +1133,7 @@ struct Engine::Private: Scope {
             out.emplace_back();
             for (size_t j = 0; good && j < (row.isVector() ? row.size() : 1); ++j) {
                 const auto n = one(row.isVector() ? row[j] : row);
-                good = n.has_value();
+                good = n.has_value() && std::isfinite(*n);  // (1e310 is no Infinity: then there is no value)
                 out.back().push_back(n.value_or(0));
             }
         }

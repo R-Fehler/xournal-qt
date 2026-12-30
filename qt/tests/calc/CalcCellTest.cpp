@@ -675,6 +675,17 @@ TEST_F(CalcSheetTest, eulersNumberIsNoExponent) {
     EXPECT_EQ(last("e * (-4) - 28"), "e\\left(-4\\right)-28 &= -4\\,e-28 \\approx -38.87312731");
 }
 
+/// What is too large for a plain number is not handed on as an infinite one
+TEST_F(CalcSheetTest, numbersForScriptsAreFinite) {
+    set({"big = 1e300 * 1e10\nless = 1e300\nT = 20 °C\nq = 80 °C - T\nw = 72 km/h"});
+    const auto numbers = sheet.numbers(1);
+    EXPECT_FALSE(numbers.contains("big"));
+    EXPECT_TRUE(numbers.contains("less"));
+    EXPECT_NEAR(numbers.at("T")[0][0], 293.15, 1e-9);
+    EXPECT_NEAR(numbers.at("q")[0][0], 60, 1e-9);
+    EXPECT_NEAR(numbers.at("w")[0][0], 20, 1e-9);
+}
+
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
 TEST(CalcCell, theCalculatorsLinesAsSource) {
