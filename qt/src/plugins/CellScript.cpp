@@ -33,7 +33,7 @@ QString xml(const QString& s) {
     return out.toHtmlEscaped();
 }
 
-/// What a document can hold: a NUL or an escape sequence makes the file one that is not opened again
+/// What a document can hold: a file ends a text at a NUL, all behind it would be lost, and other control characters are no valid XML
 QString plain(QString s) {
     for (qsizetype i = 0; i < s.size(); ++i) {
         const char16_t c = s[i].unicode();
