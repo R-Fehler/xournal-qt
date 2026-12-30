@@ -632,6 +632,12 @@ TEST_F(CalcSheetTest, errorsAreHeardAfterAnIntegralToInfinity) {
     EXPECT_NE(trouble("elements([1 2 3]; 7)"), "");
 }
 
+TEST_F(CalcSheetTest, theOrderDoesNotDependOnTheMemory) {
+    for (int i = 0; i < 40; ++i) {  // (it was "m × 1" now and then)
+        EXPECT_EQ(last("sort([3 1 2])\n" + std::string(static_cast<size_t>(i % 7), ' ') + "1/2 m"), "\\frac{1\\,\\mathrm{m}}{2} &= 500\\,\\mathrm{mm}");
+    }
+}
+
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
 TEST(CalcCell, theCalculatorsLinesAsSource) {

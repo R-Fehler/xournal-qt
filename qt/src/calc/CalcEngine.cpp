@@ -37,14 +37,23 @@ constexpr const char* MATRIX_PRODUCT = "xqtmatrixproduct";  ///< only drawn: B·
 
 /// Where the parts of the sums and products of a formula are, and which of the variables comes first in it
 struct Places {
-    explicit Places(const MathStructure& of) { note(of); }
-    void note(const MathStructure& m) {
+    explicit Places(MathStructure& of) { note(of); }
+    ~Places() {
+        for (MathStructure* one: held) {
+            one->unref();
+        }
+    }
+    Places(const Places&) = delete;
+    Places& operator=(const Places&) = delete;
+    void note(MathStructure& m) {
         if (m.isVariable()) {
             variables.emplace(m.variable(), variables.size() + 1);
         }
         for (size_t i = 0; i < m.size(); ++i) {
             if (m.isAddition() || m.isMultiplication()) {
                 parts[&m[i]] = i;
+                m[i].ref();  // (else a new one could come to stand where one was that is gone)
+                held.push_back(&m[i]);
             }
             note(m[i]);
         }
@@ -62,6 +71,7 @@ struct Places {
         return first;
     }
     std::map<const MathStructure*, size_t> parts;
+    std::vector<MathStructure*> held;
     std::map<const Variable*, size_t> variables;
 };
 
@@ -2706,7 +2716,10 @@ struct Engine::Private: Scope {
         CALCULATOR->setPrecision(SHOWN_DIGITS);
         Style style = proStyle(names, r.decimal, plusMinus);
         const auto written = [&](MathStructure m, bool asTyped = false) {
-            const std::optional<Places> places = asTyped ? std::optional<Places>(m) : std::nullopt;
+            std::optional<Places> places;
+            if (asTyped) {
+                places.emplace(m);
+            }
             style.typed = places ? &*places : nullptr;
             format(m, style.print);
             Form f;
