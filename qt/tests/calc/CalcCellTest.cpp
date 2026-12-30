@@ -588,6 +588,24 @@ TEST_F(CalcSheetTest, aPrefixMakesNoOtherUnit) {
            {"100 W/kg * 2", "\\frac{2\\times 100\\,\\mathrm{W}}{\\mathrm{kg}} &= 200\\,\\frac{\\mathrm{mW}}{\\mathrm{g}}"}});
 }
 
+/// B·A is not A·B: the engine sorts the factors for the formula
+TEST_F(CalcSheetTest, matricesStayInTheirOrder) {
+    const std::string start = "A = [1 2; 3 4]\nB = [0 1; 5 2]\nv = [1; 2]\nr = [3 4]\n";
+    check({{start + "A*B - B*A", "AB-BA &= \\begin{pmatrix}7&1\\\\9&-7\\end{pmatrix}"},
+           {start + "det(v*r)", "\\mathrm{det}\\left(vr\\right) &= 0"},
+           {start + "r*(v*r)", "r\\left(vr\\right) &= \\begin{pmatrix}33&44\\end{pmatrix}"},
+           {start + "f(x) = x*A", "f\\left(x\\right) &= xA"},
+           {start + "g(P; Q) = P*Q - Q*P", "g\\left(P;\\,Q\\right) &= PQ-QP"},
+           {start + "f(x) = x*A\nf(2)*B - B*f(2)", "f\\left(2\\right)B-Bf\\left(2\\right) &= \\begin{pmatrix}14&2\\\\18&-14\\end{pmatrix}"},
+           {start + "h(P) = 3*A*P^-1/2", "h\\left(P\\right) &= \\frac{3A{P}^{-1}}{2}"},
+           {start + "A*3*B/2", "\\frac{3AB}{2} &= \\begin{pmatrix}15&\\frac{15}{2}\\\\30&\\frac{33}{2}\\end{pmatrix}"},
+           {"q(x; y) = y*x*sin(y)/(x*y^2)", "q\\left(x;\\,y\\right) &= \\frac{yx\\sin\\left(y\\right)}{x{y}^{2}}"}});
+    // A vector has no inverse and no powers (v/v was cancelled)
+    for (const char* wrong: {"A/v", "(v/v)^-2", "v^2", "3/(A/v)", "transpose(A) + transpose(v)"}) {
+        EXPECT_EQ(trouble(start + wrong), "4 undefined") << wrong;
+    }
+}
+
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
 TEST(CalcCell, theCalculatorsLinesAsSource) {

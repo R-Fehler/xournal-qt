@@ -33,6 +33,7 @@ constexpr int SHOWN_DIGITS = 10;    ///< shown
 constexpr int MAX_EXACT_DIGITS = 10;  ///< a fraction with more digits than this is shown as a decimal
 
 constexpr const char* MATRIX_POWER = "xqtmatrixpower";  ///< only drawn: A⁻¹
+constexpr const char* MATRIX_PRODUCT = "xqtmatrixproduct";  ///< only drawn: B·A
 
 /// Where the parts of the sums and products of a formula are, and which of the variables comes first in it
 struct Places {
@@ -233,7 +234,8 @@ std::string baseOf(const MathStructure& m, const Style& style) {
         case STRUCT_POWER: whole = isHalf(m[1]); break;
         case STRUCT_FUNCTION: {
             const auto id = m.function()->id();
-            whole = id != FUNCTION_ID_INTEGRATE && id != FUNCTION_ID_DIFFERENTIATE && id != FUNCTION_ID_LIMIT && !openUncertainty(t) && m.function()->referenceName() != MATRIX_POWER;
+            whole = id != FUNCTION_ID_INTEGRATE && id != FUNCTION_ID_DIFFERENTIATE && id != FUNCTION_ID_LIMIT && !openUncertainty(t) && m.function()->referenceName() != MATRIX_POWER &&
+                    m.function()->referenceName() != MATRIX_PRODUCT;
             break;
         }
         default: break;
@@ -248,6 +250,19 @@ std::string Style::name(const std::string& n) const {
         out += special ? std::string("\\") + c : std::string(1, c);
     }
     return typst ? "\"" + out + "\"" : "\\mathrm{" + out + "}";
+}
+
+/// Something with a matrix or a vector in it, by itself or by the value of a name
+bool hasMatrix(const MathStructure& m) {
+    if (m.isVector() || (m.isVariable() && m.variable()->isKnown() && static_cast<KnownVariable*>(m.variable())->get().isVector())) {
+        return true;
+    }
+    for (size_t i = 0; i < m.size(); ++i) {
+        if (hasMatrix(m[i])) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /// The terms of a sum, the factors of a product: in the order typed, if that is known
@@ -389,6 +404,15 @@ std::string texOf(const MathStructure& m, const Style& style) {
             }
             if (m.function()->referenceName() == MATRIX_POWER && m.size() == 2) {
                 return style.power(baseOf(m[0], style), texOf(m[1], style));
+            }
+            if (m.function()->referenceName() == MATRIX_PRODUCT) {
+                std::string out;
+                for (size_t i = 0; i < m.size(); ++i) {
+                    // (r·(v·w) is not (r·v)·w)
+                    const bool product = i > 0 && (m[i].isMultiplication() || (m[i].isFunction() && m[i].function()->referenceName() == MATRIX_PRODUCT));
+                    out += (i == 0 ? "" : space) + (product ? style.brackets(texOf(m[i], style)) : inBrackets(m[i], style));
+                }
+                return out;
             }
             if (style.pro) {
                 return functionTex(m, style);
@@ -1830,7 +1854,8 @@ struct Engine::Private: Scope {
     /// Rows and columns; 0 × 0: a number
     using Shape = std::pair<size_t, size_t>;
     /// That of a formula, as far as it can be told without calculating (nullopt: it cannot). `wrong`: a sum of different ones, which the
-    /// engine would make by repeating the smaller, or A⁰, which is only the number 1 for it.
+    /// engine would make by repeating the smaller, A⁰, which is only the number 1 for it, or a power of one that is not
+    /// square.
     static std::optional<Shape> shapeOf(const MathStructure& m, bool& wrong) {
         constexpr Shape NUMBER{0, 0};
         if (m.isVariable() && m.variable()->isKnown()) {
@@ -1842,6 +1867,23 @@ struct Engine::Private: Scope {
         if (m.isNumber() || m.isUnit()) {
             return NUMBER;
         }
+        if (m.isFunction()) {
+            if (!hasMatrix(m) || m.containsUnknowns()) {
+                return std::nullopt;
+            }
+            for (size_t i = 0; i < m.size(); ++i) {
+                shapeOf(m[i], wrong);
+            }
+            EvaluationOptions eval;  // (cross(a; b) + c: a column and a row)
+            eval.approximation = APPROXIMATION_APPROXIMATE;
+            eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+            MathStructure value(m);
+            CALCULATOR->startControl(LOOK_LIMIT_MS);
+            value.eval(eval);
+            CALCULATOR->stopControl();
+            messages();
+            return value.isVector() || value.isNumber() ? shapeOf(value, wrong) : std::nullopt;
+        }
         std::vector<std::optional<Shape>> parts;
         for (size_t i = 0; i < m.size(); ++i) {
             parts.push_back(shapeOf(m[i], wrong));
@@ -1849,28 +1891,16 @@ struct Engine::Private: Scope {
         if (parts.empty()) {
             return std::nullopt;
         }
-        if (m.isAddition() && std::any_of(parts.begin(), parts.end(), [&](const auto& p) { return p && *p != NUMBER; })) {
-            for (size_t i = 0; i < parts.size(); ++i) {
-                if (!parts[i] && !m[i].containsUnknowns()) {  // (cross(a; b) + c: a column and a row)
-                    EvaluationOptions eval;
-                    eval.approximation = APPROXIMATION_APPROXIMATE;
-                    eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
-                    MathStructure value(m[i]);
-                    CALCULATOR->startControl(LOOK_LIMIT_MS);
-                    value.eval(eval);
-                    CALCULATOR->stopControl();
-                    messages();
-                    parts[i] = value.isVector() ? std::optional(value.isMatrix() ? Shape{value.rows(), value.columns()} : Shape{1, value.size()}) :
-                               value.isNumber() ? std::optional(NUMBER) :
-                                                  std::nullopt;
-                }
-            }
-        }
         std::optional<Shape> all = parts[0];
         if (m.isPower()) {
             const MathStructure& e = m[1].isVariable() && m[1].variable()->isKnown() ? static_cast<KnownVariable*>(m[1].variable())->get() : m[1];
-            wrong = wrong || (all && *all != NUMBER && *all != Shape{1, 1} && e.isZero());
+            wrong = wrong || (all && *all != NUMBER && *all != Shape{1, 1} && (e.isZero() || all->first != all->second));
             return all;
+        }
+        if (m.isInverse() || m.isDivision()) {  // (a vector has no inverse, but the engine cancels v/v)
+            const std::optional<Shape> by = parts.back();
+            wrong = wrong || (by && *by != NUMBER && by->first != by->second);
+            return m.isInverse() || (by && *by == NUMBER) ? all : by && all && *all == NUMBER ? by : all;
         }
         if (!m.isAddition() && !m.isMultiplication() && m.type() != STRUCT_NEGATE) {
             return std::nullopt;
@@ -1893,35 +1923,68 @@ struct Engine::Private: Scope {
     }
 
     MathFunction* matrixPower = nullptr;
-    /// A⁻¹·r is drawn as such: for matrices the side counts, and the engine would make the fraction r/A of it, as of r·A⁻¹
-    void keepMatrixInverses(MathStructure& m) {
+    MathFunction* matrixProduct = nullptr;
+    /// A⁻¹·r and B·A are drawn as such: for matrices side and order count, and the engine would make the fraction r/A of the one, as of
+    /// r·A⁻¹, and sort the other. `unknowns`: a parameter may be one too; `among`: this is in a formula with matrices.
+    void keepMatrices(MathStructure& m, bool unknowns, bool among) {
         for (size_t i = 0; i < m.size(); ++i) {
-            keepMatrixInverses(m[i]);
+            keepMatrices(m[i], unknowns, among);
         }
         const size_t at = m.isDivision() ? 1 : 0;
-        const bool negative = m.isPower() && ((m[1].isNumber() && m[1].number().isNegative()) || m[1].isNegate());
-        if (!m.isInverse() && !m.isDivision() && !negative) {
+        const auto isNegative = [](const MathStructure& s) { return s.isPower() && ((s[1].isNumber() && s[1].number().isNegative()) || s[1].isNegate()); };
+        const bool negative = isNegative(m);
+        if ((m.isInverse() || m.isDivision() || negative) &&
+            ((hasMatrix(m[at]) && !m[at].representsScalar()) || (unknowns && among && m[at].containsUnknowns()))) {
+            if (!matrixPower) {
+                matrixPower = CALCULATOR->addFunction(new UserFunction("", MATRIX_POWER, "0", false, 2));
+            }
+            const MathStructure base(m[at]), exponent = negative ? MathStructure(m[1]) : MathStructure(-1, 1, 0);
+            MathStructure power;
+            power.set(matrixPower, &base, &exponent, NULL);
+            if (m.isDivision()) {
+                MathStructure product(m[0]);
+                product.multiply(power);
+                m.set(product);
+            } else {
+                m.set(power);
+            }
+        }
+        if (!m.isMultiplication()) {
             return;
         }
-        const bool matrix = !m[at].representsScalar() && contains(m[at], [](const MathStructure& s) {
-            return s.isVector() || (s.isVariable() && s.variable()->isKnown() && static_cast<KnownVariable*>(s.variable())->get().isVector());
-        });
-        if (!matrix) {
+        const auto maybe = [&](const MathStructure& s) {
+            const bool isDefined = s.isFunction() && std::any_of(ownDrawn.begin(), ownDrawn.end(), [&](const auto& f) { return f.second == s.function(); });
+            return !s.isInverse() && !s.isDivision() && !isNegative(s) && (hasMatrix(s) || isDefined || (unknowns && s.containsUnknowns()));
+        };
+        std::vector<size_t> places;
+        for (size_t i = 0; i < m.size(); ++i) {
+            if (maybe(m[i])) {
+                places.push_back(i);
+            }
+        }
+        if (places.size() < 2) {
             return;
         }
-        if (!matrixPower) {
-            matrixPower = CALCULATOR->addFunction(new UserFunction("", MATRIX_POWER, "0", false, 2));
+        if (!matrixProduct) {
+            matrixProduct = CALCULATOR->addFunction(new UserFunction("", MATRIX_PRODUCT, "0", false, -1));
         }
-        const MathStructure base(m[at]), exponent = negative ? MathStructure(m[1]) : MathStructure(-1, 1, 0);
-        MathStructure power;
-        power.set(matrixPower, &base, &exponent, NULL);
-        if (m.isDivision()) {
-            MathStructure product(m[0]);
-            product.multiply(power);
+        MathStructure product;
+        product.setType(STRUCT_FUNCTION);
+        product.setFunction(matrixProduct);
+        for (const size_t i: places) {
+            const bool first = product.size() == 0 && m[i].isFunction() && m[i].function() == matrixProduct;
+            for (size_t j = 0; j < (first ? m[i].size() : 1); ++j) {
+                product.addChild(first ? m[i][j] : m[i]);
+            }
+        }
+        if (places.size() == m.size()) {
             m.set(product);
-        } else {
-            m.set(power);
+            return;
         }
+        for (size_t k = places.size(); --k > 0;) {
+            m.delChild(places[k] + 1);
+        }
+        m[places[0]].set(product);
     }
     /// The definition of `name` needs `what` ("g("), itself or through another
     [[nodiscard]] bool reaches(const std::vector<std::string>& uses, const std::string& what, int depth = 0) const {
@@ -2041,6 +2104,7 @@ struct Engine::Private: Scope {
         style.print.place_units_separately = false;
         style.print.use_unit_prefixes = !cell;
         style.print.improve_division_multipliers = false;
+        keepMatrices(parsed, true, hasMatrix(parsed));
         parsed.format(style.print);
         for (const bool typst: {false, true}) {
             style.typst = typst;
@@ -2461,7 +2525,7 @@ struct Engine::Private: Scope {
         CALCULATOR->parse(&parsed, CALCULATOR->unlocalizeExpression(toDraw.substr(0, toDraw.find(" to ")), eval.parse_options), eval.parse_options);
         CALCULATOR->stopControl();
         CALCULATOR->clearMessages();
-        keepMatrixInverses(parsed);
+        keepMatrices(parsed, false, hasMatrix(parsed));
         if (contains(parsed, [](const MathStructure& m) { return m.isVector() || m.isFunction() || (m.isVariable() && m.variable()->isKnown() && static_cast<KnownVariable*>(m.variable())->get().isVector()); })) {
             MathStructure whole;
             CALCULATOR->parse(&whole, CALCULATOR->unlocalizeExpression(expression.substr(0, expression.find(" to ")), eval.parse_options), eval.parse_options);
