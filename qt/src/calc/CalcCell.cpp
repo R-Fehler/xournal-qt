@@ -294,6 +294,11 @@ std::string checkCell(const std::string& s, const CellNames& names, const std::v
                 ++i;
                 continue;
             }
+            static const std::set<std::string> WRITTEN{"hex", "hexadecimal", "bin", "binary", "oct", "octal", "dec", "decimal", "factors"};
+            if (target && WRITTEN.contains(name)) {
+                become(Before::Unit);
+                continue;
+            }
             const bool single = typed.size() == 1;
             const bool place = target || before == Before::Number || before == Before::Closed || before == Before::Unit || before == Before::UnitSign ||
                                (before == Before::UnitSignApart && !ratherQuantity(typed)) || (before == Before::Value && !single);
@@ -504,6 +509,77 @@ std::string cellOutput(const std::vector<std::string>& rows) {
         out += first ? (i ? "\n\n" : "") + std::string("$$\n\\begin{aligned}\n") : std::string();
         out += rows[i] + (last ? "\n\\end{aligned}\n$$" : " \\\\\n");
     }
+    return out;
+}
+
+std::string cellSource(const std::string& line, const std::string& decimal) {
+    std::string s = trimmed(line);
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] == ',') {
+            const bool number = decimal == "," && i > 0 && isDigit(s[i - 1]) && i + 1 < s.size() && isDigit(s[i + 1]);
+            s[i] = number ? '.' : ';';
+        } else if (s[i] == '\n') {
+            s[i] = ' ';
+        }
+    }
+    if (const size_t at = s.find(":="); at != std::string::npos) {
+        return trimmed(s.substr(0, at)) + " = " + trimmed(s.substr(at + 2));
+    }
+    // An equation: the engine solves it for x
+    int depth = 0;
+    for (size_t i = 0; i < s.size(); ++i) {
+        depth += s[i] == '(' || s[i] == '[' ? 1 : s[i] == ')' || s[i] == ']' ? -1 : 0;
+        if (depth == 0 && s[i] == '=' && (i == 0 || std::string("<>!=").find(s[i - 1]) == std::string::npos) && (i + 1 == s.size() || s[i + 1] != '=')) {
+            return "solve(" + s + "; x)";
+        }
+    }
+    return s;
+}
+
+std::vector<std::string> namesIn(const std::string& line) {
+    const std::vector<CellLine> read = readCell(line);
+    if (read.empty()) {
+        return {};
+    }
+    const CellLine& l = read.front();
+    std::vector<std::string> out, own;
+    const auto words = [](const std::string& s, std::vector<std::string>& to) {
+        for (size_t i = 0; i < s.size();) {
+            size_t end = i;
+            if (std::isalpha(static_cast<unsigned char>(s[i]))) {
+                while (end < s.size() && isWordSign(s[end])) {
+                    ++end;
+                }
+            } else if (static_cast<unsigned char>(s[i]) >= 0x80 && !greekFromSign(s.substr(i, signLength(s, i))).empty()) {
+                end = i + signLength(s, i);
+                while (end < s.size() && s[end] == '_' ? true : end > i + signLength(s, i) && end < s.size() && isWordSign(s[end])) {
+                    ++end;
+                }
+            } else {
+                // (12e3: no name)
+                const bool digit = isDigit(s[i]);
+                i += signLength(s, i);
+                if (digit && i + 1 < s.size() && (s[i] == 'e' || s[i] == 'E') && (isDigit(s[i + 1]) || s[i + 1] == '-' || s[i + 1] == '+')) {
+                    ++i;
+                }
+                continue;
+            }
+            std::string word = s.substr(i, end - i);
+            if (static_cast<unsigned char>(word[0]) >= 0x80) {
+                const size_t length = signLength(word, 0);
+                word = greekFromSign(word.substr(0, length)) + word.substr(length);
+            }
+            if (std::find(to.begin(), to.end(), word) == to.end()) {
+                to.push_back(word);
+            }
+            i = end;
+        }
+    };
+    if (const size_t bracket = l.name.find('('); bracket != std::string::npos) {
+        words(l.name.substr(bracket), own);
+    }
+    words(l.expression, out);
+    std::erase_if(out, [&](const std::string& w) { return std::find(own.begin(), own.end(), w) != own.end(); });
     return out;
 }
 

@@ -85,7 +85,7 @@ Rectangle {
                                        + 4 * spacing
     readonly property real levelsWidth: groupWidth(4, levelWidth) + separatorWidth + spacing
     readonly property real levelButtonWidth: levelMenuButton.implicitWidth + separatorWidth + spacing
-    readonly property real insertsWidth: separatorWidth + spacing + groupWidth(7, buttonWidth) + spacing
+    readonly property real insertsWidth: separatorWidth + spacing + groupWidth(app.cells.available ? 8 : 7, buttonWidth) + spacing
     readonly property real insertLabelWidth: separatorWidth + spacing + insertProbe.implicitWidth + spacing
     readonly property real insertIconWidth: separatorWidth + spacing + buttonWidth + spacing
     /// 1. The inserts go into the "Insert" menu (not on a phone: its row scrolls)
@@ -162,7 +162,7 @@ Rectangle {
     readonly property var toolNames: ["mdParagraph", "mdHeading1", "mdHeading2", "mdHeading3", "mdBold", "mdItalic",
                                       "mdStrike", "mdCode", "mdLink", "mdMath", "mdTextStyle", "mdBulletList",
                                       "mdNumberedList", "mdTaskList", "mdQuote", "mdCodeBlock", "mdTable",
-                                      "mdMathBlock", "mdImage", "mdFootnote", "mdRule", "mdPageBreak"]
+                                      "mdMathBlock", "mdCalculation", "mdImage", "mdFootnote", "mdRule", "mdPageBreak"]
     function toolNamed(name) {
         const kids = row.children
         for (let i = 0; i < kids.length; ++i) if (kids[i].objectName === named(name)) return kids[i]
@@ -368,6 +368,17 @@ Rectangle {
                 onClicked: bar.tableRequested()
             }
             FormatButton { objectName: bar.named("mdMathBlock"); visible: !bar.insertsInMenu; iconName: "xqt-sigma-block"; tool: "mathBlock"; tip: qsTr("Formula block ($$ … $$)"); label: qsTr("Formula block") }
+            // (a cell whose lines are calculated, qt/docs/features/calc-cells.md; in one already: there is nothing to insert)
+            FormatButton {
+                objectName: bar.named("mdCalculation")
+                property bool offered: app.cells.available
+                visible: !bar.insertsInMenu && offered
+                enabled: !bar.format.codeBlock
+                iconName: "xqt-calculator"
+                tip: qsTr("Calculation: its lines are calculated, the results stand below")
+                label: qsTr("Calculation")
+                onClicked: bar.act("codeBlock", "calc")
+            }
             FormatButton { objectName: bar.named("mdImage"); visible: !bar.insertsInMenu; iconName: "xopp-tool-image"; tip: qsTr("Image… (a picture file, saved with the document)"); label: qsTr("Image…"); onClicked: imagePicker.open() }
             FormatButton { objectName: bar.named("mdFootnote"); visible: !bar.insertsInMenu; enabled: !bar.format.codeBlock; iconName: "xqt-footnote"; tool: "footnote"; tip: qsTr("Footnote (its text goes to the end)"); label: qsTr("Footnote") }
             FormatButton { objectName: bar.named("mdRule"); visible: !bar.insertsInMenu; iconName: "xqt-rule"; tool: "rule"; tip: qsTr("Horizontal rule (---)"); label: qsTr("Horizontal rule") }
@@ -391,7 +402,7 @@ Rectangle {
                 focusPolicy: Qt.NoFocus
                 checked: !!bar.format.codeBlock || !!bar.format.table
                 label: qsTr("Insert")
-                tip: qsTr("Insert: code block, table, formula block, image, footnote, rule, page break")
+                tip: qsTr("Insert: code block, table, formula block, calculation, image, footnote, rule, page break")
                 onClicked: Popups.openAt(insertMenu)
                 AdaptiveMenu {
                     id: insertMenu
@@ -424,6 +435,14 @@ Rectangle {
                         text: qsTr("Formula block ($$ … $$)")
                         icon.source: app.iconUrl("xqt-sigma-block")
                         onTriggered: bar.act("mathBlock")
+                    }
+                    AdaptiveMenuItem {
+                        objectName: bar.named("mdInsertCalculation")
+                        offered: app.cells.available
+                        text: qsTr("Calculation")
+                        icon.source: app.iconUrl("xqt-calculator")
+                        enabled: !bar.format.codeBlock
+                        onTriggered: bar.act("codeBlock", "calc")
                     }
                     AdaptiveMenuItem {
                         objectName: bar.named("mdInsertImage")

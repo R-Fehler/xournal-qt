@@ -27,6 +27,7 @@
 #include <vector>
 
 #include "MdEditSet.h"
+#include "MdFormat.h"
 
 namespace xqt::md::cells {
 
@@ -65,5 +66,13 @@ std::string checksum(std::string_view text);
 std::optional<Replacement> write(std::string_view text, const Cell& cell, const std::string& body, const std::string& ranAs = {});
 /// A changed output becomes ordinary text: the changes that take its comments away. (write() puts a new output above it.)
 EditSet release(std::string_view text, const Cell& cell);
+
+/// Which cell this place is in, or in the output of ("" and the lines between them too): its index in `cells`
+std::optional<size_t> at(const std::vector<Cell>& cells, size_t place);
+/// The line of a cell a place is in (from 0; one of its fences: its first or last)
+int lineOf(std::string_view text, const Cell& cell, size_t place);
+/// Lines written in the `calc` cell at this place, below the line there; else in a new cell below the block there (never inside an
+/// output). The cursor is behind them.
+format::Edit insertLines(std::string_view text, size_t place, const std::vector<std::string>& lines);
 
 }  // namespace xqt::md::cells

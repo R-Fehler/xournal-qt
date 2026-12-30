@@ -710,6 +710,8 @@ Q_SIGNALS:
     void textEditingChanged(bool editing);
     /// The Markdown being written changed, or its cursor moved (the formatting bar shows what is at the cursor).
     void markdownCursorChanged();
+    /// The Markdown being written is about to be done (getMarkdownEditor() is still there).
+    void markdownEnds();
     /// The undo or redo steps of the Markdown being written changed (MarkdownEditor::canUndo / canRedo): the undo
     /// and redo buttons follow them.
     void markdownUndoChanged();

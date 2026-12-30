@@ -35,6 +35,11 @@ FocusScope {
     property string placeholder: ""
 
     function anchorPosition() { return area.cursorPosition === area.selectionStart ? area.selectionEnd : area.selectionStart }
+    /// The cursor is in the lower half of what is in view
+    function cursorIsLow() {
+        const r = area.cursorRectangle, f = scroll.contentItem
+        return r.y + r.height - f.contentY > 0.55 * f.height
+    }
     function select(selection) {
         if (!selection || selection.anchor === undefined) return
         area.select(selection.anchor, selection.caret)
@@ -561,6 +566,9 @@ FocusScope {
                     }
                 }
                 if (!plainKeys) return
+                // (the field may take them before the window does: its own undo knows nothing of what belongs together)
+                if (event.matches(StandardKey.Undo)) { editor.document.undo(); event.accepted = true; return }
+                if (event.matches(StandardKey.Redo)) { editor.document.redo(); event.accepted = true; return }
                 if (event.matches(StandardKey.Paste)) {
                     const s = editor.pasteOwn()
                     const now = s && s.anchor !== undefined ? s : editor.document.pasteLink(editor.anchorPosition(), area.cursorPosition)

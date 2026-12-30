@@ -360,6 +360,16 @@ Popup {
                     onClicked: panel.chosen = all ? [] : Array.from({ length: allPast.count }, (_, i) => i)
                 }
                 Item { Layout.fillWidth: true }
+                // A Markdown text is being written: the calculations as lines of a cell in it
+                Button {
+                    objectName: "calculatorIntoCell"
+                    visible: app.cells.writing
+                    flat: true
+                    focusPolicy: Qt.NoFocus
+                    enabled: panel.chosen.length > 0
+                    text: qsTr("Insert into cell")
+                    onClicked: cellAlongDialog.insertPast(panel.chosen, false)
+                }
                 Button {
                     objectName: "calculatorUseAgain"
                     flat: true

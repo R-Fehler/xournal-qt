@@ -263,6 +263,22 @@ TEST_F(CalcSheetTest, aNewRoundWhileOneIsCalculated) {
     EXPECT_EQ(sheet.cells().size(), 3U);
 }
 
+TEST_F(CalcSheetTest, waitedFor) {
+    // Before a file is saved: in the middle of it, without the event loop
+    set({"y = 1"});
+    sheet.setCells({"y = 1", "y = y + 1\ny = y + 1", "y"});
+    EXPECT_TRUE(sheet.busy());
+    EXPECT_TRUE(sheet.finish(5000));
+    EXPECT_FALSE(sheet.busy());
+    EXPECT_EQ(rowsOf(2), "y &= 3");
+    // No time: it goes on by itself
+    QSignalSpy ready(&sheet, &Sheet::calculated);
+    sheet.setCells({"y = 2", "y = y + 1", "y"});
+    EXPECT_FALSE(sheet.finish(-1));
+    EXPECT_TRUE(ready.wait(5000));
+    EXPECT_EQ(rowsOf(2), "y &= 3");
+}
+
 TEST_F(CalcSheetTest, nothingOfTheCalculatorAndNothingToIt) {
     Session own;
     Request r;
@@ -316,4 +332,63 @@ TEST_F(CalcSheetTest, theSameEverywhere) {
     for (size_t i = 0; i < 3; ++i) {
         EXPECT_EQ(other.cells()[i].output, once[i]);
     }
+}
+
+// --- from the calculator -----------------------------------------------------------------------------------------------------------
+
+TEST(CalcCell, theCalculatorsLinesAsSource) {
+    EXPECT_EQ(cellSource("F := 12 kN", "."), "F = 12 kN");
+    EXPECT_EQ(cellSource("f(x) := x^2 + 1", "."), "f(x) = x^2 + 1");
+    EXPECT_EQ(cellSource("1,5 + 2", ","), "1.5 + 2") << "always a point";
+    EXPECT_EQ(namesIn("sigma = F_1 / (A * 2) + sin(x)"), (std::vector<std::string>{"F_1", "A", "sin", "x"}));
+}
+
+class CellLinesTest: public ::testing::Test {
+protected:
+    void SetUp() override {
+        c.setDecimal(".");
+        c.act("reset");
+    }
+    void pro(const QString& line) {
+        auto* p = static_cast<ProLine*>(c.proLine());
+        const auto before = c.currentSession()->past().size();
+        p->enter(line);
+        ASSERT_TRUE(QTest::qWaitFor([&] { return c.currentSession()->past().size() > before; }, 15000));
+    }
+    /// The same lines in a document of its own give the same
+    std::string rows(const std::vector<std::string>& lines) {
+        std::string code;
+        for (const std::string& l: lines) {
+            code += l + "\n";
+        }
+        Sheet sheet;
+        QSignalSpy ready(&sheet, &Sheet::calculated);
+        sheet.setCells({code});
+        ready.wait(20000);
+        return sheet.cells().empty() ? "" : sheet.cells().front().output;
+    }
+    Calculator c;
+};
+
+TEST_F(CellLinesTest, whatTheyNeedComesAlong) {
+    pro("F := 12 kN");
+    pro("A := 20 mm^2");
+    pro("g(x) := x * A");
+    pro("s := F / A");
+    pro("g(3) + 1 m^2");
+    const CellLines all = c.cellLines({4}, {}, true);
+    EXPECT_EQ(all.along, (std::vector<std::string>{"A = 20 mm^2", "g(x) = x * A"}));
+    EXPECT_EQ(all.lines, std::vector<std::string>{"g(3) + 1 m^2"});
+    EXPECT_EQ(c.cellLines({3}, {"A"}, true).along, std::vector<std::string>{"F = 12 kN"}) << "the document has A";
+    const CellLines chosen = c.cellLines({0, 1, 3}, {}, true);
+    EXPECT_TRUE(chosen.along.empty()) << "chosen as well";
+    EXPECT_NE(rows(chosen.lines).find("600\\,\\mathrm{MPa}"), std::string::npos) << rows(chosen.lines);
+}
+
+TEST_F(CellLinesTest, ansIsTheCalculationBefore) {
+    pro("2 + 3");
+    pro("ans * 2");
+    const CellLines l = c.cellLines({1}, {}, true);
+    EXPECT_EQ(l.lines, std::vector<std::string>{"(2 + 3) * 2"});
+    EXPECT_TRUE(l.along.empty());
 }

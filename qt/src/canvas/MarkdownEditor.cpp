@@ -464,7 +464,7 @@ void MarkdownEditor::setCurrent(size_t part) {
     }
 }
 
-void MarkdownEditor::changed(bool textChanged) {
+void MarkdownEditor::changed(bool textChanged, bool follow) {
     if (parts.empty()) {
         return;
     }
@@ -500,7 +500,7 @@ void MarkdownEditor::changed(bool textChanged) {
     if (page) {
         const QRectF area = lastArea.isNull() ? now : lastArea.united(now);
         page->flagDirtyRegion(Range(area.left(), area.top(), area.right(), area.bottom()));
-        if (const auto index = view.indexOf(page)) {
+        if (const auto index = view.indexOf(page); index && follow) {
             const QRectF c = caretRect();
             view.getViewController().scrollToPageRect(*index, c.adjusted(-20, -20, 20, 20));
         }
@@ -515,12 +515,16 @@ void MarkdownEditor::edit(size_t from, size_t to, const std::string& with, EditK
     to = std::clamp(to, from, text.size());
     // Undo in the text being written: typing goes together (up to a space or a line)
     const bool typing = kind == EditKind::Typing && from == to && with.find_first_of(" \n") == std::string::npos;
-    if (typing && lastWasTyping && !undoStack.empty() && undoStack.back().removed.empty() &&
-        undoStack.back().at + undoStack.back().inserted.size() == from) {
-        undoStack.back().inserted += with;
+    const md::EditSet now{{from, text.substr(from, to - from), with}};
+    if (typing && lastWasTyping && !undoStack.empty() && typedTo == from) {
+        undoStack.back().edits = md::composed(undoStack.back().edits, now);
     } else {
-        undoStack.push_back({from, text.substr(from, to - from), with, caret});
+        Change c;
+        c.edits = now;
+        c.caretBefore = caret;
+        undoStack.push_back(std::move(c));
     }
+    undoStack.back().caretAfter = typedTo = from + with.size();
     lastWasTyping = typing;
     redoStack.clear();
     text.replace(from, to - from, with);
@@ -568,19 +572,44 @@ void MarkdownEditor::undoEdit(bool redo) {
     if (c.sizeAfter > 0) {
         md.setFontSize(redo ? c.sizeAfter : c.sizeBefore);
     }
-    std::string text = md.text();
-    if (redo) {
-        text.replace(std::min(c.at, text.size()), c.removed.size(), c.inserted);
-        caret = anchor = std::min(c.at + c.inserted.size(), text.size());
-    } else {
-        text.replace(std::min(c.at, text.size()), c.inserted.size(), c.removed);
-        caret = anchor = std::min(c.caretBefore, text.size());
-    }
+    const std::string text = md::applied(md.text(), redo ? c.edits : md::inverse(c.edits));
+    caret = anchor = std::min(redo ? c.caretAfter : c.caretBefore, text.size());
     to.push_back(std::move(c));
     lastWasTyping = false;
     md.update(text);
     changed(false);
     Q_EMIT view.markdownUndoChanged();
+}
+
+void MarkdownEditor::changeBeside(const md::EditSet& edits) {
+    if (edits.empty() || parts.empty()) {
+        return;
+    }
+    const std::string text = md::applied(md.text(), edits);
+    const auto pageBefore = page;
+    const double before = caretRect().top();
+    // The step before it is undone together with it, and the one that can be redone starts from the text as it is now
+    if (!undoStack.empty()) {
+        Change& c = undoStack.back();
+        c.edits = md::composed(c.edits, edits);
+        c.caretAfter = md::movedBy(edits, c.caretAfter);
+    }
+    if (!redoStack.empty()) {
+        Change& c = redoStack.back();
+        c.edits = md::composed(md::inverse(edits), c.edits);
+        c.caretBefore = md::movedBy(edits, c.caretBefore);
+    }
+    typedTo = md::movedBy(edits, typedTo);
+    caret = std::min(md::movedBy(edits, caret), text.size());
+    anchor = std::min(md::movedBy(edits, anchor), text.size());
+    lastCaret = caret;
+    md.update(text);
+    changed(false, false);
+    // Something above the cursor is longer now: the line being written stays where it is on the screen
+    if (const double by = caretRect().top() - before; page == pageBefore && std::abs(by) > 0.01) {
+        ViewController& v = view.getViewController();
+        v.setScrollPosition(v.scrollPosition() + QPointF(0, by * v.zoom()));
+    }
 }
 
 void MarkdownEditor::setCursorPosition(size_t offset) {
@@ -606,7 +635,7 @@ void MarkdownEditor::chooseFontSize(double size) {
     }
     if (!textChanges) {
         Change c;
-        c.at = c.caretBefore = caret;
+        c.caretBefore = c.caretAfter = caret;
         undoStack.push_back(std::move(c));
         redoStack.clear();
         lastWasTyping = false;
@@ -641,8 +670,7 @@ void MarkdownEditor::recordWidthChange(double before) {
         return;
     }
     Change c;
-    c.at = caret;
-    c.caretBefore = caret;
+    c.caretBefore = c.caretAfter = caret;
     c.widthBefore = before;
     c.widthAfter = boxWidth();
     undoStack.push_back(std::move(c));
@@ -1020,6 +1048,9 @@ void MarkdownEditor::indent(bool in) {
 
 bool MarkdownEditor::wantsKeyEvent(const QKeyEvent* e) const {
     if (e->modifiers() & Qt::ControlModifier) {
+        if (e->key() == Qt::Key_C && (e->modifiers() & Qt::AltModifier)) {
+            return false;  // (the calculator's, qt/docs/features/calculator.md: not copying)
+        }
         switch (e->key()) {
             case Qt::Key_A:
             case Qt::Key_C:

@@ -22,6 +22,7 @@
 #include <QStringList>
 #include <QVariantList>
 
+#include "CalcCell.h"
 #include "CalcEngine.h"
 #include "CalcPro.h"
 #include "CalcFormula.h"
@@ -97,6 +98,9 @@ public:
     /// other and lined up at their =.
     Q_INVOKABLE QString written(const QString& format, const QVariantList& entries = {}) const;
     Q_INVOKABLE void copy(const QString& format, const QVariantList& entries = {});
+    /// Calculations as lines for a cell in Markdown (qt/docs/features/calc-cells.md); `known`: the names it has there. `entries`: places
+    /// in the history, or of Pro's when `ofPro`
+    CellLines cellLines(const std::vector<int>& entries, const std::set<std::string>& known, bool ofPro = false) const;
     /// Formulas from elsewhere (CalcReader; the clipboard's by default). One without a = goes to the cursor, others take
     /// the place of what is there; several are calculated one after the other, asking for the letters without a value.
     Q_INVOKABLE void paste(const QString& text = {});

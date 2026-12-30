@@ -62,7 +62,7 @@ Item {
             readonly property Item source: formatBar.toolNamed(modelData)
             objectName: "tool" + modelData.charAt(0).toUpperCase() + modelData.slice(1)
             parent: toolBank
-            property bool offered: !win.textDoc
+            property bool offered: !win.textDoc && source.offered !== false
             focusPolicy: Qt.NoFocus  // (the text keeps the keys and the keyboard)
             iconName: source.iconName
             icon.width: 22

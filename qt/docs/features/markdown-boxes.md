@@ -296,6 +296,9 @@ as the line); a missing file shows its alt text and path in red, and a web pictu
 ## Numbers, references, footnotes
 `{#fig:gear}`, `@fig:gear`, `[^1]`, `numbersections: true`: [md-references.md](md-references.md).
 
+## Calculating cells
+A code block `calc` is calculated, its results are part of the text: [calc-cells.md](calc-cells.md). Each box has values of its own.
+
 ## Not yet
 - Flattening into Text mode.
 - Math: the error of a formula on a touch screen (no mouse to rest on it); per-formula editing inside a block (the

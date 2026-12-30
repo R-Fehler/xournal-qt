@@ -53,6 +53,7 @@ struct Memory {
     std::string expression;
     std::string tex;
     std::string typst;
+    std::string plain;  ///< to be read and typed: 12 kN
 };
 
 /// A function of the user's: f(x) := x^2 + a (Pro). The definition as typed; a call puts it in its place.

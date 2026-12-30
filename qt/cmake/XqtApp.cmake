@@ -231,6 +231,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceDocument.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsControl.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.h
@@ -435,6 +437,8 @@ set(XQT_QML_FILES
     src/app/qml/HeadingsBox.qml
     # (the calculator, qt/docs/features/calculator.md)
     src/app/qml/CalculatorPanel.qml
+    src/app/qml/CellPill.qml
+    src/app/qml/CellAlongDialog.qml
     src/app/qml/CalculatorCopyMenu.qml
     src/app/qml/CalculatorPro.qml
     src/app/qml/CalculatorDefined.qml
@@ -633,6 +637,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/CitationsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/PluginsUiTest.cpp
         $<$<TARGET_EXISTS:xqt-calc>:${CMAKE_CURRENT_LIST_DIR}/../tests/ui/CalculatorUiTest.cpp>
+        $<$<TARGET_EXISTS:xqt-calc>:${CMAKE_CURRENT_LIST_DIR}/../tests/ui/CalcCellsUiTest.cpp>
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.h
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AddPageTest.cpp

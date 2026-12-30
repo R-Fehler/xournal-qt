@@ -2335,6 +2335,12 @@ struct Engine::Private: Scope {
             memory.tex = texOf(shown, style);
             style.typst = true;
             memory.typst = texOf(shown, style);
+            PrintOptions typed = print;
+            typed.use_unicode_signs = UNICODE_SIGNS_OFF;
+            typed.decimalpoint_sign = ".";
+            typed.comma_sign = ";";
+            typed.number_fraction_format = print.number_fraction_format;
+            memory.plain = withoutPadding(shown.print(typed), ".");
             CALCULATOR->setPrecision(WORKING_DIGITS);
             out[name] = memory;
         }

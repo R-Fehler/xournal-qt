@@ -723,6 +723,13 @@ ApplicationWindow {
     ShownFileNote { id: shownFileNote }
 
     ViewPill { id: viewPill }
+    // A calculating cell being written (qt/docs/features/calc-cells.md)
+    CellPill {
+        z: 47
+        region: textPanel.visible ? textPanel : canvas
+        source: textPanel.visible ? textPanel.editor : null
+        onCalculatorAsked: calculator.item.open()
+    }
 
     PageGrid {
         id: pageGrid
@@ -1095,6 +1102,7 @@ ApplicationWindow {
         onShowInLibraryRequested: function(path) { win.showInLibrary(path) }
     }
     PictureEditDialog { id: pictureEditDialog }
+    CellAlongDialog { id: cellAlongDialog }
     WebConfirm { id: webConfirm }
     WebImageConfirm { id: webImageConfirm }
     UnusedImagesDialog { id: unusedImagesDialog }

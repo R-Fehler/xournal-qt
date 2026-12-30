@@ -263,6 +263,48 @@ TEST(MdCells, randomDamageNeverCostsWords) {
     }
 }
 
+TEST(MdCells, insertsLines) {
+    // `|`: the cursor before and after
+    const auto put = [](std::string text, const std::vector<std::string>& lines = {"a = 1", "b = 2"}) {
+        const size_t at = text.find('|');
+        text.erase(at, 1);
+        const auto e = cells::insertLines(text, at, lines);
+        text.replace(e.from, e.to - e.from, e.with);
+        return text.insert(e.caret, "|");
+    };
+    EXPECT_EQ(put("```calc\nF = |1\nG = 2\n```\n"), "```calc\nF = 1\na = 1\nb = 2|\nG = 2\n```\n");
+    EXPECT_EQ(put("```calc\n|\n```\n"), "```calc\na = 1\nb = 2|\n```\n");
+    EXPECT_EQ(put("```calc\n|```\n"), "```calc\na = 1\nb = 2|\n```\n");
+    EXPECT_EQ(put("```c|alc\nF = 1\n```"), "```calc\na = 1\nb = 2|\nF = 1\n```");
+    EXPECT_EQ(put("```calc\nF = 1\n```|"), "```calc\nF = 1\na = 1\nb = 2|\n```");
+    EXPECT_EQ(put("|"), "```calc\na = 1\nb = 2|\n```");
+    EXPECT_EQ(put("One\ntwo| three\nfour\n\nnext"), "One\ntwo three\nfour\n\n```calc\na = 1\nb = 2|\n```\n\nnext");
+    EXPECT_EQ(put("One\n\n|\n\nnext"), "One\n\n```calc\na = 1\nb = 2|\n```\n\nnext");
+    EXPECT_EQ(put("One\n|"), "One\n\n```calc\na = 1\nb = 2|\n```");
+    EXPECT_EQ(put("- a|\n- b\n"), "- a\n- b\n\n```calc\na = 1\nb = 2|\n```\n");
+    EXPECT_EQ(put("```js\n1|\n```\n"), "```js\n1\n```\n\n```calc\na = 1\nb = 2|\n```\n");
+    // In an output: below it, which stays the app's
+    std::string text = written("```calc\nF = 12\n```\n\nb\n");
+    text.insert(text.find("F = 12\n$$") + 2, "|");
+    text = put(text);
+    EXPECT_NE(text.find("<!-- /xqt:result -->\n\n```calc\na = 1\nb = 2|\n```\n\nb\n"), std::string::npos) << text;
+    text.erase(text.find('|'), 1);
+    ASSERT_EQ(cells::find(text).size(), 2U);
+    EXPECT_EQ(cells::find(text)[0].output, Output::Ours);
+}
+
+TEST(MdCells, whichCellAndLine) {
+    const std::string text = "x\n\n```calc\na\nb\n```\n\ny";
+    const auto all = cells::find(text);
+    EXPECT_FALSE(cells::at(all, 0));
+    EXPECT_EQ(cells::at(all, all[0].begin), 0U);
+    EXPECT_EQ(cells::at(all, all[0].end), 0U);
+    EXPECT_FALSE(cells::at(all, text.size()));
+    EXPECT_EQ(cells::lineOf(text, all[0], all[0].begin), 0);
+    EXPECT_EQ(cells::lineOf(text, all[0], text.find("b\n")), 1);
+    EXPECT_EQ(cells::lineOf(text, all[0], all[0].end), 1);
+}
+
 // --- changes together with an edit ------------------------------------------------------------------------------------------
 
 TEST(MdEditSet, undoneAndComposed) {

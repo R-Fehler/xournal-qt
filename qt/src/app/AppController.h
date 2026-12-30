@@ -63,6 +63,7 @@ namespace xqt {
 class AppServices;
 class AudioControl;
 class SourceControl;
+class CellsControl;
 class TypstControl;
 class SourceDocument;
 class TimelineControl;
@@ -355,6 +356,8 @@ class AppController: public QObject {
     Q_PROPERTY(QObject* audio READ audioObject CONSTANT)
     /// The other texts written as their source (SourceControl.h, qt/docs/features/source-editor.md)
     Q_PROPERTY(QObject* sources READ sourcesObject CONSTANT)
+    /// The calculating cells of the Markdown being written (CellsControl.h)
+    Q_PROPERTY(QObject* cells READ cellsObject CONSTANT)
     /// Typst files: their editor and their pages (TypstControl.h, qt/docs/features/typst.md)
     Q_PROPERTY(QObject* typst READ typstObject CONSTANT)
     /// The replay of the document's timeline (TimelineControl.h, qt/docs/features/timeline.md)
@@ -1069,6 +1072,7 @@ public:
     QObject* citationsObject() const;
     QObject* audioObject() const;
     QObject* sourcesObject() const;
+    QObject* cellsObject() const;
     QObject* typstObject() const;
     QObject* timelineObject() const;
     QObject* pluginsObject() const;
@@ -2039,6 +2043,7 @@ private:
     std::unique_ptr<xqt::AudioControl> audioControl;  ///< (one recording per window; qt/docs/features/audio.md)
     void makeAudioControl();
     std::unique_ptr<xqt::SourceControl> sourceControl;
+    std::unique_ptr<xqt::CellsControl> cellsControl;
     std::unique_ptr<xqt::TypstControl> typstControl;  ///< (qt/docs/features/typst.md; made with the audio's)
     /// The Typst file whose text undo() and redo() are about (nullptr: another document, or read only)
     xqt::SourceDocument* undoneSource() const;

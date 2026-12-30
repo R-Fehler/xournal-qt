@@ -227,6 +227,7 @@ One window's QML API, the context property `app`: its tabs, the current document
 | [`AppController`](../../src/app/AppController.h) | the QML API of one window |
 | [`App*.cpp`](../../src/app/AppBookmarks.cpp) | one area each: bookmarks, tags, templates, stickers, snip, text files, … |
 | [`AudioControl`](../../src/app/AudioControl.h) | recording and playing (app.audio) |
+| [`CellsControl`](../../src/app/CellsControl.h) | the calculating cells of the Markdown text being written (app.cells) |
 | [`TypstControl`](../../src/app/TypstControl.h) | Typst files, their pages and places (app.typst) |
 | [`TimelineControl`](../../src/app/TimelineControl.h) | the replay of how a page was written (app.timeline) |
 | [`PluginControl`](../../src/app/PluginControl.h) | plugins in the window (app.plugins): commands, the window's operations, dialogs, the live preview |

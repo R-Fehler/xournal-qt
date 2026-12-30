@@ -48,6 +48,8 @@ public:
     /// The cells' code. Calculates what is new: calculated() when that is done (at once, if nothing is).
     void setCells(const std::vector<std::string>& codes);
     bool busy() const { return running; }
+    /// Waits for what is still to be calculated, at most about this long (ms; a line that takes long is waited for). False: it goes on.
+    bool finish(int ms);
     /// Those that are calculated, from the top
     const std::vector<Cell>& cells() const { return done; }
 
@@ -62,7 +64,13 @@ Q_SIGNALS:
     void calculated();
 
 private:
+    /// The next line, or the end
     void next();
+    /// The cell after those that are done, from its first line
+    void beginCell();
+    void endCell();
+    Request request() const;
+    void take(const Result& result);
 
     const int session;
     std::vector<std::string> wanted;

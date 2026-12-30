@@ -76,6 +76,9 @@ public:
     QVariantList defined() const;
     bool cleared() const { return session->cleared(); }
 
+    /// The entry as a line of Pro
+    QString inputOf(const Past& entry) const;
+
 Q_SIGNALS:
     void changed();
     void namesChanged();
@@ -83,8 +86,6 @@ Q_SIGNALS:
 
 private:
     void look();
-    /// The entry as a line of Pro
-    QString inputOf(const Past& entry) const;
 
     QPointer<Session> session;  ///< (null only while a closed one is replaced)
     std::vector<NameInfo> known;

@@ -53,7 +53,8 @@ Obsidian and Zettlr:
   a line becomes a heading or a list item.
 - **Blocks**, on lines of their own with a blank line before and after (on an empty line; before the line when the
   cursor is at its start; else after the line): code block (a menu of languages; selected lines go inside the fence),
-  table (below), formula block (`$$` lines), image (a file picker: the
+  table (below), formula block (`$$` lines), calculation (a cell whose lines are calculated,
+  [calc-cells.md](calc-cells.md)), image (a file picker: the
   picture is copied into `name.assets/` and linked at the cursor, [md-images.md](md-images.md)), footnote (a mark at
   the cursor, its text at the end, [md-references.md](md-references.md)), horizontal rule and page break (below), each a button of its own where there is room; else in the **Insert** menu (below).
 - **Pictures**: Ctrl+V with a picture on the clipboard saves it as `name.assets/image-YYYY-MM-DD-HHMMSS.png` and
@@ -66,7 +67,7 @@ Obsidian and Zettlr:
   the keyboard focus: the text keeps it (and the on-screen keyboard stays).
 - **Where the room is short** ([adaptive-layout.md](adaptive-layout.md), "The format bar"): on a
   desktop or a tablet the bar takes the richest form that fits, never scrolling: first the blocks go into an
-  **Insert** menu ("+ Insert": code block ▸ languages, table, formula block, image, footnote, rule, page break), then "Insert"
+  **Insert** menu ("+ Insert": code block ▸ languages, table, formula block, calculation, image, footnote, rule, page break), then "Insert"
   loses its word (a "+"), then ¶/H1/H2/H3 become one button with the level at the cursor and a menu. The marks and
   the lists always stay in the row. On a phone the row scrolls sideways instead, with fading edges where there is
   more. A finger held on a button shows its name. In the touch profile the level buttons are 40 px wide.

@@ -1307,4 +1307,90 @@ void Calculator::keepIn(const QString& path) {
     }
 }
 
+CellLines Calculator::cellLines(const std::vector<int>& entries, const std::set<std::string>& known, bool ofPro) const {
+    std::vector<const Past*> all;  // what gave something, in order: Ans is the one before
+    for (const Past& e: session->past()) {
+        if (e.problem.isEmpty()) {
+            all.push_back(&e);
+        }
+    }
+    const auto sourceOf = [&](const Past& e) {
+        return cellSource(static_cast<const ProLine*>(proLine())->inputOf(e).toStdString(), e.fromPro() ? decimalSign.toStdString() : ".");
+    };
+    const auto replaceWord = [](const std::string& s, const std::string& word, const std::string& with) {
+        std::string out;
+        for (size_t i = 0; i < s.size();) {
+            size_t end = i;
+            while (end < s.size() && (std::isalnum(static_cast<unsigned char>(s[end])) != 0 || s[end] == '_')) {
+                ++end;
+            }
+            if (end == i) {
+                out += s[i++];
+                continue;
+            }
+            const std::string one = s.substr(i, end - i);
+            out += one == word ? with : one;
+            i = end;
+        }
+        return out;
+    };
+    // A line without Ans: the calculation before is in its place
+    const std::function<std::string(size_t, int)> lineOf = [&](size_t at, int depth) {
+        std::string line = sourceOf(*all[at]);
+        const std::vector<std::string> names = namesIn(line);
+        for (const char* ans: {"ans", "Ans"}) {
+            if (std::find(names.begin(), names.end(), ans) == names.end() || at == 0 || depth > 20 || line.size() > 1000) {
+                continue;
+            }
+            const std::vector<CellLine> before = readCell(lineOf(at - 1, depth + 1));
+            if (!before.empty()) {
+                line = replaceWord(line, ans, before.front().name.empty() || before.front().name.find('(') != std::string::npos ? "(" + before.front().expression + ")" : before.front().name);
+            }
+        }
+        return line;
+    };
+
+    CellLines out;
+    std::set<std::string> has = known;
+    const std::map<std::string, Memory> values = session->values();
+    const std::function<void(const std::string&, int)> along = [&](const std::string& line, int depth) {
+        for (const std::string& name: namesIn(line)) {
+            if (has.contains(name) || depth > 20) {
+                continue;
+            }
+            std::string one;
+            if (const auto f = session->functions().find(name); f != session->functions().end()) {
+                std::string parameters;
+                for (const std::string& p: f->second.parameters) {
+                    parameters += (parameters.empty() ? "" : "; ") + p;
+                }
+                one = cellSource(name + "(" + parameters + ") := " + f->second.body, f->second.decimal);
+            } else if (const auto v = values.find(name); v != values.end()) {
+                one = name + " = " + v->second.plain;
+            } else {
+                continue;
+            }
+            has.insert(name);
+            along(one, depth + 1);
+            out.along.push_back(one);
+        }
+    };
+    const std::vector<Past>& past = session->past();
+    const std::vector<const Past*> shown = seen();
+    for (const int i: entries) {
+        if (i < 0 || i >= static_cast<int>(ofPro ? past.size() : shown.size())) {
+            continue;
+        }
+        const Past* e = ofPro ? &past[static_cast<size_t>(i)] : shown[static_cast<size_t>(i)];
+        const auto at = std::find(all.begin(), all.end(), e);
+        const std::string line = at == all.end() ? sourceOf(*e) : lineOf(static_cast<size_t>(at - all.begin()), 0);
+        along(line, 0);
+        if (const std::vector<CellLine> read = readCell(line); !read.empty() && !read.front().name.empty()) {
+            has.insert(read.front().name.substr(0, read.front().name.find('(')));
+        }
+        out.lines.push_back(line);
+    }
+    return out;
+}
+
 }  // namespace xqt::calc

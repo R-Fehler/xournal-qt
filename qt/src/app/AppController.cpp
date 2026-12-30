@@ -2,6 +2,7 @@
 #include "AppServices.h"
 #include "CurrentDocument.h"
 #include "AudioControl.h"
+#include "CellsControl.h"
 #include "SourceControl.h"
 #include "TypstControl.h"
 #include "audio/AudioFiles.h"
@@ -411,6 +412,7 @@ AppController::~AppController() {
     pluginsControl.reset();   // (a plugin's live dialog closes)
     audioControl.reset();  // (a recording ends, and its document is told, before the sessions go)
     typstControl.reset();  // (the pages being made are given up)
+    cellsControl.reset();
     sourceControl.reset();
     pages->setSession(nullptr);
     outline->setSession(nullptr);
@@ -646,6 +648,7 @@ void AppController::setReadingMode(bool on) {
     readingMode = on;
     referenceMode->setLocked(on);  // (both sides are read)
     typstControl->setLocked(on);
+    cellsControl->setLocked(on);  // (the last results are written before)
     sourceControl->setLocked(on);
     // The tool in hand before comes back with the ink: what was taken to read (the hand, a select tool, the laser)
     // ends with the reading
@@ -2916,6 +2919,7 @@ QObject* AppController::presenterObject() const { return presenter.get(); }
 QObject* AppController::citationsObject() const { return citations.get(); }
 QObject* AppController::audioObject() const { return audioControl.get(); }
 QObject* AppController::sourcesObject() const { return sourceControl.get(); }
+QObject* AppController::cellsObject() const { return cellsControl.get(); }
 QObject* AppController::typstObject() const { return typstControl.get(); }
 QObject* AppController::timelineObject() const { return timelineControl.get(); }
 QObject* AppController::pluginsObject() const { return pluginsControl.get(); }
@@ -2936,6 +2940,11 @@ void AppController::makeAudioControl() {
     pluginsControl = std::make_unique<PluginControl>(windowContext(), *this);
     sourceControl = std::make_unique<SourceControl>(windowContext());
     connect(sourceControl.get(), &SourceControl::undoRedoChanged, this, &AppController::undoRedoChanged);
+    cellsControl = std::make_unique<CellsControl>(windowContext(), *sourceControl, [this]() -> SourceDocument* {
+        return markdownActive() ? static_cast<SourceDocument*>(sourceControl->besideSource()) : nullptr;
+    });
+    cellsControl->setCalculator([this] { return calculatorObject(); });
+    connect(this, &AppController::markdownChanged, cellsControl.get(), &CellsControl::look);
     typstControl = std::make_unique<TypstControl>(windowContext());
     connect(typstControl.get(), &TypstControl::undoRedoChanged, this, &AppController::undoRedoChanged);
     connect(typstControl.get(), &TypstControl::fileRequested, this, [this](const QString& path) { openPath(path); });
@@ -3223,6 +3232,9 @@ bool AppController::startSave(SaveWay way, const fs::path& target, std::function
     DocumentSession* s = document ? document : session();
     if (!s) {
         return false;
+    }
+    if (s == session()) {
+        cellsControl->settle();  // (calculating cells: the results of what was typed last)
     }
     // Review of a Typst document (qt/docs/features/typst.md, "Review"): the source written beside the frozen pages is
     // saved with the notes on them

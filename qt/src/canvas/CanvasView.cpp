@@ -2688,6 +2688,9 @@ void CanvasView::setMarkdownText(double size, bool inPanel) {
 
 void CanvasView::endTextEditing() {
     if (markdownEditor) {
+        Q_EMIT markdownEnds();
+    }
+    if (markdownEditor) {
         auto editor = std::move(markdownEditor);  // (null while it finishes: finishing may end text editing again)
         editor.reset();                           // finishes (one undo step)
         commentWritingEnds();

@@ -290,6 +290,9 @@ blocks:
       - name: AudioControl
         path: qt/src/app/AudioControl.h
         what: recording and playing (app.audio)
+      - name: CellsControl
+        path: qt/src/app/CellsControl.h
+        what: the calculating cells of the Markdown text being written (app.cells)
       - name: TypstControl
         path: qt/src/app/TypstControl.h
         what: Typst files, their pages and places (app.typst)

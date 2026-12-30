@@ -55,4 +55,15 @@ std::string cellRow(const CellLine& line, const Result& result);
 /// The rows of a cell as Markdown ("": none). Many are several blocks, which pages can be divided between.
 std::string cellOutput(const std::vector<std::string>& rows);
 
+/// A line of Pro as one of a cell: "F = 12.5 kN" for "F:=12,5 kN" with a decimal comma, "solve(x^2=4; x)" for an equation
+std::string cellSource(const std::string& line, const std::string& decimal);
+/// The names in a line, in order (not those of its own parameters, nor the one it defines)
+std::vector<std::string> namesIn(const std::string& line);
+
+/// Calculations put into a cell
+struct CellLines {
+    std::vector<std::string> lines;
+    std::vector<std::string> along;  ///< what they need and the document has not, as lines: "F = 12 kN"
+};
+
 }  // namespace xqt::calc

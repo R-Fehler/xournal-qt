@@ -1,0 +1,99 @@
+// What can be done with the calculating cell the cursor is in (qt/docs/features/calc-cells.md, app.cells): over the lower edge of
+// where the text is written, or the upper one when the cursor is low. Says what is wrong in the cursor's line. No Popup: the text
+// keeps the keys, and it goes with the cell.
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+Rectangle {
+    id: pill
+    objectName: "cellPill"
+    /// The item the text is written in, and its field if it is a source (else the pages)
+    property Item region: null
+    property Item source: null
+    readonly property var cell: app.cells.cell
+    readonly property bool there: cell.language !== undefined && cell.language === "calc"
+    readonly property bool altered: there && cell.changed
+    readonly property string problem: there ? cell.problem : ""
+    signal calculatorAsked()
+
+    /// The cursor is in the lower half: the pill is above then, and stays there while the cell is the same one
+    property bool above: false
+    function choosePlace() { above = source !== null ? source.cursorIsLow() : !!cell.low }
+    readonly property string which: there ? cell.language + cell.index : ""
+    onWhichChanged: if (which !== "") choosePlace()
+    onProblemChanged: choosePlace()
+
+    visible: there && region !== null && region.visible && !win.modes.readOnlyOn && !app.homeVisible && !app.presenting
+    readonly property point origin: region ? (region.x, region.y, region.width, region.mapToItem(parent, 0, 0)) : Qt.point(0, 0)
+    readonly property real room: region ? region.width : 0
+    x: Math.round(origin.x + (room - width) / 2)
+    // (above the pills of the pages, and the keyboard)
+    readonly property real clearY: region ? win.layout.clearOfPills(pill, Math.min(origin.y + region.height, win.layout.canvasControlsBottom) - height - 14, [viewPill, navPill]) : 0
+    y: Math.round(above ? origin.y + 10 : clearY)
+    width: Math.min(room - 16, row.implicitWidth + 12)
+    height: Math.max(48, row.implicitHeight + 4)
+    radius: Math.min(24, height / 2)
+    color: "#ffffff"
+    border.width: 1
+    border.color: problem !== "" ? "#e3b1ac" : "#d5d8dc"
+
+    // (a press beside its buttons does not go to the text)
+    MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: function(w) { w.accepted = true } }
+
+    component Action: ToolButton {
+        implicitHeight: 44
+        focusPolicy: Qt.NoFocus
+        icon.width: 20
+        icon.height: 20
+        font.pixelSize: 14
+        leftPadding: 10
+        rightPadding: 12
+    }
+
+    RowLayout {
+        id: row
+        anchors.fill: parent
+        anchors.leftMargin: 6
+        anchors.rightMargin: 6
+        spacing: 0
+        Label {
+            objectName: "cellMessage"
+            visible: text !== ""
+            text: pill.altered ? qsTr("The results were changed by hand: they stay as they are")
+                  : pill.problem !== "" ? qsTr("Line %1: %2").arg(pill.cell.line).arg(pill.problem) : ""
+            textFormat: Text.PlainText
+            color: pill.altered ? "#50555b" : "#b3261e"
+            font.pixelSize: 13
+            wrapMode: Text.Wrap
+            maximumLineCount: 4
+            elide: Text.ElideRight
+            Layout.leftMargin: 10
+            Layout.topMargin: 6
+            Layout.bottomMargin: 6
+            Layout.fillWidth: true
+            Layout.preferredWidth: Math.min(implicitWidth, 420)
+        }
+        Action {
+            objectName: "cellWriteAnew"
+            visible: pill.altered
+            text: qsTr("Write new ones")
+            onClicked: app.cells.writeAnew()
+        }
+        Action {
+            objectName: "cellCalculator"
+            readonly property bool alone: !pill.altered && pill.problem === ""
+            text: qsTr("Open in calculator")
+            icon.source: app.iconUrl("xqt-calculator")
+            // (beside a message there is no room for its words)
+            display: alone ? AbstractButton.TextBesideIcon : AbstractButton.IconOnly
+            implicitWidth: alone ? implicitContentWidth + leftPadding + rightPadding : 44
+            Accessible.name: text
+            ToolTip.text: qsTr("Try things out with the values of this document: it stays as it is")
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+            onClicked: if (app.cells.openInCalculator()) pill.calculatorAsked()
+        }
+    }
+}

@@ -9,8 +9,10 @@
 #include <QTextCursor>
 #include <QTextDocument>
 #include <algorithm>
+#include <tuple>
 #include <utility>
 
+#include "MdCells.h"
 #include "editor/SourceEdit.h"
 #include "editor/SourceHighlighter.h"
 #include "session/DocumentSession.h"
@@ -68,13 +70,16 @@ void SourceDocument::attach(QQuickTextDocument* quick) {
         delete highlighter;
     }
     editor = quick ? quick->textDocument() : nullptr;
+    field = quick ? quick->parent() : nullptr;
+    beside.clear();
+    steps = 0;
     if (!editor) {
         return;
     }
     // Only the lines in view are drawn (Qt's text field does this by itself for a long text it is given as its `text`;
     // this one comes into its document): else a key in 100 pages takes some 70 ms
-    if (auto* field = qobject_cast<QQuickItem*>(quick->parent())) {
-        field->setFlag(QQuickItem::ItemObservesViewport, true);
+    if (auto* item = qobject_cast<QQuickItem*>(quick->parent())) {
+        item->setFlag(QQuickItem::ItemObservesViewport, true);
     }
     fill();
     following = true;
@@ -107,7 +112,30 @@ void SourceDocument::attach(QQuickTextDocument* quick) {
 
 void SourceDocument::step(bool back) {
     QTextCursor c(editor);
-    back ? editor->undo(&c) : editor->redo(&c);
+    const auto isBeside = [this](int from, int to) { return std::find(beside.begin(), beside.end(), std::pair(from, to)) != beside.end(); };
+    const auto one = [&](QTextCursor* cursor) {
+        const int from = editor->availableUndoSteps();
+        back ? editor->undo(cursor) : editor->redo(cursor);
+        return std::pair(from, editor->availableUndoSteps());
+    };
+    // What was changed beside a step goes with it (Qt joins no steps to a letter typed); the cursor goes to the step itself
+    stepping = true;
+    if (back) {
+        for (auto [from, to] = one(&c); isBeside(to, from) && editor->isUndoAvailable();) {
+            std::tie(from, to) = one(&c);
+        }
+    } else {
+        one(&c);
+        for (bool more = true; more && editor->isRedoAvailable();) {
+            const int now = editor->availableUndoSteps();
+            more = std::any_of(beside.begin(), beside.end(), [&](const auto& b) { return b.first == now; });
+            if (more) {
+                one(nullptr);
+            }
+        }
+    }
+    stepping = false;
+    steps = editor->availableUndoSteps();
     stepped();
     Q_EMIT cursorRequested(c.position());
     setCursor(c.position(), true);
@@ -171,10 +199,88 @@ void SourceDocument::take(const QString& now) {
     if (!search.query.isEmpty()) {
         findAgain.start(120);
     }
+    if (editor && !stepping) {
+        // (what was undone cannot be done again)
+        std::erase_if(beside, [this](const auto& b) { return b.second > steps; });
+        steps = editor->availableUndoSteps();
+    }
     textChanged(d);
+    Q_EMIT edited();
 }
 
 void SourceDocument::textChanged(const Difference&) {}
+
+size_t SourceDocument::cursorByte() const { return static_cast<size_t>(QStringView(text).left(cursor).toUtf8().size()); }
+
+void SourceDocument::replaceIn(QTextCursor& c, const md::EditSet& edits) const {
+    // From the end, so that the places before stay; each place counted on from the start only once
+    const std::string utf8 = text.toStdString();
+    std::vector<std::pair<int, int>> places;
+    size_t byte = 0;
+    int place = 0;
+    const auto placeOf = [&](size_t wanted) {
+        place += positionOf(utf8.data() + byte, wanted - byte);
+        byte = wanted;
+        return place;
+    };
+    for (const md::Replacement& e: edits) {
+        const int from = placeOf(e.at);
+        places.emplace_back(from, placeOf(e.at + e.removed.size()));
+    }
+    for (size_t i = edits.size(); i-- > 0;) {
+        c.setPosition(places[i].first);
+        c.setPosition(places[i].second, QTextCursor::KeepAnchor);
+        c.insertText(QString::fromStdString(edits[i].inserted));
+    }
+}
+
+void SourceDocument::changeBeside(const md::EditSet& edits) {
+    if (!editor || !editable() || edits.empty()) {
+        return;
+    }
+    const std::string before = text.toStdString();
+    const auto placeAfter = [&](const char* property) {
+        const int at = field ? field->property(property).toInt() : cursor;
+        const size_t byte = static_cast<size_t>(QStringView(text).left(at).toUtf8().size());
+        return std::pair(at, md::movedBy(edits, byte));
+    };
+    const auto [caret, caretByte] = placeAfter("cursorPosition");
+    const auto [start, startByte] = placeAfter("selectionStart");
+    const auto [end, endByte] = placeAfter("selectionEnd");
+    QTextCursor c(editor);
+    const int from = editor->availableUndoSteps();
+    c.beginEditBlock();
+    replaceIn(c, edits);
+    c.endEditBlock();
+    if (from > 0) {
+        beside.emplace_back(from, editor->availableUndoSteps());
+    }
+    // (the field moves its cursor behind what is written right at it)
+    if (field) {
+        const std::string after = text.toStdString();
+        const auto placeOf = [&](size_t byte) { return positionOf(after.data(), std::min(byte, after.size())); };
+        const int to = placeOf(caretByte), other = start == end ? to : placeOf(caret == start ? endByte : startByte);
+        if (field->property("cursorPosition").toInt() != to || start != end) {
+            QMetaObject::invokeMethod(field, "select", Q_ARG(int, other), Q_ARG(int, to));
+        }
+    }
+}
+
+void SourceDocument::change(const md::format::Edit& e) {
+    if (!editor || !editable()) {
+        return;
+    }
+    const std::string before = text.toStdString();
+    QTextCursor c(editor);
+    c.beginEditBlock();
+    replaceIn(c, {{e.from, before.substr(e.from, e.to - e.from), e.with}});
+    c.endEditBlock();
+    const std::string after = text.toStdString();
+    const auto placeOf = [&](size_t byte) { return positionOf(after.data(), std::min(byte, after.size())); };
+    if (field) {
+        QMetaObject::invokeMethod(field, "select", Q_ARG(int, placeOf(e.anchor)), Q_ARG(int, placeOf(e.caret)));
+    }
+}
 
 void SourceDocument::setMarks(const std::vector<SourceMark>& marks) {
     if (highlighter) {

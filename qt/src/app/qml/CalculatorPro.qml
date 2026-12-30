@@ -173,6 +173,7 @@ Item {
                         AdaptiveMenuItem { offered: menu.good; text: qsTr("Typst"); onTriggered: line.pro.copy(entry.index, "typst") }
                         AdaptiveMenuItem { text: qsTr("Plain text"); onTriggered: line.pro.copy(entry.index, "text") }
                         AdaptiveMenuItem { offered: menu.good; text: qsTr("Result only"); onTriggered: line.pro.copy(entry.index, "result") }
+                        AdaptiveMenuItem { objectName: "calculatorProIntoCell"; offered: menu.good && app.cells.writing; text: qsTr("Insert into cell"); onTriggered: cellAlongDialog.insertPast([entry.index], true) }
                         AdaptiveMenuItem { text: qsTr("Remove"); onTriggered: line.pro.forget(entry.index) }
                     }
                 }

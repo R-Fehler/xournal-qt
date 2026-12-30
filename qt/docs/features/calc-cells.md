@@ -82,5 +82,63 @@ What is written: each line as it was read, in the order typed, then its result, 
 that they can be divided between pages. An error is in the file as `\textcolor{red}{A=\,?}` (a missing value) or a red question mark,
 without words, as a file has no language; what is wrong is said in the app.
 
+`to hex`, `to bin`, `to oct` and `to factors` work as in Pro.
+
 Code: `CalcCell` (the language, without the engine), `Engine` with `Request::cell`, `Sheet` (the cells of a document) in `qt/src/calc/`.
 
+## When it is calculated
+
+**While the text is being written**, a moment (350 ms) after a change, from the first cell that changed on. A mistake in the line of
+the cursor waits a little longer, as the line may not be finished. The results are also brought up to date before the file is saved,
+when the writing ends and before the window becomes read only (at most 1.5 s, else the file keeps the older ones).
+
+**A text that is only opened, read or shown is never calculated or changed.** Its results stand in the file. When writing in it
+begins, results that are not right are put right (somebody changed the file elsewhere). A result that is right is not touched, so
+the file does not count as changed.
+
+A calculation that takes too long is an error; if there is a result from before, that stays: a slow computer takes nothing
+away from what a fast one found.
+
+### Undo, the cursor, the view
+
+- **Results belong to the step that caused them.** A digit typed and its new results are one step back and one step forward, and the
+  cursor goes to the digit, not to the results.
+- The cursor and the selection stay with their words, and the line of the cursor stays where it is on the screen when results above
+  it become longer.
+- In the source ([source-editor.md](source-editor.md)) results wait while steps can still be done again, as a change would take
+  them away; they come with the next change or when the file is saved.
+
+## A document has values of its own
+
+The cells of a text have a session of their own (`calc::Session`, [calculator.md](calculator.md)) and never see what the calculator
+has: the same file gives the same results on every computer. A Markdown box on a page and the text of a page are each a text of their
+own, so two boxes do not share values.
+
+## On the screen
+
+- **Calculation**, the calculator's sign among the blocks of the formatting bar ([md-editor.md](md-editor.md)), makes an empty cell.
+  ` ```calc ` typed does the same.
+- With the cursor in a cell or its results a **pill** is at the lower edge of the text (at the upper one when the cursor is low). It
+  says what is wrong in the cursor's line (else the first thing that is), and has:
+  - **Open in calculator**: the calculator opens with the values of the document up to this cell ("Values from beam.md"), to try
+    things out. It is a copy, made again each time: what is changed there does not come back into the document.
+  - **Write new ones**, when results were changed by hand: they become ordinary text, and new ones are written above them. One step
+    to undo.
+- **Insert into cell** in the calculator, while a Markdown text is being written: below its history, for the calculations selected,
+  and in the menu of a result of Pro. They become lines of the cell at the cursor (`sigma = F / A`), else a new cell below the
+  paragraph. Ans becomes the calculation it stood for. Values and functions they use and the document does not have are offered along
+  (`A = 20 mm^2`); each can be left out.
+
+There is no typing from the calculator straight into a cell, on purpose.
+
+Code: `CellsControl` (`app.cells`), `CellPill.qml`, `CellAlongDialog.qml`; `changeBeside` of `MarkdownEditor` and `SourceDocument`
+writes results into the last step. A build without GMP/MPFR has no calculator: cells are code blocks there, and what stands below
+them stays.
+
+Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `CellLines*` (`-L calc`), `CalcCells*` (`-L ui`).
+
+## Limits
+
+- The text of a reference document beside the page is not watched while it is being written.
+- `9.81 m/s^2` is an error in a document with a value `m`: `N/kg`, or another name for the value.
+- On the device: not tried on a phone or tablet yet.

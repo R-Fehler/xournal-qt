@@ -36,6 +36,8 @@ boxes written on the page are not source: [markdown-boxes.md](markdown-boxes.md)
 - Wrapped lines begin at the left, also those of a list: Qt's text field could move them in only by changes that would
   stand in the undo history.
 
+- **Calculating cells** of a Markdown text get their results here too; they are one step to undo with what was typed
+  ([calc-cells.md](calc-cells.md)).
 - **In Markdown** also: `- [ ]` and `>` go on with Enter, and a list ends with an empty line (without it the next words would still
   be of its last item); `:smi` suggests emoji and `@` the labels of the text; Shift+Enter is a new line without a mark.
 

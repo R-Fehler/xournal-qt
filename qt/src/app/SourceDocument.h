@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QQuickTextDocument>
 #include <QString>
+#include <QTextCursor>
 #include <QTextDocument>
 #include <QTimer>
 #include <QVariantList>
@@ -21,6 +22,8 @@
 #include <utility>
 #include <vector>
 
+#include "MdEditSet.h"
+#include "MdFormat.h"
 #include "editor/SourceLanguage.h"
 
 namespace xqt {
@@ -59,10 +62,17 @@ public:
     bool canUndo() const { return editor && editable() && editor->isUndoAvailable(); }
     bool canRedo() const { return editor && editable() && editor->isRedoAvailable(); }
     /// A step of the text; the cursor goes there.
-    void undo();
-    void redo();
+    Q_INVOKABLE void undo();
+    Q_INVOKABLE void redo();
     /// The lines (from 0) with an error (2) or a warning (1), for the line numbers. (`marksChanged`, or an edit)
     QHash<int, int> markedLines() const;
+    /// The app's own changes of the text beside what is written (the results of cells, qt/docs/features/calc-cells.md; places in
+    /// UTF-8): undone together with the last step. The cursor and the selection stay. What was undone cannot be redone after it.
+    void changeBeside(const md::EditSet& edits);
+    /// A change of a formatting tool, with the selection after it: a step of its own
+    void change(const md::format::Edit& edit);
+    /// The cursor's place in UTF-8
+    size_t cursorByte() const;
     /// The cursor goes to the start of a line (from 1).
     virtual void goToLine(int line);
 
@@ -110,6 +120,8 @@ public:
 
 Q_SIGNALS:
     void editableChanged();
+    /// The text is another one, changed here or elsewhere.
+    void edited();
     /// The cursor moved. `follow`: what is shown beside the text goes there too.
     void cursorMoved(bool follow);
     /// The text of one without a document was changed in the editor.
@@ -170,7 +182,15 @@ private:
     std::vector<std::pair<int, int>> found;
     QTimer findAgain;
 
+    /// Text of the editor replaced, places in UTF-8 (sorted)
+    void replaceIn(QTextCursor& cursor, const md::EditSet& edits) const;
+    /// Steps of the editor's history that belong to the one before them (changeBeside): how many it had before and after
+    std::vector<std::pair<int, int>> beside;
+    int steps = 0;  ///< …it has now
+    bool stepping = false;
+
     std::unique_ptr<SourceLanguage> speaks;
+    QPointer<QObject> field;  ///< the text field of `editor`
     QPointer<QTextDocument> editor;
     QPointer<SourceHighlighter> highlighter;
     bool following = false;  ///< (the editor takes the session's text, or gives it)

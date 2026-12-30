@@ -110,7 +110,9 @@ other goes on with.
 **Several sessions.** Each `Session` has letters, functions, an Ans and a history of its own; the engine keeps them apart by
 `Request::session`. The calculator has its own one, kept in the file and the same in every window. Others, a document's, are offered to it with
 `Calculator::offer` as long as they live: then "Own values" and "Values from notes.md" are above the display, and the keys and Pro work with the
-one chosen. What has been typed stays when it is changed. Nothing in the app makes one yet; the `calc` cells will (TODO.md).
+one chosen. What has been typed stays when it is changed. A Markdown text with calculating cells
+does that ([calc-cells.md](calc-cells.md)): "Open in calculator" on a cell, and "Insert into cell" here, below the history and in the menu of a
+result of Pro, while such a text is being written.
 
 The values, the functions, the last 200 calculations and the angle's unit are kept over a restart (`calculator.json` in the app's config folder).
 

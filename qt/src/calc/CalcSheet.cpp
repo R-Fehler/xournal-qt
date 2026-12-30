@@ -1,8 +1,10 @@
 #include "CalcSheet.h"
 
 #include <algorithm>
+#include <utility>
 
 #include <QCoreApplication>
+#include <QElapsedTimer>
 #include <QPointer>
 
 #include "CalcPro.h"
@@ -32,81 +34,110 @@ void Sheet::setCells(const std::vector<std::string>& codes) {
         return;  // (the one it is at is still the next)
     }
     done.resize(same);
-    ++round;
-    lines.clear();
-    line = 0;
-    Engine::instance().goBack(session, static_cast<int>(same));
     running = true;
-    now = {};
-    if (same < wanted.size()) {
-        now.code = wanted[same];
-        lines = readCell(now.code);
-        rows.clear();
-    }
+    beginCell();
     next();
 }
 
-void Sheet::next() {
-    if (done.size() >= wanted.size()) {
-        running = false;
-        Q_EMIT calculated();
-        return;
-    }
-    if (line >= lines.size()) {
-        now.output = cellOutput(rows);
-        if (lines.empty() && !done.empty()) {
+void Sheet::beginCell() {
+    ++round;
+    Engine::instance().goBack(session, static_cast<int>(done.size()));
+    now = {};
+    rows.clear();
+    lines.clear();
+    line = 0;
+    if (done.size() < wanted.size()) {
+        now.code = wanted[done.size()];
+        lines = readCell(now.code);
+        if (!done.empty()) {
             now.values = done.back().values;
             now.functions = done.back().functions;
         }
-        done.push_back(std::exchange(now, {}));
-        Engine::instance().mark(session, static_cast<int>(done.size()));
-        line = 0;
-        lines.clear();
-        rows.clear();
-        if (done.size() < wanted.size()) {
-            now.code = wanted[done.size()];
-            lines = readCell(now.code);
-        }
-        next();
-        return;
     }
+}
+
+bool Sheet::finish(int ms) {
+    if (!running) {
+        return true;
+    }
+    QElapsedTimer clock;
+    clock.start();
+    beginCell();  // (the line it is at may be calculated already, or not: y = y + 1)
+    while (done.size() < wanted.size()) {
+        if (clock.elapsed() > ms) {
+            beginCell();
+            next();
+            return false;
+        }
+        if (line < lines.size()) {
+            take(Engine::instance().calculateNow(request()));
+        } else {
+            endCell();
+        }
+    }
+    running = false;
+    Q_EMIT calculated();
+    return true;
+}
+
+Request Sheet::request() const {
     const CellLine& l = lines[line];
     Request r;
     r.pro = true;
     r.cell = true;
     r.session = session;
     r.expression = l.name.empty() ? l.expression : l.name + " := " + l.expression;
-    const bool broken = !l.error.empty();
-    if (broken) {
+    if (!l.error.empty()) {
         r.forget.push_back(l.name.substr(0, l.name.find('(')));  // (nothing to calculate; an older value is not meant either)
     }
-    Engine::instance().calculate(r, [self = QPointer<Sheet>(this), broken, asked = round](const Result& result) {
+    return r;
+}
+
+void Sheet::take(const Result& result) {
+    const CellLine& l = lines[line];
+    Result shown = result;
+    if (!l.error.empty()) {
+        shown.ok = false;
+        shown.problem = Result::Problem::NoResult;
+        shown.error = l.error;
+    }
+    rows.push_back(cellRow(l, shown));
+    if (!shown.ok) {
+        const bool late = shown.problem == Result::Problem::Timeout;
+        now.troubles.push_back({l.line, l.lines, shown.error, problemOf(shown.error, late)});
+        now.late = now.late || late;
+    }
+    if (result.told) {
+        now.values = result.memories;
+        now.functions = result.functions;
+    }
+    ++line;
+}
+
+void Sheet::endCell() {
+    now.output = cellOutput(rows);
+    done.push_back(std::exchange(now, {}));
+    Engine::instance().mark(session, static_cast<int>(done.size()));
+    beginCell();
+}
+
+void Sheet::next() {
+    while (done.size() < wanted.size() && line >= lines.size()) {
+        endCell();
+    }
+    if (done.size() >= wanted.size()) {
+        running = false;
+        Q_EMIT calculated();
+        return;
+    }
+    Engine::instance().calculate(request(), [self = QPointer<Sheet>(this), asked = round](const Result& result) {
         QMetaObject::invokeMethod(
                 qApp,
-                [self, broken, asked, result] {
-                    if (!self || asked != self->round) {
-                        return;
+                [self, asked, result] {
+                    if (self && asked == self->round) {
+                        self->take(result);
+                        self->next();
                     }
-                    Sheet& s = *self;
-                    const CellLine& l = s.lines[s.line];
-                    Result shown = result;
-                    if (broken) {
-                        shown.ok = false;
-                        shown.problem = Result::Problem::NoResult;
-                        shown.error = l.error;
-                    }
-                    s.rows.push_back(cellRow(l, shown));
-                    if (!shown.ok) {
-                        const bool late = shown.problem == Result::Problem::Timeout;
-                        s.now.troubles.push_back({l.line, l.lines, shown.error, problemOf(shown.error, late)});
-                        s.now.late = s.now.late || late;
-                    }
-                    if (result.told) {
-                        s.now.values = result.memories;
-                        s.now.functions = result.functions;
-                    }
-                    ++s.line;
-                    s.next();
                 },
                 Qt::QueuedConnection);
     });

@@ -31,6 +31,7 @@
 
 #include "CanvasTextInput.h"
 #include "MarkdownSession.h"
+#include "MdEditSet.h"
 #include "MdFormat.h"
 
 namespace xoj::view {
@@ -128,6 +129,11 @@ public:
     /// A change made by a formatting tool (md::format, the formatting bar): text[from, to) is replaced, then the
     /// selection is set. One undo step in the text being written.
     void applyEdit(const md::format::Edit& change);
+    /// The app's own changes of the text beside what is written (the results of cells, qt/docs/features/calc-cells.md): no step of
+    /// their own, they belong to the last one, and what was undone can still be redone. The cursor, the selection and the view stay.
+    void changeBeside(const md::EditSet& edits);
+    /// An input method is writing a word that is not in the text yet
+    bool composing() const { return !preedit.empty(); }
     /// Plain text (a .txt): no Markdown formatting.
     bool isPlain() const { return plain; }
     /// Undo and redo in the text being written (Ctrl+Z / Ctrl+Shift+Z).
@@ -162,7 +168,7 @@ private:
     void removeSelection();
     bool hasSelection() const { return caret != anchor; }
     /// The text changed (or the cursor): the pages follow, the cursor is shown (and scrolled to).
-    void changed(bool textChanged);
+    void changed(bool textChanged, bool follow = true);
     void moveCursor(size_t to, bool keepAnchor);
     void setCurrent(size_t part);
     /// A page's box is drawn otherwise (another block as its source, or formatted again): searched again.
@@ -197,13 +203,11 @@ private:
     size_t anchor = 0;
     size_t lastCaret = 0;         ///< the cursor as last shown (which way it moved)
     std::string preedit;          ///< the input method's text not yet typed
-    /// A change of the text: source[at, at + removed.size()) was `removed` and is `inserted` since (whole texts
-    /// would be too much for a long file).
+    /// A step: the changes of the text (not whole texts, which would be too much for a long file).
     struct Change {
-        size_t at = 0;
-        std::string removed;
-        std::string inserted;
+        md::EditSet edits;
         size_t caretBefore = 0;
+        size_t caretAfter = 0;
         double widthBefore = 0;  ///< a change of the box's width (the text stays): from, to (0: not one)
         double widthAfter = 0;
         double sizeBefore = 0;  ///< a change of the text's font size: from, to (0: not one)
@@ -212,6 +216,7 @@ private:
     std::vector<Change> undoStack;
     std::vector<Change> redoStack;
     bool lastWasTyping = false;
+    size_t typedTo = 0;  ///< with it: what is typed there belongs to the last step
     bool plain = false;  ///< plain text (a .txt): no Markdown keys
     bool raw = false;    ///< a Markdown file's source (MdRaw.h): the Markdown keys, lines as they are typed
     QRectF lastArea;

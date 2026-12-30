@@ -1,5 +1,6 @@
 #include "MdCells.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 
@@ -244,6 +245,74 @@ EditSet release(std::string_view text, const Cell& cell) {
         line(text::lineStart(text, cell.outputEnd));
     }
     return out;
+}
+
+std::optional<size_t> at(const std::vector<Cell>& cells, size_t place) {
+    for (size_t i = 0; i < cells.size(); ++i) {
+        const Cell& c = cells[i];
+        if ((place >= c.begin && place <= c.end) || (c.output != Cell::Output::None && place >= c.outputBegin && place <= c.outputEnd)) {
+            return i;
+        }
+    }
+    return std::nullopt;
+}
+
+int lineOf(std::string_view text, const Cell& cell, size_t place) {
+    const std::string_view before = text.substr(cell.codeBegin, std::clamp(place, cell.codeBegin, cell.codeEnd) - cell.codeBegin);
+    const int line = static_cast<int>(std::count(before.begin(), before.end(), '\n'));
+    const std::string_view all = text.substr(cell.codeBegin, cell.codeEnd - cell.codeBegin);
+    return std::min(line, std::max(0, static_cast<int>(std::count(all.begin(), all.end(), '\n')) - 1));
+}
+
+format::Edit insertLines(std::string_view text, size_t place, const std::vector<std::string>& lines) {
+    place = std::min(place, text.size());
+    std::string all;
+    for (const std::string& line: lines) {
+        all += line + "\n";
+    }
+    const auto edit = [](size_t from, size_t to, std::string with, size_t cursor) {
+        return format::Edit{from, to, std::move(with), from + cursor, from + cursor};
+    };
+    const std::vector<Cell> cells = find(text);
+    const auto here = at(cells, place);
+    size_t below = place;  // (a new cell's place is after this)
+    if (here && cells[*here].language == "calc" && place <= cells[*here].end) {
+        const Cell& c = cells[*here];
+        if (place < c.codeBegin) {
+            return edit(c.codeBegin, c.codeBegin, all, all.size() - 1);
+        }
+        if (place >= c.codeEnd) {
+            return edit(c.codeEnd, c.codeEnd, all, all.size() - 1);
+        }
+        const size_t line = text::lineStart(text, place), next = text::nextLine(text, place);
+        // (an empty line: in its place)
+        const size_t from = text::blank(text::lineAt(text, line)) ? line : next;
+        return edit(from, next, all, all.size() - 1);
+    }
+    if (here) {
+        below = cells[*here].output != Cell::Output::None ? std::max(cells[*here].end, cells[*here].outputEnd) : cells[*here].end;
+    } else {
+        // Below the whole block: not in the middle of a table or a list
+        for (const BlockSpan& s: topLevelSpans(text, parse(text))) {
+            if (s.begin <= place && place < s.end) {
+                below = std::max(place, s.end > s.begin && text[s.end - 1] == '\n' ? s.end - 1 : s.end);
+                break;
+            }
+        }
+    }
+    const size_t line = text::lineStart(text, below);
+    const std::string cell = "```calc\n" + all + "```";
+    if (text::blank(text::lineAt(text, line)) && !here) {
+        // On an empty line: in its place, apart from what is around it
+        const size_t end = text::lineEnd(text, below), next = text::nextLine(text, below);
+        const bool gapBefore = line == 0 || text::blank(text::lineAt(text, text::lineStart(text, line - 1)));
+        const bool gapAfter = next >= text.size() || text::blank(text::lineAt(text, next));
+        const std::string before = gapBefore ? "" : "\n";
+        return edit(line, end, before + cell + (gapAfter ? "" : "\n"), before.size() + 8 + all.size() - 1);
+    }
+    const size_t end = text::lineEnd(text, below), next = text::nextLine(text, below);
+    const bool gapAfter = next >= text.size() || text::blank(text::lineAt(text, next));
+    return edit(end, end, "\n\n" + cell + (gapAfter ? "" : "\n"), 2 + 8 + all.size() - 1);
 }
 
 }  // namespace xqt::md::cells
