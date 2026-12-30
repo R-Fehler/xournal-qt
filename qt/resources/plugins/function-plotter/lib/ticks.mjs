@@ -31,7 +31,8 @@ export function ticks(min, max, step) {
     if (!(step > 0) || !(max > min)) return out
     const first = Math.ceil(min / step - 1e-9)
     const last = Math.floor(max / step + 1e-9)
-    if (last - first > 2000) return out
+    // (beyond 2^53 a number plus one is the same number)
+    if (!(last - first <= 2000) || Math.abs(first) > 1e15 || Math.abs(last) > 1e15) return out
     for (let k = first; k <= last; ++k) out.push({ k: k, v: k * step })
     return out
 }

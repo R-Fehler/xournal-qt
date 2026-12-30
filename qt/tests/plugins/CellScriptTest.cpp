@@ -138,6 +138,30 @@ TEST(CellScript, plots) {
     EXPECT_FALSE(markdownOf(r.outputs[0], [](const CellPlot&) { return std::nullopt; }));
 }
 
+/// A tick says where it is: neighbours never have one label, whatever the numbers are, and nothing far out is drawn at zero
+TEST(CellScript, theAxesSayWhereTheCurveIs) {
+    for (const char* y: {"[1000000001, 1000000002]", "[1, 1.000001]", "[1e15, 1e15 + 1]", "[0, 1e-9]", "[0, 5e-324]", "[1, 1 + 2.3e-16]", "[123456.7, 123456.8]", "[-1e300, 1e300]",
+                         "[, 1, 2]", "[1, , 3]", "[0, -0]", "[7]"}) {
+        const CellRun r = run(QStringLiteral("plot(%1)").arg(y));
+        ASSERT_EQ(r.error, "") << y;
+        const CellPlot& p = r.outputs[0].at(0).plot;
+        for (const CellPlot::Axis* axis: {&p.x, &p.y}) {
+            ASSERT_GE(axis->ticks.size(), 2u) << y;
+            for (size_t i = 1; i < axis->ticks.size(); ++i) {
+                const auto& [v, label] = axis->ticks[i];
+                EXPECT_NE(label, axis->ticks[i - 1].second) << y;
+                EXPECT_NEAR(label.toDouble(), v, 1e-3 * (v - axis->ticks[i - 1].first)) << y;
+            }
+        }
+        for (const auto& point: p.curves[0].points) {
+            if (point) {
+                EXPECT_TRUE(p.x.min <= point->first && point->first <= p.x.max && p.y.min <= point->second && point->second <= p.y.max) << y;
+            }
+        }
+    }
+    EXPECT_TRUE(has(md("plot([-1e308, 1e308])"), "too large"));
+}
+
 TEST(CellScript, onAThreadOfItsOwn) {
     CellRunner runner;
     QSignalSpy spy(&runner, &CellRunner::done);

@@ -1,7 +1,7 @@
 // What a `js` cell of a Markdown text has besides JavaScript itself (qt/docs/features/calc-cells.md): print, plot. Nothing of the
 // app, no files, no network. What it gives is a list of plain values: the Markdown and the picture are made of it outside
 // (CellScript.cpp), which checks it again.
-import { niceStep, ticks, numberLabel, roundOut } from "./ticks.mjs"
+import { niceStep, ticks, roundOut } from "./ticks.mjs"
 
 const MOST_TEXT = 20000, MOST_ROWS = 500, MOST_COLUMNS = 30, MOST_POINTS = 20000, MOST_PLOTS = 10
 
@@ -56,8 +56,9 @@ export function make(global) {
 
     function numbers(v, what) {
         if (!isArray(v)) throw new TypeError("plot: " + what + " is not a list of numbers")
-        // (what is no number is a gap)
-        return v.map(x => typeof x === "number" && isFinite(x) ? x : null)
+        if (v.length > MOST_POINTS) throw new RangeError("too many points: at most " + MOST_POINTS)
+        // (what is no number, or missing, is a gap)
+        return Array.from(v, x => typeof x === "number" && isFinite(x) ? x : null)
     }
     function curve(x, y, options) {
         y = numbers(y, "y")
@@ -98,14 +99,21 @@ export function make(global) {
         }
         if (count > MOST_POINTS) throw new RangeError("too many points: at most " + MOST_POINTS)
         if (box === null) throw new RangeError("plot: there is nothing to draw")
+        /// As many digits as tell a tick from the next one
+        function tickText(v, step) {
+            if (Math.abs(v) < step * 1e-6) return "0"
+            const place = n => Math.floor(Math.log10(n) + 1e-9)
+            const rounded = Number(v.toPrecision(Math.max(1, Math.min(15, place(Math.abs(v)) - place(step) + 1))))
+            return Math.abs(v) >= 1e6 || Math.abs(v) < 1e-4 ? rounded.toExponential().replace("e+", "e") : texts(rounded)
+        }
         function axis(min, max, length, gap, rounded) {
-            if (!(max > min)) { const by = Math.abs(min) > 0 ? Math.abs(min) / 2 : 1; min -= by; max += by }
+            const most = Math.max(Math.abs(min), Math.abs(max))
+            // (what differs by less than numbers can tell is one value)
+            if (!(max - min > most * 1e-11) || !(max - min > 1e-290)) { const by = most > 1e-290 ? most / 2 : 1; min -= by; max += by }
+            if (!isFinite((max - min) * 2)) throw new RangeError("plot: the numbers are too large")
             const step = niceStep(max - min, length, gap)
             if (rounded) [min, max] = roundOut(min, max, step)
-            return { min: min, max: max, ticks: ticks(min, max, step).map(t => {
-                const label = numberLabel(t.v, step, false)
-                return { v: t.v, label: label.indexOf("10^") < 0 ? label : Number(t.v.toPrecision(6)).toExponential().replace("e+", "e") }
-            }) }
+            return { min: min, max: max, ticks: ticks(min, max, step).map(t => ({ v: t.v, label: tickText(t.v, step) })) }
         }
         items.push({
             kind: "plot", curves: curves, title: texts(options.title === undefined ? "" : options.title),

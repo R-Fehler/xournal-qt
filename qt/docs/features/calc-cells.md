@@ -161,6 +161,8 @@ plot(t => F * t, 0, 3, {title: 'Work', x: 's in m', y: 'W in J'})
   plot written over shows the newer curve. The last line of the file says which run it is of (`ran=…`, as in the text), so such a plot
   is marked as well, until the cell is run again. A plot without it (made before there was one) is only marked by its code. A document that was never saved has no place for pictures.
 
+The ticks of a plot have as many digits as tell one from the next.
+
 **What it cannot do**: files, network, anything of the app; `import` does not work. It stops after 2 seconds, and gives at most 20,000
 characters, tables of 500 rows and 30 columns, 10 plots of 20,000 points. It works on a thread of its own, so the app goes on meanwhile. A single
 long call inside the engine (sorting a huge list) is only stopped when it comes back; there is no limit for memory. Both are so for plugins too.
