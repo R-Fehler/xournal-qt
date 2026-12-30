@@ -4,8 +4,10 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <atomic>
 #include <map>
 
+#include <QElapsedTimer>
 #include <QSignalSpy>
 #include <QTest>
 #include <gtest/gtest.h>
@@ -277,6 +279,27 @@ TEST_F(CalcSheetTest, waitedFor) {
     EXPECT_FALSE(sheet.finish(-1));
     EXPECT_TRUE(ready.wait(5000));
     EXPECT_EQ(rowsOf(2), "y &= 3");
+}
+
+/// Saving does not wait for a line that takes long: only as long as it said.
+TEST_F(CalcSheetTest, aSlowLineIsNotWaitedFor) {
+    set({"y = 1"});
+    Request slow;  // (the engine is busy for a while)
+    slow.pro = true;
+    slow.keep = true;
+    slow.expression = "sum(sin(x)/sqrt(x); 1; 3000000; x)";
+    std::atomic<bool> through = false;
+    Engine::instance().calculate(slow, [&](const Result&) { through = true; });
+    sheet.setCells({"y = 1", "y + 1"});
+    QElapsedTimer clock;
+    clock.start();
+    const bool finished = sheet.finish(100);
+    EXPECT_LT(clock.elapsed(), 400);
+    QSignalSpy ready(&sheet, &Sheet::calculated);
+    EXPECT_FALSE(finished) << "the engine was not slow enough for this test";
+    EXPECT_TRUE(finished || ready.wait(15000));
+    EXPECT_TRUE(through);
+    EXPECT_EQ(rowsOf(1), "y+1 &= 2");
 }
 
 TEST_F(CalcSheetTest, nothingOfTheCalculatorAndNothingToIt) {

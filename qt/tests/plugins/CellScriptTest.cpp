@@ -107,6 +107,13 @@ TEST(CellScript, itIsStoppedAndItsOutputHasAnEnd) {
     EXPECT_TRUE(has(md("const f = () => f(); f()"), "RangeError"));
 }
 
+/// Brackets that end what the app puts around a cell to check it: what stands behind them is not run without a limit.
+TEST(CellScript, theCheckBeforeItIsLimitedToo) {
+    const CellRun r = runCells({{"}); while (true) {} (function () {", {}}}, std::chrono::milliseconds(200));
+    EXPECT_FALSE(r.error.isEmpty());
+    EXPECT_EQ(r.cell, 0);
+}
+
 TEST(CellScript, plots) {
     const CellRun r = run("plot(x => x * x, -2, 2, {title: 'A <b> & c', x: 'time in s', y: 'v'})\nplot([1, 2, 4], [3, NaN, 5], {points: true})\n"
                           "plot([{x: [0, 1], y: [0, 1], name: 'one'}, {x: [0, 1], y: [1e7, 0], name: 'two'}])\nplot([5, 5])\nplot([[0, 1], [2, 3]])");

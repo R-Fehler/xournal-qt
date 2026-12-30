@@ -111,6 +111,8 @@ public:
     void calculate(Request request, Done done);
     /// The same, waiting for it.
     Result calculateNow(const Request& request);
+    /// …but no longer than this (nullopt: it goes on, and its result is dropped)
+    std::optional<Result> calculateWithin(const Request& request, int ms);
     /// All functions, constants and units Pro offers, by their names; `done` is called on the engine's thread.
     void names(std::function<void(const std::vector<NameInfo>&)> done);
     /// Ends the thread, after what it is calculating; nothing is calculated from then on. For the end of the app: tables its thread made

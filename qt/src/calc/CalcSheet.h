@@ -48,7 +48,7 @@ public:
     /// The cells' code. Calculates what is new: calculated() when that is done (at once, if nothing is).
     void setCells(const std::vector<std::string>& codes);
     bool busy() const { return running; }
-    /// Waits for what is still to be calculated, at most about this long (ms; a line that takes long is waited for). False: it goes on.
+    /// Waits for what is still to be calculated, at most this long (ms). False: it goes on.
     bool finish(int ms);
     /// Those that are calculated, from the top
     const std::vector<Cell>& cells() const { return done; }

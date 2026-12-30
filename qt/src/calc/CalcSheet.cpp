@@ -64,16 +64,18 @@ bool Sheet::finish(int ms) {
     clock.start();
     beginCell();  // (the line it is at may be calculated already, or not: y = y + 1)
     while (done.size() < wanted.size()) {
-        if (clock.elapsed() > ms) {
+        if (line >= lines.size()) {
+            endCell();
+            continue;
+        }
+        const auto left = ms - clock.elapsed();
+        const std::optional<Result> result = left > 0 ? Engine::instance().calculateWithin(request(), static_cast<int>(left)) : std::nullopt;
+        if (!result) {
             beginCell();
             next();
             return false;
         }
-        if (line < lines.size()) {
-            take(Engine::instance().calculateNow(request()));
-        } else {
-            endCell();
-        }
+        take(*result);
     }
     running = false;
     Q_EMIT calculated();

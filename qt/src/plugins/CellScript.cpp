@@ -120,6 +120,11 @@ CellRun runCells(const std::vector<CellCode>& cells, std::chrono::milliseconds l
     }
     QJSValue begin = make.call({js.globalObject()}).property(QStringLiteral("begin"));
 
+    const QString stopped = QObject::tr("It took longer than %1 seconds and was stopped").arg(static_cast<double>(limit.count()) / 1000.0);
+    // (from here on: with the right brackets in it a cell runs while it is only checked)
+    Watchdog watchdog;
+    watchdog.arm(&js, limit);
+
     // One script of all cells, as `let` and `const` are a script's own: between two of them the next one's values are put in
     QJSValue values = js.newArray(static_cast<uint>(cells.size()));
     QString all;
@@ -128,9 +133,13 @@ CellRun runCells(const std::vector<CellCode>& cells, std::chrono::milliseconds l
     for (size_t i = 0; i < cells.size(); ++i) {
         // Each is right by itself: a bracket is not closed by the next one
         const QJSValue one = js.evaluate(QStringLiteral("(function () {") + cells[i].code + QStringLiteral("\n})"), QStringLiteral("cell"));
-        if (one.isError()) {
-            out.error = one.property(QStringLiteral("message")).toString();
+        if (one.isError() || watchdog.fired()) {
             out.cell = static_cast<int>(i);
+            if (watchdog.disarm()) {
+                out.error = stopped;
+                return out;
+            }
+            out.error = one.property(QStringLiteral("message")).toString();
             out.line = std::min(one.property(QStringLiteral("lineNumber")).toInt(), static_cast<int>(cells[i].code.count(u'\n')) + (cells[i].code.endsWith(u'\n') ? 0 : 1));
             return out;
         }
@@ -154,8 +163,6 @@ CellRun runCells(const std::vector<CellCode>& cells, std::chrono::milliseconds l
         all += code;
     }
 
-    Watchdog watchdog;
-    watchdog.arm(&js, limit);
     const QJSValue result = js.evaluate(all, QStringLiteral("cells"));
     // (what it gave is read while it is watched too: a value may have a function behind it)
     std::vector<QVariantList> given;
@@ -173,7 +180,7 @@ CellRun runCells(const std::vector<CellCode>& cells, std::chrono::milliseconds l
         }
         out.cell = static_cast<int>(cell);
         out.line = line > 0 ? line - starts[cell] : 0;
-        out.error = late ? QObject::tr("It took longer than %1 seconds and was stopped").arg(static_cast<double>(limit.count()) / 1000.0) :
+        out.error = late ? stopped :
                            (result.property(QStringLiteral("name")).toString() == QLatin1String("Error") ? result.property(QStringLiteral("message")).toString() : result.toString());
         if (late) {
             out.line = 0;

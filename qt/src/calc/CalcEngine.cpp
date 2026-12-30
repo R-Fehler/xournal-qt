@@ -2395,6 +2395,13 @@ Result Engine::calculateNow(const Request& request) {
     return result.get();
 }
 
+std::optional<Result> Engine::calculateWithin(const Request& request, int ms) {
+    const auto promise = std::make_shared<std::promise<Result>>();  // (it may come when nobody waits any more)
+    auto result = promise->get_future();
+    calculate(request, [promise](const Result& r) { promise->set_value(r); });
+    return result.wait_for(std::chrono::milliseconds(std::max(0, ms))) == std::future_status::ready ? std::optional(result.get()) : std::nullopt;
+}
+
 int Engine::newSession() {
     const std::lock_guard lock(d->mutex);
     return ++d->sessions;
