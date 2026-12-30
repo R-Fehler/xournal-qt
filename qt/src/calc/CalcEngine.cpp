@@ -1192,6 +1192,7 @@ struct Engine::Private: Scope {
                 }
             }
             if (job.done) {
+                hearAgain();
                 job.done(job.request.cell ? calculateCellLine(job.request) : job.request.pro ? calculatePro(job.request) : calculate(job.request));
             }
             if (job.list) {
@@ -1324,6 +1325,17 @@ struct Engine::Private: Scope {
             }
         }
         return false;
+    }
+
+    /// Some calculations (integrals to infinity, what was stopped) leave the engine silent: it would give no message any more, and
+    /// what it said was wrong would look right for the rest of the session.
+    static void hearAgain() {
+        while (CALCULATOR->endTemporaryStopMessages() >= 0) {
+        }
+        for (int i = 0; i < 100 && !CALCULATOR->usesIntervalArithmetic(); ++i) {
+            CALCULATOR->endTemporaryStopIntervalArithmetic();
+        }
+        CALCULATOR->clearMessages();
     }
 
     /// Only a warning for the engine, but what it calculated is not what was typed, or only under a condition nobody would read
@@ -2645,6 +2657,7 @@ struct Engine::Private: Scope {
         const bool late = CALCULATOR->aborted();
         CALCULATOR->stopControl();
         const std::string error = messages();
+        hearAgain();
         if (late) {
             return fail(Result::Problem::Timeout, {});
         }

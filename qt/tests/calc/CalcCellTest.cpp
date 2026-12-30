@@ -622,6 +622,16 @@ TEST_F(CalcSheetTest, ignoredArgumentsAreAnError) {
     EXPECT_EQ(trouble("elements([1 2 3]; 7)").substr(0, 29), "0 engine:Additional arguments");
 }
 
+/// After an integral to infinity the engine said nothing any more, for the rest of the session: what was wrong looked right
+TEST_F(CalcSheetTest, errorsAreHeardAfterAnIntegralToInfinity) {
+    const std::string wrong = "element([1 2; 3 4]; 3; 1)\nelements([1 2 3]; 7)\nsin([1 2]) + abc\n1/0";
+    const std::string before = rows(wrong), why = trouble(wrong);
+    rows("integrate(x^3 / (exp(x) - 1); 0; inf)\nintegrate(1/x; 1; inf)");
+    EXPECT_EQ(rows(wrong), before);
+    EXPECT_EQ(trouble(wrong), why);
+    EXPECT_NE(trouble("elements([1 2 3]; 7)"), "");
+}
+
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
 TEST(CalcCell, theCalculatorsLinesAsSource) {
