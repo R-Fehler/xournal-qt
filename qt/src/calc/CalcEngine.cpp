@@ -5,6 +5,7 @@
 #include "CalcSymbols.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <chrono>
 #include <cmath>
@@ -1180,7 +1181,13 @@ struct Engine::Private: Scope {
         CALCULATOR->loadGlobalDefinitions();
         CALCULATOR->useDecimalPoint();
         CALCULATOR->setPrecision(WORKING_DIGITS);
+        for (const char* dose: DOSES) {
+            if (::Unit* u = CALCULATOR->getActiveUnit(dose)) {
+                u->setSystem("");  // (never chosen for a result: (5 m/s)^2 is no radiation dose)
+            }
+        }
     }
+    static constexpr std::array<const char*, 2> DOSES{"Gy", "Sv"};
 
     /// The memory of this name, made when it is new (nullptr: that is none). For the engine they have numbers: its names
     /// do not tell a from A.
@@ -1720,11 +1727,12 @@ struct Engine::Private: Scope {
         }
         for (::Unit* u: CALCULATOR->units) {
             // (km/h is written as such; money needs the rates of the day)
+            const bool dose = std::any_of(DOSES.begin(), DOSES.end(), [&](const char* d) { return u->hasName(d); });
             if (!u->isActive() || u->isHidden() || u->subtype() == SUBTYPE_COMPOSITE_UNIT || u->isCurrency()) {
                 continue;
             }
             const std::string name = common.contains(u) ? common.at(u) : u->preferredInputName(true, true).name;
-            out.push_back({NameInfo::Kind::Unit, u->isSIUnit() || common.contains(u), name, otherNames(*u, name), u->title(false), u->category(), worthOf("1 " + name, name), u->description()});
+            out.push_back({NameInfo::Kind::Unit, u->isSIUnit() || dose || common.contains(u), name, otherNames(*u, name), u->title(false), u->category(), worthOf("1 " + name, name), u->description()});
         }
         std::sort(out.begin(), out.end(), [](const NameInfo& a, const NameInfo& b) { return lower(a.name) < lower(b.name); });
         return out;
@@ -2253,6 +2261,10 @@ struct Engine::Private: Scope {
             return DOING.contains(s.function()->referenceName());
         });
     }
+    /// …but angles, which are only numbers
+    static bool hasUnits(const MathStructure& m) {
+        return contains(m, [](const MathStructure& s) { return s.isUnit() && s.unit()->baseUnit() != CALCULATOR->getRadUnit(); });
+    }
     static bool hasConstantOfIntegration(const MathStructure& m) {
         return contains(m, [](const MathStructure& s) { return s.isVariable() && s.variable() == CALCULATOR->getVariableById(VARIABLE_ID_C); });
     }
@@ -2380,6 +2392,18 @@ struct Engine::Private: Scope {
         }
         if (!error.empty() || exact.isUndefined() || dividesByZero(exact) || leftOver(exact)) {
             return fail(Result::Problem::NoResult, error.empty() ? "undefined" : "engine:" + error);
+        }
+        if (const size_t to = expression.find(" to "); to != std::string::npos && hasUnits(exact)) {
+            // 5 to m: the engine would give it the unit
+            eval.approximation = APPROXIMATION_APPROXIMATE;
+            CALCULATOR->startControl(LIMIT_MS);
+            const MathStructure before = CALCULATOR->calculate(expression.substr(0, to), eval);
+            const bool plain = !CALCULATOR->aborted() && !hasUnits(before);
+            CALCULATOR->stopControl();
+            messages();
+            if (plain) {
+                return fail(Result::Problem::NoResult, "undefined");
+            }
         }
         // As typed once more, so that the unit asked for stays; what is thrown by chance only once
         MathStructure decimal(exact);

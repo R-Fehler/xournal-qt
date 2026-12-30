@@ -534,6 +534,16 @@ TEST_F(CalcSheetTest, anUncertainParameterIsOneValue) {
            {"g(x) = x^2 + x\nh(x) = g(x) - x^2\nh(5 ± 1)", "h\\left(5\\pm 1\\right) &= 5.0\\pm 1.0"},
            {"g(x) = x^2 + x\na = 5 ± 1\ng(a)", "g\\left(a\\right) &= 30\\pm 11"}});
 }
+TEST_F(CalcSheetTest, unitsAreNotMadeUp) {
+    EXPECT_EQ(trouble("5 to m"), "0 undefined");  // (5 = 5 m)
+    check({{"pi to deg", "\\pi  &\\approx 180\\,{}^{\\circ}"},
+           {"5 kN to N", "5\\,\\mathrm{kN} &= 5000\\,\\mathrm{N}"},
+           // No doses of radiation
+           {"4186 J/(kg K) * 10 K", "\\frac{10\\,\\mathrm{K}\\times 4186\\,\\mathrm{J}}{\\mathrm{kg}\\,\\mathrm{K}} &= 41.86\\,\\frac{\\mathrm{J}}{\\mathrm{g}}"},
+           {"5 Gy * 2", "5\\,\\mathrm{Gy}\\times 2 &= 10\\,\\mathrm{Gy}"},
+           {"5 J/kg to Gy", "\\frac{5\\,\\mathrm{J}}{\\mathrm{kg}} &= 5\\,\\mathrm{Gy}"}});
+    EXPECT_EQ(last("(5 m/s)^2").find("Gy"), std::string::npos) << rowsOf(0);
+}
 
 // --- from the calculator -----------------------------------------------------------------------------------------------------------
 
