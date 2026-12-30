@@ -132,6 +132,8 @@ public:
     /// The app's own changes of the text beside what is written (the results of cells, qt/docs/features/calc-cells.md): no step of
     /// their own, they belong to the last one, and what was undone can still be redone. The cursor, the selection and the view stay.
     void changeBeside(const md::EditSet& edits);
+    /// The text on its pages (its other texts that change with it: MarkdownSession::changeOther)
+    MarkdownSession& pages() { return md; }
     /// An input method is writing a word that is not in the text yet
     bool composing() const { return !preedit.empty(); }
     /// Plain text (a .txt): no Markdown formatting.

@@ -220,6 +220,7 @@ add_library(xqt-canvas STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownSession.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownSession.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/FindReplace.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/CellTexts.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/FindReplace.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/PageResize.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/PageResize.cpp

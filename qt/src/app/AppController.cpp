@@ -788,6 +788,7 @@ void AppController::endMarkdown(bool keep) {
         return;
     }
     if (keep) {
+        cellsControl->settle();  // (calculating cells: the results of what was typed last)
         markdown->finish();
     } else {
         markdown->cancel();
@@ -2942,7 +2943,7 @@ void AppController::makeAudioControl() {
     connect(sourceControl.get(), &SourceControl::undoRedoChanged, this, &AppController::undoRedoChanged);
     cellsControl = std::make_unique<CellsControl>(windowContext(), *sourceControl, [this]() -> SourceDocument* {
         return markdownActive() ? static_cast<SourceDocument*>(sourceControl->besideSource()) : nullptr;
-    });
+    }, [this] { return markdown.get(); });
     cellsControl->setPicturesChanged([this](const std::string& link) { relayoutPictures(link); });
     cellsControl->setCalculator([this] { return calculatorObject(); });
     connect(this, &AppController::markdownChanged, cellsControl.get(), &CellsControl::look);

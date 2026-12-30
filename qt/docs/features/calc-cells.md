@@ -158,8 +158,31 @@ Code: `CellScript` and `cell.mjs` (`qt/src/plugins/`), `MarkdownImages::savePlot
 ## A document has values of its own
 
 The cells of a text have a session of their own (`calc::Session`, [calculator.md](calculator.md)) and never see what the calculator
-has: the same file gives the same results on every computer. A Markdown box on a page and the text of a page are each a text of their
-own, so two boxes do not share values.
+has: the same file gives the same results on every computer.
+
+**All Markdown texts of a document of pages are one sheet**, as in a notebook: the texts of the pages, the boxes and the texts of sticky
+notes, in the order they are read. That is by page, then from top to bottom, and those beside each other (their tops within 8 points) from
+left to right. A page's text that flows over several pages is one text, at its first page. A cell sees the values of all cells before
+it; a later definition replaces an earlier one from there on. A value that is only defined further down is missing, and the pill says that
+it is further down. Texts on hidden layers do not count. A `.md` file is one text and has no others.
+
+- **While a text is being written**, its results are calculated with the values of the texts before it, and right after them those of the
+  other texts, which change on the page at once. All rules for outputs hold for them too: only what the app wrote is replaced, and
+  what is right is not touched.
+- **They are one step with the edit that caused them**: one undo on the page takes all of them back. In a text being written Ctrl+Z goes
+  back in that text, and the others follow. Cancel (the panel beside the page) leaves the others as they were.
+- **Nothing happens unless something was written** in a text with `calc` cells (or one that had some): not by opening, reading, or
+  putting the cursor somewhere.
+- `js` cells use the `calc` values of the whole document above them, and run after the `js` cells of the texts before. The outputs of those
+  in other texts are left as they are.
+- "Open in calculator" has the values up to the cell, counted through the document, and "Insert into cell" knows what the texts
+  before define.
+
+Cost: looking for cells takes 3.5 ms in a document of 300 pages with 3000 boxes (measured on a desktop), once in each pause of the
+typing, and only when the text being written has cells. A text without cells costs nothing more.
+
+Code: `cellTexts` (`qt/src/canvas/CellTexts.h`), `md::cells::readingOrder`, `MarkdownSession::changeOther` (a text that changes in the step
+of another), `CellsControl::writeOthers`.
 
 ## On the screen
 
@@ -184,10 +207,12 @@ writes results into the last step. A build without GMP/MPFR has no calculator: c
 them stays.
 
 Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `CellLines*` (`-L calc`), `CellScript*` (`-L plugins`), `CalcCells*`,
-`JsCells*` (`-L ui`).
+`CellTexts*`, `JsCells*` (`-L ui`).
 
 ## Limits
 
+- Moving, deleting, pasting or hiding a box or a page, find and replace, and undoing such a step do not calculate anything: the results are
+  brought up to date the next time something is written in a text with `calc` cells.
 - The text of a reference document beside the page is not watched while it is being written.
 - That a `js` output is old is only seen with the cursor in its cell.
 - On the device: not tried on a phone or tablet yet.

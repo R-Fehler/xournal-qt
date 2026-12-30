@@ -381,3 +381,12 @@ TEST(MdCellsJs, anOutputIsOldWhenItsCodeOrWhatItUsesChanged) {
     t.replace(t.find("a = 1"), 5, "a = 3");
     EXPECT_TRUE(cells::outdated(cells::find(t), 2));
 }
+
+TEST(MdCells, textsInReadingOrder) {
+    using cells::Spot;
+    EXPECT_TRUE(cells::readingOrder({}).empty());
+    EXPECT_EQ(cells::readingOrder({{1, 0, 0}, {0, 50, 300}, {0, 50, 100}}), (std::vector<size_t>{2, 1, 0})) << "by page, then from the top";
+    EXPECT_EQ(cells::readingOrder({{0, 300, 98}, {0, 50, 100}, {0, 10, 120}}), (std::vector<size_t>{1, 0, 2})) << "beside each other, though not placed to the point";
+    EXPECT_EQ(cells::readingOrder({{0, 300, 90}, {0, 50, 100}}), (std::vector<size_t>{0, 1}));
+    EXPECT_EQ(cells::readingOrder({{0, 5, 5}, {0, 5, 5}}), (std::vector<size_t>{0, 1}));
+}

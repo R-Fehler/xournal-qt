@@ -48,11 +48,12 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
   - Also in Markdown boxes on a page, where the output is page content.
   - A document has a session of its own (`calc::Session`) and never uses the calculator's values: the same file gives the same results
     anywhere.
+  - All Markdown texts of a document of pages share their values, in reading order (as a notebook); one undo step for all of them.
   - No live typing from the calculator into a cell. Its lines are tried out there, chosen in the history and put in with "Insert into
     cell"; when one needs a value the document does not have, `F = 12 kN` is offered along with it. "Open in calculator" on a cell offers
     the document's session to the calculator.
   - Behind a number a word is the unit (`9.81 m/s^2`), also when the document has a value of that name; the pill says so.
-- [ ] For the author, about `calc` cells: may the boxes of a page share their values (now each text has its own)? To be tried on a phone and a tablet.
+- [ ] For the author, about `calc` cells: to be tried on a phone and a tablet.
 - [x] **`js` cells**: only on Run, with the plugins' limits; text, tables, and plots as pictures beside the file.
 - [ ] Mark an old output of a `js` cell on the page itself, not only on the pill of the cell with the cursor.
 

@@ -6,6 +6,7 @@
 #include <shared_mutex>
 
 #include "control/Control.h"
+#include "control/ScrollHandler.h"
 #include "control/layer/LayerController.h"
 #include "model/Document.h"
 #include "model/Font.h"
@@ -19,7 +20,6 @@
 #include "session/PageMargins.h"
 #include "session/StickyNote.h"
 #include "undo/GroupUndoAction.h"
-#include "undo/InsertDeletePageUndoAction.h"
 #include "undo/UndoAction.h"
 #include "undo/UndoRedoHandler.h"
 #include "util/Matrix.h"
@@ -89,6 +89,51 @@ private:
     Layer* layer;
     Text* current;
     ElementPtr other;
+};
+
+/// A page added or taken away behind another page of its text. By that page, not by a number: the other texts of the same step
+/// (changeOther) add and take pages too.
+class FlowPageUndoAction final: public UndoAction {
+public:
+    FlowPageUndoAction(const PageRef& p, PageRef before, bool added): UndoAction("FlowPageUndoAction"), before(std::move(before)), added(added) { this->page = p; }
+    bool undo(Control* control) override { return added ? take(control) : put(control); }
+    bool redo(Control* control) override { return added ? put(control) : take(control); }
+    std::string getText() override { return "Markdown"; }
+
+private:
+    bool put(Control* control) {
+        Document* doc = control->getDocument();
+        control->clearSelectionEndText();
+        size_t at = 0;
+        {
+            std::unique_lock lock(*doc);
+            const size_t behind = doc->indexOf(before);
+            at = behind == npos ? doc->getPageCount() : behind + 1;
+            doc->insertPage(this->page, at);
+        }
+        control->firePageInserted(at);
+        control->getCursor()->updateCursor();
+        control->getScrollHandler()->scrollToPage(at);
+        return true;
+    }
+    bool take(Control* control) {
+        Document* doc = control->getDocument();
+        control->clearSelectionEndText();
+        size_t at = 0;
+        {
+            std::shared_lock lock(*doc);
+            at = doc->indexOf(this->page);
+        }
+        if (at == npos) {
+            return false;
+        }
+        control->firePageDeleted(at);  // (first the event, then the page goes)
+        std::unique_lock lock(*doc);
+        doc->deletePage(at);
+        return true;
+    }
+    PageRef before;
+    bool added;
 };
 
 /// The text of the page's own box (at its margins), empty if none.
@@ -220,7 +265,9 @@ std::string MarkdownSession::start(size_t pageNo, const md::Style& s, bool isPag
     if (active()) {
         finish();
     }
-    session.clearSelectionEndText();
+    if (!besideAnother) {
+        session.clearSelectionEndText();
+    }
     Document* doc = session.getDocument();
     style = s;
     pageText = isPage;
@@ -528,13 +575,40 @@ double MarkdownSession::setWidth(double width) {
     return overflow(chain[0]);
 }
 
+bool MarkdownSession::edits(const Text* box) const {
+    return box && std::any_of(chain.begin(), chain.end(), [box](const Page& p) { return p.box == box; });
+}
+
+bool MarkdownSession::changeOther(size_t page, bool isPage, const Text* box, const std::string& source) {
+    if (!active() || !undo || !box || edits(box)) {
+        return false;
+    }
+    auto it = std::find_if(others.begin(), others.end(), [box](const auto& o) { return o->edits(box); });
+    if (it == others.end()) {
+        auto other = std::make_unique<MarkdownSession>(session);
+        other->besideAnother = true;
+        other->recordInto(undo);
+        isPage ? other->begin(page, md::Style{}) : other->beginText(page, box);
+        if (!other->edits(box)) {
+            return false;
+        }
+        it = others.insert(others.end(), std::move(other));
+    }
+    (*it)->update(source);
+    return true;
+}
+
 void MarkdownSession::finish() {
     if (!active()) {
         return;
     }
+    for (const auto& other: others) {
+        other->finish();
+    }
+    others.clear();
     if (undo && pageText) {
         // Pages at the end that only held a box that is empty now go (not the first page)
-        std::vector<std::pair<PageRef, size_t>> removed;
+        std::vector<std::pair<PageRef, PageRef>> removed;  // (…and the one before it)
         const auto onlyAnEmptyBox = [&](const Page& p) {
             std::shared_lock lock(*session.getDocument());
             if (p.box && !p.box->getText().empty()) {
@@ -553,18 +627,19 @@ void MarkdownSession::finish() {
             return true;
         };
         while (chain.size() > 1 && !chain.back().createdPage && onlyAnEmptyBox(chain.back())) {
-            removed.emplace_back(chain.back().page, indexOf(chain.back().page));
-            removePage(chain.back().page);
+            const PageRef page = chain.back().page;
+            removePage(page);
             chain.pop_back();
+            removed.emplace_back(page, chain.back().page);
         }
         // Pages added and removed are in the undo step (after the boxes; undo goes in this order)
-        for (const Page& p: chain) {
-            if (p.createdPage) {
-                undo->addAction(std::make_unique<InsertDeletePageUndoAction>(p.page, indexOf(p.page), true));
+        for (size_t i = 1; i < chain.size(); ++i) {
+            if (chain[i].createdPage) {
+                undo->addAction(std::make_unique<FlowPageUndoAction>(chain[i].page, chain[i - 1].page, true));
             }
         }
         for (auto it = removed.rbegin(); it != removed.rend(); ++it) {  // (put back from the front)
-            undo->addAction(std::make_unique<InsertDeletePageUndoAction>(it->first, it->second, false));
+            undo->addAction(std::make_unique<FlowPageUndoAction>(it->first, it->second, false));
         }
     }
     end();
@@ -574,6 +649,10 @@ void MarkdownSession::cancel() {
     if (!active()) {
         return;
     }
+    for (const auto& other: others) {
+        other->cancel();
+    }
+    others.clear();
     // Pages added go; the boxes are as they were (the undo step now swaps equal boxes: no change)
     while (!chain.empty() && chain.back().createdPage) {
         removePage(chain.back().page);

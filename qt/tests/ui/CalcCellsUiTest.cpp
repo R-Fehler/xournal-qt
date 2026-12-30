@@ -4,7 +4,10 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <iostream>
+
 #include <QClipboard>
+#include <QElapsedTimer>
 #include <QGuiApplication>
 #include <QTemporaryDir>
 #include <QTest>
@@ -12,17 +15,24 @@
 #include "Calculator.h"
 #include "CalcSession.h"
 #include "CanvasView.h"
+#include "CellTexts.h"
+#include "CellsControl.h"
 #include "MarkdownEditor.h"
+#include "MarkdownSession.h"
 #include "MdCells.h"
 #include "UiFixture.h"
 #include "canvas/ViewController.h"
 #include "markdown/MdBox.h"
+#include "control/layer/LayerController.h"
 #include "model/Document.h"
 #include "model/Layer.h"
 #include "model/Text.h"
 #include "model/XojPage.h"
 #include "session/DocumentSession.h"
+#include "model/MarkdownText.h"
+#include "session/TextDocument.h"
 #include "session/TextFile.h"
+#include "util/Matrix.h"
 #include "shell/TabManager.h"
 #include "support/TestSupport.h"
 
@@ -443,6 +453,306 @@ TEST_P(CalcCellsBoxTest, onAPageOfNotes) {
     settled();
     controller->redo();
     EXPECT_TRUE(has(box(), "= 60\\,\\mathrm{GPa}")) << box();
+}
+
+// --- several texts of a document -----------------------------------------------------------------------------------------------
+
+namespace {
+class CellTextsUiTest: public CalcCellsUiTest {
+protected:
+    void notes(QSize size = {1200, 860}) {
+        makeController();
+        controller->newDocument();
+        ASSERT_NO_FATAL_FAILURE(loadWindow({.size = size, .activate = true}));
+        file = fs::path(tmp.path().toStdString()) / "notes.xopp";
+        cells = controller->property("cells").value<QObject*>();
+        calc = qobject_cast<calc::Calculator*>(controller->property("calculator").value<QObject*>());
+        calc->act("reset");
+        window->findChild<QQuickItem*>("canvas")->forceActiveFocus();
+    }
+    /// A new box on the page, or its page's text
+    void put(size_t page, const std::string& t, double x, double y, bool pageText = false) {
+        view().startMarkdown(page, pageText, x, y);
+        ASSERT_TRUE(view().getMarkdownEditor());
+        editor().replaceBeforeCursor(0, t);
+        settled();
+        view().endTextEditing();
+    }
+    /// Writing in the text that has these words, the cursor behind them
+    void writeIn(const std::string& words) {
+        for (size_t p = 0; p < session().getDocument()->getPageCount(); ++p) {
+            for (const Text* t: md::boxesOf(*session().getDocument()->getPage(p))) {
+                if (has(t->getText(), words)) {
+                    const auto& at = t->getTransformation().shift;
+                    view().startMarkdown(p, TextDocument::pageBoxOf(session().getDocument()->getPage(p)) == t, at.x + 5, at.y + 5);
+                    ASSERT_TRUE(view().getMarkdownEditor());
+                    ASSERT_NO_FATAL_FAILURE(writeAt(words));
+                    return;
+                }
+            }
+        }
+        FAIL() << words << "\n" << all();
+    }
+    /// Every text of the document
+    std::string all() const {
+        std::string out;
+        for (size_t p = 0; p < session().getDocument()->getPageCount(); ++p) {
+            for (const Text* t: md::boxesOf(*session().getDocument()->getPage(p))) {
+                out += "[" + std::to_string(p + 1) + "] " + t->getText() + "\n";
+            }
+        }
+        return out;
+    }
+    bool allHave(const std::string& what) {
+        return until([&] { return has(all(), what); }, 15000) || (ADD_FAILURE() << what << "\n---\n" << all(), false);
+    }
+    static std::string cellOf(const std::string& code) { return "```calc\n" + code + "\n```\n"; }
+};
+}  // namespace
+
+TEST_F(CellTextsUiTest, theyAreReadFromTheTopWhateverWasMadeFirst) {
+    ASSERT_NO_FATAL_FAILURE(notes());
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("sigma = F / A"), 60, 400));
+    EXPECT_TRUE(allHave("F=\\,?")) << "nothing above it";
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("F = 12 kN\nA = 20 mm^2"), 60, 100));
+    EXPECT_TRUE(allHave("= 600\\,\\mathrm{MPa}"));
+    // Written on: the other one follows at once, and is not what the cursor is in
+    ASSERT_NO_FATAL_FAILURE(writeIn("F = 12"));
+    const std::string before = all();
+    write("0");
+    EXPECT_TRUE(allHave("= 6\\,\\mathrm{GPa}"));
+    ASSERT_TRUE(view().getMarkdownEditor());
+    EXPECT_FALSE(has(editor().text(), "GPa"));
+    shot("two-boxes");
+    // The step back in the text brings the other one back too
+    editor().undo();
+    EXPECT_TRUE(until([&] { return all() == before; }, 5000)) << all();
+    write("00");
+    view().endTextEditing();  // …and at once done
+    EXPECT_TRUE(has(all(), "= 60\\,\\mathrm{GPa}")) << all();
+    const std::string after = all();
+    controller->undo();
+    EXPECT_EQ(all(), before) << "one step of the page";
+    settled();
+    EXPECT_EQ(all(), before);
+    controller->redo();
+    EXPECT_EQ(all(), after);
+}
+
+TEST_F(CellTextsUiTest, aBoxSeesThoseAboveItAndNotThoseBelow) {
+    ASSERT_NO_FATAL_FAILURE(notes());
+    session().insertNewPage(1);
+    ASSERT_NO_FATAL_FAILURE(put(1, cellOf("a = 2 * b\nq = z"), 60, 100));
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("b = 21"), 60, 100));
+    EXPECT_TRUE(allHave("= 42"));
+    ASSERT_NO_FATAL_FAILURE(put(1, cellOf("z = 1\nb = 3"), 60, 500));
+    EXPECT_TRUE(has(all(), "= 42")) << "a later value counts from there on\n" << all();
+    ASSERT_NO_FATAL_FAILURE(writeIn("q = z"));
+    EXPECT_TRUE(until([&] { return cell()["problem"].toString().contains("further down"); })) << cell()["problem"].toString().toStdString();
+    // The calculator gets what is defined up to here
+    ASSERT_NO_FATAL_FAILURE(clickOn("cellCalculator"));
+    ASSERT_TRUE(until([&] { return calc->currentSession()->values().contains("a"); }));
+    EXPECT_TRUE(calc->currentSession()->values().contains("b"));
+    EXPECT_FALSE(calc->currentSession()->values().contains("z"));
+    // …and "Insert into cell" knows what the texts before have
+    calc->use(nullptr);
+    auto* pro = calc->property("pro").value<QObject*>();
+    for (const char* line: {"b := 5", "k := 7", "b * k"}) {
+        QMetaObject::invokeMethod(pro, "enter", Q_ARG(QString, line));
+    }
+    ASSERT_TRUE(until([&] { return pro->property("entries").toList().size() == 3; }));
+    QVariantMap lines;
+    QMetaObject::invokeMethod(cells, "linesOf", Q_RETURN_ARG(QVariantMap, lines), Q_ARG(QVariantList, QVariantList{2}), Q_ARG(bool, true));
+    EXPECT_EQ(lines["along"].toStringList(), QStringList{"k = 7"});
+}
+
+TEST_F(CellTextsUiTest, onlyLookedAtNothingChangesAndCancelledItIsAsBefore) {
+    ASSERT_NO_FATAL_FAILURE(notes());
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("c = 2 * b"), 60, 400));
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("b = 1"), 60, 100));
+    EXPECT_TRUE(allHave("= 2"));
+    ASSERT_TRUE(controller->saveAs(QUrl::fromLocalFile(test::qstr(file))));
+    ASSERT_FALSE(session().isModified());
+    const std::string before = all();
+    // The cursor in it, and out again
+    ASSERT_NO_FATAL_FAILURE(writeIn("b = 1"));
+    settled();
+    view().endTextEditing();
+    EXPECT_FALSE(session().isModified());
+    EXPECT_EQ(all(), before);
+    // To be read
+    window->setProperty("readOnly", true);
+    settled();
+    EXPECT_FALSE(session().isModified());
+    window->setProperty("readOnly", false);
+    // Beside the page, given up
+    double x = 0, y = 0;
+    for (const Text* t: md::boxesOf(*session().getDocument()->getPage(0))) {
+        if (has(t->getText(), "b = 1")) {
+            x = t->getTransformation().shift.x + 5;
+            y = t->getTransformation().shift.y + 5;
+        }
+    }
+    QObject* panel = find("markdownPanel");
+    ASSERT_TRUE(panel);
+    for (const bool keep: {false, true}) {
+        QMetaObject::invokeMethod(panel, "openBox", Q_ARG(QVariant, 0), Q_ARG(QVariant, x), Q_ARG(QVariant, y));
+        auto* field = panel->property("area").value<QQuickItem*>();
+        ASSERT_TRUE(until([&] { return field && field->property("text").toString().contains("b = 1"); }));
+        field->forceActiveFocus();
+        field->setProperty("cursorPosition", field->property("text").toString().indexOf("b = 1") + 5);
+        write("5");
+        EXPECT_TRUE(allHave("= 30"));
+        QMetaObject::invokeMethod(panel, "close", Q_ARG(QVariant, keep));
+        settled();
+        if (!keep) {
+            EXPECT_EQ(all(), before);
+        }
+    }
+    EXPECT_TRUE(has(all(), "= 30")) << all();
+    controller->undo();
+    EXPECT_EQ(all(), before) << "one step, from the panel too";
+}
+
+TEST_F(CellTextsUiTest, whatWasChangedByHandStaysThere) {
+    ASSERT_NO_FATAL_FAILURE(notes());
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("b = 11"), 60, 100));
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("c = 2 * b"), 60, 300));
+    ASSERT_NO_FATAL_FAILURE(writeIn("= 22"));
+    write("7");  // …in the output
+    view().endTextEditing();
+    const std::string by = "= 227";
+    ASSERT_TRUE(has(all(), by));
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("d = 3 * b"), 60, 500));
+    ASSERT_NO_FATAL_FAILURE(writeIn("b = 11"));
+    write("0");
+    EXPECT_TRUE(allHave("= 330")) << "the one below it is the app's";
+    view().endTextEditing();
+    EXPECT_TRUE(has(all(), by));
+    EXPECT_FALSE(has(all(), "= 220"));
+}
+
+TEST_F(CellTextsUiTest, aPagesTextFlowsOnWithItsResults) {
+    ASSERT_NO_FATAL_FAILURE(notes());
+    // (as many lines as the page just holds with the short results: the longer ones go over its end)
+    const std::string shortOne = cellOf("M") + "\n$$\nM = 1\n$$\n\nbehind it\n";
+    std::string lines, more;
+    {
+        MarkdownSession md(session());
+        md.begin(0, md::Style{});
+        for (int i = 0; session().getDocument()->getPageCount() == 1 && i < 100; ++i) {
+            lines = more;
+            more += "Line " + std::to_string(i) + "\n\n";
+            md.update(more + shortOne);
+        }
+        md.cancel();
+    }
+    ASSERT_NO_FATAL_FAILURE(put(0, lines + cellOf("M") + "\nbehind it\n", 100, 100, true));
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("M = 1"), 300, 20));
+    const size_t pages = session().getDocument()->getPageCount();
+    const std::string before = all();
+    ASSERT_NO_FATAL_FAILURE(writeIn("M = 1"));
+    editor().setCursorPosition(editor().text().find("1\n"));
+    key(Qt::Key_Delete);
+    write("[1;2;3;4;5;6;7;8]");
+    EXPECT_TRUE(until([&] { return session().getDocument()->getPageCount() > pages; }, 10000)) << all();
+    ASSERT_TRUE(view().getMarkdownEditor()) << "still being written";
+    EXPECT_TRUE(has(editor().text(), "M = [1;2;3;4;5;6;7;8]"));
+    view().endTextEditing();
+    const std::string after = all();
+    EXPECT_TRUE(has(after, "[2] ")) << after;
+    controller->undo();
+    EXPECT_EQ(all(), before);
+    EXPECT_EQ(session().getDocument()->getPageCount(), pages);
+    controller->redo();
+    EXPECT_EQ(all(), after);
+}
+
+TEST_F(CellTextsUiTest, savedWhileWritingAndClosedRightAfter) {
+    ASSERT_NO_FATAL_FAILURE(notes());
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("c = 2 * b"), 60, 400));
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("b = 1"), 60, 100));
+    ASSERT_NO_FATAL_FAILURE(writeIn("b = 1"));
+    write("4");
+    ASSERT_TRUE(controller->saveAs(QUrl::fromLocalFile(test::qstr(file))));
+    const auto inFile = [&] {
+        auto loaded = DocumentSession::loadFile(file);
+        std::string out;
+        for (const Text* t: md::boxesOf(*loaded.document->getPage(0))) {
+            out += t->getText();
+        }
+        return out;
+    };
+    EXPECT_TRUE(has(inFile(), "= 28")) << inFile();
+    EXPECT_FALSE(session().isModified());
+    controller->undo();
+    EXPECT_FALSE(has(all(), "= 28")) << all();
+    controller->redo();
+    ASSERT_NO_FATAL_FAILURE(writeIn("b = 14"));
+    write("0");
+    QMetaObject::invokeMethod(controller.get(), "closeTab", Q_ARG(int, 0));  // (at once: nothing may be used after it)
+    settled();
+}
+
+TEST_F(CellTextsUiTest, jsSeesTheTextsAbove) {
+    ASSERT_NO_FATAL_FAILURE(notes());
+    ASSERT_NO_FATAL_FAILURE(put(0, cellOf("F = 12 kN"), 60, 60));
+    ASSERT_NO_FATAL_FAILURE(put(0, "```js\nlet n = 2\nprint(n)\n```\n", 60, 250));
+    ASSERT_NO_FATAL_FAILURE(put(0, "```js\nprint(F * n)\n```\n", 60, 450));
+    ASSERT_NO_FATAL_FAILURE(writeIn("print(F * n"));
+    ASSERT_TRUE(until([&] { return findInScene("cellRun", true) != nullptr; }));
+    ASSERT_NO_FATAL_FAILURE(clickOn("cellRun"));
+    ASSERT_TRUE(allHave("24000"));
+    EXPECT_FALSE(cell()["outdated"].toBool());
+    EXPECT_FALSE(has(all(), "```\n2\n```")) << "the one in the other text ran, its output is its own";
+    ASSERT_NO_FATAL_FAILURE(writeIn("F = 12"));
+    write("0");
+    settled();
+    ASSERT_NO_FATAL_FAILURE(writeIn("print(F * n"));
+    EXPECT_TRUE(cell()["outdated"].toBool()) << "a value it uses, in another text";
+}
+
+/// What a key press costs in a big document (reported in calc-cells.md)
+TEST_F(CellTextsUiTest, aBigDocumentWithoutCells) {
+    ASSERT_NO_FATAL_FAILURE(notes());
+    {
+        Document* doc = session().getDocument();
+        for (int p = 1; p < 300; ++p) {
+            session().insertNewPage(static_cast<size_t>(p), false);
+        }
+        for (size_t p = 0; p < doc->getPageCount(); ++p) {
+            auto* layer = new Layer();
+            layer->setName(std::string(xoj::markdown::LAYER_NAME));
+            for (int i = 0; i < 10; ++i) {
+                auto t = std::make_unique<Text>();
+                t->setTransformation(xoj::util::Matrix::TRANSLATION(60, 60 + i * 70));
+                t->setWrap(300);
+                std::string words = "A box ";
+                for (int w = 0; w < 100; ++w) {
+                    words += "with `code` and words ";
+                }
+                t->setText(words);
+                layer->addElement(std::move(t));
+            }
+            session().getLayerController()->insertLayer(doc->getPage(p), layer, 0);
+        }
+    }
+    QElapsedTimer clock;
+    clock.start();
+    constexpr int ROUNDS = 20;
+    for (int i = 0; i < ROUNDS; ++i) {
+        EXPECT_TRUE(cellTexts(session(), nullptr).empty());
+    }
+    const double each = static_cast<double>(clock.nsecsElapsed()) / 1e6 / ROUNDS;
+    std::cout << "[ COST     ] 300 pages, 3000 boxes without cells: " << each << " ms to look for cells" << std::endl;
+    EXPECT_LT(each, 100);
+    // Writing in one of them: not looked for at all
+    ASSERT_NO_FATAL_FAILURE(writeIn("A box"));
+    clock.restart();
+    for (int i = 0; i < ROUNDS; ++i) {
+        static_cast<CellsControl*>(cells)->look();
+    }
+    std::cout << "[ COST     ] …a look of the control: " << static_cast<double>(clock.nsecsElapsed()) / 1e6 / ROUNDS << " ms" << std::endl;
 }
 
 // --- `js` cells ---------------------------------------------------------------------------------------------------------------------

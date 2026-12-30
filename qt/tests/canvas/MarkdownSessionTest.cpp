@@ -499,3 +499,75 @@ TEST_F(MarkdownSessionTest, searchHitsAreOnTheDrawnWords) {
     DocumentSession again(*app, std::move(loaded.document));
     expectHitsOnDrawnWords(again, "needle", 2);
 }
+
+// Another text that changes because of an edit (MarkdownSession::changeOther): one step with it, whatever pages both add or lose
+TEST_F(MarkdownSessionTest, otherTextsChangeInTheSameStep) {
+    const auto lines = [](const std::string& name, int count) {
+        std::string s;
+        for (int i = 0; i < count; ++i) {
+            s += name + " " + std::to_string(i) + "\n\n";
+        }
+        return s;
+    };
+    Document* doc = session->getDocument();
+    // Three texts: on page 1, on the page after it, and one that flows over two pages behind them
+    session->insertNewPage(1);
+    session->insertNewPage(2);
+    {
+        MarkdownSession md(*session);
+        size_t at = 0;
+        for (const std::string& t: {lines("first", 5), lines("second", 5), lines("third", 70)}) {
+            md.begin(at++, style);
+            md.update(t);
+            md.finish();
+        }
+    }
+    const auto all = [&] {
+        std::vector<std::string> out;
+        for (size_t i = 0; i < doc->getPageCount();) {
+            size_t end = i + 1;
+            out.push_back(TextDocument::flowText(*doc, i, &end));
+            i = std::max(end, i + 1);
+        }
+        return out;
+    };
+    const auto pages = [&] {
+        std::vector<const XojPage*> out;
+        for (size_t i = 0; i < doc->getPageCount(); ++i) {
+            out.push_back(doc->getPage(i).get());
+        }
+        return out;
+    };
+    const auto before = all();
+    const auto pagesBefore = pages();
+    ASSERT_EQ(before.size(), 3U);
+    const Text* first = TextDocument::pageBoxOf(doc->getPage(0));
+    const Text* third = TextDocument::pageBoxOf(doc->getPage(2));
+
+    for (const bool cancelled: {true, false}) {
+        MarkdownSession md(*session);
+        md.begin(1, style);
+        EXPECT_FALSE(md.changeOther(0, true, first, "x")) << "nothing was written yet";
+        md.update(lines("SECOND", 80));  // (pages more)
+        ASSERT_TRUE(md.changeOther(0, true, first, lines("FIRST", 90)));  // (pages more before it…)
+        ASSERT_TRUE(md.changeOther(doc->indexOf(doc->getPage(doc->getPageCount() - 1)) - 1, true, third, lines("THIRD", 3)));  // (…and fewer behind it)
+        md.update(lines("SECOND", 120));
+        ASSERT_TRUE(md.changeOther(0, true, first, lines("FIRST", 60)));
+        cancelled ? md.cancel() : md.finish();
+        if (cancelled) {
+            EXPECT_EQ(all(), before);
+            EXPECT_EQ(pages(), pagesBefore);
+        }
+    }
+    const auto after = all();
+    const auto pagesAfter = pages();
+    EXPECT_EQ(after, (std::vector<std::string>{lines("FIRST", 60), lines("SECOND", 120), lines("THIRD", 3)}));
+    for (int i = 0; i < 2; ++i) {
+        session->getUndoRedoHandler()->undo();
+        EXPECT_EQ(all(), before) << "one step for all of them";
+        EXPECT_EQ(pages(), pagesBefore);
+        session->getUndoRedoHandler()->redo();
+        EXPECT_EQ(all(), after);
+        EXPECT_EQ(pages(), pagesAfter);
+    }
+}

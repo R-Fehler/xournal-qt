@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <numeric>
 #include <set>
+#include <tuple>
 
 #include "MdDocument.h"
 #include "MdText.h"
@@ -290,6 +292,23 @@ EditSet release(std::string_view text, const Cell& cell) {
     line(cell.outputBegin);
     if (cell.ended) {
         line(text::lineStart(text, cell.outputEnd));
+    }
+    return out;
+}
+
+std::vector<size_t> readingOrder(const std::vector<Spot>& spots) {
+    std::vector<size_t> out(spots.size());
+    std::iota(out.begin(), out.end(), size_t{0});
+    std::stable_sort(out.begin(), out.end(), [&](size_t a, size_t b) { return std::tie(spots[a].page, spots[a].y) < std::tie(spots[b].page, spots[b].y); });
+    for (size_t from = 0; from < out.size();) {
+        const Spot& first = spots[out[from]];
+        size_t to = from + 1;
+        while (to < out.size() && spots[out[to]].page == first.page && spots[out[to]].y <= first.y + ROW) {
+            ++to;
+        }
+        std::stable_sort(out.begin() + static_cast<std::ptrdiff_t>(from), out.begin() + static_cast<std::ptrdiff_t>(to),
+                         [&](size_t a, size_t b) { return spots[a].x < spots[b].x; });
+        from = to;
     }
     return out;
 }

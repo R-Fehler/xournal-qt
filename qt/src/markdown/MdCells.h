@@ -72,6 +72,16 @@ bool outdated(const std::vector<Cell>& cells, size_t index);
 /// A changed output becomes ordinary text: the changes that take its comments away. (write() puts a new output above it.)
 EditSet release(std::string_view text, const Cell& cell);
 
+/// Where a text begins in a document of pages
+struct Spot {
+    size_t page = 0;
+    double x = 0, y = 0;
+};
+/// The order in which texts are read: by page, from top to bottom, and those beside each other (their tops within ROW points) from left
+/// to right. Gives their places in `spots`.
+std::vector<size_t> readingOrder(const std::vector<Spot>& spots);
+constexpr double ROW = 8;
+
 /// Which cell this place is in, or in the output of ("" and the lines between them too): its index in `cells`
 std::optional<size_t> at(const std::vector<Cell>& cells, size_t place);
 /// The line of a cell a place is in (from 0; one of its fences: its first or last)

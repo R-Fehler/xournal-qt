@@ -80,6 +80,15 @@ public:
     double reflow();
     /// The changes go into `group` instead of an undo step of their own (set before begin; nullptr: their own).
     void recordInto(GroupUndoAction* group) { external = group; }
+    /// Another text of the document that changes because of this edit (results of cells, qt/docs/features/calc-cells.md): `box` on
+    /// `page`, or with `isPage` the page's text from there on. It belongs to this edit's undo step, is done with it, and goes back if
+    /// it is cancelled. False: this edit has changed nothing yet, or that text is not there.
+    bool changeOther(size_t page, bool isPage, const Text* box, const std::string& source);
+    /// This edit has changed something (there is an undo step).
+    bool changed() const { return undo != nullptr; }
+    /// This box is (a page of) the text being edited.
+    bool edits(const Text* box) const;
+    DocumentSession& document() const { return session; }
     /// Done. The edit is one undo step (made at the first change, so the document counts as modified).
     void finish();
     /// Back to the text as it was (pages added go again).
@@ -142,6 +151,8 @@ private:
     GroupUndoAction* external = nullptr;  ///< recordInto
     const Text* wanted = nullptr;         ///< beginText: the box to edit
     bool pageText = true;
+    bool besideAnother = false;           ///< another edit goes on meanwhile: the writing on the page does not end
+    std::vector<std::unique_ptr<MarkdownSession>> others;  ///< changeOther
 };
 
 }  // namespace xqt

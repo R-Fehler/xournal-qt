@@ -3,6 +3,9 @@
  * It watches the text (on the pages, or as its source beside them), has its cells calculated a moment after a change, and writes
  * their results below them. Nothing is calculated or written in a text that is only looked at.
  *
+ * In a document of pages the texts' cells go on from one to the next (CellTexts.h): the text being written is calculated with those
+ * before it, and the others whose results change with it are changed in its undo step (MarkdownSession::changeOther).
+ *
  * Which text is a cell and which its output is md::cells' to say; the calculating is calc::Sheet's.
  *
  * @license GNU GPLv2 or later
@@ -24,6 +27,7 @@
 #include <QVariantList>
 #include <QVariantMap>
 
+#include "CellTexts.h"
 #include "MdCells.h"
 #include "WindowContext.h"
 
@@ -56,8 +60,8 @@ class CellsControl final: public QObject {
     Q_PROPERTY(QVariantMap cell READ cell NOTIFY changed)
 
 public:
-    /// `panel`: the text written in the panel beside the pages (null: none is)
-    CellsControl(const WindowContext& window, SourceControl& sources, std::function<SourceDocument*()> panel);
+    /// `panel`: the text written in the panel beside the pages (null: none is). `panelPages`: its pages, which have its text then
+    CellsControl(const WindowContext& window, SourceControl& sources, std::function<SourceDocument*()> panel, std::function<MarkdownSession*()> panelPages);
     ~CellsControl() override;
 
     static bool available();
@@ -103,9 +107,26 @@ private:
     static size_t cursorOf(const Place& p);
     bool lowIn(const Place& p) const;
     void lookAtCursor();
+    /// The text being written as it is on its pages (null: a file's source)
+    MarkdownSession* pages() const;
+    /// The other texts of the document that have cells, read again
+    void readOthers();
+    /// The cells above the text being written, then its own (`js` cells: what an output is of, md::cells::sourceSum)
+    const std::vector<md::cells::Cell>& whole() const;
+    /// The code of the `calc` cells: of the texts above and this one, or of `all`
+    std::vector<std::string> codes(bool all) const;
+    calc::Sheet& sheetNow();
     void calculate();
-    /// The results into the text. `now`: also those that would be waited with
-    void write(bool now);
+    /// What was calculated goes into the texts: this one, then the others
+    void calculated();
+    /// The results into the text. `now`: also those that would be waited with. False: they wait
+    bool write(bool now);
+    /// …and those of the other texts, if this one was changed
+    void writeOthers();
+    /// All results, waited for
+    void bring();
+    /// " It is defined further down.", if it is
+    QString furtherDown(const std::string& name, size_t cell, int line) const;
     void applyBeside(const md::EditSet& edits);
     void apply(const md::format::Edit& edit);
     /// Changes of the text as one step of their own; the cursor stays with its words
@@ -117,6 +138,7 @@ private:
     WindowContext window;
     SourceControl& sources;
     std::function<SourceDocument*()> panel;
+    std::function<MarkdownSession*()> panelPages;
     std::function<QObject*()> calculator;
     bool locked = false;
 
@@ -124,6 +146,11 @@ private:
     QPointer<QObject> placeAlive;  ///< the source, or the view of the page
     std::string seen;              ///< the text
     std::vector<md::cells::Cell> cells;
+    std::vector<CellText> texts;                 ///< of the document, with this one (its own cells are `cells`)
+    std::vector<md::cells::Cell> above;          ///< the cells of those before it
+    mutable std::vector<md::cells::Cell> joined;  ///< whole()
+    bool hadSums = false;                         ///< it has `calc` cells, or had some since its writing began
+    bool forAll = false;                          ///< the sheet has the cells of all texts
     bool writingNow = false;
     QTimer soon;
     QElapsedTimer sinceEdit;
@@ -135,6 +162,7 @@ private:
     struct Run {
         QPointer<QObject> where;
         std::vector<std::string> sums;  ///< of each `js` cell that runs (md::cells::sourceSum), the asked one is the last
+        size_t above = 0;               ///< so many of them are in the texts before
         QString error;                  ///< "": none, of the cell with this number, at its line (from 1, 0: not known)
         int cell = -1;
         int line = 0;
