@@ -1,0 +1,80 @@
+/*
+ * xournal-qt: the `calc` cells of one document, calculated from top to bottom (qt/docs/features/calc-cells.md). They have a
+ * session of the engine of their own: nothing of the calculator's is in it. After a change only the first cell that is another
+ * one and those below it are calculated again.
+ *
+ * GUI thread; the calculating is on the engine's.
+ *
+ * @license GNU GPLv2 or later
+ */
+#pragma once
+
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <QObject>
+#include <QString>
+
+#include "CalcCell.h"
+#include "CalcEngine.h"
+
+namespace xqt::calc {
+
+class Session;
+
+class Sheet: public QObject {
+    Q_OBJECT
+public:
+    explicit Sheet(QObject* parent = nullptr);
+    ~Sheet() override;
+
+    struct Trouble {
+        int line = 0;      ///< the first of its lines in the cell (from 0)
+        int lines = 1;
+        std::string code;  ///< Result::error, or "long"
+        QString words;     ///< what is wrong, for the user
+    };
+    struct Cell {
+        std::string code;
+        std::string output;  ///< Markdown ("": nothing is calculated in it)
+        std::vector<Trouble> troubles;
+        bool late = false;   ///< something in it took too long: another computer may have its result
+        std::map<std::string, Memory> values;          ///< there are after it
+        std::map<std::string, OwnFunction> functions;
+    };
+    /// The cells' code. Calculates what is new: calculated() when that is done (at once, if nothing is).
+    void setCells(const std::vector<std::string>& codes);
+    bool busy() const { return running; }
+    /// Those that are calculated, from the top
+    const std::vector<Cell>& cells() const { return done; }
+
+    /// What is defined after the first `count` cells, for another session: everything it had is replaced
+    void give(size_t count, Session* to) const;
+    /// …as plain numbers in SI units (Engine::numbers)
+    std::map<std::string, std::vector<std::vector<double>>> numbers(size_t count) const;
+    /// What is wrong with a line, in words
+    static QString problemOf(const std::string& error, bool late = false);
+
+Q_SIGNALS:
+    void calculated();
+
+private:
+    void next();
+
+    const int session;
+    std::vector<std::string> wanted;
+    std::vector<Cell> done;
+    bool running = false;
+    quint64 round = 0;  ///< an answer of an earlier one no longer counts
+
+    // The cell being calculated
+    Cell now;
+    std::vector<CellLine> lines;
+    size_t line = 0;
+    std::vector<std::string> rows;
+};
+
+}  // namespace xqt::calc

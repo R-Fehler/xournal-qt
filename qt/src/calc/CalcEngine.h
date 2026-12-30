@@ -34,6 +34,7 @@ struct Request {
     int addToMemory = 0;         ///< 1: M+, -1: M−
     bool keep = true;            ///< it becomes Ans (false: a look at the result while typing)
     bool pro = false;            ///< the engine's own syntax, as typed (Pro): in radians, unknowns stay letters, `name := value`
+    bool cell = false;           ///< with `pro`: a line of a cell in a document (CalcCell.h): names may be words, one without a value is an error
     std::vector<std::string> forget;  ///< no calculation (Pro): these values and functions of the user's are gone
     bool solve = false;          ///< the values of x for which the equation (or the expression = 0) holds
 };
@@ -74,6 +75,7 @@ struct Result {
     Form degrees;  ///< 2° 30′ 15″ (a real number)
     Form factors;  ///< 2² × 3 (a whole number from 2)
     Form understood;  ///< what was calculated (Pro)
+    bool given = false;      ///< it is only a number with its unit: there was nothing to calculate (Pro)
     bool statement = false;  ///< the result says something by itself: x = 3 (Pro)
     std::optional<Formula> keys;  ///< a line of Pro as a formula of the keys, when it is one and gives the same there
     bool keysInDegrees = false;   ///< …with its angles in degrees (else in radians)
@@ -115,6 +117,17 @@ public:
     void stop();
     /// Letters, functions and Ans of their own, beside those of every other session. 0 is always there.
     int newSession();
+    /// Keeps what a session has now under this number (of its own; one that is there is replaced). For what is calculated from top to
+    /// bottom and again from somewhere in it.
+    void mark(int session, int number);
+    /// …and makes it so again. A number that was never kept: nothing in it.
+    void goBack(int session, int number);
+    /// What session `from` had at a mark, for `to`: all it had before is gone; `done` (on the engine's thread) has it as its memories
+    /// and functions
+    void copy(int from, int number, int to, Done done);
+    /// The values a session had at a mark as plain numbers in SI units: rows of a matrix or vector (a number: one row with one). What has
+    /// no such number is left out. Waits for it.
+    std::map<std::string, std::vector<std::vector<double>>> numbers(int session, int number);
     /// Forgets a session.
     void close(int session);
     /// Ans, PreAns and the variables back to 0, no functions of the user's.

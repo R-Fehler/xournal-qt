@@ -1,4 +1,5 @@
 #include "CalcEngine.h"
+#include "CalcCell.h"
 #include "CalcIntegral.h"
 #include "CalcReader.h"
 #include "CalcSymbols.h"
@@ -30,6 +31,36 @@ constexpr int WORKING_DIGITS = 20;       ///< calculated with
 constexpr int SHOWN_DIGITS = 10;    ///< shown
 constexpr int MAX_EXACT_DIGITS = 10;  ///< a fraction with more digits than this is shown as a decimal
 
+/// Where the parts of the sums and products of a formula are, and which of the variables comes first in it
+struct Places {
+    explicit Places(const MathStructure& of) { note(of); }
+    void note(const MathStructure& m) {
+        if (m.isVariable()) {
+            variables.emplace(m.variable(), variables.size() + 1);
+        }
+        for (size_t i = 0; i < m.size(); ++i) {
+            if (m.isAddition() || m.isMultiplication()) {
+                parts[&m[i]] = i;
+            }
+            note(m[i]);
+        }
+    }
+    /// The first of the variables in it (0: there is none)
+    [[nodiscard]] size_t variableIn(const MathStructure& m) const {
+        if (m.isVariable()) {
+            const auto it = variables.find(m.variable());
+            return it == variables.end() ? 0 : it->second;
+        }
+        size_t first = 0;
+        for (size_t i = 0; i < m.size() && first == 0; ++i) {
+            first = variableIn(m[i]);
+        }
+        return first;
+    }
+    std::map<const MathStructure*, size_t> parts;
+    std::map<const Variable*, size_t> variables;
+};
+
 /// How a result is written.
 struct Style {
     PrintOptions print;
@@ -39,6 +70,7 @@ struct Style {
     bool pro = false;    ///< vectors as such, functions and unknowns as in a formula
     const std::map<const Variable*, std::string>* letters = nullptr;  ///< the memories' names
     const std::map<const MathFunction*, std::string>* functions = nullptr;  ///< the names of the user's
+    const Places* typed = nullptr;  ///< sums and products in the order typed (the engine sorts them)
 
     [[nodiscard]] std::string fraction(const std::string& a, const std::string& b) const {
         return typst ? "frac(" + a + ", " + b + ")" : "\\frac{" + a + "}{" + b + "}";
@@ -166,6 +198,36 @@ std::string Style::name(const std::string& n) const {
     return typst ? "\"" + out + "\"" : "\\mathrm{" + out + "}";
 }
 
+/// The terms of a sum, the factors of a product: in the order typed, if that is known
+std::vector<const MathStructure*> partsOf(const MathStructure& m, const Style& style) {
+    std::vector<const MathStructure*> parts;
+    for (size_t i = 0; i < m.size(); ++i) {
+        parts.push_back(&m[i]);
+    }
+    if (!style.typed) {
+        return parts;
+    }
+    const auto& places = style.typed->parts;
+    if (std::all_of(parts.begin(), parts.end(), [&](const MathStructure* p) { return places.contains(p); })) {
+        std::stable_sort(parts.begin(), parts.end(), [&](const MathStructure* a, const MathStructure* b) { return places.at(a) < places.at(b); });
+    } else {
+        // (a fraction is put together anew.) Without this the order would be that in which the session made its variables
+        std::vector<size_t> at;
+        std::vector<const MathStructure*> with;
+        for (size_t i = 0; i < parts.size(); ++i) {
+            if (style.typed->variableIn(*parts[i]) > 0) {
+                at.push_back(i);
+                with.push_back(parts[i]);
+            }
+        }
+        std::stable_sort(with.begin(), with.end(), [&](const MathStructure* a, const MathStructure* b) { return style.typed->variableIn(*a) < style.typed->variableIn(*b); });
+        for (size_t i = 0; i < at.size(); ++i) {
+            parts[at[i]] = with[i];
+        }
+    }
+    return parts;
+}
+
 /// A result, formatted for display (MathStructure::format), as TeX or for Typst.
 std::string texOf(const MathStructure& m, const Style& style) {
     const std::string space = style.typst ? " " : "";
@@ -194,19 +256,27 @@ std::string texOf(const MathStructure& m, const Style& style) {
         }
         case STRUCT_NEGATE: return "-" + inBrackets(m[0], style);
         case STRUCT_ADDITION: {
+            const auto parts = partsOf(m, style);
             std::string out;
-            for (size_t i = 0; i < m.size(); ++i) {
-                const std::string t = texOf(m[i], style);
+            for (size_t i = 0; i < parts.size(); ++i) {
+                const std::string t = texOf(*parts[i], style);
                 out += (i > 0 && !t.starts_with("-") ? "+" : "") + t;
             }
             return out;
         }
         case STRUCT_MULTIPLICATION: {
+            const auto parts = partsOf(m, style);
             std::string out;
-            for (size_t i = 0; i < m.size(); ++i) {
-                const bool unit = m[i].containsType(STRUCT_UNIT, true) == 1;
-                out += i == 0 ? "" : unit ? style.thin() : m[i].isNumber() ? style.times() : space;
-                out += inBrackets(m[i], style);
+            for (size_t i = 0; i < parts.size(); ++i) {
+                const auto isUnit = [&](size_t j) { return j < parts.size() && parts[j]->containsType(STRUCT_UNIT, true) == 1; };
+                if (i > 0 && parts[i]->isOne() && isUnit(i + 1)) {
+                    continue;  // (100 km/h: the engine reads 100 times 1 km/h)
+                }
+                const std::string t = inBrackets(*parts[i], style);
+                // (a digit behind something is never only put beside it: 200 × 5 %)
+                const bool digit = !t.empty() && (std::isdigit(static_cast<unsigned char>(t[0])) != 0 || t[0] == '.');
+                out += i == 0 ? "" : parts[i]->isNumber() || digit ? style.times() : isUnit(i) ? style.thin() : space;
+                out += t;
             }
             return out;
         }
@@ -223,7 +293,7 @@ std::string texOf(const MathStructure& m, const Style& style) {
                 return style.typst ? "degree" : "{}^{\\circ}";
             }
             return style.name((m.prefix() ? m.prefix()->preferredDisplayName(true, true).name : "") +
-                              m.unit()->preferredDisplayName(true, true, m.isPlural()).name);
+                              m.unit()->preferredDisplayName(true, true, m.isPlural() && !style.pro).name);
         case STRUCT_VARIABLE:
             if (m.variable() == CALCULATOR->getVariableById(VARIABLE_ID_PI)) {
                 return style.typst ? "pi" : "\\pi ";
@@ -237,7 +307,7 @@ std::string texOf(const MathStructure& m, const Style& style) {
             if (style.letters && style.letters->contains(m.variable())) {
                 const std::string& name = style.letters->at(m.variable());
                 const auto letter = letterNode(name);
-                return letter ? style.typst ? letter->typst : letter->tex : style.name(name);
+                return letter ? style.typst ? letter->typst : letter->tex : style.typst ? style.name(name) : cellNameTex(name);
             }
             return style.unknown(m.variable()->preferredDisplayName(true, true).name);
         case STRUCT_SYMBOLIC: return style.unknown(m.symbol());
@@ -308,7 +378,7 @@ std::string functionTex(const MathStructure& m, const Style& style) {
         }
         const std::string& name = style.functions->at(m.function());
         const auto letter = letterNode(name);
-        return (letter ? style.typst ? letter->typst + " " : letter->tex : style.name(name)) + style.brackets(values);
+        return (letter ? style.typst ? letter->typst + " " : letter->tex : style.typst ? style.name(name) : cellNameTex(name)) + style.brackets(values);
     }
     static const std::set<std::string> KNOWN{"sin", "cos", "tan", "sinh", "cosh", "tanh", "ln", "exp"};
     const std::string called = m.function()->preferredDisplayName(true, false).name;
@@ -674,6 +744,44 @@ bool worthShowing(const MathStructure& m, int& parts) {
     }
 }
 
+/// Only a number (or a vector of some) with its unit: 12 kN, 9.81 m/s². Written another way it says nothing new.
+bool isQuantity(const MathStructure& m) {
+    int numbers = 0, units = 0;
+    const std::function<bool(const MathStructure&)> look = [&](const MathStructure& p) {
+        if (p.isNumber()) {
+            numbers += p.isOne() ? 0 : 1;
+            return true;
+        }
+        if (p.isUnit()) {
+            ++units;
+            return true;
+        }
+        if (p.isVector()) {
+            for (size_t i = 0; i < p.size(); ++i) {
+                const MathStructure& one = p[i];
+                if (!one.isNumber() && !one.isVector() && !(one.type() == STRUCT_NEGATE && one[0].isNumber())) {
+                    return false;
+                }
+            }
+            ++numbers;
+            return true;
+        }
+        if (p.isPower()) {
+            return p[0].isUnit() && ++units > 0 && (p[1].isNumber() || (p[1].type() == STRUCT_NEGATE && p[1][0].isNumber()));
+        }
+        if (!p.isMultiplication() && !p.isDivision() && !p.isInverse() && p.type() != STRUCT_NEGATE) {
+            return false;
+        }
+        for (size_t i = 0; i < p.size(); ++i) {
+            if (!look(p[i])) {
+                return false;
+            }
+        }
+        return true;
+    };
+    return look(m) && numbers <= 1 && units > 0;
+}
+
 /// Where a text stands that proExpression reads
 struct Inside {
     const std::map<std::string, std::string>* values = nullptr;  ///< what the parameters are
@@ -695,6 +803,15 @@ struct Scope {
     bool hasAnswer = false;
 };
 
+/// …as it was at a mark: the values themselves, as its variables go on changing
+struct Kept {
+    std::map<std::string, MathStructure> values;
+    std::set<std::string> assigned;
+    std::map<std::string, OwnFunction> own;
+    std::set<std::string> uncertain;
+    bool hasAnswer = false;
+};
+
 struct Engine::Private: Scope {
     struct Job {
         int session = 0;
@@ -705,6 +822,7 @@ struct Engine::Private: Scope {
         std::map<std::string, OwnFunction> functions = {};
         std::function<void(const std::vector<NameInfo>&)> list = nullptr;  ///< none either: gives the functions
         bool close = false;                                                ///< none either: this session is over
+        std::function<void(Private&)> other = nullptr;                     ///< none either: something else, in the session's scope
     };
     std::mutex mutex;
     std::condition_variable wake;
@@ -717,6 +835,7 @@ struct Engine::Private: Scope {
     // The engine's thread only
     int session = 0;               ///< whose scope this is now
     std::map<int, Scope> others;   ///< …and those of the other sessions
+    std::map<int, std::map<int, Kept>> marks;  ///< by session and number
     std::vector<KnownVariable*> unused;  ///< of sessions that are over
     int made = 0;
     std::map<std::string, MathFunction*> ownDrawn;         ///< what stands for one while a line is drawn, by its name and number of values
@@ -746,6 +865,75 @@ struct Engine::Private: Scope {
         hasAnswer = false;
     }
 
+    /// Everything as it was at a mark
+    void become(const Kept& kept) {
+        forgetAll();
+        for (const auto& [name, value]: kept.values) {
+            if (KnownVariable* v = variable(name)) {
+                v->set(value);
+            }
+        }
+        assigned = kept.assigned;
+        own = kept.own;
+        uncertain = kept.uncertain;
+        hasAnswer = kept.hasAnswer;
+    }
+    [[nodiscard]] Kept keptNow() const {
+        Kept out{.values = {}, .assigned = assigned, .own = own, .uncertain = uncertain, .hasAnswer = hasAnswer};
+        for (const auto& [name, v]: variables) {
+            if (assigned.contains(name) || (hasAnswer && (name == "Ans" || name == "PreAns"))) {
+                out.values.emplace(name, v->get());
+            }
+        }
+        return out;
+    }
+
+    /// A line of a cell: "" or what is wrong with its words (CalcCell.h)
+    std::string checkWords(const std::string& typed, const std::vector<std::string>& parameters = {}) {
+        const CellNames names{
+                .value = [this](const std::string& n) { return assigned.contains(n); },
+                .function = [this](const std::string& n) { return own.contains(n); },
+                .unit = [this](const std::string& n) { return isUnit(n); },
+                .engineFunction = [](const std::string& n) { return CALCULATOR->getActiveFunction(n) != nullptr; },
+                .constant =
+                        [](const std::string& n) {
+                            Variable* v = CALCULATOR->getActiveVariable(n);
+                            return v && v->isKnown() && !n.starts_with("xqt");
+                        }};
+        return checkCell(typed, names, parameters);
+    }
+    std::map<std::string, bool> units;  ///< looked up before
+    /// Only units, with their prefixes: kN, µm, °C, Nm
+    bool isUnit(const std::string& word) {
+        if (const auto known = units.find(word); known != units.end()) {
+            return known->second;
+        }
+        ParseOptions parse;
+        parse.unknowns_enabled = false;
+        parse.functions_enabled = false;
+        parse.variables_enabled = false;
+        MathStructure m;
+        CALCULATOR->clearMessages();
+        CALCULATOR->parse(&m, CALCULATOR->unlocalizeExpression(word, parse), parse);
+        const bool said = CALCULATOR->message() != nullptr;
+        CALCULATOR->clearMessages();
+        const std::function<bool(const MathStructure&)> only = [&only](const MathStructure& s) {
+            if (s.isUnit()) {
+                return !s.unit()->isCurrency();
+            }
+            if (!s.isMultiplication() || s.size() == 0) {
+                return false;
+            }
+            for (size_t i = 0; i < s.size(); ++i) {
+                if (!only(s[i])) {
+                    return false;
+                }
+            }
+            return true;
+        };
+        return units[word] = !said && only(m);
+    }
+
     [[nodiscard]] bool isUncertain(const std::string& expression) const {
         return mentions(expression, "uncertainty") || std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& name) { return mentions(expression, "xqt" + name); });
     }
@@ -755,6 +943,50 @@ struct Engine::Private: Scope {
         return std::any_of(uncertain.begin(), uncertain.end(), [&](const std::string& u) { return mentions(expression, variables.at(u)->referenceName()); });
     }
     /// One to go on with on the keys: no unknowns in it, no x = 3
+    /// The value without its units, in SI units; {}: it has none
+    static std::vector<std::vector<double>> plainNumbers(MathStructure m) {
+        const auto one = [](MathStructure v) -> std::optional<double> {
+            EvaluationOptions eval;
+            eval.approximation = APPROXIMATION_APPROXIMATE;
+            eval.auto_post_conversion = POST_CONVERSION_BASE;
+            eval.mixed_units_conversion = MIXED_UNITS_CONVERSION_NONE;
+            eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+            v.eval(eval);
+            MathStructure base = CALCULATOR->convertToBaseUnits(v, eval);
+            // A number and units: those with a prefix count as many, and the engine's gram is a thousandth of SI's
+            double value = 1;
+            for (size_t i = 0; i < (base.isMultiplication() ? base.size() : 1); ++i) {
+                const MathStructure& part = base.isMultiplication() ? base[i] : base;
+                const MathStructure& unit = part.isPower() ? part[0] : part;
+                if (part.isNumber() && part.number().isReal()) {
+                    value *= part.number().floatValue();
+                } else if (unit.isUnit() && (!part.isPower() || part[1].isNumber())) {
+                    const double times = (unit.prefix() ? unit.prefix()->value().floatValue() : 1) * (unit.unit()->referenceName() == "g" ? 0.001 : 1);
+                    value *= std::pow(times, part.isPower() ? part[1].number().floatValue() : 1);
+                } else {
+                    return std::nullopt;
+                }
+            }
+            return value;
+        };
+        std::vector<std::vector<double>> out;
+        CALCULATOR->startControl(LOOK_LIMIT_MS);
+        const bool matrix = m.isMatrix();
+        bool good = true;
+        for (size_t i = 0; good && i < (matrix ? m.size() : 1); ++i) {
+            const MathStructure& row = matrix ? m[i] : m;
+            out.emplace_back();
+            for (size_t j = 0; good && j < (row.isVector() ? row.size() : 1); ++j) {
+                const auto n = one(row.isVector() ? row[j] : row);
+                good = n.has_value();
+                out.back().push_back(n.value_or(0));
+            }
+        }
+        good = good && !CALCULATOR->aborted();
+        CALCULATOR->stopControl();
+        CALCULATOR->clearMessages();
+        return good ? out : std::vector<std::vector<double>>();
+    }
     static bool isValue(const MathStructure& m) { return !m.containsUnknowns() && !m.isComparison() && !m.isLogicalOr() && !m.isLogicalAnd(); }
     /// The result of the newest calculation, of the keys or of Pro (there also with unknowns)
     void answer(const MathStructure& m, bool plusMinus) {
@@ -788,7 +1020,11 @@ struct Engine::Private: Scope {
             if (job.reset) {
                 forgetAll();
             }
+            if (job.other) {
+                job.other(*this);
+            }
             if (job.close) {
+                marks.erase(job.session);
                 forgetAll();
                 for (const auto& [name, v]: variables) {
                     unused.push_back(v);
@@ -822,7 +1058,7 @@ struct Engine::Private: Scope {
                 }
             }
             if (job.done) {
-                job.done(job.request.pro ? calculatePro(job.request) : calculate(job.request));
+                job.done(job.request.cell ? calculateCellLine(job.request) : job.request.pro ? calculatePro(job.request) : calculate(job.request));
             }
             if (job.list) {
                 job.list(allNames());
@@ -1481,7 +1717,7 @@ struct Engine::Private: Scope {
     }
 
     /// f(x; y) := body. "" or what is wrong
-    std::string define(const std::string& left, const std::string& body, const std::string& decimal, Result& out) {
+    std::string define(const std::string& left, const std::string& body, const std::string& decimal, Result& out, bool cell = false) {
         const size_t bracket = left.find('(');
         const std::string name = withGreekName(trimmed(left.substr(0, bracket)));
         if (closing(left, bracket) != left.size() || body.empty()) {
@@ -1515,6 +1751,11 @@ struct Engine::Private: Scope {
             }
             parameters[p] = parameterDrawn[at]->referenceName();
             parameterNames[parameterDrawn[at]] = p;
+        }
+        if (cell) {
+            if (const std::string why = body.find(name + "(") == std::string::npos ? checkWords(body, f.parameters) : ""; !why.empty()) {
+                return why;  // (one that uses itself is said below)
+            }
         }
         std::string wrong;
         std::set<std::string> uses;
@@ -1660,6 +1901,11 @@ struct Engine::Private: Scope {
                         out += "(" + proExpression(f.body, f.decimal, wrong, {.values = &given, .of = &f, .depth = in.depth + 1}) + ")";
                     }
                     end = behind;
+                } else if (!call && assigned.contains(word)) {
+                    if (in.uses) {
+                        in.uses->insert(word);
+                    }
+                    out += "(" + variable(word)->referenceName() + ")";
                 } else if (blocked().contains(lower(word))) {
                     wrong = "blocked:" + word;
                 } else if (word.size() > 1 && end < typed.size() && typed[end] == '(' && word != "Ans" && word != "ans" && !assigned.contains(word) &&
@@ -1772,7 +2018,7 @@ struct Engine::Private: Scope {
             name = withGreekName(trimmed(typed.substr(0, at)));
             typed = trimmed(typed.substr(at + 2));
             if (name.find('(') != std::string::npos) {
-                if (const std::string why = define(name, typed, r.decimal, out); !why.empty()) {
+                if (const std::string why = define(name, typed, r.decimal, out, r.cell); !why.empty()) {
                     return fail(why == "long" ? Result::Problem::Timeout : Result::Problem::NoResult, why);
                 }
                 const DrawnNames names = drawnNames();
@@ -1780,8 +2026,17 @@ struct Engine::Private: Scope {
                 out.ok = true;
                 return out;
             }
-            if (!letterNode(name) || typed.empty()) {
+            const std::string why = r.cell ? checkCellName(name) : "";
+            if (why == "taken") {
+                return fail(Result::Problem::NoResult, "taken:" + name);
+            }
+            if ((!letterNode(name) && !r.cell) || !why.empty() || typed.empty()) {
                 return fail(Result::Problem::NoResult, "assign");
+            }
+        }
+        if (r.cell) {
+            if (const std::string why = checkWords(typed); !why.empty()) {
+                return fail(Result::Problem::NoResult, why);
             }
         }
         // … to hex: how the number is written
@@ -1882,11 +2137,14 @@ struct Engine::Private: Scope {
         CALCULATOR->startControl(LIMIT_MS);
         CALCULATOR->setPrecision(SHOWN_DIGITS);
         Style style = proStyle(names, r.decimal, plusMinus);
-        const auto written = [&](MathStructure m) {
+        const auto written = [&](MathStructure m, bool asTyped = false) {
+            const std::optional<Places> places = asTyped ? std::optional<Places>(m) : std::nullopt;
+            style.typed = places ? &*places : nullptr;
             m.format(style.print);
             Form f;
             style.typst = false;
             f.tex = texOf(m, style);
+            style.typed = nullptr;
             style.typst = true;
             f.typst = texOf(m, style);
             PrintOptions plain = style.print;
@@ -1897,13 +2155,16 @@ struct Engine::Private: Scope {
         };
         style.print.number_fraction_format = FRACTION_DECIMAL;
         style.print.place_units_separately = false;  // (F/(20 mm²) as typed)
-        out.understood = written(parsed);
+        style.print.use_unit_prefixes = !r.cell;  // (12e-6/K as typed, not 12/MK)
+        out.understood = written(parsed, r.cell);
+        style.print.use_unit_prefixes = true;
         style.print.place_units_separately = true;
+        out.given = typed.find(" to ") == std::string::npos && isQuantity(parsed);
         out.statement = exact.isComparison() || exact.isLogicalOr() || exact.isLogicalAnd();
         if (!name.empty()) {
             const auto letter = letterNode(name);
-            out.understood.tex.insert(0, letter->tex + "=");
-            out.understood.typst.insert(0, (letter->typst.empty() ? letter->tex : letter->typst) + " = ");
+            out.understood.tex.insert(0, cellNameTex(name) + "=");
+            out.understood.typst.insert(0, (!letter ? style.name(name) : letter->typst.empty() ? letter->tex : letter->typst) + " = ");
         }
         const bool whole = exact.isNumber() && exact.number().isInteger();
         const bool unknown = !finished(decimal) || decimal.containsUnknowns();
@@ -1955,7 +2216,7 @@ struct Engine::Private: Scope {
             return fail(Result::Problem::Timeout, {});
         }
         out.ok = true;
-        if (base == 10 && !factors) {
+        if (base == 10 && !factors && !r.cell) {
             asOnKeys(r, decimal, unknown, out);  // (while Ans is what it was)
         }
         const MathStructure result = plusMinus || byNumbers ? decimal : exact;
@@ -1967,6 +2228,28 @@ struct Engine::Private: Scope {
             own.erase(name);  // (one name, one meaning)
         }
         tellState(out, style);
+        return out;
+    }
+
+    /// Pro, but what a line that failed was to define has no value from before either: the lines below would go on with it
+    Result calculateCellLine(const Request& r) {
+        Result out = calculatePro(r);
+        if (out.ok && r.forget.empty()) {
+            return out;
+        }
+        const size_t sign = r.expression.find(":=");
+        std::vector<std::string> gone = r.forget;
+        if (sign != std::string::npos) {
+            gone.push_back(r.expression.substr(0, std::min(sign, r.expression.find('('))));
+        }
+        for (const std::string& typed: gone) {
+            const std::string name = withGreekName(trimmed(typed));
+            forgetValue(name);
+            own.erase(name);
+        }
+        hasAnswer = false;
+        const DrawnNames names = drawnNames();
+        tellState(out, proStyle(names, r.decimal, false));
         return out;
     }
 
@@ -2118,6 +2401,57 @@ void Engine::close(int session) {
         d->jobs.push_back({.session = session, .request = {}, .done = {}, .restore = {}, .close = session != 0});
     }
     d->wake.notify_all();
+}
+
+void Engine::mark(int session, int number) {
+    {
+        const std::lock_guard lock(d->mutex);
+        d->jobs.push_back({.session = session, .request = {}, .done = {}, .restore = {}, .other = [session, number](Private& p) { p.marks[session].insert_or_assign(number, p.keptNow()); }});
+    }
+    d->wake.notify_all();
+}
+
+void Engine::goBack(int session, int number) {
+    {
+        const std::lock_guard lock(d->mutex);
+        d->jobs.push_back({.session = session, .request = {}, .done = {}, .restore = {}, .other = [session, number](Private& p) { p.become(p.marks[session][number]); }});
+    }
+    d->wake.notify_all();
+}
+
+void Engine::copy(int from, int number, int to, Done done) {
+    {
+        const std::lock_guard lock(d->mutex);
+        d->jobs.push_back({.session = to, .request = {}, .done = {}, .restore = {}, .other = [from, number, done = std::move(done)](Private& p) {
+            p.become(p.marks[from][number]);
+            Result out;
+            const Private::DrawnNames names = p.drawnNames();
+            p.tellState(out, Private::proStyle(names, ".", false));
+            out.ok = true;
+            done(out);
+        }});
+    }
+    d->wake.notify_all();
+}
+
+std::map<std::string, std::vector<std::vector<double>>> Engine::numbers(int session, int number) {
+    using Numbers = std::map<std::string, std::vector<std::vector<double>>>;
+    std::promise<Numbers> promise;
+    auto result = promise.get_future();
+    {
+        const std::lock_guard lock(d->mutex);
+        d->jobs.push_back({.session = session, .request = {}, .done = {}, .restore = {}, .other = [&promise, session, number](Private& p) {
+            Numbers out;
+            for (const auto& [name, value]: p.marks[session][number].values) {
+                if (auto n = Private::plainNumbers(value); !n.empty()) {
+                    out[name] = std::move(n);
+                }
+            }
+            promise.set_value(std::move(out));
+        }});
+    }
+    d->wake.notify_all();
+    return result.get();
 }
 
 void Engine::reset(int session) {

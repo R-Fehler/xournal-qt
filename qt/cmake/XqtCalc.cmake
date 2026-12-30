@@ -16,6 +16,10 @@ add_library(xqt-calc STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcIntegral.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcEngine.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcCell.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcCell.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcSheet.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcSheet.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcSession.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcSession.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/calc/CalcPro.h
@@ -30,6 +34,7 @@ set_target_properties(xqt-calc PROPERTIES AUTOMOC ON)
 if(XQT_BUILD_TESTS)
     add_executable(xqt-calc-tests
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/main.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcCellTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcFormulaTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcIntegralTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/calc/CalcProTest.cpp

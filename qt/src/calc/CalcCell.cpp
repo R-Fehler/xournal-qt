@@ -1,0 +1,510 @@
+#include "CalcCell.h"
+
+#include <algorithm>
+#include <cctype>
+#include <optional>
+#include <set>
+#include <utility>
+
+#include "CalcEngine.h"
+#include "CalcSymbols.h"
+
+namespace xqt::calc {
+
+namespace {
+constexpr size_t ROWS = 15;  ///< of one block
+
+bool isDigit(char c) { return c >= '0' && c <= '9'; }
+bool isWordSign(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
+
+std::string trimmed(const std::string& s) {
+    const size_t from = s.find_first_not_of(" \t\r\n");
+    return from == std::string::npos ? std::string() : s.substr(from, s.find_last_not_of(" \t\r\n") - from + 1);
+}
+
+int depthOf(const std::string& s) {
+    int depth = 0;
+    for (const char c: s) {
+        depth += c == '(' || c == '[' ? 1 : c == ')' || c == ']' ? -1 : 0;
+    }
+    return depth;
+}
+
+/// The length of the UTF-8 sign at `at`
+size_t signLength(const std::string& s, size_t at) {
+    size_t end = at + 1;
+    while (end < s.size() && (static_cast<unsigned char>(s[end]) & 0xC0) == 0x80) {
+        ++end;
+    }
+    return end - at;
+}
+
+/// One letter that is a unit too, but rather a quantity where it stands alone (A for an area, not ampere)
+bool ratherQuantity(const std::string& word) { return word.size() == 1 && std::isupper(static_cast<unsigned char>(word[0])) && word != "K"; }
+
+const std::set<std::string>& signsInWords() {
+    static const std::set<std::string> all{"to", "mod", "rem", "and", "or", "xor", "not", "per"};
+    return all;
+}
+/// Functions with a variable of their own
+const std::set<std::string>& withUnknowns() {
+    static const std::set<std::string> all{"integrate", "diff", "solve", "solve2", "multisolve", "dsolve", "limit", "sum", "product", "integral", "extremum", "romberg", "montecarlo"};
+    return all;
+}
+bool byChance(const std::string& word) {
+    static const std::set<std::string> all{"now", "today", "tomorrow", "yesterday", "uptime", "time", "timestamp"};
+    return word.starts_with("rand") || all.contains(word);
+}
+}  // namespace
+
+std::vector<CellLine> readCell(const std::string& code) {
+    std::vector<std::string> lines;
+    for (size_t at = 0; at < code.size();) {
+        const size_t end = std::min(code.find('\n', at), code.size());
+        std::string line = code.substr(at, end - at);
+        line.resize(std::min(line.find('#'), line.size()));
+        lines.push_back(std::move(line));
+        at = end + 1;
+    }
+    std::vector<CellLine> out;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        std::string text = trimmed(lines[i]);
+        if (text.empty()) {
+            continue;
+        }
+        CellLine one;
+        one.line = static_cast<int>(i);
+        if (depthOf(text) > 0) {
+            // A matrix over several lines; a bracket that is never closed is only this line's mistake
+            std::string more = text;
+            for (size_t j = i + 1; j < lines.size() && depthOf(more) > 0; ++j) {
+                more += ' ' + trimmed(lines[j]);
+                if (depthOf(more) == 0) {
+                    text = trimmed(more);
+                    one.lines = static_cast<int>(j - i) + 1;
+                    i = j;
+                }
+            }
+        }
+        // name = …
+        int depth = 0;
+        size_t sign = std::string::npos;
+        for (size_t k = 0; k < text.size() && one.error.empty(); ++k) {
+            depth += text[k] == '(' || text[k] == '[' ? 1 : text[k] == ')' || text[k] == ']' ? -1 : 0;
+            if (text[k] != '=' || depth != 0) {
+                continue;
+            }
+            const char before = k > 0 ? text[k - 1] : ' ';
+            if (before == '<' || before == '>' || before == '!') {
+                continue;
+            }
+            if (sign != std::string::npos || (k + 1 < text.size() && text[k + 1] == '=')) {
+                one.error = "assign";
+            }
+            sign = k;
+        }
+        if (sign == std::string::npos) {
+            one.expression = text;
+        } else {
+            one.name = trimmed(text.substr(0, sign > 0 && text[sign - 1] == ':' ? sign - 1 : sign));
+            one.expression = trimmed(text.substr(sign + 1));
+            if (one.error.empty()) {
+                const size_t bracket = one.name.find('(');
+                const std::string bare = trimmed(one.name.substr(0, bracket));
+                one.error = bare.empty() || checkCellName(bare) == "name" || (bracket != std::string::npos && one.name.back() != ')') ? "assign" :
+                            one.expression.empty()                                                                                   ? "empty" :
+                                                                                                                                       "";
+            }
+        }
+        if (one.error.empty() && text.find(":=") != std::string::npos && (sign == std::string::npos || one.expression.find(":=") != std::string::npos)) {
+            one.error = "assign";
+        }
+        out.push_back(std::move(one));
+    }
+    return out;
+}
+
+std::string checkCellName(const std::string& name) {
+    size_t at = 0;
+    if (!name.empty() && static_cast<unsigned char>(name[0]) >= 0x80) {
+        at = signLength(name, 0);
+        if (greekFromSign(name.substr(0, at)).empty() || (at < name.size() && name[at] != '_')) {
+            return "name";
+        }
+    } else if (name.empty() || !std::isalpha(static_cast<unsigned char>(name[0]))) {
+        return "name";
+    }
+    if (name.size() > 32 || !std::all_of(name.begin() + static_cast<std::ptrdiff_t>(at), name.end(), isWordSign)) {
+        return "name";
+    }
+    return signsInWords().contains(name) || name == "pi" || name == "π" || name == "ans" || name == "Ans" || name == "PreAns" || name.starts_with("xqt") ? "taken" : "";
+}
+
+std::string checkCell(const std::string& s, const CellNames& names, const std::vector<std::string>& parameters) {
+    /// What is before the word: whether it can be a unit's place
+    enum class Before {
+        Nothing,       ///< the start, a sign
+        Number,
+        Value,         ///< a name
+        Closed,        ///< a bracket, [3; 4] mm
+        Unit,
+        UnitSign,      ///< N/ or N*, close together
+        UnitSignApart  ///< N / (what follows is a unit too, unless it looks like a quantity)
+    };
+    struct Open {
+        bool unknowns = false;  ///< inside integrate(…)
+        bool units = false;     ///< J/(kg K)
+        bool matrix = false;
+        Before after = Before::Closed;
+    };
+    std::vector<Open> open;
+    Before before = Before::Nothing;
+    std::optional<Before> power;  ///< behind ^: what it is of
+    bool space = false;
+    bool target = false;  ///< behind "to"
+    bool plainDivision = false;  ///< 1/s
+
+    const auto isUnitsPlace = [](Before b) { return b == Before::Unit || b == Before::UnitSign || b == Before::UnitSignApart; };
+    const auto become = [&](Before b) {
+        before = power ? *power : b;
+        power.reset();
+        plainDivision = false;
+    };
+    for (size_t i = 0; i < s.size();) {
+        const char c = s[i];
+        if (c == ' ' || c == '\t') {
+            space = true;
+            ++i;
+            continue;
+        }
+        const bool spaceBefore = std::exchange(space, false);
+        if (isDigit(c) || (c == '.' && i + 1 < s.size() && isDigit(s[i + 1]))) {
+            if (c == '0' && i + 1 < s.size() && std::string("xXbBoO").find(s[i + 1]) != std::string::npos) {
+                while (i < s.size() && isWordSign(s[i])) {
+                    ++i;
+                }
+            } else {
+                const size_t from = i;
+                while (i < s.size() && (isDigit(s[i]) || s[i] == '.')) {
+                    ++i;
+                }
+                if (std::count(s.begin() + static_cast<std::ptrdiff_t>(from), s.begin() + static_cast<std::ptrdiff_t>(i), '.') > 1) {
+                    return "number:" + s.substr(from, i - from);
+                }
+                if (i < s.size() && (s[i] == 'e' || s[i] == 'E')) {
+                    const size_t digits = i + 1 + (i + 1 < s.size() && (s[i + 1] == '-' || s[i + 1] == '+') ? 1 : 0);
+                    if (digits < s.size() && isDigit(s[digits])) {
+                        i = digits;
+                        while (i < s.size() && isDigit(s[i])) {
+                            ++i;
+                        }
+                    }
+                }
+            }
+            if (i < s.size() && s[i] == ',') {
+                return "comma";
+            }
+            // (2 3 would be 23 for the engine. In a matrix the space is between two elements)
+            const size_t next = s.find_first_not_of(" \t", i);
+            if (next != std::string::npos && next > i && (isDigit(s[next]) || s[next] == '.') && !(!open.empty() && open.back().matrix)) {
+                return "digits:" + s.substr(next, s.find_first_not_of("0123456789.", next) - next);
+            }
+            become(Before::Number);
+            continue;
+        }
+
+        // A word: letters, or a sign as Ω, µm, °C, σ_max
+        size_t end = i;
+        std::string name;  // (with Greek letters by their names)
+        if (static_cast<unsigned char>(c) >= 0x80) {
+            const size_t length = signLength(s, i);
+            const std::string sign = s.substr(i, length);
+            const std::string greek = greekFromSign(sign);
+            size_t to = i + length;
+            while (to < s.size() && isWordSign(s[to])) {
+                ++to;
+            }
+            if (!greek.empty()) {
+                const bool below = to > i + length && s[i + length] == '_';
+                end = below || !(to > i + length && names.unit(s.substr(i, to - i))) ? (below ? to : i + length) : to;
+                name = end == i + length ? greek : below ? greek + s.substr(i + length, to - i - length) : s.substr(i, end - i);
+            } else if (sign == "°" && to == i + length + 1) {
+                end = to;
+                name = s.substr(i, to - i);
+            }
+        } else if (std::isalpha(static_cast<unsigned char>(c)) || c == '_') {
+            while (end < s.size() && isWordSign(s[end])) {
+                ++end;
+            }
+            // kΩ
+            size_t to = end;
+            while (to < s.size() && (isWordSign(s[to]) || static_cast<unsigned char>(s[to]) >= 0x80)) {
+                ++to;
+            }
+            if (to > end && names.unit(s.substr(i, to - i))) {
+                end = to;
+            }
+            name = s.substr(i, end - i);
+        }
+        if (!name.empty()) {
+            const std::string typed = s.substr(i, end - i);
+            const bool call = end < s.size() && s[end] == '(';
+            i = end;
+            if (signsInWords().contains(name)) {
+                target = target || (name == "to" && open.empty());
+                before = Before::Nothing;
+                power.reset();
+                continue;
+            }
+            const bool unknowns = std::any_of(open.begin(), open.end(), [](const Open& o) { return o.unknowns; });
+            const bool together = (before == Before::Number || before == Before::Unit || before == Before::UnitSign || target);
+            const bool unit = names.unit(typed);
+            if (std::find(parameters.begin(), parameters.end(), name) != parameters.end()) {
+                if (together && unit) {
+                    return "ambiguous:" + name;
+                }
+                become(Before::Value);
+                continue;
+            }
+            if (call && names.function(name)) {
+                open.push_back({});
+                before = Before::Nothing;
+                ++i;
+                continue;
+            }
+            if (names.value(name)) {
+                if (call && names.engineFunction(typed)) {
+                    return "product:" + name;
+                }
+                if (unknowns && (name == "x" || name == "y" || name == "z")) {
+                    return "unknown:" + name;
+                }
+                if (together && unit) {
+                    return "ambiguous:" + name;
+                }
+                become(Before::Value);
+                continue;
+            }
+            if (byChance(name) && (names.engineFunction(typed) || names.constant(typed))) {
+                return "chance:" + name;
+            }
+            if (call && names.engineFunction(typed)) {
+                open.push_back({.unknowns = withUnknowns().contains(name)});
+                before = Before::Nothing;
+                ++i;
+                continue;
+            }
+            const bool single = typed.size() == 1;
+            const bool place = target || before == Before::Number || before == Before::Closed || before == Before::Unit || before == Before::UnitSign ||
+                               (before == Before::UnitSignApart && !ratherQuantity(typed)) || (before == Before::Value && !single);
+            if (unit && place) {
+                become(Before::Unit);
+                continue;
+            }
+            if (unit && plainDivision && !ratherQuantity(typed)) {  // 50/s, 1/K
+                become(Before::Unit);
+                continue;
+            }
+            if (name == "pi" || name == "e" || name == "i" || name == "inf" || name == "infinity" || name == "ans" || name == "Ans" ||
+                (unknowns && (name == "x" || name == "y" || name == "z")) || (!single && names.constant(typed))) {
+                become(Before::Value);
+                continue;
+            }
+            if (call && !unit && name.size() > 1) {
+                return "function:" + name;
+            }
+            return "missing:" + name;
+        }
+
+        const std::string sign = s.substr(i, signLength(s, i));
+        i += sign.size();
+        const bool apart = spaceBefore || (i < s.size() && s[i] == ' ');
+        const auto times = [&] {
+            before = isUnitsPlace(before) ? (apart ? Before::UnitSignApart : Before::UnitSign) : Before::Nothing;
+            power.reset();
+        };
+        switch (c) {
+            case ',': return "comma";
+            case '(':
+            case '[': {
+                Open one;
+                one.units = c == '(' && isUnitsPlace(before);
+                one.matrix = c == '[';
+                one.after = power ? *power : one.units ? Before::Unit : Before::Closed;
+                power.reset();
+                before = one.units ? Before::UnitSign : Before::Nothing;
+                plainDivision = false;
+                open.push_back(one);
+                break;
+            }
+            case ')':
+            case ']':
+                if (open.empty()) {
+                    return "bracket";
+                }
+                before = open.back().after;
+                power.reset();
+                plainDivision = false;
+                open.pop_back();
+                break;
+            case '^':
+                if (before != Before::Nothing) {
+                    power = before;
+                }
+                break;
+            case '*':
+            case '/':
+                plainDivision = c == '/' && before == Before::Number && !apart;
+                times();
+                break;
+            case '-':
+            case '+':
+                if (power) {
+                    break;  // (m^-2)
+                }
+                before = Before::Nothing;
+                break;
+            case '!':
+            case '%': break;
+            case '\'':
+            case '"': return "sign:" + sign;  // (feet and inches for the engine)
+            default:
+                if (sign == "²" || sign == "³" || sign == "°" || sign == "‰") {
+                    break;
+                }
+                plainDivision = false;
+                if (sign == "·" || sign == "×" || sign == "÷") {
+                    times();
+                    break;
+                }
+                before = Before::Nothing;
+                power.reset();
+        }
+    }
+    // (the engine would do without what is missing)
+    return !open.empty() ? "bracket" : (before == Before::Nothing || before == Before::UnitSign || before == Before::UnitSignApart) ? "unfinished" : "";
+}
+
+std::string cellNameTex(const std::string& name) {
+    if (name.size() == 1) {
+        return name;  // (also e, i and x, which are not letters of the calculator's)
+    }
+    if (const auto letter = letterNode(name)) {
+        return letter->tex;
+    }
+    // load, load_max: a word, and what is below it
+    const size_t line = name.find('_');
+    if (line == std::string::npos || line == 0 || line + 1 == name.size() || name.find('_', line + 1) != std::string::npos) {
+        std::string out = "\\mathrm{";
+        for (const char c: name) {
+            out += c == '_' ? "\\_" : std::string(1, c);
+        }
+        return out + "}";
+    }
+    return "{\\mathrm{" + name.substr(0, line) + "}}_{\\mathrm{" + name.substr(line + 1) + "}}";
+}
+
+namespace {
+/// Signs that not every program that draws TeX has in \\mathrm: °C, kΩ, µm
+std::string portable(std::string tex) {
+    for (const auto& [sign, with]: {std::pair{"°", "{}^{\\circ}"}, {"Ω", "\\Omega"}, {"µ", "\\mu"}, {"μ", "\\mu"}, {"Å", "\\mathring{A}"}}) {
+        for (size_t at = 0; (at = tex.find(sign, at)) != std::string::npos;) {
+            // Out of the \\mathrm{…} it is in
+            const std::string head = "\\mathrm{";
+            const size_t from = tex.rfind(head, at), end = tex.find('}', at);
+            const size_t size = std::string(sign).size();
+            if (from == std::string::npos || end == std::string::npos || tex.find('}', from) != end) {
+                tex.replace(at, size, with);
+                at += std::string(with).size();
+                continue;
+            }
+            const std::string before = tex.substr(from + head.size(), at - from - head.size()), after = tex.substr(at + size, end - at - size);
+            const std::string all = (before.empty() ? "" : head + before + "}") + with + (after.empty() ? "" : head + after + "}");
+            tex.replace(from, end + 1 - from, all);
+            at = from + all.size();
+            if (after.empty() && at < tex.size() && std::isalpha(static_cast<unsigned char>(tex[at]))) {
+                tex.insert(at, " ");
+            }
+        }
+    }
+    return tex;
+}
+}  // namespace
+
+std::string cellRow(const CellLine& line, const Result& result) {
+    const auto red = [](const std::string& what) { return "\\textcolor{red}{" + what + "}"; };
+    std::string left = result.understood.tex;
+    std::string of;
+    if (!line.name.empty()) {
+        // f(x)=x^2, \sigma=\frac{F}{A}
+        if (const size_t sign = left.find('='); sign != std::string::npos) {
+            of = left.substr(sign + 1);
+            left.resize(sign);
+        } else {
+            const size_t bracket = line.name.find('(');
+            const std::string name = trimmed(line.name.substr(0, bracket));
+            const size_t length = !name.empty() && static_cast<unsigned char>(name[0]) >= 0x80 ? signLength(name, 0) : 0;
+            const std::string greek = length ? greekFromSign(name.substr(0, length)) : "";
+            left = checkCellName(name).empty() ? cellNameTex(greek + name.substr(greek.empty() ? 0 : length)) : "";
+        }
+    }
+    if (!result.ok) {
+        const std::string& e = result.error;
+        const std::string why = e.starts_with("missing:")                         ? cellNameTex(e.substr(8)) + "=\\,?" :
+                                result.problem == Result::Problem::Timeout ? "\\ldots" :
+                                                                             "?";
+        return left + (left.empty() ? "&" : " &= ") + red(why);
+    }
+    std::string row = left;
+    const auto bare = [](std::string t) {
+        std::string out;
+        for (size_t i = 0; i < t.size(); ++i) {
+            if (t.compare(i, 2, "\\,") == 0) {
+                ++i;
+            } else if (t[i] != ' ' && t[i] != '{' && t[i] != '}') {
+                out += t[i];
+            }
+        }
+        return out;
+    };
+    bool lined = false;  // (at the first sign)
+    const auto add = [&](const std::string& sign, const std::string& tex) {
+        row += (lined ? " " : " &") + sign + " " + tex;
+        lined = true;
+    };
+    if (!line.name.empty()) {
+        add("=", of);
+    }
+    std::string last = line.name.empty() ? left : of;
+    const auto addResult = [&](const Form& f, bool rounded) {
+        if (f.empty() || bare(f.tex) == bare(last)) {
+            return;
+        }
+        add(result.statement ? "\\Rightarrow" : rounded ? "\\approx" : "=", f.tex);
+        last = f.tex;
+    };
+    if (result.given && !line.name.empty()) {
+        return portable(row);
+    }
+    addResult(result.exact, false);
+    if (!result.statement || result.exact.empty()) {
+        addResult(result.decimal, result.decimal.rounded);
+    }
+    if (!lined) {
+        row = "&" + row;
+    }
+    return portable(row);
+}
+
+std::string cellOutput(const std::vector<std::string>& rows) {
+    std::string out;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const bool first = i % ROWS == 0;
+        const bool last = i % ROWS == ROWS - 1 || i + 1 == rows.size();
+        out += first ? (i ? "\n\n" : "") + std::string("$$\n\\begin{aligned}\n") : std::string();
+        out += rows[i] + (last ? "\n\\end{aligned}\n$$" : " \\\\\n");
+    }
+    return out;
+}
+
+}  // namespace xqt::calc

@@ -88,7 +88,9 @@ QString Past::written(const QString& format, bool block) const {
     return linedUp(line, given ? side : left.size() + 1);
 }
 
-Session::Session(QString name, QObject* parent): QObject(parent), number(Engine::instance().newSession()), called(std::move(name)) {
+Session::Session(QString name, QObject* parent): QObject(parent), number(Engine::instance().newSession()), called(std::move(name)) { stopEngineWithApp(); }
+
+void Session::stopEngineWithApp() {
     static const bool ends = [] {
         qAddPostRoutine([] { Engine::instance().stop(); });  // (with the app: before what is static is gone)
         return true;

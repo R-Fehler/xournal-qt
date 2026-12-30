@@ -589,13 +589,16 @@ blocks:
       - name: Session
         path: qt/src/calc/CalcSession.h
         what: "values, functions, Ans and the calculations done: one for the keys and Pro"
+      - name: Sheet
+        path: qt/src/calc/CalcSheet.h
+        what: "the `calc` cells of one document, from top to bottom, with a session of their own"
       - name: ProLine
         path: qt/src/calc/CalcPro.h
         what: "the line of the engine's own language: suggestions, the list of functions"
       - name: Calculator
         path: qt/src/calc/Calculator.h
         what: the keys and what SHIFT makes of them (app.calculator)
-    docs: [qt/src/calc/README.md, qt/docs/features/calculator.md]
+    docs: [qt/src/calc/README.md, qt/docs/features/calculator.md, qt/docs/features/calc-cells.md]
   - id: editor
     name: editor
     layer: view

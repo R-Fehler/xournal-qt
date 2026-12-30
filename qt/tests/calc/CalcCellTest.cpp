@@ -1,0 +1,319 @@
+/*
+ * xournal-qt: `calc` cells (qt/docs/features/calc-cells.md): their language (CalcCell.h) and a document's cells from top to bottom
+ * (CalcSheet.h), with the real engine.
+ *
+ * @license GNU GPLv2 or later
+ */
+#include <map>
+
+#include <QSignalSpy>
+#include <QTest>
+#include <gtest/gtest.h>
+
+#include "CalcCell.h"
+#include "CalcSession.h"
+#include "CalcSheet.h"
+#include "Calculator.h"
+
+using namespace xqt::calc;
+
+namespace {
+
+class CalcSheetTest: public ::testing::Test {
+protected:
+    void set(const std::vector<std::string>& codes) {
+        QSignalSpy ready(&sheet, &Sheet::calculated);
+        sheet.setCells(codes);
+        EXPECT_TRUE(sheet.busy() ? ready.wait(20000) : ready.count() > 0);
+        EXPECT_FALSE(sheet.busy());
+    }
+    /// The rows of one cell with this code, without the block around them
+    std::string rows(const std::string& code) {
+        set({code});
+        return rowsOf(0);
+    }
+    std::string rowsOf(size_t cell) const {
+        std::string s = sheet.cells().at(cell).output;
+        const std::string begin = "$$\n\\begin{aligned}\n", end = "\n\\end{aligned}\n$$";
+        if (s.starts_with(begin) && s.ends_with(end)) {
+            return s.substr(begin.size(), s.size() - begin.size() - end.size());
+        }
+        return s;
+    }
+    std::string trouble(const std::string& code) {
+        set({code});
+        const auto& all = sheet.cells().at(0).troubles;
+        return all.empty() ? "" : std::to_string(all[0].line) + " " + all[0].code;
+    }
+    Sheet sheet;
+};
+
+std::vector<std::string> names(const std::map<std::string, Memory>& of) {
+    std::vector<std::string> out;
+    for (const auto& [name, m]: of) {
+        if (name != "Ans" && name != "PreAns") {
+            out.push_back(name);
+        }
+    }
+    return out;
+}
+
+}  // namespace
+
+// --- its lines -------------------------------------------------------------------------------------------------------------
+
+TEST(CalcCell, readsLines) {
+    const auto all = readCell("F = 12 kN\n\n# only words\nA := 20 mm^2  # the area\nF / A to MPa\nf(x; y) = x*y\n");
+    ASSERT_EQ(all.size(), 4U);
+    EXPECT_EQ(all[0].name, "F");
+    EXPECT_EQ(all[0].expression, "12 kN");
+    EXPECT_EQ(all[1].line, 3);
+    EXPECT_EQ(all[1].name, "A");
+    EXPECT_EQ(all[1].expression, "20 mm^2");
+    EXPECT_EQ(all[2].name, "");
+    EXPECT_EQ(all[2].expression, "F / A to MPa");
+    EXPECT_EQ(all[3].name, "f(x; y)");
+    EXPECT_TRUE(readCell("").empty());
+    EXPECT_TRUE(readCell("\n  \n# a\n").empty());
+}
+
+TEST(CalcCell, readsMatricesOverLines) {
+    const auto all = readCell("M = [1 2;\n     3 4]\nb = 3\n");
+    ASSERT_EQ(all.size(), 2U);
+    EXPECT_EQ(all[0].expression, "[1 2; 3 4]");
+    EXPECT_EQ(all[0].lines, 2);
+    EXPECT_EQ(all[1].line, 2);
+    // A bracket that is never closed takes no other lines
+    const auto open = readCell("a = (1 + 2\nb = 3\n");
+    ASSERT_EQ(open.size(), 2U);
+    EXPECT_EQ(open[1].name, "b");
+}
+
+TEST(CalcCell, equalsSignsInOtherPlaces) {
+    for (const char* code: {"x^2 = 4", "a = b = 3", "2 = a", "a == 2", "= 3", "f(x = 3", "Länge = 3 m"}) {
+        ASSERT_EQ(readCell(code).size(), 1U) << code;
+        EXPECT_EQ(readCell(code)[0].error, code == std::string("f(x = 3") ? "" : "assign") << code;
+    }
+    EXPECT_EQ(readCell("a =")[0].error, "empty");
+    EXPECT_EQ(readCell("s = solve(x^2 = 4; x)")[0].error, "");
+    EXPECT_EQ(readCell("a <= 3")[0].name, "");
+}
+
+TEST(CalcCell, wordsWithoutAValue) {
+    const std::map<std::string, bool> units{{"kN", true}, {"N", true}, {"mm", true}, {"m", true}, {"A", true}, {"F", true}, {"s", true}, {"kg", true},
+                                            {"K", true}, {"J", true}, {"MPa", true}, {"µm", true}, {"°C", true}, {"Ω", true}, {"kΩ", true}, {"min", true}};
+    const std::map<std::string, bool> values{{"m", true}, {"sigma", true}, {"load", true}, {"x", true}};
+    const CellNames none{.value = [](const auto&) { return false; },
+                         .function = [](const auto&) { return false; },
+                         .unit = [&](const auto& w) { return units.contains(w); },
+                         .engineFunction = [](const auto& w) { return w == "sin" || w == "load" || w == "min" || w == "integrate" || w == "rand" || w == "solve"; },
+                         .constant = [](const auto& w) { return w == "speed_of_light" || w == "c"; }};
+    CellNames some = none;
+    some.value = [&](const auto& w) { return values.contains(w); };
+    const auto alone = [&](const std::string& s) { return checkCell(s, none); };
+    // Units behind a number, a bracket, each other
+    for (const char* good: {"12 kN", "12kN", "5 kN / m", "5 kg m / s^2", "5 kg*m/s^2", "[3; 4] mm * 2", "(5 ± 0.2) mm", "5 +/- 0.2 mm", "300 J / (kg K)", "300 J/(kg*K)", "1/s", "12e-6/K",
+                            "4.7 kΩ", "[1 2; 3 4]", "3 m^-2 * 5", "3 m^(-2)", "20 °C", "5 µm", "3 Ω", "12 N to kN", "2 pi 5 mm", "sin(30) * 2", "integrate(x^2; 0; 3)", "speed_of_light * 2", "2 e", "ans + 1",
+                            "3 min", "0xFF", "1.5e3 N", "12 N/A"}) {
+        EXPECT_EQ(alone(good), "") << good;
+    }
+    // …and everything else is a value that is missing: it is never a farad
+    EXPECT_EQ(alone("F / A"), "missing:F");
+    EXPECT_EQ(alone("12 kN / A"), "missing:A");
+    EXPECT_EQ(alone("12 kN * F"), "missing:F");
+    EXPECT_EQ(alone("12 / A"), "missing:A");
+    EXPECT_EQ(alone("12/A"), "missing:A");
+    EXPECT_EQ(alone("2 * m"), "missing:m");
+    EXPECT_EQ(alone("m"), "missing:m");
+    EXPECT_EQ(alone("c * 2"), "missing:c");
+    EXPECT_EQ(alone("5 kN + q"), "missing:q");
+    EXPECT_EQ(alone("x + 2"), "missing:x");
+    EXPECT_EQ(alone("σ_max * 2"), "missing:sigma_max");
+    EXPECT_EQ(alone("sin(alpha)"), "missing:alpha");
+    EXPECT_EQ(alone("foo(3)"), "function:foo");
+    EXPECT_EQ(alone("rand()"), "chance:rand");
+    // Commas are never guessed at
+    EXPECT_EQ(alone("3,5"), "comma");
+    EXPECT_EQ(alone("min(3, 5)"), "comma");
+    EXPECT_EQ(alone("1.2.3"), "number:1.2.3");
+    EXPECT_EQ(alone("12e-6 1/K"), "digits:1");
+    EXPECT_EQ(alone("1 000 kN"), "digits:000");
+    EXPECT_EQ(alone("(1 + 2"), "bracket");
+    EXPECT_EQ(alone("1 + 2) * 3"), "bracket");
+    EXPECT_EQ(alone("5 *"), "unfinished");
+    EXPECT_EQ(alone("[1 2; 3 4]'"), "sign:'");  // (that would be feet)
+    // Names of the document
+    const auto check = [&](const std::string& s) { return checkCell(s, some); };
+    EXPECT_EQ(check("sigma * 2"), "");
+    EXPECT_EQ(check("2 sigma"), "");
+    EXPECT_EQ(check("load / 2"), "");
+    EXPECT_EQ(check("load(3)"), "product:load");
+    EXPECT_EQ(check("2 * m"), "");
+    EXPECT_EQ(check("12 kN / m"), "");      // (apart: the value, as a name wins)
+    EXPECT_EQ(check("12 kN/m"), "ambiguous:m");
+    EXPECT_EQ(check("3 m"), "ambiguous:m");  // (three metres, or three times m?)
+    EXPECT_EQ(check("5 kN to m"), "ambiguous:m");
+    EXPECT_EQ(check("integrate(x^2; 0; 3)"), "unknown:x");
+    EXPECT_EQ(checkCell("a * x + b", none, {"a", "x", "b"}), "");
+    EXPECT_EQ(checkCell("a * x + b", none, {"x"}), "missing:a");
+}
+
+TEST(CalcCell, outputIsDividedForPages) {
+    EXPECT_EQ(cellOutput({}), "");
+    EXPECT_EQ(cellOutput({"a", "b"}), "$$\n\\begin{aligned}\na \\\\\nb\n\\end{aligned}\n$$");
+    const std::string many = cellOutput(std::vector<std::string>(31, "a"));
+    EXPECT_EQ(QString::fromStdString(many).count("\\begin{aligned}"), 3);
+    EXPECT_EQ(QString::fromStdString(many).count("$$\n\n$$"), 2);
+}
+
+// --- calculated ---------------------------------------------------------------------------------------------------------------
+
+TEST_F(CalcSheetTest, valuesWithUnits) {
+    EXPECT_EQ(rows("F = 12 kN\nA = 20 mm^2\nsigma = F / A"),
+              "F &= 12\\,\\mathrm{kN} \\\\\nA &= 20\\,{\\mathrm{mm}}^{2} \\\\\n\\sigma  &= \\frac{F}{A} = 600\\,\\mathrm{MPa}");
+    EXPECT_TRUE(sheet.cells()[0].troubles.empty());
+    EXPECT_EQ(names(sheet.cells()[0].values), (std::vector<std::string>{"A", "F", "sigma"}));
+}
+
+TEST_F(CalcSheetTest, numbersAndLinesWithoutAName) {
+    EXPECT_EQ(rows("1/3"), "\\frac{1}{3} &\\approx 0.3333333333");
+    EXPECT_EQ(rows("2 + 3"), "2+3 &= 5");
+    EXPECT_EQ(rows("1 + sqrt(2)/2 - 3 + 7*4").substr(0, 28), "1+\\frac{\\sqrt{2}}{2}-3+7\\tim");  // (in the order typed)
+    EXPECT_EQ(rows("solve(x^2 = 4; x)").find("textcolor"), std::string::npos);
+    EXPECT_EQ(rows("# nothing"), "");
+    EXPECT_EQ(rows("g(x) = x^2 + 1\ng(3)"), "g\\left(x\\right) &= {x}^{2}+1 \\\\\ng\\left(3\\right) &= 10");
+}
+
+TEST_F(CalcSheetTest, asTyped) {
+    EXPECT_EQ(rows("a = 12e-6/K"), "a &= \\frac{0.000012}{\\mathrm{K}}");
+    EXPECT_EQ(rows("v = 100 km/h"), "v &= \\frac{100\\,\\mathrm{km}}{\\mathrm{h}}");
+    EXPECT_EQ(rows("p = 3 bar\n200 * 5 %"), "p &= 3\\,\\mathrm{bar} \\\\\n200\\times 5\\mathrm{\\%} &= 10");
+    // Signs in TeX that every program draws
+    EXPECT_EQ(rows("T = 20 °C\nR = 4.7 kΩ\nd = 3 µm"),
+              "T &= 20\\,{}^{\\circ}\\mathrm{C} \\\\\nR &= 4.7\\,\\mathrm{k}\\Omega \\\\\nd &= 3\\,\\mu\\mathrm{m}");
+}
+
+TEST_F(CalcSheetTest, vectorsAndUncertainties) {
+    const std::string vector = rows("v = [3; 4] mm * 2");
+    EXPECT_NE(vector.find("\\begin{pmatrix}6"), std::string::npos) << vector;
+    EXPECT_NE(rows("M = [1 2; 3 4]\nM * [1; 1]").find("\\begin{pmatrix}3\\\\7\\end{pmatrix}"), std::string::npos) << rowsOf(0);
+    EXPECT_NE(rows("l = 5 ± 0.2 mm\nl * 3").find("15.00\\pm 0.60"), std::string::npos) << rowsOf(0);
+}
+
+TEST_F(CalcSheetTest, namesMayBeWords) {
+    EXPECT_EQ(rows("load = 3 kN\narea_net = 2 m^2\np = load / area_net"),
+              "\\mathrm{load} &= 3\\,\\mathrm{kN} \\\\\n{\\mathrm{area}}_{\\mathrm{net}} &= 2\\,{\\mathrm{m}}^{2} \\\\\np &= "
+              "\\frac{\\mathrm{load}}{{\\mathrm{area}}_{\\mathrm{net}}} = 1.5\\,\\mathrm{kPa}");
+    // Names that mean something to the engine: the document's win
+    EXPECT_EQ(rows("e = 5 mm\n2 * e"), "e &= 5\\,\\mathrm{mm} \\\\\n2e &= 10\\,\\mathrm{mm}");
+    EXPECT_EQ(rows("sigma_max = 3 MPa\nx = 2\nx * sigma_max").find("textcolor"), std::string::npos) << rowsOf(0);
+    EXPECT_EQ(rows("min = 4\nmin + 1").find("textcolor"), std::string::npos) << rowsOf(0);
+    EXPECT_EQ(rows("E = 210 GPa\nm = 3 kg\ng = 9.81 N/kg\nm * g").find("textcolor"), std::string::npos) << rowsOf(0);
+    // …but 9.81 m/s^2 is not guessed at when there is an m
+    EXPECT_EQ(trouble("m = 3 kg\ng = 9.81 m/s^2"), "1 ambiguous:m");
+}
+
+TEST_F(CalcSheetTest, whatIsMissingIsSaidAtItsLine) {
+    EXPECT_EQ(trouble("F = 12 kN\nsigma = F / A"), "1 missing:A");
+    EXPECT_EQ(rowsOf(0), "F &= 12\\,\\mathrm{kN} \\\\\n\\sigma  &= \\textcolor{red}{A=\\,?}");
+    EXPECT_TRUE(sheet.cells()[0].troubles[0].words.contains("A"));
+    EXPECT_EQ(trouble("12 kN / A"), "0 missing:A");
+    EXPECT_EQ(rowsOf(0), "&\\textcolor{red}{A=\\,?}");
+    EXPECT_EQ(trouble("a = 3,5"), "0 comma");
+    EXPECT_EQ(trouble("to = 3"), "0 taken:to");
+    EXPECT_EQ(trouble("pi = 3"), "0 taken:pi");
+    EXPECT_EQ(trouble("a = 1/0").substr(0, 2), "0 ");
+    EXPECT_EQ(trouble("a = load(\"/etc/passwd\")").substr(0, 2), "0 ");
+    EXPECT_EQ(trouble("a = (1 + 2"), "0 bracket");
+    EXPECT_EQ(trouble("a = 1 + 2)"), "0 bracket");
+    EXPECT_EQ(trouble("a = 3 +"), "0 unfinished");
+}
+
+TEST_F(CalcSheetTest, aValueThatFailedIsNotTheOldOne) {
+    set({"A = 2\n", "A = 3 +* q\nB = A"});
+    ASSERT_EQ(sheet.cells()[1].troubles.size(), 2U);
+    EXPECT_EQ(sheet.cells()[1].troubles[1].code, "missing:A");
+    set({"A = 2\n", "A =\nB = A"});
+    ASSERT_EQ(sheet.cells()[1].troubles.size(), 2U);
+}
+
+TEST_F(CalcSheetTest, goesOnFromCellToCell) {
+    set({"F = 12 kN", "A = 20 mm^2", "F / A"});
+    EXPECT_EQ(rowsOf(2), "\\frac{F}{A} &= 600\\,\\mathrm{MPa}");
+    // The first is not calculated again, the others are
+    set({"F = 12 kN", "A = 40 mm^2", "F / A"});
+    EXPECT_EQ(rowsOf(2), "\\frac{F}{A} &= 300\\,\\mathrm{MPa}");
+    set({"F = 24 kN", "A = 40 mm^2", "F / A"});
+    EXPECT_EQ(rowsOf(2), "\\frac{F}{A} &= 600\\,\\mathrm{MPa}");
+    // A cell gone: what it defined is gone below it
+    set({"F = 24 kN", "F / A"});
+    EXPECT_EQ(sheet.cells()[1].troubles.at(0).code, "missing:A");
+    // …and above it nothing is known of what comes later
+    set({"F / A", "F = 24 kN", "A = 40 mm^2"});
+    EXPECT_EQ(sheet.cells()[0].troubles.at(0).code, "missing:F");
+    set({});
+    EXPECT_TRUE(sheet.cells().empty());
+}
+
+TEST_F(CalcSheetTest, aNewRoundWhileOneIsCalculated) {
+    sheet.setCells({"a = 1", "b = a + 1", "c = b + 1"});
+    sheet.setCells({"a = 1", "b = a + 2"});
+    set({"a = 5", "b = a + 1", "c = b + 1"});
+    EXPECT_EQ(rowsOf(2), "c &= b+1 = 7");
+    EXPECT_EQ(sheet.cells().size(), 3U);
+}
+
+TEST_F(CalcSheetTest, nothingOfTheCalculatorAndNothingToIt) {
+    Session own;
+    Request r;
+    r.pro = true;
+    r.session = own.id();
+    r.expression = "A := 5 m^2";
+    ASSERT_TRUE(Engine::instance().calculateNow(r).ok);
+    EXPECT_EQ(trouble("A * 2"), "0 missing:A");
+    // Given to another session, changed there: the document's stay
+    set({"F = 12 kN", "A = 2 m^2"});
+    QSignalSpy told(&own, &Session::valuesChanged);
+    sheet.give(1, &own);
+    ASSERT_TRUE(told.wait(5000));
+    EXPECT_EQ(names(own.values()), (std::vector<std::string>{"F"}));
+    sheet.give(2, &own);
+    ASSERT_TRUE(told.wait(5000));
+    EXPECT_EQ(names(own.values()), (std::vector<std::string>{"A", "F"}));
+    r.expression = "F := 1 kN";
+    ASSERT_TRUE(Engine::instance().calculateNow(r).ok);
+    set({"F = 12 kN", "A = 2 m^2", "F * 2"});
+    EXPECT_EQ(rowsOf(2), "F\\times 2 &= 24\\,\\mathrm{kN}");
+}
+
+TEST_F(CalcSheetTest, plainNumbers) {
+    set({"F = 12 kN\nv = [3; 4] mm\nM = [1 2; 3 4]\nn = 5\nT = 20 °C"});
+    const auto all = sheet.numbers(1);
+    ASSERT_TRUE(all.contains("F"));
+    EXPECT_DOUBLE_EQ(all.at("F")[0][0], 12000);
+    EXPECT_EQ(all.at("n"), (std::vector<std::vector<double>>{{5}}));
+    EXPECT_EQ(all.at("M"), (std::vector<std::vector<double>>{{1, 2}, {3, 4}}));
+    ASSERT_TRUE(all.contains("v"));
+    EXPECT_DOUBLE_EQ(all.at("v")[1][0], 0.004);
+    EXPECT_TRUE(sheet.numbers(0).empty());
+}
+
+/// Two computers: the same cells in fresh sheets, calculated at once and step by step, are the same to the letter
+TEST_F(CalcSheetTest, theSameEverywhere) {
+    const std::vector<std::string> cells{"b = 1/3\na = sqrt(2) m", "c = a * b\nd = b c^2 a / (7 c b a) - a * b", "sin(d / (1 m))\nd to mm"};
+    set(cells);
+    const std::vector<std::string> once{sheet.cells()[0].output, sheet.cells()[1].output, sheet.cells()[2].output};
+    set({cells[0], cells[1]});
+    set({"a = 5 m", "b = 2", cells[1], cells[2]});
+    set(cells);
+    for (size_t i = 0; i < 3; ++i) {
+        EXPECT_EQ(sheet.cells()[i].output, once[i]);
+    }
+    Sheet other;
+    QSignalSpy ready(&other, &Sheet::calculated);
+    other.setCells(cells);
+    ASSERT_TRUE(ready.wait(10000));
+    for (size_t i = 0; i < 3; ++i) {
+        EXPECT_EQ(other.cells()[i].output, once[i]);
+    }
+}

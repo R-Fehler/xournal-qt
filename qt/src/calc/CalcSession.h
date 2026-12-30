@@ -54,6 +54,9 @@ public:
     /// The one kept in this file: read from it, or the one that is open already (another window's)
     static std::shared_ptr<Session> keptIn(const QString& file);
 
+    /// The engine ends with the app (for whoever uses it first)
+    static void stopEngineWithApp();
+
     int id() const { return number; }
     QString name() const { return called; }
     void setName(const QString& name);
