@@ -57,6 +57,18 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 - [x] **`js` cells**: only on Run, with the plugins' limits; text, tables, and plots as pictures beside the file.
 - [x] An old output of a `js` cell stays and is marked on the page, also a plot whose file is of another run than the text (after an undo).
 - [x] Saving, exporting, printing or sharing with old outputs asks first: run all and go on, as it is, or cancel. "Run all" on the pill.
+- [ ] **Plots of cells, with Matplotlib's words** (decided by the author on 2026-12-30; branch `qt/cell-plots`, after the error testing of the
+  cells). The picture stays an SVG of our own beside the file. What is calculated for it comes from D3's modules (ISC; array, scale, shape
+  and what they need, about 100 KB: the versions from before D3 7 load in Qt's engine, the present bundle does not).
+  - `plot(f)` without limits: from -10 to 10, and a range of y that is not ruled by a pole. The sampling of the function plotter
+    (`lib/sample.mjs`: closer where the curve bends, a gap at a pole) for both.
+  - Options of a curve: `label`, `color`, `linestyle` ('-', '--', ':', '-.'), `linewidth`, `marker`, `markersize`, `alpha`. Of the plot:
+    `title`, `xlabel`, `ylabel`, `xlim`, `ylim`, `xscale` and `yscale` ('log'), `grid`, `legend`, `figsize`, `aspect: 'equal'`. The names
+    from before (`x`, `y`, `name`, `points`) go on working.
+  - Kinds: `plot`, `scatter`, `bar`, `hist`, `errorbar`, `fill_between`, `axhline`, `axvline`, `semilogx`, `semilogy`, `loglog`; `subplots`
+    later. Left out: 3D, heat maps, animation, anything interactive.
+  - `plot(M(x); x; 0 m; L)` in a `calc` cell with the same drawing: axes with their units, calculated again by itself. `plot(sin(x))`
+    without limits where the function takes a plain number; one with units needs them.
 
 ## The round of 2027-01 (picked by the author on 2026-12-27)
 
