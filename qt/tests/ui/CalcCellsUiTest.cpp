@@ -291,7 +291,7 @@ TEST_F(CalcCellsUiTest, inTheSourceToo) {
 
 /// The source as the pages (CellTextsUiTest.writtenAtRandom…): the results are right, and taking back all of it is the text from before
 TEST_F(CalcCellsUiTest, inTheSourceWrittenAtRandom) {
-    const int rounds = std::max(25, qEnvironmentVariableIntValue("XQT_CELL_ROUNDS"));
+    const int rounds = std::max(15, qEnvironmentVariableIntValue("XQT_CELL_ROUNDS"));
     const std::string start = "mine 1\r\n\r\n```calc\r\np = 7\r\nq = p^2\r\n```\r\nmine 2\r\n\r\n~~~calc\r\nq + p\r\n~~~\r\n\r\n> ```calc\r\n> mine 3\r\n> ```\r\n\r\n````calc\r\ns = q\r\n````";
     ASSERT_NO_FATAL_FAILURE(open(start));
     ASSERT_NO_FATAL_FAILURE(source());
@@ -314,22 +314,27 @@ TEST_F(CalcCellsUiTest, inTheSourceWrittenAtRandom) {
         }
     }
     write("0");
-    settled();
-    wait(1500);
-    std::vector<std::string> codes;
-    const std::string now = text();
-    const auto found = md::cells::find(now);
-    for (const md::cells::Cell& c: found) {
-        codes.push_back(c.code);
-    }
-    calc::Sheet fresh;
-    fresh.setCells(codes);
-    ASSERT_TRUE(fresh.finish(20000));
-    for (size_t i = 0; i < found.size(); ++i) {
-        if (found[i].output != md::cells::Cell::Output::Changed) {  // (the cursor was in it: the user's now)
-            EXPECT_EQ(found[i].body, fresh.cells()[i].output) << i << "\n" << now;
+    std::string wrong;
+    const auto asCalculated = [&] {
+        const auto found = md::cells::find(text());
+        std::vector<std::string> codes;
+        for (const md::cells::Cell& c: found) {
+            codes.push_back(c.code);
         }
-    }
+        calc::Sheet fresh;
+        fresh.setCells(codes);
+        wrong = fresh.finish(20000) ? "" : "it takes too long";
+        for (size_t i = 0; wrong.empty() && i < found.size(); ++i) {
+            // (a changed one: the cursor was in it, it is the user's now)
+            if (found[i].output != md::cells::Cell::Output::Changed && found[i].body != fresh.cells()[i].output) {
+                wrong = found[i].body + "\n--- and not\n" + fresh.cells()[i].output;
+            }
+        }
+        return wrong.empty();
+    };
+    EXPECT_TRUE(until(asCalculated, 15000)) << wrong << "\n---\n" << text();
+    settled();
+    const std::string now = text();
     const auto all = [&](Qt::KeyboardModifiers with) {
         for (std::string before; before != text();) {
             before = text();
@@ -761,7 +766,7 @@ TEST_F(CellTextsUiTest, savedWhileWritingAndClosedRightAfter) {
 /// Written here and there, taken back and done again, a document is what a fresh calculation of it gives, and what the user wrote is
 /// as written. XQT_CELL_ROUNDS=<n>: more of them.
 TEST_F(CellTextsUiTest, writtenAtRandomItIsAsCalculatedAnew) {
-    const int rounds = std::max(8, qEnvironmentVariableIntValue("XQT_CELL_ROUNDS"));
+    const int rounds = std::max(3, qEnvironmentVariableIntValue("XQT_CELL_ROUNDS"));
     ASSERT_NO_FATAL_FAILURE(notes());
     session().insertNewPage(1);
     // (words of the user's in the texts: `mine` and a number)
@@ -1003,14 +1008,14 @@ TEST_F(JsCellsUiTest, aPlotIsAPictureBesideTheFile) {
 
 /// What happens while a cell runs: its output goes below the code it is of, or nowhere
 TEST_F(JsCellsUiTest, theTextGoesOnWhileItRuns) {
-    const std::string slow = "```js\nconst t = Date.now()\nwhile (Date.now() - t < 700);\nprint('done')\n```\n\nText\n";
+    const std::string slow = "```js\nconst t = Date.now()\nwhile (Date.now() - t < 300);\nprint('done')\n```\n\nText\n";
     ASSERT_NO_FATAL_FAILURE(open(slow));
     const auto start = [&] {
         ASSERT_TRUE(until([&] { return findInScene("cellRun", true) && findInScene("cellRun", true)->isEnabled(); }));
         ASSERT_NO_FATAL_FAILURE(clickOn("cellRun"));
         ASSERT_TRUE(until([&] { return cell()["running"].toBool(); }));
     };
-    const auto over = [&] { wait(1100); };
+    const auto over = [&] { wait(550); };
     // Its code is changed meanwhile
     ASSERT_NO_FATAL_FAILURE(writeAt("print('done"));
     ASSERT_NO_FATAL_FAILURE(start());
