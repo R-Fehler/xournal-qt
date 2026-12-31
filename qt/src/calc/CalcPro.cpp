@@ -156,28 +156,7 @@ void ProLine::look() {
     });
 }
 
-QVariantList ProLine::suggestions(const QString& text, int cursor) {
-    look();
-    const int from = wordStart(text, cursor);
-    const QString word = text.mid(from, cursor - from);
-    if (word.isEmpty() || (cursor < text.size() && inWord(text[cursor]))) {
-        return {};
-    }
-    QVariantList out;
-    for (const auto& [n, f]: session->functions()) {
-        if (const QString name = QString::fromStdString(n); name.startsWith(word)) {
-            out.append(QVariantMap{{"insert", name + u'('}, {"name", name}, {"about", QString::fromStdString(f.shown.text)}});
-        }
-    }
-    for (const auto& [n, value]: session->values()) {
-        const QString name = QString::fromStdString(n);
-        if (name.size() > word.size() && name.startsWith(word)) {
-            out.append(QVariantMap{{"insert", name}, {"name", name}, {"about", tr("has a value")}});
-        }
-    }
-    if (word.size() < 2) {
-        return out;  // (one letter is mostly a unit or an unknown)
-    }
+std::vector<std::pair<const NameInfo*, QString>> namesFor(const std::vector<NameInfo>& known, const QString& word, bool withRare) {
     // By a name first, then by a word of the title: "deviation" finds stdev, "inch" in, "speed" speed_of_light
     std::vector<std::pair<const NameInfo*, QString>> byName;
     std::vector<std::pair<const NameInfo*, QString>> byTitle;
@@ -203,6 +182,32 @@ QVariantList ProLine::suggestions(const QString& text, int cursor) {
     }
     std::stable_sort(byName.begin(), byName.end(), [](const auto& a, const auto& b) { return a.second.size() < b.second.size(); });
     byName.insert(byName.end(), byTitle.begin(), byTitle.end());
+    return byName;
+}
+
+QVariantList ProLine::suggestions(const QString& text, int cursor) {
+    look();
+    const int from = wordStart(text, cursor);
+    const QString word = text.mid(from, cursor - from);
+    if (word.isEmpty() || (cursor < text.size() && inWord(text[cursor]))) {
+        return {};
+    }
+    QVariantList out;
+    for (const auto& [n, f]: session->functions()) {
+        if (const QString name = QString::fromStdString(n); name.startsWith(word)) {
+            out.append(QVariantMap{{"insert", name + u'('}, {"name", name}, {"about", QString::fromStdString(f.shown.text)}});
+        }
+    }
+    for (const auto& [n, value]: session->values()) {
+        const QString name = QString::fromStdString(n);
+        if (name.size() > word.size() && name.startsWith(word)) {
+            out.append(QVariantMap{{"insert", name}, {"name", name}, {"about", tr("has a value")}});
+        }
+    }
+    if (word.size() < 2) {
+        return out;  // (one letter is mostly a unit or an unknown)
+    }
+    const auto byName = namesFor(known, word, withRare);
     for (const auto& [f, name]: byName) {
         if (out.size() >= 12) {
             break;

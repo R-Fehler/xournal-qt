@@ -114,7 +114,7 @@ Pane {
             visible: current
             prose: document.language !== "code"
             suggestsAfter: function(before, open) {
-                return document.language === "markdown" && /:[A-Za-z0-9_+-]{2,}$|@[^\s@]*$/.test(before)
+                return document.language === "markdown" && /:[A-Za-z0-9_+-]{2,}$|@[^\s@]*$|[\w$.\u0370-\u03ff]$/.test(before)
             }
             pasteOwn: function() {
                 if (document.language !== "markdown") return null

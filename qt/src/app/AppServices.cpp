@@ -24,6 +24,7 @@
 #include "shell/RecentFiles.h"
 #include "shell/SessionRecovery.h"
 #include "shell/SettingsModel.h"
+#include "CellSuggestions.h"
 #include "canvas/MarkdownEditor.h"
 #include "shell/EditorSettings.h"
 #include "shell/ShortcutsModel.h"
@@ -85,7 +86,23 @@ AppServices::AppServices() {
     editorSettings = std::make_unique<EditorSettings>(stored);
     // (code in a fenced block on the page is written with the source editor's keys)
     MarkdownEditor::setCodeKeys({[e = editorSettings.get()](int key, int modifiers) { return e->commandOn(key, modifiers); },
-                                 [e = editorSettings.get()] { return e->pairs(); }, [e = editorSettings.get()] { return e->indent(); }});
+                                 [e = editorSettings.get()] { return e->pairs(); }, [e = editorSettings.get()] { return e->indent(); },
+                                 [e = editorSettings.get()](const std::string& text, size_t cursor, const std::string& composed,
+                                                            bool asked) -> std::optional<CanvasTextInput::CodeSuggestions> {
+                                     if (!asked && !e->suggestions()) {
+                                         return std::nullopt;
+                                     }
+                                     auto found = cellsuggest::at(text, cursor, QString::fromStdString(composed), asked);
+                                     if (!found) {
+                                         return std::nullopt;
+                                     }
+                                     CanvasTextInput::CodeSuggestions out;
+                                     out.bytes = found->word.toStdString().size();
+                                     for (const auto& i: found->items) {
+                                         out.items.push_back({i.label.toStdString(), i.detail.toStdString(), i.apply.toStdString()});
+                                     }
+                                     return out;
+                                 }});
     ink = std::make_unique<hwr::HandwritingSearch>(*app);
 
     lib = std::make_unique<LibraryModel>();

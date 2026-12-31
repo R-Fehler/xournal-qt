@@ -198,7 +198,7 @@ Pane {
             takesEscape: true
             onEscaped: panel.close(true)
             placeholder: qsTr("Markdown: # heading, **bold**, *italic*, - list, 1. list, > quote, ``` code")
-            suggestsAfter: function(before, open) { return /:[A-Za-z0-9_+-]{2,}$|@[^\s@]*$/.test(before) }
+            suggestsAfter: function(before, open) { return /:[A-Za-z0-9_+-]{2,}$|@[^\s@]*$|[\w$.\u0370-\u03ff]$/.test(before) }
             pasteOwn: function() { return pasteMarkdown() }
         }
         Connections {

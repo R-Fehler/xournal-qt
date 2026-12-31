@@ -1233,7 +1233,7 @@ void MarkdownEditor::indent(bool in) {
 }
 
 bool MarkdownEditor::wantsKeyEvent(const QKeyEvent* e) const {
-    if (!codeCommandOn(*e).isEmpty() && codeHere()) {
+    if ((!codeCommandOn(*e).isEmpty() && codeHere()) || (asksSuggestions(*e) && inCell())) {
         return true;
     }
     if (e->modifiers() & Qt::ControlModifier) {
@@ -1547,6 +1547,46 @@ std::string MarkdownEditor::textBeforeCursor() const {
     const std::string& t = md.text();
     const size_t ls = md::text::lineStart(t, caret);
     return t.substr(ls, caret - ls) + preedit;
+}
+
+bool MarkdownEditor::asksSuggestions(const QKeyEvent& e) {
+    const auto& of = codeKeys().command;
+    return codeKeys().suggest && of && of(e.key(), static_cast<int>(e.modifiers())) == QLatin1String("suggest");
+}
+
+bool MarkdownEditor::inCell() const {
+    if (!codeKeys().suggest || plain || raw || hasSelection()) {
+        return false;
+    }
+    const std::string& t = md.text();
+    const size_t now = std::hash<std::string>()(t) ^ (caret * 0x9e3779b97f4a7c15ULL);  // (asked with every frame)
+    if (cellAt.first != now) {
+        const auto code = codeHere();
+        cellAt = {now, code && (code->language == "calc" || code->language == "js")};
+    }
+    return cellAt.second;
+}
+
+CanvasTextInput::CodeSuggestions MarkdownEditor::codeSuggestions(bool asked) const {
+    if (!inCell() || (!asked && !lastWasTyping && preedit.empty())) {
+        return {};
+    }
+    return codeKeys().suggest(md.text(), caret, preedit, asked).value_or(CodeSuggestions{});
+}
+
+void MarkdownEditor::replaceByCode(size_t bytes, const std::string& snippet) {
+    const size_t fromPreedit = std::min(bytes, preedit.size());
+    const std::string kept = preedit.substr(0, preedit.size() - fromPreedit);
+    preedit.clear();
+    if (!kept.empty()) {
+        insert(kept);
+    }
+    const std::string& t = md.text();
+    const size_t typed = std::min(bytes - fromPreedit, caret - md::text::lineStart(t, caret));
+    const int letters = static_cast<int>(QString::fromStdString(t.substr(caret - typed, typed)).size());
+    codeDo([&](const SourceLanguage&, QTextDocument& d, source::Selection s) {
+        return std::optional(source::insertSnippet(d, s.caret - letters, s.caret, QString::fromStdString(snippet)));
+    });
 }
 
 std::string MarkdownEditor::referableText() const { return md::isPlain(md.text()) ? std::string() : md.text(); }

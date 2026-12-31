@@ -20,7 +20,12 @@
 #include <QClipboard>
 #include <QGuiApplication>
 
+#include <QTextDocument>
+
 #include "CanvasPage.h"
+#include "app/CellSuggestions.h"
+#include "editor/SourceEdit.h"
+#include "plugins/CellScript.h"
 #include "CanvasView.h"
 #include "CellTexts.h"
 #include "CellsControl.h"
@@ -619,6 +624,93 @@ TEST_F(CalcCellsUiTest, aCellIsWrittenAsInTheSourceEditor) {
     ASSERT_NO_FATAL_FAILURE(writeAt("Text"));
     write("(");
     EXPECT_TRUE(code("Text(\n")) << editor().text();
+}
+
+TEST_F(CalcCellsUiTest, suggestionsInTheCellsOnThePage) {
+    ASSERT_NO_FATAL_FAILURE(open("Text\n\n```calc\nforce = 12\n\n```\n\n```js\n\n```\n"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("force = 12\n"));
+    const auto shown = [&] {
+        QStringList names;
+        for (const auto& s: view().emojiCompletion().suggestions()) {
+            names << QString::fromStdString(s.sign);
+        }
+        return names;
+    };
+    // A name from above, taken with Tab; Enter is a new line while none is chosen
+    write("a = fo");
+    ASSERT_TRUE(shown().contains("force")) << shown().join(' ').toStdString();
+    shot("cell-suggestions");
+    key(Qt::Key_Tab);
+    EXPECT_TRUE(has(editor().text(), "a = force\n```")) << editor().text();
+    EXPECT_TRUE(shown().isEmpty());
+    key(Qt::Key_Return);
+    // The engine's: a function with the cursor in its brackets
+    ASSERT_TRUE(until([&] { write("sqr"); const bool there = shown().contains("sqrt");
+                            if (!there) { for (int i = 0; i < 3; ++i) key(Qt::Key_Backspace); wait(200); }
+                            return there; }, 20000));
+    while (view().emojiCompletion().selected() < 0 || shown()[view().emojiCompletion().selected()] != "sqrt") {
+        key(Qt::Key_Down);
+    }
+    key(Qt::Key_Return);
+    write("4");
+    EXPECT_TRUE(has(editor().text(), "a = force\nsqrt(4)\n```")) << editor().text();
+    // A unit that is written stays as it is with Enter
+    key(Qt::Key_End);
+    key(Qt::Key_Return);
+    write("b = 20 mm");
+    EXPECT_FALSE(shown().contains("mm"));
+    key(Qt::Key_Return);
+    EXPECT_TRUE(has(editor().text(), "b = 20 mm\n\n```")) << editor().text();
+    // Moving through a word shows nothing; asked for it does
+    ASSERT_NO_FATAL_FAILURE(writeAt("a = fo"));
+    key(Qt::Key_Left);
+    key(Qt::Key_Right);
+    EXPECT_TRUE(shown().isEmpty()) << shown().join(' ').toStdString();
+    // JavaScript: a snippet, its first place to fill in selected; Math's; what a plot takes
+    ASSERT_NO_FATAL_FAILURE(writeAt("```js\n"));
+    write("plo");
+    ASSERT_TRUE(shown().contains("plot")) << shown().join(' ').toStdString();
+    key(Qt::Key_Tab);
+    write("Math.co");
+    ASSERT_TRUE(shown().contains("cos")) << shown().join(' ').toStdString();
+    key(Qt::Key_Tab);
+    write("x");
+    EXPECT_TRUE(has(editor().text(), "plot(x => Math.cos(x), 0, 10)")) << editor().text();
+    key(Qt::Key_End);
+    key(Qt::Key_Backspace);
+    write(", {lab");
+    ASSERT_TRUE(shown().contains("label")) << shown().join(' ').toStdString();
+    key(Qt::Key_Escape);
+    EXPECT_TRUE(shown().isEmpty());
+    write("e");
+    EXPECT_TRUE(shown().isEmpty()) << "closed for this word";
+    QTest::keyClick(window, Qt::Key_Space, Qt::ControlModifier);
+    EXPECT_TRUE(shown().contains("label")) << "asked for";
+}
+
+TEST_F(CalcCellsUiTest, suggestionsInTheSource) {
+    ASSERT_NO_FATAL_FAILURE(open("Text\n\n```js\nconst speed = 3\n\n```\n", {1300, 860}));
+    ASSERT_NO_FATAL_FAILURE(source());
+    ASSERT_NO_FATAL_FAILURE(sourceAt("speed = 3\n"));
+    write("spe");
+    const auto offered = [&] { return findInScene("textSuggestions", true) != nullptr; };
+    ASSERT_TRUE(until(offered));
+    key(Qt::Key_Return);
+    EXPECT_TRUE(has(area()->property("text").toString().toStdString(), "spe\n")) << "a new line";
+    write("spe");
+    ASSERT_TRUE(until(offered));
+    key(Qt::Key_Tab);
+    EXPECT_TRUE(has(area()->property("text").toString().toStdString(), "spe\nspeed\n"));
+}
+
+/// Each snippet is a script that runs
+TEST(CellSnippets, run) {
+    for (const auto& s: cellsuggest::scriptSnippets()) {
+        QTextDocument d;
+        source::insertSnippet(d, 0, 0, s.apply);
+        const auto r = plugins::runCells({{d.toPlainText(), {}}});
+        EXPECT_EQ(r.error.toStdString(), "") << s.label.toStdString() << ": " << d.toPlainText().toStdString();
+    }
 }
 
 TEST_F(CalcCellsUiTest, theSourceGlidesOnUnderTheTouchpad) {

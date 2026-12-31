@@ -320,3 +320,13 @@ Tests: `MdCells*`, `MdEditSet*` (`-L markdown`), `CalcCell*`, `CalcSheet*`, `Cel
 - A plot's file is written before the text: if the second of two plots cannot be written (a full disk), the first one is new already. It is
   marked then.
 - On the device: not tried on a phone or tablet yet.
+
+## Suggestions
+
+While a word is typed in a cell, on the page and in the source, a list shows what may be meant: the names defined above it (in a `js` cell
+also those of the `calc` cells above), in a `calc` cell the calculator's functions, constants and common units, in a `js` cell
+JavaScript's words, `Math.`, the methods of lists, the plots and the options in a plot's `{…}`, and snippets (`for`, `table`, `range` …).
+**Tab** takes the first, Up and Down choose, Escape closes the list for this word, Ctrl+Space asks for it. **Enter stays a new line** until
+one is chosen, as a unit or a name is often complete as it is. A snippet's first place to fill in is selected. In comments and texts in quotes there are none.
+Settings → Editor switches them off. In a Markdown box the names of other boxes are not listed.
+Code: `qt/src/app/CellSuggestions.*`, `calc::namesFor`; shown by `EmojiCompletion` on the page. Tests: `CalcCellsUiTest.suggestions*`, `CellSnippets.run`.

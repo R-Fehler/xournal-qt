@@ -1,5 +1,7 @@
 #include "MarkdownSource.h"
 
+#include "CellSuggestions.h"
+
 #include "editor/MarkdownLanguage.h"
 
 #include "EmojiData.h"
@@ -16,7 +18,16 @@ MarkdownSource::MarkdownSource(QObject* parent): SourceDocument(std::make_unique
 MarkdownSource::MarkdownSource(DocumentSession& session, QObject* parent):
         SourceDocument(session, std::make_unique<MarkdownLanguage>(), parent) {}
 
-void MarkdownSource::suggest(int position, bool) {
+void MarkdownSource::suggest(int position, bool asked) {
+    if (const auto found = cellsuggest::at(text.toStdString(), static_cast<size_t>(text.left(position).toUtf8().size()), composed, asked)) {
+        QVariantList items;
+        for (const auto& i: found->items) {
+            // (`quiet`: none is chosen by itself, so that Enter stays a new line)
+            items.append(QVariantMap{{"label", i.label}, {"apply", i.apply}, {"detail", i.detail}, {"kind", i.kind}, {"fits", true}, {"quiet", true}});
+        }
+        Q_EMIT suggested(position, position + static_cast<int>(composed.size() - found->word.size()), items);
+        return;
+    }
     // What is on the line before the cursor, with what the on-screen keyboard is still writing
     const qsizetype line = position > 0 ? text.lastIndexOf(u'\n', position - 1) + 1 : 0;
     const std::string before = (text.mid(line, position - line) + composed).toStdString();

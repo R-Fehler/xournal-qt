@@ -6,7 +6,9 @@
  */
 #pragma once
 
+#include <optional>
 #include <string>
+#include <vector>
 
 #include <QRectF>
 #include <QVariant>
@@ -46,6 +48,20 @@ public:
     virtual std::string textBeforeCursor() const = 0;
     /// The whole text, if it is Markdown with labels that can be referred to ("@fig:gear", MdReferences.h).
     virtual std::string referableText() const { return {}; }
+    // --- code (`calc` and `js` cells) ---------------------------------------------------------------------------
+    struct CodeSuggestions {
+        struct Item {
+            std::string label, detail, apply;  ///< apply: as source::insertSnippet takes it
+        };
+        size_t bytes = 0;  ///< of the end of textBeforeCursor(): what is replaced
+        std::vector<Item> items;
+    };
+    /// The cursor is in the code of such a cell
+    virtual bool inCell() const { return false; }
+    /// What may be written there now. `asked`: with the keys for it (else only just after typing)
+    virtual CodeSuggestions codeSuggestions(bool asked) const { (void)asked; return {}; }
+    virtual void replaceByCode(size_t bytes, const std::string& snippet) { replaceBeforeCursor(bytes, snippet); }
+
     /// Replaces the last `bytes` bytes of textBeforeCursor() by `text` (a shortcode by its emoji; 0: `text` is
     /// inserted at the cursor, in place of a selection). The input method's text not yet typed is dropped (its part
     /// before those bytes is kept, as typed).

@@ -29,12 +29,15 @@ public:
         std::string name;  ///< its shortcode, or the label's caption
         std::string text;  ///< what is put in place of what was typed
         bool label = false;
+        bool code = false;  ///< of a cell: `text` is a snippet, and none is chosen until Up or Down (Enter is a new line; Tab takes the first)
     };
     static constexpr size_t LIMIT = 8;
 
     /// The text or the cursor of `input` changed (nullptr: nothing is being written): the suggestions follow.
     /// Returns whether they changed (shown, closed, others).
     bool update(const CanvasTextInput* input);
+    /// The suggestions of a cell, asked for (Ctrl+Space); false: it is not in one
+    bool ask(const CanvasTextInput& input);
     /// Whether suggestions are shown.
     bool active() const { return !items.empty(); }
     const std::vector<Suggestion>& suggestions() const { return items; }
@@ -48,6 +51,8 @@ public:
     void dismiss();
 
 private:
+    void takeCode(const CanvasTextInput& input, bool asked);
+    size_t codeBytes = 0;   ///< what a suggestion of a cell replaces
     std::string query;      ///< the shortcode typed, with its ":", or the reference with its "@"
     std::string dismissed;  ///< closed with Escape for this query
     std::vector<Suggestion> items;

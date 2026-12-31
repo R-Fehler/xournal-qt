@@ -21,6 +21,9 @@
 
 namespace xqt::calc {
 
+/// The names that fit a word being typed, best first, and how each is written then
+std::vector<std::pair<const NameInfo*, QString>> namesFor(const std::vector<NameInfo>& known, const QString& word, bool withRare);
+
 class ProLine: public QObject {
     Q_OBJECT
     /// The session's calculations, those of the keys too, the oldest first: {input, understood, result (TeX, with its = or ≈), problem}

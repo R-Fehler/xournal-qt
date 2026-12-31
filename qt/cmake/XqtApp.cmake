@@ -232,6 +232,7 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsControl.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellSuggestions.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsStale.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.h

@@ -155,7 +155,7 @@ FocusScope {
             editor.asked = false
             editor.suggestFrom = from
             editor.suggestions = items
-            suggestionList.index = 0
+            suggestionList.index = items.length > 0 && items[0].quiet ? -1 : 0
             if (suggestionList.shown.length > 0) suggestionList.open()
             else suggestionList.close()
         }
@@ -478,7 +478,8 @@ FocusScope {
                                 readonly property var marks: ({ syntax: ["#", "#7b8794"], "function": ["f", "#1a73e8"],
                                     type: ["T", "#0b8043"], parameter: ["p", "#b06000"], constant: ["c", "#8430ce"],
                                     path: ["/", "#5f6368"], "package": ["P", "#c5221f"], label: ["@", "#d01884"],
-                                    font: ["A", "#5f6368"], symbol: ["\u03a9", "#00838f"] })
+                                    font: ["A", "#5f6368"], symbol: ["\u03a9", "#00838f"],
+                                    unit: ["u", "#0b8043"], value: ["=", "#b06000"], snippet: ["\u2026", "#5f6368"] })
                                 text: modelData.kind === "emoji" ? modelData.apply : (marks[modelData.kind] || ["?"])[0]
                                 color: (marks[modelData.kind] || ["", "#5f6368"])[1]
                             }
@@ -550,7 +551,11 @@ FocusScope {
                         suggestionList.index = Math.max(0, suggestionList.index - (event.key === Qt.Key_Up ? 1 : 7))
                         event.accepted = true; return
                     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Tab) {
-                        editor.acceptSuggestion(suggestionList.index); event.accepted = true; return
+                        // (none is chosen in a cell: Enter is a new line there, Tab takes the first)
+                        if (suggestionList.index >= 0 || event.key === Qt.Key_Tab) {
+                            editor.acceptSuggestion(Math.max(0, suggestionList.index)); event.accepted = true; return
+                        }
+                        editor.closeSuggestions()
                     } else if (event.key === Qt.Key_Escape) {
                         editor.dismissedAt = editor.suggestFrom; editor.closeSuggestions(); event.accepted = true; return
                     }

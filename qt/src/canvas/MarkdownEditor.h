@@ -79,7 +79,15 @@ public:
         std::function<QString(int key, int modifiers)> command;
         std::function<bool()> pairs;
         std::function<int()> indent;
+        /// What may be written at this byte of a Markdown text, after what the input method is still writing (CellSuggestions.h);
+        /// nullopt: not in a cell
+        std::function<std::optional<CodeSuggestions>(const std::string& text, size_t cursor, const std::string& composed, bool asked)> suggest;
     };
+    /// These keys ask for suggestions
+    static bool asksSuggestions(const QKeyEvent& e);
+    bool inCell() const override;
+    CodeSuggestions codeSuggestions(bool asked) const override;
+    void replaceByCode(size_t bytes, const std::string& snippet) override;
     static void setCodeKeys(CodeKeys keys);
     bool keyPressed(const QKeyEvent* e, bool& finish) override;
     bool wantsKeyEvent(const QKeyEvent* e) const override;
@@ -239,6 +247,7 @@ private:
     size_t lastCaret = 0;         ///< the cursor as last shown (which way it moved)
     bool dragging = false;        ///< the mouse selects
     double dragShift = 0;         ///< the text pressed on went down by this, as its block is drawn with its fences now
+    mutable std::pair<size_t, bool> cellAt{0, false};  ///< inCell() for this text and cursor (their hash)
     int clicks = 0;               ///< on one place
     QPointF clickedAt;
     QElapsedTimer sinceClick;

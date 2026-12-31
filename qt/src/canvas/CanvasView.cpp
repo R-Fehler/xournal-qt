@@ -2727,6 +2727,10 @@ bool CanvasView::textKeyPressed(const QKeyEvent* e, bool& finish) {
         refreshEmojiCompletion();
         return true;
     }
+    if (MarkdownEditor::asksSuggestions(*e) && completion.ask(*editor)) {
+        Q_EMIT emojiCompletionChanged();
+        return true;
+    }
     const bool taken = editor->keyPressed(e, finish);
     if (taken && finish) {
         endTextEditing();
