@@ -98,8 +98,16 @@ struct NameInfo {
     std::vector<std::string> others;  ///< its other names
     std::string title;
     std::string category;
+    struct Argument {
+        std::string name;
+        std::string what;    ///< "an integer >= 1" ("": anything)
+        std::string preset;  ///< what it is when it is left out ("": not said)
+        bool optional = false;
+    };
     std::string arguments;  ///< "Function; [Lower limit]; [Upper limit]"; what a constant or unit is worth ("0.3048 m")
     std::string about;
+    std::vector<Argument> list = {};  ///< of a function
+    bool more = false;           ///< …and more of the last one
 };
 
 /// What plot(…) in a cell draws, in the units that are shown: functions or lists of numbers

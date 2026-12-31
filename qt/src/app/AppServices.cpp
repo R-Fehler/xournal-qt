@@ -99,9 +99,12 @@ AppServices::AppServices() {
                                      CanvasTextInput::CodeSuggestions out;
                                      out.bytes = found->word.toStdString().size();
                                      for (const auto& i: found->items) {
-                                         out.items.push_back({i.label.toStdString(), i.detail.toStdString(), i.apply.toStdString()});
+                                         out.items.push_back({i.label.toStdString(), i.detail.toStdString(), i.apply.toStdString(), i.args.toStdString()});
                                      }
                                      return out;
+                                 },
+                                 [e = editorSettings.get()](const std::string& text, size_t cursor, const std::string& composed) {
+                                     return e->suggestions() ? cellsuggest::signatureMap(text, cursor, QString::fromStdString(composed)) : QVariantMap{};
                                  }});
     ink = std::make_unique<hwr::HandwritingSearch>(*app);
 

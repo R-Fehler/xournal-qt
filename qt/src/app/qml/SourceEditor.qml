@@ -340,6 +340,7 @@ FocusScope {
             onCursorPositionChanged: {
                 if (editor.document) editor.document.setCursor(cursorPosition, activeFocus || searchBar.visible)
                 if (suggestionList.visible && (cursorPosition < editor.suggestFrom)) editor.closeSuggestions()
+                signatureTimer.restart()
             }
             // One character typed (also by an on-screen keyboard): maybe suggestions
             onLengthChanged: {
@@ -354,6 +355,7 @@ FocusScope {
 
             // (an on-screen keyboard writes a word at the cursor before it puts it into the text)
             onPreeditTextChanged: {
+                signatureTimer.restart()
                 if (readOnly || !app.editor.suggestions) return
                 if (preeditText !== "" && editor.wantsSuggestions()) suggestTimer.restart()
             }
@@ -426,6 +428,44 @@ FocusScope {
                 }
             }
 
+            // The arguments of the function being written in a cell, above the cursor's line
+            Timer {
+                id: signatureTimer
+                interval: 40
+                onTriggered: {
+                    const d = editor.document
+                    const show = d && area.activeFocus && !area.readOnly && app.editor.suggestions && area.selectionStart === area.selectionEnd
+                    if (show) d.composing = area.preeditText
+                    const now = show ? d.signatureAt(area.cursorPosition) : ({})
+                    if (now.name !== undefined && (!signaturePopup.visible || now.call !== hint.signature.call)) signaturePopup.cameAt = area.cursorRectangle.x
+                    hint.signature = now
+                    if (now.name !== undefined) signaturePopup.open()
+                    else signaturePopup.close()
+                }
+            }
+            Popup {
+                id: signaturePopup
+                objectName: editor.namePrefix + "SignaturePopup"
+                property real cameAt: 0
+                focus: false
+                enter: null
+                exit: null
+                closePolicy: Popup.NoAutoClose
+                padding: 0
+                background: null
+                x: Math.max(0, Math.min(cameAt, area.width - width))
+                y: area.cursorRectangle.y - height - 4
+                contentItem: Item {  // (a popup sizes its content: the hint has its own size)
+                    implicitWidth: hint.width
+                    implicitHeight: hint.height
+                    SignatureHint {
+                        id: hint
+                        objectName: editor.namePrefix + "Signature"
+                        most: Math.min(640, area.width - 8)
+                    }
+                }
+            }
+
             Popup {
                 id: suggestionList
                 objectName: editor.namePrefix + "SuggestionPopup"
@@ -437,8 +477,12 @@ FocusScope {
                 exit: null
                 closePolicy: Popup.CloseOnPressOutside
                 padding: 2
-                width: Math.min(420, Math.max(220, area.width * 0.6))
-                height: Math.min(8, shown.length) * 30 + 4
+                /// Of a cell: the names with their arguments, and what they are below
+                readonly property bool cells: shown.length > 0 && shown[0].quiet === true
+                readonly property int rowHeight: cells ? 42 : 30
+                CodeSuggestionRow { id: rowSizes; visible: false }
+                width: cells ? Math.min(area.width - 4, rowSizes.widthFor(shown, 860) + 34) : Math.min(420, Math.max(220, area.width * 0.6))
+                height: Math.min(8, shown.length) * rowHeight + 4
                 x: Math.min(area.cursorRectangle.x, Math.max(0, area.width - width))
                 y: area.cursorRectangle.y + area.cursorRectangle.height + 2
                 onShownChanged: {
@@ -459,7 +503,7 @@ FocusScope {
                         required property int index
                         objectName: editor.namePrefix + "Suggestion" + index
                         width: suggestionView.width
-                        height: 30
+                        height: suggestionList.rowHeight
                         highlighted: index === suggestionList.index
                         padding: 0
                         focusPolicy: Qt.NoFocus
@@ -483,7 +527,16 @@ FocusScope {
                                 text: modelData.kind === "emoji" ? modelData.apply : (marks[modelData.kind] || ["?"])[0]
                                 color: (marks[modelData.kind] || ["", "#5f6368"])[1]
                             }
+                            CodeSuggestionRow {
+                                visible: suggestionList.cells
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: suggestionView.width - x - 8
+                                label: modelData.label
+                                args: modelData.args || ""
+                                detail: modelData.detail
+                            }
                             Label {
+                                visible: !suggestionList.cells
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData.label
                                 font.family: "monospace"
@@ -492,6 +545,7 @@ FocusScope {
                                 width: Math.min(implicitWidth, suggestionView.width * 0.55)
                             }
                             Label {
+                                visible: !suggestionList.cells
                                 anchors.verticalCenter: parent.verticalCenter
                                 text: modelData.detail.split("\n")[0]
                                 color: "#80868b"
@@ -507,6 +561,7 @@ FocusScope {
             property double leftAt: 0
             onActiveFocusChanged: {
                 if (!activeFocus) { leftAt = Date.now(); editor.closeSuggestions() }
+                signatureTimer.restart()
             }
 
             readonly property bool plainKeys: !readOnly

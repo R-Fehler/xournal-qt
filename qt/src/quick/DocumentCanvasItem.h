@@ -95,6 +95,9 @@ class DocumentCanvasItem: public QQuickItem {
     Q_PROPERTY(QVariantList emojiCompletions READ emojiCompletions NOTIFY emojiCompletionChanged)
     Q_PROPERTY(int emojiCompletionIndex READ emojiCompletionIndex NOTIFY emojiCompletionChanged)
     Q_PROPERTY(QRectF emojiCompletionRect READ emojiCompletionRect NOTIFY emojiCompletionChanged)
+    /// The function of a cell whose brackets the cursor is in, and the cursor (SignatureHint.qml)
+    Q_PROPERTY(QVariantMap codeSignature READ codeSignature NOTIFY emojiCompletionChanged)
+    Q_PROPERTY(QRectF codeSignatureRect READ codeSignatureRect NOTIFY emojiCompletionChanged)
     /// A sticky note's text is written with the cursor below the note's bottom: where the note is (item coordinates;
     /// empty otherwise). The window says that the text is longer than the note (qt/docs/features/sticky-notes.md).
     Q_PROPERTY(QRectF noteTextHint READ noteTextHint NOTIFY noteTextHintChanged)
@@ -133,6 +136,8 @@ public:
     QVariantList emojiCompletions() const;
     int emojiCompletionIndex() const;
     QRectF emojiCompletionRect() const;
+    QVariantMap codeSignature() const;
+    QRectF codeSignatureRect() const;
     QRectF noteTextHint() const;
     /// A suggestion tapped: its emoji goes in place of the shortcode.
     Q_INVOKABLE void chooseEmojiCompletion(int index);

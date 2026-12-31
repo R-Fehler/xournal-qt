@@ -108,6 +108,8 @@ public:
     Q_INVOKABLE virtual void suggest(int position, bool asked);
     /// No suggestions wanted any more (the answer that is still to come is dropped)
     Q_INVOKABLE virtual void stopSuggesting();
+    /// The function whose brackets `position` is in, and its arguments ({}: none; SignatureHint.qml says what is in it)
+    Q_INVOKABLE virtual QVariantMap signatureAt(int position) const { (void)position; return {}; }
     /// What the thing at `position` is: described
     Q_INVOKABLE virtual void describe(int position);
     /// To where the thing at `position` is defined: selectionRequested, or nothing: definitionNotFound

@@ -23,7 +23,7 @@ void EmojiCompletion::takeCode(const CanvasTextInput& input, bool asked) {
         if (items.size() == LIMIT) {
             break;
         }
-        items.push_back({std::move(i.label), std::move(i.detail), std::move(i.apply), true, true});
+        items.push_back({std::move(i.label), std::move(i.detail), std::move(i.apply), true, std::move(i.arguments), true});
     }
     current = -1;
 }

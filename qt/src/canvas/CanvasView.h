@@ -23,9 +23,10 @@
 #include <unordered_set>
 #include <vector>
 
-#include <QImage>
 #include <QElapsedTimer>
+#include <QImage>
 #include <QObject>
+#include <QVariantMap>
 #include <QPointF>
 #include <QPolygonF>
 #include <QRectF>
@@ -607,6 +608,8 @@ public:
     /// The emoji suggested for the shortcode being typed (EmojiCompletion.h); emojiCompletionChanged when they
     /// change.
     const EmojiCompletion& emojiCompletion() const { return completion; }
+    /// The function of a cell whose brackets the cursor is in (CanvasTextInput::signature); emojiCompletionChanged too
+    const QVariantMap& codeSignature() const { return signature; }
     /// The text or its cursor may have changed: the suggestions follow.
     void refreshEmojiCompletion();
     /// A suggestion tapped: it goes in place of the shortcode.
@@ -848,6 +851,9 @@ private:
     std::unique_ptr<TextEditor> textEditor;
     std::unique_ptr<MarkdownEditor> markdownEditor;
     EmojiCompletion completion;
+    QVariantMap signature;
+    size_t signatureOf = 0;  ///< the text, the cursor and the place on the screen it was worked out for
+    QElapsedTimer signatureLooked;
     struct MarkdownSelection {
         const EditSelection* selection = nullptr;
         /// The pages whose selected layer is their Markdown layer for now, with the layer selected before, and

@@ -328,5 +328,11 @@ also those of the `calc` cells above), in a `calc` cell the calculator's functio
 JavaScript's words, `Math.`, the methods of lists, the plots and the options in a plot's `{…}`, and snippets (`for`, `table`, `range` …).
 **Tab** takes the first, Up and Down choose, Escape closes the list for this word, Ctrl+Space asks for it. **Enter stays a new line** until
 one is chosen, as a unit or a name is often complete as it is. A snippet's first place to fill in is selected. In comments and texts in quotes there are none.
-Settings → Editor switches them off. In a Markdown box the names of other boxes are not listed.
+A function is listed with its arguments, those in `[…]` may be left out.
+
+**In a function's brackets** its arguments are shown above the line, the one being written marked, with what it is and what it is when it is left
+out. The calculator's come from Qalculate itself, those of the user's own functions from their definition, those of JavaScript and the plots
+from a list here (`ofScript`). Code: `cellsuggest::signatureAt`, `SignatureHint.qml`. Tests: `CellSignatures`, `CalcCellsUiTest.theSignature*`.
+
+Settings → Editor switches all of this off. In a Markdown box the names of other boxes are not listed.
 Code: `qt/src/app/CellSuggestions.*`, `calc::namesFor`; shown by `EmojiCompletion` on the page. Tests: `CalcCellsUiTest.suggestions*`, `CellSnippets.run`.

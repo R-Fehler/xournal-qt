@@ -666,6 +666,26 @@ ApplicationWindow {
                         canvas.emojiCompletionRect.width, canvas.emojiCompletionRect.height)
         onChosen: function(index) { canvas.chooseEmojiCompletion(index) }
     }
+    // The arguments of the function being written in a cell: above the cursor's line, as the suggestions are below it
+    SignatureHint {
+        id: signatureHint
+        objectName: "signatureHint"
+        readonly property rect cursor: canvas.codeSignatureRect
+        /// It stays where it came while the same call is written
+        property int call: -1
+        property real cameAt: 0
+        z: 99
+        most: Math.min(640, canvas.width - 16)
+        signature: canvas.codeSignature
+        visible: shown && cursor.y + cursor.height > 0 && cursor.y < canvas.height
+        onSignatureChanged: {
+            const now = signature.call === undefined ? -1 : signature.call
+            if (now !== call) { call = now; cameAt = cursor.x }
+        }
+        x: canvas.x + Math.max(4, Math.min(cameAt, canvas.width - width - 4))
+        y: cursor.y - height - 6 >= 0 || canvas.emojiCompletions.length > 0 ? canvas.y + Math.max(0, cursor.y - height - 6)
+                                                                            : canvas.y + cursor.y + cursor.height + 6
+    }
     // Reference mode: another document beside this one (the canvas area is split)
     ReferenceSplit {
         id: referenceSplit

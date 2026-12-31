@@ -2740,7 +2740,25 @@ bool CanvasView::textKeyPressed(const QKeyEvent* e, bool& finish) {
 }
 
 void CanvasView::refreshEmojiCompletion() {
-    if (completion.update(getTextInput())) {
+    bool changed = completion.update(getTextInput());
+    // The function the cursor is in the brackets of. (Asked with every frame: worked out when the cursor is somewhere else.)
+    const MarkdownEditor* cell = markdownEditor && markdownEditor->inCell() ? markdownEditor.get() : nullptr;
+    size_t now = 0;
+    if (cell) {
+        const QPointF at = getViewController().scrollPosition();
+        const std::hash<double> h;
+        now = std::hash<std::string>()(cell->text()) ^ (cell->cursorPosition() * 0x9e3779b97f4a7c15ULL) ^ std::hash<std::string>()(cell->textBeforeCursor()) ^
+              (h(at.x()) * 3) ^ (h(at.y()) * 5) ^ (h(getViewController().zoom()) * 7);
+    }
+    // (the calculator's names may still be coming)
+    if (now != signatureOf || (cell && signature.isEmpty() && signatureLooked.hasExpired(500))) {
+        signatureOf = now;
+        signatureLooked.start();
+        QVariantMap next = cell ? cell->signature() : QVariantMap{};
+        changed = changed || !signature.isEmpty() || !next.isEmpty();
+        signature = std::move(next);
+    }
+    if (changed) {
         Q_EMIT emojiCompletionChanged();
     }
 }

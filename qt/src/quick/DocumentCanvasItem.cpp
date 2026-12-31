@@ -1614,7 +1614,9 @@ QVariantList DocumentCanvasItem::emojiCompletions() const {
         for (const auto& c: canvasView->emojiCompletion().suggestions()) {
             out.append(QVariantMap{{QStringLiteral("emoji"), QString::fromStdString(c.sign)},
                                    {QStringLiteral("name"), QString::fromStdString(c.name)},
-                                   {QStringLiteral("label"), c.label}});
+                                   {QStringLiteral("label"), c.label},
+                                   {QStringLiteral("code"), c.code},
+                                   {QStringLiteral("args"), QString::fromStdString(c.arguments)}});
         }
     }
     return out;
@@ -1628,6 +1630,12 @@ QRectF DocumentCanvasItem::emojiCompletionRect() const {
     return canvasView && canvasView->emojiCompletion().active()
                    ? inputMethodQuery(Qt::ImCursorRectangle).toRectF()
                    : QRectF();
+}
+
+QVariantMap DocumentCanvasItem::codeSignature() const { return canvasView ? canvasView->codeSignature() : QVariantMap{}; }
+
+QRectF DocumentCanvasItem::codeSignatureRect() const {
+    return canvasView && !canvasView->codeSignature().isEmpty() ? inputMethodQuery(Qt::ImCursorRectangle).toRectF() : QRectF();
 }
 
 QRectF DocumentCanvasItem::noteTextHint() const { return canvasView ? toItem(canvasView->noteTextHintBox()) : QRectF(); }

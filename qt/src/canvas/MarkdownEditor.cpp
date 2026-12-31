@@ -1574,6 +1574,10 @@ CanvasTextInput::CodeSuggestions MarkdownEditor::codeSuggestions(bool asked) con
     return codeKeys().suggest(md.text(), caret, preedit, asked).value_or(CodeSuggestions{});
 }
 
+QVariantMap MarkdownEditor::signature() const {
+    return codeKeys().signature && inCell() ? codeKeys().signature(md.text(), caret, preedit) : QVariantMap{};
+}
+
 void MarkdownEditor::replaceByCode(size_t bytes, const std::string& snippet) {
     const size_t fromPreedit = std::min(bytes, preedit.size());
     const std::string kept = preedit.substr(0, preedit.size() - fromPreedit);

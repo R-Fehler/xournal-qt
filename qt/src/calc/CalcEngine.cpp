@@ -1875,6 +1875,19 @@ struct Engine::Private: Scope {
         return out;
     }
 
+    /// What the library says an argument is, without what says nothing ("a free value", the limits of its numbers)
+    static std::string whatOf(std::string what) {
+        for (const char* nothing: {" >= -2147483648", " and <= 2147483647", " <= 2147483647", " and <= 4294967295"}) {
+            if (const size_t at = what.find(nothing); at != std::string::npos) {
+                what.erase(at, std::string(nothing).size());
+            }
+        }
+        if (const size_t at = what.find(" that fulfills the condition"); at != std::string::npos) {
+            what.erase(at);
+        }
+        return what == "a free value" ? "" : what == "an unknown variable/symbol" ? "an unknown, as x" : what;
+    }
+
     static std::vector<NameInfo> allNames() {
         std::vector<NameInfo> out;
         for (MathFunction* f: CALCULATOR->functions) {
@@ -1883,14 +1896,20 @@ struct Engine::Private: Scope {
                 continue;
             }
             std::string arguments;
+            std::vector<NameInfo::Argument> list;
             const int all = f->maxargs() < 0 ? f->minargs() : f->maxargs();
             for (int i = 1; i <= all; ++i) {
                 const Argument* a = f->getArgumentDefinition(static_cast<size_t>(i));
                 const std::string one = a && !a->name().empty() ? a->name() : "Value";
                 arguments += (i > 1 ? "; " : "") + (i > f->minargs() ? "[" + one + "]" : one);
+                const bool optional = i > f->minargs();
+                const std::string preset = optional ? f->getDefaultValue(static_cast<size_t>(i)) : "";
+                list.push_back({one, a ? whatOf(a->printlong()) : "", preset == "undefined" ? "" : preset, optional});
             }
             out.push_back({NameInfo::Kind::Function, true, name, otherNames(*f, name), f->title(false), f->category(),
                            arguments + (f->maxargs() < 0 ? "; …" : ""), f->description()});
+            out.back().list = std::move(list);
+            out.back().more = f->maxargs() < 0;
         }
 
         static const std::set<std::string> NO_CONSTANTS{"Unknowns", "Utilities"};

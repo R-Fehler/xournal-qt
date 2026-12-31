@@ -29,6 +29,7 @@ public:
         std::string name;  ///< its shortcode, or the label's caption
         std::string text;  ///< what is put in place of what was typed
         bool label = false;
+        std::string arguments = {};  ///< of a function in a cell
         bool code = false;  ///< of a cell: `text` is a snippet, and none is chosen until Up or Down (Enter is a new line; Tab takes the first)
     };
     static constexpr size_t LIMIT = 8;

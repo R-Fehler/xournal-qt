@@ -14,10 +14,12 @@ Rectangle {
     property rect cursor: Qt.rect(0, 0, 0, 0)
     signal chosen(int index)
 
-    readonly property int rowHeight: 34
+    readonly property bool code: model.length > 0 && model[0].code === true
+    readonly property int rowHeight: code ? 42 : 34
     visible: model.length > 0
     z: 100
-    width: model.length > 0 && model[0].label ? Math.min(320, parent.width) : 240
+    width: code ? sizes.widthFor(model.map(function(m) { return { label: m.emoji, args: m.args, detail: m.name } }), Math.min(860, parent.width - 8))
+           : model.length > 0 && model[0].label ? Math.min(320, parent.width) : 240
     height: model.length * rowHeight + 8
     x: Math.max(0, Math.min(cursor.x, parent.width - width))
     y: cursor.y + cursor.height + 4 + height <= parent.height ? cursor.y + cursor.height + 4
@@ -27,6 +29,7 @@ Rectangle {
     border.color: "#d5d8dc"
     border.width: 1
 
+    CodeSuggestionRow { id: sizes; visible: false }
     Column {
         anchors.fill: parent
         anchors.margins: 4
@@ -41,7 +44,17 @@ Rectangle {
                 height: list.rowHeight
                 radius: 6
                 color: index === list.current ? "#e0e3f5" : (tap.hovered ? "#f1f3f4" : "transparent")
+                CodeSuggestionRow {
+                    visible: list.code
+                    x: 8
+                    width: row.width - 16
+                    anchors.verticalCenter: parent.verticalCenter
+                    label: row.modelData.emoji
+                    args: row.modelData.args || ""
+                    detail: row.modelData.name
+                }
                 Row {
+                    visible: !list.code
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.left: parent.left
                     anchors.leftMargin: 8

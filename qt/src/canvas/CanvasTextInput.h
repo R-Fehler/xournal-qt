@@ -12,6 +12,7 @@
 
 #include <QRectF>
 #include <QVariant>
+#include <QVariantMap>
 
 #include "model/OverlayBase.h"
 
@@ -52,6 +53,7 @@ public:
     struct CodeSuggestions {
         struct Item {
             std::string label, detail, apply;  ///< apply: as source::insertSnippet takes it
+            std::string arguments;             ///< of a function: "(Function; [Lower limit])"
         };
         size_t bytes = 0;  ///< of the end of textBeforeCursor(): what is replaced
         std::vector<Item> items;
@@ -60,6 +62,8 @@ public:
     virtual bool inCell() const { return false; }
     /// What may be written there now. `asked`: with the keys for it (else only just after typing)
     virtual CodeSuggestions codeSuggestions(bool asked) const { (void)asked; return {}; }
+    /// The function whose brackets the cursor is in, and its arguments ({}: none; SignatureHint.qml says what is in it)
+    virtual QVariantMap signature() const { return {}; }
     virtual void replaceByCode(size_t bytes, const std::string& snippet) { replaceBeforeCursor(bytes, snippet); }
 
     /// Replaces the last `bytes` bytes of textBeforeCursor() by `text` (a shortcode by its emoji; 0: `text` is

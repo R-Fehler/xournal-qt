@@ -704,6 +704,80 @@ TEST_F(CalcCellsUiTest, suggestionsInTheSource) {
     EXPECT_TRUE(has(area()->property("text").toString().toStdString(), "spe\nspeed\n"));
 }
 
+/// The call the cursor is in, and which argument: where | is
+TEST(CellSignatures, theCallAndTheArgument) {
+    const auto at = [](const std::string& language, std::string code) {
+        std::string text = "```calc\ng(a; b) = a + b\n```\n\n```js\nfunction area(w, h = 2) { return w * h }\nconst twice = x => 2 * x\n```\n\n```" + language + "\n" + code + "\n```\n";
+        const size_t cursor = text.find('|');
+        text.erase(cursor, 1);
+        const auto s = cellsuggest::signatureAt(text, cursor, {});
+        return !s ? std::string("-") : (s->name + ' ' + (s->current < 0 ? QStringLiteral("none") : s->arguments[static_cast<size_t>(s->current)].name)).toStdString();
+    };
+    EXPECT_EQ(at("js", "plot(|"), "plot function");
+    EXPECT_EQ(at("js", "plot(x => Math.max(x, 2), |"), "plot from");
+    EXPECT_EQ(at("js", "plot(x => Math.max(x, 2|), 1"), "Math.max …");
+    EXPECT_EQ(at("js", "plot([1, 2], [3, |"), "plot y");
+    EXPECT_EQ(at("js", "plot(x => x, {color: 'a,b', |"), "plot {options}");
+    EXPECT_EQ(at("js", "[1, 2].reduce((a, b) => a + b, |"), "reduce start");
+    EXPECT_EQ(at("js", "area(3, |"), "area h");
+    EXPECT_EQ(at("js", "twice(|"), "twice x");
+    EXPECT_EQ(at("js", "twice(1, |"), "twice none");
+    EXPECT_EQ(at("js", "print('(', |"), "print …");
+    EXPECT_EQ(at("js", "print(1)|"), "-");
+    EXPECT_EQ(at("js", "// print(|"), "-");
+    EXPECT_EQ(at("js", "[1].forEach(x => {\n  |"), "-") << "in a function's lines";
+    EXPECT_EQ(at("js", "nothing(|"), "-");
+    EXPECT_EQ(at("calc", "g(1; |"), "g b");
+    EXPECT_EQ(at("calc", "plot(x^2; |"), "plot variable");
+    EXPECT_EQ(at("calc", "plot(x^2; 0; |"), "plot to");
+    EXPECT_EQ(at("calc", "plot(x^2; x; 0; |"), "plot to");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return at("calc", "sqrt(|") != "-"; }, 20000));
+    EXPECT_EQ(at("calc", "integrate(x^2; |"), "integrate Lower limit");
+    EXPECT_EQ(at("calc", "integrate((x + 1) * 2|; 0; 1)"), "integrate Function");
+    EXPECT_EQ(at("calc", "log(3,5|"), "log Value") << "a number with a comma";
+    EXPECT_EQ(at("calc", "log(8; |"), "log Base");
+    EXPECT_EQ(at("calc", "sqrt(1\n|"), "-") << "a line for itself";
+}
+
+TEST_F(CalcCellsUiTest, theSignatureWhileAnArgumentIsWritten) {
+    ASSERT_NO_FATAL_FAILURE(open("Text\n\nText\n\nText\n\n```calc\n\n```\n", {1300, 860}));
+    ASSERT_NO_FATAL_FAILURE(writeAt("```calc\n"));
+    write("integ");
+    ASSERT_TRUE(until([&] { key(Qt::Key_Backspace); write("g"); wait(100); return view().emojiCompletion().active(); }, 20000));
+    ASSERT_EQ(view().emojiCompletion().suggestions().front().sign, "integrate");
+    nextFrame();
+    shot("signature-list");
+    key(Qt::Key_Tab);
+    QQuickItem* hint = findItem("signatureHint", true);
+    ASSERT_TRUE(until([&] { return hint && hint->isVisible(); }));
+    const auto line = [&](QQuickItem* in) { return in->findChild<QObject*>("signatureLine")->property("text").toString(); };
+    EXPECT_TRUE(line(hint).contains(">Function</font>")) << line(hint).toStdString();
+    write("x^2; ");
+    EXPECT_TRUE(line(hint).contains(">[Lower limit]</font>")) << line(hint).toStdString();
+    nextFrame();
+    shot("signature");
+    key(Qt::Key_End);
+    EXPECT_FALSE(hint->isVisible()) << "behind the brackets";
+    // In the source too
+    ASSERT_NO_FATAL_FAILURE(source());
+    ASSERT_NO_FATAL_FAILURE(sourceAt("x^2; "));
+    ASSERT_TRUE(until([&] { return findInScene("textSignature", true) != nullptr; }));
+    EXPECT_TRUE(line(findInScene("textSignature", true)).contains(">[Lower limit]</font>"));
+    write("0; 1; ");
+    ASSERT_TRUE(until([&] { return line(findInScene("textSignature", true)).contains(">[Variable of integration]</font>"); }));
+    // Its box is as large as what is in it, and above the line that is written
+    nextFrame();
+    shot("signature-source");
+    QQuickItem* box = findInScene("textSignature", true);
+    auto* text = box->findChild<QQuickItem*>("signatureLine");
+    EXPECT_GE(box->width(), text->property("contentWidth").toDouble());
+    EXPECT_GE(box->height(), text->property("contentHeight").toDouble());
+    const double cursor = area()->mapToScene(area()->property("cursorRectangle").toRectF().topLeft()).y();
+    EXPECT_LE(box->mapToScene(QPointF(0, box->height())).y(), cursor + 1);
+    key(Qt::Key_End);
+    EXPECT_TRUE(until([&] { return findInScene("textSignature", true) == nullptr; }));
+}
+
 /// Each snippet is a script that runs
 TEST(CellSnippets, run) {
     for (const auto& s: cellsuggest::scriptSnippets()) {

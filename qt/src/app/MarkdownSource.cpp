@@ -23,7 +23,7 @@ void MarkdownSource::suggest(int position, bool asked) {
         QVariantList items;
         for (const auto& i: found->items) {
             // (`quiet`: none is chosen by itself, so that Enter stays a new line)
-            items.append(QVariantMap{{"label", i.label}, {"apply", i.apply}, {"detail", i.detail}, {"kind", i.kind}, {"fits", true}, {"quiet", true}});
+            items.append(QVariantMap{{"label", i.label}, {"apply", i.apply}, {"detail", i.detail}, {"args", i.args}, {"kind", i.kind}, {"fits", true}, {"quiet", true}});
         }
         Q_EMIT suggested(position, position + static_cast<int>(composed.size() - found->word.size()), items);
         return;
@@ -61,6 +61,10 @@ void MarkdownSource::suggest(int position, bool asked) {
         return;
     }
     Q_EMIT suggested(position, position, items);
+}
+
+QVariantMap MarkdownSource::signatureAt(int position) const {
+    return cellsuggest::signatureMap(text.toStdString(), static_cast<size_t>(text.left(position).toUtf8().size()), composed);
 }
 
 }  // namespace xqt

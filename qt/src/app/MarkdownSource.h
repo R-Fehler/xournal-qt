@@ -19,6 +19,7 @@ public:
     MarkdownSource(DocumentSession& session, QObject* parent);
 
     void suggest(int position, bool asked) override;
+    QVariantMap signatureAt(int position) const override;
 };
 
 }  // namespace xqt
