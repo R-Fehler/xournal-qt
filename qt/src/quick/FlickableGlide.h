@@ -50,6 +50,7 @@ private:
     WheelGlide glide;
     QTimer noMore;  ///< (without phases) nothing came for a while: the fingers are up
     bool withoutPhases;
+    bool begun = false;  ///< the fingers are on the touchpad
 };
 
 }  // namespace xqt

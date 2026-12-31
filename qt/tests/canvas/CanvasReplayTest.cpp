@@ -376,6 +376,48 @@ void sendWaylandWheel(CanvasInput& input, quint64 time, QPoint delta, Qt::Scroll
 }
 }  // namespace
 
+// A touchpad has less room than a screen: fast fingers go further, and quick swipes one after the other add up
+TEST_F(CanvasReplayTest, quickTouchpadSwipesGoFarAndAddUp) {
+    for (int i = 0; i < 60; ++i) {
+        session->insertNewPage(1);
+    }
+    view->getViewController().setViewSize(QSizeF(900, 600));
+    processEvents();
+    auto& vc = view->getViewController();
+    const auto swipe = [&](int step) {
+        sendWheel(*input, touchpad, QPoint(), Qt::ScrollBegin);
+        for (int i = 0; i < 8; ++i) {
+            clock.advance(10);
+            sendWheel(*input, touchpad, QPoint(0, -step), Qt::ScrollUpdate);
+        }
+        sendWheel(*input, touchpad, QPoint(), Qt::ScrollEnd);
+        return -vc.momentum().y();
+    };
+    const auto rest = [&] {
+        vc.stopMomentum();
+        clock.advance(2000);
+    };
+    EXPECT_NEAR(swipe(5), 0.5, 0.01) << "slow: as the fingers";
+    rest();
+    const double once = swipe(20);
+    EXPECT_GT(once, 3.0) << "fast (2 px/ms): more";
+    const double twice = swipe(20);
+    EXPECT_GT(twice, once * 1.6);
+    double most = twice;
+    for (int i = 0; i < 12; ++i) {
+        most = swipe(40);
+    }
+    EXPECT_LE(most, WheelGlide::FASTEST + 0.01);
+    EXPECT_NEAR(swipe(5), 0.5, 0.01) << "slowly on: no longer";
+    rest();
+    (void)swipe(20);
+    EXPECT_NEAR(-swipe(-20), once, 0.1) << "the other way: from nothing";
+    rest();
+    (void)swipe(20);
+    sendWheel(*input, touchpad, QPoint(), Qt::ScrollBegin);
+    EXPECT_TRUE(vc.momentum().isNull()) << "fingers put down stop it";
+}
+
 // The fingers seldom leave the touchpad together: libinput waits up to 100 ms with one finger left before it calls the
 // scroll ended, and sends nothing meanwhile. That is still a lift, not a rest.
 TEST_F(CanvasReplayTest, touchpadGlidesWhenTheFingersLiftOneAfterTheOther) {

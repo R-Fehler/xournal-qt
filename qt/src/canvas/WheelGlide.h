@@ -38,6 +38,15 @@ public:
 
     /// The fingers were put down (or the scroll is another's now): from nothing
     void reset();
+    /// …while the content still glided on with this speed (px/ms): a quick swipe the same way adds to it
+    void reset(double t, QPointF gliding);
+    /// A swipe this short adds to the glide it began in
+    static constexpr double SWIPE_MS = 350.0;
+    /// The fastest glide (px/ms)
+    static constexpr double FASTEST = 24.0;
+    /// The speed of the glide for fingers this fast: slow ones as they are, fast ones more, as they have less room on a
+    /// touchpad than on a screen (px/ms)
+    static QPointF faster(QPointF fingers);
     /// They moved the content by `delta` (px) at `t`
     void add(double t, QPointF delta);
     /// An event without a phase on a platform without them: whether it belongs to a scroll of the touchpad. A wheel's
@@ -57,6 +66,8 @@ private:
         QPointF delta;
     };
     std::vector<Sample> samples;
+    QPointF before;        ///< the glide the fingers were put down in
+    double beganAt = 0;    ///< …when
     bool fine = false;  ///< (without phases) the scroll had a delta no wheel sends: a touchpad
 };
 

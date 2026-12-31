@@ -1938,9 +1938,11 @@ bool CanvasInput::wheelEvent(QWheelEvent* e, QPointF viewPos) {
             }
             break;
         case Qt::ScrollBegin:
-            // Fingers on the touchpad: stop a running fling.
+            // Fingers on the touchpad: stop a running fling (a quick swipe the same way adds to it).
+            if (!wheelScrolling || wheelGlide.moving()) {  // (Wayland: Qt sends the begin twice)
+                wheelGlide.reset(WheelGlide::timeOf(*e, now), vc.momentum());
+            }
             vc.stopMomentum();
-            wheelGlide.reset();
             wheelScrolling = true;
             if (!delta.isNull()) {
                 vc.panBy(delta);

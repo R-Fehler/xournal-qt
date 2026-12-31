@@ -195,6 +195,8 @@ public:
     void zoomGestureEnded();
 
     void fling(QPointF velocityPxPerMs);
+    /// The speed of the momentum now (px/ms; null: none)
+    QPointF momentum() const { return momentumTimer.isActive() && !animating ? velocity : QPointF(); }
     void stopMomentum();
 
     // --- scrolling sideways (the layout's horizontal mode) and presenting -------------------------------------

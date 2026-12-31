@@ -69,6 +69,14 @@ A finger scrolls the way it started, as on a phone, until it is lifted; the next
   swipe never opens the page or the document it began on. A page or a card held first is dragged as before, and
   the strip of hits on a card of the extended search is swiped sideways as before.
 
+## How fast a glide gets
+
+A finger on a touchpad has less room than one on the screen. So a slow swipe glides on as fast as the fingers were (up to
+0.6 px/ms), a quicker one faster than they were (up to 2.6 times), and a quick swipe in the direction of a glide that is still going adds to it,
+up to 24 px/ms (`WheelGlide::faster`, `SWIPE_MS`, `FASTEST`). Fingers just put down stop it. The lists and the source editors
+do the same; Qt's own limit for them (`maximumFlickVelocity`) is raised to that. macOS and Windows glide by themselves.
+Tests: `CanvasReplayTest.quickTouchpadSwipesGoFarAndAddUp`, `CalcCellsUiTest.theSourceGlidesOnUnderTheTouchpad`.
+
 ## Code
 
 | Where | What |

@@ -12,6 +12,7 @@
 namespace xqt {
 
 namespace {
+constexpr double MAX_FLICK = 24000;  ///< px/s: the fastest a list goes, also after a finger (Qt's own limit is low)
 constexpr double MIN_GLIDE = 0.06;  ///< px/ms: slower than this it stays where it is
 
 double number(const QQuickItem* item, const char* name) { return item->property(name).toDouble(); }
@@ -46,6 +47,9 @@ void FlickableGlide::setFlickable(QQuickItem* item) {
     noMore.stop();
     if (target) {
         target->installEventFilter(this);
+        if (number(target, "maximumFlickVelocity") < MAX_FLICK) {
+            target->setProperty("maximumFlickVelocity", MAX_FLICK);
+        }
     }
     Q_EMIT flickableChanged();
 }
@@ -84,8 +88,13 @@ bool FlickableGlide::wheel(const QWheelEvent& e) {
             return true;
         }
         case Qt::ScrollBegin:
-            QMetaObject::invokeMethod(target, "cancelFlick");  // fingers on the touchpad: a glide stops
-            glide.reset();
+            // Fingers on the touchpad: a glide stops (a quick swipe the same way adds to it)
+            if (!begun || glide.moving()) {  // (Wayland: Qt sends the begin twice)
+                const bool flicking = target->property("flicking").toBool();
+                glide.reset(t, flicking ? QPointF(number(target, "horizontalVelocity"), number(target, "verticalVelocity")) / -1000.0 : QPointF());
+                begun = true;
+            }
+            QMetaObject::invokeMethod(target, "cancelFlick");
             break;
         case Qt::ScrollUpdate:
             break;
@@ -94,6 +103,7 @@ bool FlickableGlide::wheel(const QWheelEvent& e) {
             moveBy(delta);
             return true;
         case Qt::ScrollEnd:
+            begun = false;
             moveBy(delta);
             glide.add(t, delta);
             if (glide.moving()) {  // (Wayland sends the end twice)

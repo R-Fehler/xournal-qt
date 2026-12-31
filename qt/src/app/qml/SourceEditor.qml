@@ -280,6 +280,8 @@ FocusScope {
         height: parent.height - status.height
         x: gutter.width + Math.round((room - width) / 2)
         clip: true
+        // (Qt's text stops dead under the touchpad, as its lists do)
+        TouchpadMomentum { flickable: scroll.contentItem }
         // Shorter (the on-screen keyboard came): the cursor stays in view
         onHeightChanged: if (area.activeFocus) Qt.callLater(editor.showCursor)
         TextArea {

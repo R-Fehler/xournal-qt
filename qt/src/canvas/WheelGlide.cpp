@@ -1,5 +1,8 @@
 #include "WheelGlide.h"
 
+#include <algorithm>
+#include <cmath>
+
 #include <QGuiApplication>
 #include <QWheelEvent>
 
@@ -14,6 +17,18 @@ double WheelGlide::timeOf(const QWheelEvent& e, double now) {
 void WheelGlide::reset() {
     samples.clear();
     fine = false;
+    before = {};
+}
+
+void WheelGlide::reset(double t, QPointF gliding) {
+    reset();
+    before = gliding;
+    beganAt = t;
+}
+
+QPointF WheelGlide::faster(QPointF v) {
+    const double speed = std::hypot(v.x(), v.y());
+    return v * (1.0 + std::clamp((speed - 0.6) * 0.7, 0.0, 1.6));
 }
 
 void WheelGlide::add(double t, QPointF delta) {
@@ -44,7 +59,14 @@ QPointF WheelGlide::lift(double t) {
             distance += samples[i].delta;  // the first delta happened before the first time
         }
         if (dt > 5.0) {
-            v = distance / dt;
+            v = faster(distance / dt);
+            const double speed = std::hypot(v.x(), v.y());
+            if (t - beganAt <= SWIPE_MS && speed > 0.6 && QPointF::dotProduct(v, before) > 0) {
+                v += before;
+            }
+            if (const double all = std::hypot(v.x(), v.y()); all > FASTEST) {
+                v *= FASTEST / all;
+            }
         }
     }
     reset();
