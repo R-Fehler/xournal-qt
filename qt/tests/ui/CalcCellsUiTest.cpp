@@ -24,6 +24,7 @@
 
 #include "CanvasPage.h"
 #include "app/CellSuggestions.h"
+#include "control/ToolHandler.h"
 #include "editor/SourceEdit.h"
 #include "plugins/CellScript.h"
 #include "CanvasView.h"
@@ -834,6 +835,60 @@ TEST_F(CalcCellsUiTest, onAPhone) {
 
 class CalcCellsBoxTest: public CalcCellsUiTest, public ::testing::WithParamInterface<bool> {};
 INSTANTIATE_TEST_SUITE_P(TheBoxOrThePagesText, CalcCellsBoxTest, ::testing::Bool());
+
+/// The mouse, the source editor's keys and the suggestions, in a Markdown box as in the page's text
+TEST_P(CalcCellsBoxTest, isWrittenAsInTheSourceEditor) {
+    makeController();
+    controller->newDocument();
+    ASSERT_NO_FATAL_FAILURE(loadWindow({.size = QSize(1200, 860), .activate = true}));
+    cells = controller->property("cells").value<QObject*>();
+    auto* canvas = window->findChild<QQuickItem*>("canvas");
+    canvas->forceActiveFocus();
+    session().getToolHandler()->selectTool(TOOL_TEXT);  // (as the writing buttons do; with a pen the mouse draws)
+    view().startMarkdown(0, GetParam(), 100, 100);
+    ASSERT_TRUE(until([&] { return view().getMarkdownEditor() != nullptr; }));
+    QGuiApplication::clipboard()->setText("Load\n\n```calc\nforce = 12\narea = 20\n```\n");
+    key(Qt::Key_V, Qt::ControlModifier);
+    settled();
+    const auto at = [&](const std::string& after) {
+        editor().setCursorPosition(editor().text().find(after) + after.size());
+        QRectF r;
+        QMetaObject::invokeMethod(canvas, "pageRectToItem", Q_RETURN_ARG(QRectF, r), Q_ARG(int, 0), Q_ARG(QRectF, editor().cursorRectOnPage()));
+        return canvas->mapToScene(r.center()).toPoint();
+    };
+    const auto selected = [&] {
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        return QGuiApplication::clipboard()->text().toStdString();
+    };
+    const QPoint from = at("fo"), to = at("area = 2");
+    QTest::mousePress(window, Qt::LeftButton, {}, from);
+    for (int i = 1; i <= 8; ++i) {
+        QTest::mouseMove(window, from + (to - from) * i / 8);
+    }
+    QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+    ASSERT_NE(view().getMarkdownEditor(), nullptr) << "it is still written";
+    EXPECT_EQ(selected(), "rce = 12\narea = 2");
+    shot(GetParam() ? "box-selection-page" : "box-selection");
+    wait(600);
+    const QPoint word = at("ar");
+    QTest::mouseClick(window, Qt::LeftButton, {}, word);
+    QTest::mouseClick(window, Qt::LeftButton, {}, word);
+    EXPECT_EQ(selected(), "area");
+    QTest::mouseClick(window, Qt::LeftButton, {}, word);
+    EXPECT_EQ(selected(), "area = 20");
+    editor().setCursorPosition(editor().text().find("area = 20") + 9);
+    QTest::keyClick(window, Qt::Key_Slash, Qt::ControlModifier);
+    EXPECT_TRUE(has(editor().text(), "\n# area = 20\n")) << editor().text();
+    QTest::keyClick(window, Qt::Key_Up, Qt::AltModifier);
+    EXPECT_TRUE(has(editor().text(), "```calc\n# area = 20\nforce = 12\n```")) << editor().text();
+    editor().setCursorPosition(editor().text().find("force = 12") + 10);
+    key(Qt::Key_Return);
+    write("p = (for");
+    ASSERT_TRUE(view().emojiCompletion().active());
+    key(Qt::Key_Tab);
+    EXPECT_TRUE(has(editor().text(), "p = (force)\n```")) << editor().text();
+}
 
 TEST_P(CalcCellsBoxTest, onAPageOfNotes) {
     makeController();
