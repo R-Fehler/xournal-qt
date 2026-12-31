@@ -79,6 +79,7 @@ ShortcutsModel::ShortcutsModel(Settings& settings, QObject* parent): QAbstractLi
             {"markdownMode", tr("Markdown box"), edit, {"Ctrl+Alt+M"}},
 
             // (a .md: its text as it is written, in colours, or formatted; qt/docs/features/md-editor.md)
+            {"sourceView", tr("Source and pages, source only, pages only"), view, {"Ctrl+Alt+B"}},
             {"markdownSource", tr("Markdown source or formatted text"), view, {"Ctrl+Shift+M"}},
             {"zoomIn", tr("Zoom in"), view, standard(QKeySequence::ZoomIn)},
             {"zoomOut", tr("Zoom out"), view, standard(QKeySequence::ZoomOut)},

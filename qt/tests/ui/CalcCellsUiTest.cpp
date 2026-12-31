@@ -621,6 +621,54 @@ TEST_F(CalcCellsUiTest, aCellIsWrittenAsInTheSourceEditor) {
     EXPECT_TRUE(code("Text(\n")) << editor().text();
 }
 
+TEST_F(CalcCellsUiTest, theSourceGlidesOnUnderTheTouchpad) {
+    std::string many;
+    for (int i = 0; i < 600; ++i) {
+        many += "Line " + std::to_string(i) + "\n\n";
+    }
+    ASSERT_NO_FATAL_FAILURE(open(many, {1300, 860}));
+    ASSERT_NO_FATAL_FAILURE(source());
+    QQuickItem* list = area()->parentItem()->parentItem();
+    ASSERT_TRUE(list->property("contentY").isValid());
+    static QPointingDevice device("core pointer", 2104, QInputDevice::DeviceType::Mouse, QPointingDevice::PointerType::Generic,
+                                  QInputDevice::Capability::Position, 1, 3);
+    const QPointF pos = area()->mapToScene(QPointF(200, list->property("contentY").toDouble() + 300));
+    const auto wheel = [&](QPoint d, Qt::ScrollPhase phase) {
+        QWheelEvent e(pos, window->mapToGlobal(pos), d, d * 12, Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventNotSynthesized, &device);
+        QCoreApplication::sendEvent(window, &e);
+    };
+    wait(200);
+    wheel({}, Qt::ScrollBegin);
+    for (int i = 0; i < 8; ++i) {
+        wheel(QPoint(0, -25), Qt::ScrollUpdate);
+        QTest::qWait(8);
+    }
+    const double atLift = list->property("contentY").toDouble();
+    EXPECT_GT(atLift, 100);
+    wheel({}, Qt::ScrollEnd);
+    EXPECT_TRUE(until([&] { return list->property("contentY").toDouble() > atLift + 300; }, 3000)) << list->property("contentY").toDouble();
+}
+
+TEST_F(CalcCellsUiTest, theSourceBesideItsPagesOrAlone) {
+    ASSERT_NO_FATAL_FAILURE(open("# Title\n\nText\n", {1300, 860}));
+    ASSERT_NO_FATAL_FAILURE(source());
+    QQuickItem* panel = findItem("textPanel", true);
+    ASSERT_NE(panel, nullptr);
+    const qreal split = panel->width();
+    ASSERT_NO_FATAL_FAILURE(clickOn("sourceViewButton"));
+    ASSERT_TRUE(until([&] { return panel->width() > split + 300; })) << "the source alone";
+    shot("source-alone");
+    // The way back is on the source, as it covers the pill
+    ASSERT_NO_FATAL_FAILURE(clickOn("textPanelSourceView"));
+    ASSERT_TRUE(until([&] { return std::abs(panel->width() - split) < 2; })) << "both";
+    // (as a keyboard sends it: with Ctrl there is no letter in it, or it would be AltGr, which writes one)
+    const auto keys = [&] { QTest::sendKeyEvent(QTest::Click, window, Qt::Key_B, QStringLiteral("\u0002"), Qt::ControlModifier | Qt::AltModifier); };
+    keys();
+    ASSERT_TRUE(until([&] { return panel->width() > split + 300; })) << "the keys, while writing";
+    keys();
+    ASSERT_TRUE(until([&] { return std::abs(panel->width() - split) < 2; }));
+}
+
 TEST_F(CalcCellsUiTest, decimalsFromThePill) {
     ASSERT_NO_FATAL_FAILURE(open("```calc\nF = 2\nF / 3\n```\n\n```js\nprint(F)\n```\n\n```calc\nF / 7\n```\n"));
     ASSERT_NO_FATAL_FAILURE(writeAt("F / 7"));

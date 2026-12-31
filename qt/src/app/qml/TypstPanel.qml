@@ -18,17 +18,17 @@ Pane {
     readonly property bool offered: document !== null && !app.homeVisible && !app.presenting
                                     && !win.modes.readOnlyOn && !win.modes.replaying
     /// Room for both
-    readonly property bool beside: areaWidth >= 720
+    readonly property bool wide: areaWidth >= 720
+    readonly property bool beside: wide && win.modes.sourceView === "both"
     /// Without room for both: the source is shown, not the pages
     property bool sourceShown: false
-    /// Review: the frozen pages alone, as wide as the window, as any PDF written on (TypstReviewStrip's switch); the
-    /// source beside them again with it, or when Review ends
-    property bool reviewPdfOnly: false
-    readonly property bool pdfOnly: reviewPdfOnly && app.typst.reviewing
+    /// The pages alone, as wide as the window (win.modes.sourceView; in Review as any PDF written on)
+    readonly property bool pdfOnly: wide && win.modes.sourceView === "pages"
+    readonly property bool sourceAlone: wide ? win.modes.sourceView === "source" : sourceShown
     // (the keys go to the pages then: undo is of the notes)
     onPdfOnlyChanged: if (pdfOnly) { if (editor) editor.area.focus = false; app.typst.sourceFocused = false }
-    readonly property bool covers: offered && !pdfOnly && !beside && sourceShown
-    visible: offered && !pdfOnly && (beside || sourceShown)
+    readonly property bool covers: offered && sourceAlone
+    visible: offered && (beside || sourceAlone)
     /// The source's share of the width, dragged at its edge and remembered for this size class
     readonly property real share: {
         const v = parseFloat(win.layoutChoice("typstSplit"))
@@ -71,11 +71,13 @@ Pane {
         function onWidthChanged() { if (panel.document && app.zoomPercent === panel.fittedAt) Qt.callLater(panel.fitPages) }
     }
     function showSource() {
+        if (pdfOnly) win.modes.sourceView = "both"
         sourceShown = true
         if (editor) { editor.area.forceActiveFocus(); Qt.callLater(editor.showCursor) }
     }
     /// The pages, at the place of the cursor
     function showPages() {
+        if (wide && sourceAlone) win.modes.sourceView = "both"
         sourceShown = false
         canvas.forceActiveFocus()
         if (document) document.showInPages()
@@ -125,7 +127,7 @@ Pane {
                 id: toolFlick
                 anchors.left: parent.left
                 anchors.leftMargin: 4
-                anchors.right: placeButton.left
+                anchors.right: viewButton.left
                 height: parent.height
                 contentWidth: toolRow.implicitWidth
                 contentHeight: height
@@ -148,6 +150,15 @@ Pane {
                     Tool { objectName: "typstIndent"; does: "indent"; iconName: "xqt-indent"; tip: qsTr("Indent (Tab)") }
                     Tool { objectName: "typstUnindent"; does: "unindent"; iconName: "xqt-outdent"; tip: qsTr("Unindent (Shift+Tab)") }
                 }
+            }
+            // (the view pill, where it is otherwise, is covered)
+            SourceViewButton {
+                id: viewButton
+                objectName: "typstSourceView"
+                anchors.right: placeButton.left
+                anchors.verticalCenter: parent.verticalCenter
+                visible: panel.covers && win.modes.sourceViewOffered
+                width: visible ? implicitWidth : 0
             }
             Button {
                 id: placeButton

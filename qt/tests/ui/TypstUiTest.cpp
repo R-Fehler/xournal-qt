@@ -195,6 +195,30 @@ TEST_F(TypstUiTest, typingChangesThePagesAndIsUndoneAndSaved) {
     ASSERT_TRUE(made(1));
 }
 
+TEST_F(TypstUiTest, theSourceOrThePagesAlone) {
+    ASSERT_NO_FATAL_FAILURE(show({1400, 900}));
+    ASSERT_TRUE(made(2));
+    QQuickItem* panel = findItem("typstPanel", true);
+    QQuickItem* canvas = find<QQuickItem>("canvas");
+    const qreal split = panel->width(), pages = sceneRect(canvas).width();
+    click(findItem("sourceViewButton", true));
+    ASSERT_TRUE(until([&] { return panel->width() > split + 300; })) << "the source alone";
+    nextFrame();
+    click(findItem("typstSourceView", true));
+    ASSERT_TRUE(until([&] { return !panel->isVisible(); })) << "the pages alone";
+    nextFrame();
+    EXPECT_GT(sceneRect(canvas).width(), pages + 300);
+    EXPECT_EQ(findItem("typstShowSource", true), nullptr) << "one way back";
+    click(findItem("sourceViewButton", true));
+    ASSERT_TRUE(until([&] { return panel->isVisible() && std::abs(panel->width() - split) < 2; })) << "both";
+    // The source alone, then its place in the pages: both again
+    click(findItem("sourceViewButton", true));
+    ASSERT_TRUE(until([&] { return panel->width() > split + 300; }));
+    nextFrame();
+    click(findItem("typstShowPages", true));
+    ASSERT_TRUE(until([&] { return std::abs(panel->width() - split) < 2; }));
+}
+
 TEST_F(TypstUiTest, theKeysOfASource) {
     writeFile(file, "");
     ASSERT_NO_FATAL_FAILURE(show({1400, 900}));

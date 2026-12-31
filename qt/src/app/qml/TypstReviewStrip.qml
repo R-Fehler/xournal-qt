@@ -50,14 +50,14 @@ Rectangle {
         // The frozen pages alone (as any PDF written on), or the source beside them again
         IconButton {
             objectName: "typstReviewPdfOnly"
-            visible: app.typst.reviewing && strip.panel !== null && strip.panel.beside
+            visible: app.typst.reviewing && strip.panel !== null && strip.panel.wide
             iconName: strip.pdfOnly ? "xqt-page-text" : "xqt-file-pen"
             checked: strip.pdfOnly
             label: strip.pdfOnly ? qsTr("Source beside") : qsTr("PDF only")
             tip: strip.pdfOnly ? qsTr("The source beside the pages again") : qsTr("The pages alone, as any PDF")
             implicitWidth: 26; implicitHeight: 26
             icon.width: 14; icon.height: 14
-            onClicked: strip.panel.reviewPdfOnly = !strip.panel.reviewPdfOnly
+            onClicked: win.modes.sourceView = strip.pdfOnly ? "both" : "pages"
         }
         IconButton {
             objectName: "typstReviewSource"

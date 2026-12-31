@@ -78,6 +78,25 @@ Item {
     }
     function toggleReading() { readStarted && readOnlyOn ? stopReading() : startReading() }
 
+    // --- a source and its pages (SourceViewButton.qml; a Typst file, a .md whose source is shown) ------------------------------
+    /// "both" side by side, the "source" alone or the "pages" alone, for as long as the window is open. Only where there is
+    /// room for both; else it is one of them at a time anyway.
+    property string sourceView: "both"
+    readonly property bool sourceViewOffered: !app.homeVisible && !app.presenting && !replaying
+                                              && ((typstPanel.offered && typstPanel.wide) || (textPanel.visible && textPanel.markdown && textPanel.wide))
+    /// (a .md without its source is the formatted text: "Markdown source" is the button for that)
+    readonly property string shownSourceView: sourceView === "pages" && !typstPanel.offered ? "both" : sourceView
+    function nextSourceView() {
+        // (Review is about the frozen pages: never the source alone)
+        if (shownSourceView === "both") return app.typst.reviewing ? "pages" : "source"
+        return shownSourceView === "source" && typstPanel.offered ? "pages" : "both"
+    }
+    function cycleSourceView() {
+        if (sourceViewOffered) sourceView = nextSourceView()
+    }
+    readonly property bool reviewingNow: app.typst.reviewing
+    onReviewingNowChanged: if (sourceView === (reviewingNow ? "source" : "pages")) sourceView = "both"
+
     // --- the document's mode (qt/docs/features/zen.md, "The mode switcher"; the author, 2026-12-17: "a prominent mode
     // switcher between: normal mode (ink mode), markdown on page mode (text mode) and readonly mode") ---------------------
     /// Where it can be switched: not on the home screen, not in a replay, not in a file that is only shown

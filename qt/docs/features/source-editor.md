@@ -69,6 +69,15 @@ Applied at once in every open editor: font (the system's monospaced, sans serif 
 font), size, line numbers, wrapping (off: the text scrolls sideways), a longest line (in letters; the text then stands in the
 middle of a wide window), the spaces of an indentation (a file of code goes on with those it has, or with its tabs), pairs, suggestions while typing (off: only with their key).
 
+## Source and pages
+
+Where there is room for a source and its pages (720 px), one button in the view pill and Ctrl+Alt+B go through: both side by side,
+the source alone, the pages alone (`win.modes.sourceView`, `SourceViewButton.qml`). The source alone covers the pill, so the button is above
+the source then. A `.md` has no "pages alone" there: that is the formatted text, the "Markdown source" button beside it. A Typst
+review has no "source alone", as it is about its frozen pages. Kept while the window is open. On a narrow window it is one of
+them at a time, with the buttons it had.
+Tests: `CalcCellsUiTest.theSourceBesideItsPagesOrAlone`, `TypstUiTest.theSourceOrThePagesAlone`.
+
 ## Code
 `qt/src/app/qml/SourceEditor.qml` (the editor), `SettingsEditor.qml`; `qt/src/app/SourceDocument.*` (its text and the document's
 kept together, undo, commands, find), `SourceBackdrop.*` (hits and brackets behind the letters), `LineGutter.*`; `qt/src/editor` (languages, code in a text, changes of a text, typing, marks); `qt/src/shell/EditorSettings.*`

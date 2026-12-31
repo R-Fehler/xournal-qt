@@ -132,7 +132,7 @@ Item {
     Button {
         id: sourceButton
         objectName: "typstShowSource"
-        visible: pages.panel.offered && !pages.panel.beside
+        visible: pages.panel.offered && !pages.panel.wide
         x: 8 + win.layout.canvasControlsLeft - pages.x
         y: 8 + win.layout.canvasControlsTop - pages.y
         text: qsTr("Source")

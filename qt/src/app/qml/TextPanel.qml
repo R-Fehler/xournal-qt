@@ -18,7 +18,8 @@ Pane {
     visible: document !== null && !app.homeVisible && !app.presenting && !win.modes.replaying
              && (markdown || !win.modes.readOnlyOn)  // (a .txt to be read: its pages)
     /// The pages are beside it
-    readonly property bool beside: markdown && areaWidth >= 720
+    readonly property bool wide: areaWidth >= 720
+    readonly property bool beside: markdown && wide && win.modes.sourceView !== "source"
     readonly property bool covers: visible && !beside
     /// The source's share of the width, dragged at its edge and remembered for this size class
     readonly property real share: {
@@ -149,6 +150,7 @@ Pane {
             implicitWidth: 40; implicitHeight: 40
             onClicked: app.textSource = false
         }
+        SourceViewButton { objectName: "textPanelSourceView" }
         DocModeButton { objectName: "textPanelMode"; visible: win.modes.docModeOffered }
     }
     PanelEdge { objectName: "textDivider"; panel: panel; choice: "textSplit" }

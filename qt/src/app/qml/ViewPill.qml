@@ -122,6 +122,7 @@ Pane {
             icon.width: 22; icon.height: 22
             onClicked: app.textSource = !app.textSource
         }
+        SourceViewButton { objectName: "sourceViewButton"; visible: win.modes.sourceViewOffered && !viewPill.tight }
         ToolSeparator { visible: win.modes.docModeOffered && !viewPill.tight }
         // Undo and redo while the tool bar is not shown (it leads with them otherwise: one place at a time)
         IconButton {

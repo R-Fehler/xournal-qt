@@ -303,6 +303,8 @@ Item {
         }
     }
     // A .md as its source or formatted (in read only as well: nothing changes in the text)
+    // (also while the text is being written: it is about that)
+    Shortcut { sequences: win.keysOf("sourceView"); enabled: win.modes.sourceViewOffered; onActivated: win.modes.cycleSourceView() }
     Shortcut { sequences: win.keysOf("markdownSource"); enabled: docKeys && win.sourceOffered; onActivated: app.textSource = !app.textSource }
     Shortcut { sequences: win.keysOf("find"); onActivated: app.homeVisible ? homeView.focusSearch() : searchBar.openBar() }
     // Find and replace: the search bar with its replace row (where text can be written; elsewhere the search alone)
