@@ -160,6 +160,7 @@ An SVG has no size in pixels that it is sharp at: it is drawn at the pixels its 
 4096 on the longer side), zoomed in further as lines, of which only what is seen is drawn. In a PDF and in print it is lines and
 letters, which can be selected and searched. For the lines Qt Svg writes the picture as a page of a PDF once, and Poppler draws that
 page with Cairo as it does the pages of PDFs. Without Qt Svg in the build an SVG is pixels in a PDF, as before.
+Qt 6.8 draws the letters of an SVG as outlines: sharp, but not to be selected or searched (with 6.10 they are letters).
 Code: `MdImageDecoder.cpp` (`Drawing`), `MdImages.cpp` (`draw`). Tests: `SvgPicturesTest`.
 
 ## Code

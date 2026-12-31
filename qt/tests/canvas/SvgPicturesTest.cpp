@@ -8,7 +8,9 @@
 #include <memory>
 #include <string>
 
+#include <QLibraryInfo>
 #include <QTemporaryDir>
+#include <QVersionNumber>
 #include <cairo-pdf.h>
 #include <gtest/gtest.h>
 #include <poppler.h>
@@ -80,7 +82,9 @@ TEST_F(SvgPicturesTest, linesAndLettersInAPdf) {
     ASSERT_NE(doc, nullptr);
     PopplerPage* page = poppler_document_get_page(doc, 0);
     char* text = poppler_page_get_text(page);
-    EXPECT_NE(std::string(text).find("Speed"), std::string::npos) << text;
+    if (QLibraryInfo::version() >= QVersionNumber(6, 10)) {  // (Qt 6.8 draws an SVG's letters as outlines, whatever the font)
+        EXPECT_NE(std::string(text).find("Speed"), std::string::npos) << text;
+    }
     GList* pictures = poppler_page_get_image_mapping(page);
     EXPECT_EQ(g_list_length(pictures), 0U) << "no pixels";
     poppler_page_free_image_mapping(pictures);
@@ -100,6 +104,13 @@ TEST_F(SvgPicturesTest, linesAndLettersInAPdf) {
     EXPECT_GT(at(90, 90), 240U);
     EXPECT_GT(at(173, 60), 240U);
     EXPECT_GT(at(130, 98), 240U);
+    int ink = 0;  // (the letters, with every Qt)
+    for (int y = 35; y < 55; ++y) {
+        for (int x = 26; x < 80; ++x) {
+            ink += at(x, y) < 128 ? 1 : 0;
+        }
+    }
+    EXPECT_GT(ink, 40) << "the letters are drawn";
     cairo_surface_destroy(seen);
     g_free(text);
     g_object_unref(page);
