@@ -70,6 +70,17 @@ bool ratherForgotten(std::string name) {
 }
 }  // namespace
 
+int digitsLine(const CellLine& line) {
+    std::string s;
+    std::copy_if(line.expression.begin(), line.expression.end(), std::back_inserter(s), [](char c) { return c != ' ' && c != '\t'; });
+    if (!line.name.empty() || !s.starts_with("digits(") || !s.ends_with(")")) {
+        return -1;
+    }
+    s = s.substr(7, s.size() - 8);
+    const bool number = !s.empty() && s.size() <= 2 && std::all_of(s.begin(), s.end(), [](char c) { return c >= '0' && c <= '9'; });
+    return number ? std::min(std::stoi(s), MOST_DECIMALS + 1) : MOST_DECIMALS + 1;
+}
+
 std::vector<CellLine> readCell(const std::string& code) {
     std::vector<std::string> lines;
     for (size_t at = 0; at < code.size();) {

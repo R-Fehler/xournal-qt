@@ -35,6 +35,7 @@ struct Request {
     bool keep = true;            ///< it becomes Ans (false: a look at the result while typing)
     bool pro = false;            ///< the engine's own syntax, as typed (Pro): in radians, unknowns stay letters, `name := value`
     bool cell = false;           ///< with `pro`: a line of a cell in a document (CalcCell.h): names may be words, one without a value is an error
+    int decimals = -1;           ///< the result is shown with so many decimals, below 1 with as many digits that count (-1: ten digits); what is kept is exact
     std::vector<std::string> forget;  ///< no calculation (Pro): these values and functions of the user's are gone
     bool solve = false;          ///< the values of x for which the equation (or the expression = 0) holds
 };

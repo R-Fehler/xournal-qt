@@ -24,10 +24,15 @@ struct CellLine {
     int lines = 1;  ///< more while a bracket is open
     std::string name;        ///< "sigma", "f(x; y)" ("": it is only calculated)
     std::string expression;  ///< …of what is behind the =
-    std::string error;       ///< it cannot be read so: "assign" (a = in the wrong place), "empty" (nothing behind it)
+    std::string error;       ///< it cannot be read so: "assign" (a = in the wrong place), "empty" (nothing behind it), "places" (digits(…) without 0 to 10)
 };
 /// Those of a cell; empty lines and what is behind a # are left out.
 std::vector<CellLine> readCell(const std::string& code);
+/// The decimals of results, unless a line digits(4) says otherwise
+constexpr int DECIMALS = 2;
+constexpr int MOST_DECIMALS = 10;
+/// digits(4): how many decimals the results below have. -1: not such a line; a wrong number: MOST_DECIMALS + 1
+int digitsLine(const CellLine& line);
 
 /// What the words in a line may stand for (utf8 as typed; `name`: with Greek letters by their names)
 struct CellNames {

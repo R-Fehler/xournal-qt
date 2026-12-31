@@ -81,6 +81,7 @@ struct Style {
     std::string decimal;
     bool typst = false;  ///< Typst's math, else TeX
     bool zeros = false;  ///< decimals keep the zeros at their end
+    int decimals = -1;   ///< Request::decimals
     bool pro = false;    ///< vectors as such, functions and unknowns as in a formula
     const std::map<const Variable*, std::string>* letters = nullptr;  ///< the memories' names
     const std::map<const MathFunction*, std::string>* functions = nullptr;  ///< the names of the user's
@@ -112,6 +113,22 @@ std::string replaced(std::string s, const std::string& what, const std::string& 
         s.replace(at, what.size(), with);
     }
     return s;
+}
+
+/// A number with so many decimals; one below 1 with as many digits that count (0.0167, not 0.02 or 0.00). -1: as `print` says
+std::string shownNumber(const Number& n, PrintOptions print, int decimals) {
+    if (decimals >= 0 && !n.isInteger() && n.isReal()) {
+        const double size = std::abs(n.floatValue());
+        print.use_max_decimals = true;
+        print.max_decimals = decimals;
+        if (size < 1 && size > 1e-10) {  // (smaller ones have a power of ten)
+            print.max_decimals = std::max(decimals, std::max(1, decimals) - 1 - static_cast<int>(std::floor(std::log10(size))));
+        }
+    } else if (decimals >= 0) {
+        print.use_max_decimals = true;  // (1.23·10¹¹)
+        print.max_decimals = decimals;
+    }
+    return n.print(print);
 }
 
 /// Without the zeros at the end of its decimals (an approximate number is printed with all its digits: 0.5000000000).
@@ -332,7 +349,7 @@ std::string texOf(const MathStructure& m, const Style& style) {
                 out += negative ? "-" : out.empty() ? "" : "+";
                 return out + (im.isOne() ? "" : texOf(MathStructure(im), style) + space) + "i";
             }
-            return numberTex(n.print(style.print), style);
+            return numberTex(shownNumber(n, style.print, style.decimals), style);
         }
         case STRUCT_NEGATE: return "-" + inBrackets(m[0], style);
         case STRUCT_ADDITION: {
@@ -2674,14 +2691,14 @@ struct Engine::Private: Scope {
     }
 
     /// Something in it has more digits than are shown
-    static bool losesDigits(const MathStructure& m, const PrintOptions& print) {
+    static bool losesDigits(const MathStructure& m, const PrintOptions& print, int decimals = -1) {
         return contains(m, [&](const MathStructure& s) {
             if (!s.isNumber()) {
                 return false;
             }
             const Number& n = s.number();
             if (n.hasImaginaryPart()) {
-                return losesDigits(MathStructure(n.realPart()), print) || losesDigits(MathStructure(n.imaginaryPart()), print);
+                return losesDigits(MathStructure(n.realPart()), print, decimals) || losesDigits(MathStructure(n.imaginaryPart()), print, decimals);
             }
             if (!n.isRational() || n.isApproximate()) {
                 return !n.includesInfinity();
@@ -2692,7 +2709,7 @@ struct Engine::Private: Scope {
             plain.number_fraction_format = FRACTION_DECIMAL;
             plain.base = 10;
             Number shown;
-            shown.set(n.print(plain));
+            shown.set(shownNumber(n, plain, decimals));
             return !shown.equals(n);
         });
     }
@@ -3333,7 +3350,21 @@ struct Engine::Private: Scope {
         style.print.use_unit_prefixes = true;
         style.print.improve_division_multipliers = true;
         style.print.place_units_separately = true;
-        out.given = typed.find(" to ") == std::string::npos && isQuantity(parsed);
+        style.decimals = plusMinus ? -1 : r.decimals;  // (12.00 ± 0.10 has the digits that say how exact it is)
+        // (a number, or a list of them, as typed: nothing to add either)
+        const std::function<bool(const MathStructure&)> isNumbers = [&](const MathStructure& m) {
+            if (m.isVector() || m.isMultiplication()) {  // (-1 · 2.3)
+                for (size_t i = 0; i < m.size(); ++i) {
+                    if (!isNumbers(m[i])) {
+                        return false;
+                    }
+                }
+                return m.size() > 0;
+            }
+            return m.isNumber() || (m.isNegate() && m[0].isNumber());
+        };
+        const bool numbers = r.cell && typed.find_first_not_of("0123456789.;[]- ") == std::string::npos && isNumbers(parsed);
+        out.given = numbers || (typed.find(" to ") == std::string::npos && isQuantity(parsed));
         out.statement = exact.isComparison() || exact.isLogicalOr() || exact.isLogicalAnd();
         if (!name.empty()) {
             const auto letter = letterNode(name);
@@ -3375,7 +3406,7 @@ struct Engine::Private: Scope {
         }
         if (out.decimal.empty() && !unknown && !(exact.isVector() && !out.exact.empty())) {
             out.decimal = written(decimal);
-            out.decimal.rounded = byNumbers || (!plusMinus && (decimal.isApproximate() || losesDigits(decimal, style.print)));
+            out.decimal.rounded = byNumbers || (!plusMinus && (decimal.isApproximate() || losesDigits(decimal, style.print, style.decimals)));
             if (out.exact.tex == out.decimal.tex) {
                 out.exact = {};
             }

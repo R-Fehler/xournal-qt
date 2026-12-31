@@ -58,6 +58,14 @@ std::vector<Cell> find(std::string_view text);
 /// Whether find() can find anything (without parsing the text).
 bool mayContain(std::string_view text);
 
+/// The line digits(4) of a `calc` cell (calc::digitsLine): how results are written, not what they are
+bool isDigitsLine(std::string_view line);
+/// The number of the last such line of the `calc` cells up to this one (nullopt: there is none)
+std::optional<int> digitsOf(const std::vector<Cell>& cells, size_t index);
+/// The change that gives the results from the cell at `place` on so many decimals: another number in the last such line of the
+/// `calc` cells up to it, or a new one at the top of the first
+std::optional<Replacement> setDigits(std::string_view text, size_t place, int decimals);
+
 /// 12 hexadecimal digits of a text; line breaks of any kind, spaces at the ends of lines and empty lines around it do not count.
 std::string checksum(std::string_view text);
 

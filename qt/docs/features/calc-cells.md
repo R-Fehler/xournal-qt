@@ -88,10 +88,17 @@ One calculation a line, in the engine's own language as in the calculator's Pro 
   with the old one.
 
 What is written: each line as it was read, in the order typed, then its result, exact and, where that differs, as a decimal
-(`= \frac{1}{3} \approx 0.3333333333`, ten digits). What is typed keeps all its digits; `=` stands only before what is equal, `\approx` before what is
+(`= \frac{1}{3} \approx 0.33`). What is typed keeps all its digits; `=` stands only before what is equal, `\approx` before what is
 rounded. A number with its unit has nothing to add. More than 15 lines are several blocks, so
 that they can be divided between pages. An error is in the file as `\textcolor{red}{A=\,?}` (a missing value) or a red question mark,
 without words, as a file has no language; what is wrong is said in the app.
+
+**Decimals**: results have two. One below 1 has two digits that count instead (`0.017`, `0.00042`), so that nothing becomes 0.00; zeros at the
+end are left out, and a value with `±` has the digits that say how exact it is. Only what is written is rounded: the next line, a plot
+and the `js` cells go on with the exact value. A line **`digits(4)`** (0 to 10) sets it for all results below it, in this cell and the next ones.
+It is a line of the document and no setting of the app, so that a file gives the same everywhere. The pill's `− 0.00 +` writes it: into the last such
+line up to the cell of the cursor, or a new one at the top of the text's first `calc` cell. It makes no output of a `js` cell old.
+`digits` is taken as a name.
 
 `to hex`, `to bin`, `to oct` and `to factors` work as in Pro.
 

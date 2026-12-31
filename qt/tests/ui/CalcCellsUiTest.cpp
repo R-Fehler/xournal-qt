@@ -514,6 +514,46 @@ TEST_F(CalcCellsUiTest, aPlotFollowsTheValues) {
     EXPECT_EQ(fs::last_write_time(picture), written);
 }
 
+TEST_F(CalcCellsUiTest, decimalsFromThePill) {
+    ASSERT_NO_FATAL_FAILURE(open("```calc\nF = 2\nF / 3\n```\n\n```js\nprint(F)\n```\n\n```calc\nF / 7\n```\n"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("F / 7"));
+    write(" ");
+    ASSERT_TRUE(comes("\\approx 0.67"));
+    ASSERT_TRUE(comes("\\approx 0.29"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("print(F"));
+    QMetaObject::invokeMethod(cells, "run");
+    ASSERT_TRUE(comes("```\n2\n```"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("F / 7"));
+    EXPECT_EQ(cell()["digits"].toInt(), 2);
+    ASSERT_TRUE(until([&] { return findInScene("cellDigitsMore", true) != nullptr; }));
+    EXPECT_EQ(findInScene("cellDigits", true)->property("text").toString(), "0.00");
+    ASSERT_NO_FATAL_FAILURE(clickOn("cellDigitsMore"));
+    ASSERT_TRUE(comes("\\approx 0.667"));
+    ASSERT_TRUE(comes("\\approx 0.286"));
+    EXPECT_TRUE(text().starts_with("```calc\ndigits(3)\nF = 2")) << text();
+    EXPECT_EQ(editor().text().substr(editor().cursorPosition() - 5, 5), "F / 7") << "the cursor stays";
+    settled();
+    shot("calc-digits");
+    EXPECT_FALSE(has(text(), "Older")) << text();
+    EXPECT_TRUE(cells->property("stale").toList().isEmpty()) << "a js cell has the same values";
+    // Again: the same line; back again as one step each
+    ASSERT_NO_FATAL_FAILURE(clickOn("cellDigitsMore"));
+    ASSERT_TRUE(comes("digits(4)\n"));
+    ASSERT_TRUE(comes("0.2857"));
+    EXPECT_EQ(text().find("digits("), text().rfind("digits("));
+    editor().undo();
+    EXPECT_TRUE(has(text(), "digits(3)") && has(text(), "\\approx 0.286")) << text();
+    ASSERT_NO_FATAL_FAILURE(clickOn("cellDigitsLess"));
+    ASSERT_TRUE(comes("digits(2)\n"));
+    ASSERT_TRUE(comes("\\approx 0.29"));
+    // Pressed faster than it calculates: each counts
+    for (int i = 0; i < 3; ++i) {
+        ASSERT_NO_FATAL_FAILURE(clickOn("cellDigitsMore"));
+    }
+    EXPECT_TRUE(has(text(), "digits(5)\n")) << text();
+    ASSERT_TRUE(comes("0.28571"));
+}
+
 TEST_F(CalcCellsUiTest, aPlotNeedsASavedDocument) {
     makeController();
     controller->newDocument();

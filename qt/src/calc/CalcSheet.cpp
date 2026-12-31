@@ -45,6 +45,7 @@ void Sheet::beginCell() {
     now = {};
     rows.clear();
     lines.clear();
+    decimals.clear();
     line = 0;
     if (done.size() < wanted.size()) {
         now.code = wanted[done.size()];
@@ -52,6 +53,24 @@ void Sheet::beginCell() {
         if (!done.empty()) {
             now.values = done.back().values;
             now.functions = done.back().functions;
+            now.decimals = done.back().decimals;
+        }
+        // digits(4) is no calculation: it is for the lines below it
+        std::vector<CellLine> all;
+        std::swap(all, lines);
+        for (CellLine& l: all) {
+            const int digits = digitsLine(l);
+            if (digits >= 0 && digits <= MOST_DECIMALS) {
+                now.decimals = digits;
+                continue;
+            }
+            if (digits > MOST_DECIMALS) {
+                l.error = "places";
+            } else if (l.name == "digits" || l.name.starts_with("digits(")) {
+                l.error = "taken:digits";
+            }
+            lines.push_back(std::move(l));
+            decimals.push_back(now.decimals);
         }
     }
 }
@@ -88,6 +107,7 @@ Request Sheet::request() const {
     r.pro = true;
     r.cell = true;
     r.session = session;
+    r.decimals = decimals[line];
     r.expression = l.name.empty() ? l.expression : l.name + " := " + l.expression;
     if (!l.error.empty()) {
         r.forget.push_back(l.name.substr(0, l.name.find('(')));  // (nothing to calculate; an older value is not meant either)
@@ -107,7 +127,7 @@ void Sheet::take(const Result& result) {
         writeRows();
         now.output += (now.output.empty() ? "" : "\n\n") + plotPlace(now.plots.size());
         now.plots.push_back(std::move(shown.plot));
-    } else if (!(l.name.empty() && l.expression.starts_with("plot"))) {  // (a plot that failed leaves no row with a question mark)
+    } else if (!(l.name.empty() && (l.expression.starts_with("plot") || l.error == "places"))) {  // (a plot that failed leaves no row with a question mark)
         rows.push_back(cellRow(l, shown));
     }
     if (!shown.ok) {
@@ -220,6 +240,9 @@ QString Sheet::problemOf(const std::string& error, bool late) {
     }
     if (error == "blocked:plot") {
         return tr("plot(…) stands alone on its line");
+    }
+    if (error == "places") {
+        return tr("The decimals of the results below are written digits(2), from 0 to %1").arg(MOST_DECIMALS);
     }
     if (error == "comma") {
         return tr("Numbers have a decimal point here (3.5), and between values stands a ;");

@@ -102,6 +102,41 @@ Rectangle {
             Accessible.description: qsTr("Every js cell of the document, from the top")
             onClicked: app.cells.runAll(false)
         }
+        // The decimals of the results from this cell on: a line digits(3) in the text
+        Action {
+            id: digitsLess
+            objectName: "cellDigitsLess"
+            readonly property int digits: pill.cell.digits === undefined ? 2 : pill.cell.digits
+            visible: !pill.script && !pill.altered && pill.message === ""
+            enabled: digits > 0
+            text: "−"
+            implicitWidth: 44
+            Accessible.name: qsTr("Fewer decimals")
+            ToolTip.text: qsTr("Fewer decimals in the results. They are only shown so: calculated is with all")
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+            onClicked: app.cells.setDigits(digits - 1)
+        }
+        Label {
+            objectName: "cellDigits"
+            visible: digitsLess.visible
+            text: digitsLess.digits === 0 ? "0" : "0" + Qt.locale("C").decimalPoint + "0".repeat(digitsLess.digits)
+            font.pixelSize: 13
+            color: "#50555b"
+            Accessible.name: qsTr("%n decimal(s)", "", digitsLess.digits)
+        }
+        Action {
+            objectName: "cellDigitsMore"
+            visible: digitsLess.visible
+            enabled: digitsLess.digits < 10
+            text: "+"
+            implicitWidth: 44
+            Accessible.name: qsTr("More decimals")
+            ToolTip.text: qsTr("More decimals in the results")
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+            onClicked: app.cells.setDigits(digitsLess.digits + 1)
+        }
         Action {
             objectName: "cellCalculator"
             visible: !pill.script

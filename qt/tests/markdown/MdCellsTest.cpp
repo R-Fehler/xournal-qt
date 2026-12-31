@@ -403,3 +403,31 @@ TEST(MdCells, textsInReadingOrder) {
     EXPECT_EQ(cells::readingOrder({{0, 300, 90}, {0, 50, 100}}), (std::vector<size_t>{0, 1}));
     EXPECT_EQ(cells::readingOrder({{0, 5, 5}, {0, 5, 5}}), (std::vector<size_t>{0, 1}));
 }
+
+TEST(MdCellsTest, decimalsAreALineOfTheText) {
+    const auto set = [](const std::string& text, const std::string& at, int n) {
+        const auto e = xqt::md::cells::setDigits(text, text.find(at), n);
+        return e ? xqt::md::applied(text, {*e}) : std::string("nothing");
+    };
+    const std::string two = "```calc\na = 1\n```\n\n```calc\nb = 2\n```\n";
+    EXPECT_EQ(set(two, "b = 2", 3), "```calc\ndigits(3)\na = 1\n```\n\n```calc\nb = 2\n```\n") << "for all of them";
+    const std::string own = "```calc\ndigits(3)\n```\n\n```calc\n digits( 4 ) # here\nb = 2\n```\n";
+    EXPECT_EQ(set(own, "b = 2", 5), "```calc\ndigits(3)\n```\n\n```calc\n digits(5) # here\nb = 2\n```\n") << "the last one above";
+    EXPECT_EQ(set(own, "digits(3)", 1), "```calc\ndigits(1)\n```\n\n```calc\n digits( 4 ) # here\nb = 2\n```\n");
+    EXPECT_EQ(set(own, "digits(3)", 3), "nothing");
+    EXPECT_EQ(set("```js\nprint(1)\n```\n", "print", 3), "nothing");
+
+    const auto cells = xqt::md::cells::find(own);
+    ASSERT_EQ(cells.size(), 2U);
+    EXPECT_EQ(xqt::md::cells::digitsOf(cells, 0), 3);
+    EXPECT_EQ(xqt::md::cells::digitsOf(cells, 1), 4);
+    EXPECT_FALSE(xqt::md::cells::digitsOf(xqt::md::cells::find(two), 1));
+}
+
+TEST(MdCellsTest, decimalsDoNotMakeAScriptOld) {
+    const auto sum = [](const std::string& calc) {
+        return xqt::md::cells::sourceSum(xqt::md::cells::find("```calc\n" + calc + "```\n\n```js\nprint(F)\n```\n"), 1);
+    };
+    EXPECT_EQ(sum("F = 2\n"), sum("digits(4)\nF = 2\n"));
+    EXPECT_NE(sum("F = 2\n"), sum("digits(4)\nF = 3\n"));
+}

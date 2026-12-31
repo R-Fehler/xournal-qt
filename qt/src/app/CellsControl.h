@@ -108,6 +108,8 @@ public:
     Q_INVOKABLE bool goToFailure();
     /// The results that were changed by hand become ordinary text, and new ones are written above them.
     Q_INVOKABLE void writeAnew();
+    /// The results from the `calc` cell at the cursor on get so many decimals (a line digits(3) in the text)
+    Q_INVOKABLE void setDigits(int decimals);
     /// The calculator gets what is defined up to the cell at the cursor: a copy, which the document never looks at again.
     Q_INVOKABLE bool openInCalculator();
     /// Calculations of the calculator's history (`ofPro`: places in Pro's) as lines for a cell: {lines, along: the lines ("F = 12 kN") of the values and functions

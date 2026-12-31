@@ -44,6 +44,7 @@ public:
         std::vector<Trouble> troubles;
         std::vector<Trouble> notes;  ///< what may be meant otherwise, though it was calculated
         bool late = false;   ///< something in it took too long: another computer may have its result
+        int decimals = DECIMALS;  ///< of results, after it
         std::map<std::string, Memory> values;          ///< there are after it
         std::map<std::string, OwnFunction> functions;
     };
@@ -86,6 +87,7 @@ private:
     // The cell being calculated
     Cell now;
     std::vector<CellLine> lines;
+    std::vector<int> decimals;  ///< of each line's result
     size_t line = 0;
     std::vector<std::string> rows;
 };

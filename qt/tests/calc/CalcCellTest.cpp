@@ -31,7 +31,7 @@ protected:
     }
     /// The rows of one cell with this code, without the block around them
     std::string rows(const std::string& code) {
-        set({code});
+        set({"digits(10)\n" + code});
         return rowsOf(0);
     }
     std::string rowsOf(size_t cell) const {
@@ -238,7 +238,7 @@ TEST_F(CalcSheetTest, infIsInfinity) {
     EXPECT_NE(gauss.find("&= \\sqrt{\\pi }"), std::string::npos) << gauss;
     EXPECT_EQ(gauss.find("erf"), std::string::npos) << gauss;
     // …also when the document has an f, or an n
-    set({"f(x) = x^2\nn = 3", "integrate(exp(-x^2); -inf; inf)"});
+    set({"digits(10)\nf(x) = x^2\nn = 3", "integrate(exp(-x^2); -inf; inf)"});
     EXPECT_EQ(rowsOf(1), gauss);
     EXPECT_NE(rows("integrate(x^3 / (exp(x) - 1); 0; inf)").find("6.49393940"), std::string::npos) << rowsOf(0);
 }
@@ -273,10 +273,10 @@ TEST_F(CalcSheetTest, behindANumberItIsTheUnit) {
     const auto& cell = sheet.cells()[0];
     EXPECT_TRUE(cell.troubles.empty());
     ASSERT_EQ(cell.notes.size(), 2U) << "said, as 3 m g could be meant as a product";
-    EXPECT_EQ(cell.notes[0].line, 1);
+    EXPECT_EQ(cell.notes[0].line, 2);  // (rows() puts a line before them)
     EXPECT_EQ(cell.notes[0].code, "unit:m");
     EXPECT_TRUE(cell.notes[0].words.contains("3 * m"));
-    EXPECT_EQ(cell.notes[1].line, 4);
+    EXPECT_EQ(cell.notes[1].line, 5);
     // Metre-grams, and it says so
     rows("m = 3 kg\ng = 9.81 N/kg\n3 m g");
     ASSERT_EQ(sheet.cells()[0].notes.size(), 1U);
@@ -501,7 +501,7 @@ TEST_F(CalcSheetTest, theFormulaKeepsItsBrackets) {
 
 /// …with its numbers as they were typed, and = only for what is equal
 TEST_F(CalcSheetTest, roundedIsNotEqual) {
-    check({{"a = 123456789012", "a &= 123456789012 \\approx 1.23456789\\times 10^{11}"},
+    check({{"a = 123456789012", "a &= 123456789012"},
            {"10^11 + 1", "{10}^{11}+1 &\\approx 10^{11}"},
            {"1.00000000001", "1.00000000001 &\\approx 1"},
            {"l = 12345678901 m", "l &= 12345678901\\,\\mathrm{m}"},
@@ -924,4 +924,72 @@ TEST_F(CalcPlotTest, whatFollowsIsNotChangedByIt) {
     const int before = drawn;
     set({"plot(x)", "G = 3"});
     EXPECT_EQ(drawn, before) << "a cell that did not change is not drawn again";
+}
+
+// --- digits(…) --------------------------------------------------------------------------------------------------------------
+
+TEST_F(CalcSheetTest, resultsHaveTwoDecimals) {
+    const auto two = [&](const std::string& code) {
+        set({code});
+        std::string s = rowsOf(0);
+        const size_t at = s.rfind(" \\\\\n");
+        return at == std::string::npos ? s : s.substr(at + 4);
+    };
+    const std::vector<std::pair<std::string, std::string>> all{
+            {"14.88095238 mm * 1.0001", "≈ 14.88\\,\\mathrm{mm}"},
+            {"1/3", "≈ 0.33"},
+            {"1/60 * 1 m to m", "≈ 0.017\\,\\mathrm{m}"},  // below 1: digits that count, never 0.00
+            {"0.000423456 * 1", "≈ 0.00042"},
+            {"0.999 + 0.0001", "≈ 1"},
+            {"1.5 * 3", "= 4.5"},  // no zeros at the end
+            {"2 kN * 1.5 m to kN*m", "= 3\\,\\mathrm{kN}\\,\\mathrm{m}"},
+            {"15 / 8", "≈ 1.88"},  // (after = 15/8)
+            {"2/3 * 10^12 + 0.5", "≈ 6.67\\times 10^{11}"},
+            {"pi * 10^-14", "≈ 3.14\\times 10^{-14}"},
+            {"-2/3", "≈ -0.67"},
+            {"sqrt(-2)", "≈ 1.41i"},
+            {"12 ± 0.1", "12.00\\pm 0.10"},
+    };
+    for (const auto& [code, part]: all) {
+        const std::string wanted = QString::fromStdString(part).replace("≈", "\\approx").toStdString();
+        EXPECT_NE(two(code).find(wanted), std::string::npos) << code << "\n" << two(code) << "\n" << wanted;
+    }
+    // What is typed keeps its digits, and is not said again
+    EXPECT_EQ(two("L = 1.52567 m"), "L &= 1.52567\\,\\mathrm{m}");
+    EXPECT_EQ(two("k = 1.52567"), "k &= 1.52567");
+    EXPECT_EQ(two("n = 123456"), "n &= 123456");
+    EXPECT_EQ(two("v = [1.23456 -2.34567]").find("approx"), std::string::npos) << two("v = [1.23456 -2.34567]");
+    EXPECT_EQ(two("d = 5.123 - 3"), "d &= 5.123-3 = \\frac{2123}{1000} \\approx 2.12");
+    EXPECT_EQ(two("f(x) = 1.23456*x"), "f\\left(x\\right) &= 1.23456x");
+}
+
+TEST_F(CalcSheetTest, onlyWhatIsShownIsRounded) {
+    set({"a = 1/3\nb = a * 3\nc = 0.001234567 * 1\nc * 10^6\nd = sqrt(2)\nd^2"});
+    const std::string all = rowsOf(0);
+    EXPECT_NE(all.find("b &= a\\times 3 = 1"), std::string::npos) << all;
+    EXPECT_NE(all.find("\\approx 1234.57"), std::string::npos) << all;
+    EXPECT_NE(all.find("{d}^{2} &= 2"), std::string::npos) << all;
+    EXPECT_NEAR(sheet.numbers(1).at("d")[0][0], 1.4142135623730951, 1e-15);
+}
+
+TEST_F(CalcSheetTest, digitsAreForTheLinesBelow) {
+    set({"1/3\ndigits(4)\n1/3", "2/3\n digits ( 0 )  # whole\n20/3", "20/3"});
+    EXPECT_NE(rowsOf(0).find("0.33 \\\\"), std::string::npos) << rowsOf(0);
+    EXPECT_NE(rowsOf(0).find("0.3333"), std::string::npos) << rowsOf(0);
+    EXPECT_NE(rowsOf(1).find("0.6667"), std::string::npos) << rowsOf(1);
+    EXPECT_NE(rowsOf(2).find("\\approx 7"), std::string::npos) << rowsOf(2);
+    EXPECT_EQ(sheet.cells()[0].decimals, 4);
+    EXPECT_EQ(sheet.cells()[2].decimals, 0);
+    // Changed above, those below follow
+    set({"1/3\ndigits(3)\n1/3", "2/3\n", "20/3"});
+    EXPECT_NE(rowsOf(2).find("6.667"), std::string::npos) << rowsOf(2);
+    // Alone in its cell it leaves nothing
+    set({"digits(3)"});
+    EXPECT_EQ(sheet.cells()[0].output, "");
+    EXPECT_EQ(trouble("1+1\ndigits(11)"), "1 places");
+    EXPECT_EQ(trouble("digits(x)"), "0 places");
+    EXPECT_EQ(trouble("digits()"), "0 places");
+    EXPECT_EQ(trouble("digits(x) = x"), "0 taken:digits");
+    EXPECT_EQ(trouble("digits = 3"), "0 taken:digits");
+    EXPECT_FALSE(Sheet::problemOf("places").isEmpty());
 }

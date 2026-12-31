@@ -234,6 +234,80 @@ std::optional<Replacement> write(std::string_view text, const Cell& cell, const 
     return replace(cell.end, cell.end, nl + nl + block + (apart ? "" : nl));
 }
 
+bool isDigitsLine(std::string_view line) {
+    std::string s;
+    for (const char c: line.substr(0, line.find('#'))) {
+        if (c != ' ' && c != '\t' && c != '\r' && c != '\n') {
+            s += c;
+        }
+    }
+    return s.starts_with("digits(") && s.ends_with(")") && s.find('=') == std::string::npos;
+}
+
+std::optional<int> digitsOf(const std::vector<Cell>& cells, size_t index) {
+    std::optional<int> out;
+    for (size_t c = 0; c <= index && c < cells.size(); ++c) {
+        const std::string_view code = cells[c].code;
+        for (size_t l = 0; cells[c].language == "calc" && l < code.size(); l = text::nextLine(code, l)) {
+            const std::string_view line = text::lineAt(code, l);
+            if (!isDigitsLine(line)) {
+                continue;
+            }
+            const size_t from = line.find_first_of("0123456789");
+            if (from != std::string_view::npos) {
+                int n = 0;
+                for (size_t i = from; i < line.size() && line[i] >= '0' && line[i] <= '9' && n < 100; ++i) {
+                    n = 10 * n + (line[i] - '0');
+                }
+                out = n <= 10 ? n : out;
+            }
+        }
+    }
+    return out;
+}
+
+std::optional<Replacement> setDigits(std::string_view text, size_t place, int decimals) {
+    const std::vector<Cell> cells = find(text);
+    const std::string with = "digits(" + std::to_string(decimals) + ")";
+    const Cell* first = nullptr;
+    std::optional<Replacement> last;
+    for (const Cell& c: cells) {
+        if (c.begin > place) {
+            break;
+        }
+        if (c.language != "calc") {
+            continue;
+        }
+        first = first ? first : &c;
+        for (size_t l = c.codeBegin; l < c.codeEnd; l = text::nextLine(text, l)) {
+            const std::string_view line = text::lineAt(text, l);
+            if (isDigitsLine(line)) {
+                const size_t from = line.find("digits"), to = line.find(')', from) + 1;
+                last = Replacement{l + from, std::string(line.substr(from, to - from)), with};
+            }
+        }
+    }
+    if (last) {
+        return last->removed == last->inserted ? std::nullopt : last;
+    }
+    return first ? std::optional(Replacement{first->codeBegin, "", with + "\n"}) : std::nullopt;
+}
+
+namespace {
+std::string withoutDigitsLines(const std::string& code) {
+    if (code.find("digits") == std::string::npos) {
+        return code;
+    }
+    std::string out;
+    for (size_t l = 0; l < code.size(); l = text::nextLine(code, l)) {
+        if (!isDigitsLine(text::lineAt(code, l))) {
+            out += code.substr(l, text::nextLine(code, l) - l);
+        }
+    }
+    return out;
+}
+}  // namespace
+
 std::string sourceSum(const std::vector<Cell>& cells, size_t index) {
     const auto wordAt = [](std::string_view s, size_t i) {
         const auto part = [](char c) { return c == '_' || (c & 0x80) != 0 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); };
@@ -265,7 +339,7 @@ std::string sourceSum(const std::vector<Cell>& cells, size_t index) {
         if (cells[c].language != "calc") {
             continue;
         }
-        above += cells[c].code + "\n# ---\n";
+        above += withoutDigitsLines(cells[c].code) + "\n# ---\n";
         const std::string_view code = cells[c].code;
         for (size_t l = 0; l < code.size(); l = text::nextLine(code, l)) {
             const std::string_view line = trimmed(text::lineAt(code, l));

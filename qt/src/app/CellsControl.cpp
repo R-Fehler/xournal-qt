@@ -252,6 +252,9 @@ void CellsControl::lookAtCursor() {
             }
         }
 #ifdef XQT_HAVE_CALCULATOR
+        if (c.language == "calc") {  // (as the text says now, not as the last results are)
+            now["digits"] = md::cells::digitsOf(whole(), above.size() + *at).value_or(calc::DECIMALS);
+        }
         const size_t number = sums(above, above.size()) + sums(cells, *at);
         if (c.language == "calc" && sheet && number < sheet->cells().size() && sheet->cells()[number].code == c.code) {
             // What is wrong in the line of the cursor, else the first thing
@@ -849,6 +852,21 @@ QVariantMap CellsControl::linesOf(const QVariantList& entries, bool ofPro) const
     Q_UNUSED(entries)
     Q_UNUSED(ofPro)
     return {};
+#endif
+}
+
+void CellsControl::setDigits(int decimals) {
+#ifdef XQT_HAVE_CALCULATOR
+    const auto at = md::cells::at(cells, cursorOf(place));
+    if (!place || !placeAlive || !at || cells[*at].language != "calc") {
+        return;
+    }
+    if (const auto edit = md::cells::setDigits(seen, cells[*at].begin, std::clamp(decimals, 0, calc::MOST_DECIMALS))) {
+        applyStep({*edit});
+        look();
+    }
+#else
+    Q_UNUSED(decimals)
 #endif
 }
 
