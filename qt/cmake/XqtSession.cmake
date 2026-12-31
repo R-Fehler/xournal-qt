@@ -274,6 +274,14 @@ endif()
 target_include_directories(xqt-canvas PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src/canvas")
 target_link_libraries(xqt-canvas PUBLIC Qt6::Gui xqt-session xoj-tools xqt-editor)  # (code in a fenced block: SourceLanguage)
 set_target_properties(xqt-canvas PROPERTIES AUTOMOC ON)
+# SVG pictures of the Markdown text as lines in a PDF and zoomed in far (without it: as pixels)
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS Svg)
+if(TARGET Qt6::Svg)
+    target_link_libraries(xqt-canvas PRIVATE Qt6::Svg)
+    target_compile_definitions(xqt-canvas PRIVATE XQT_HAVE_SVG)
+else()
+    message(STATUS "xournal-qt: Qt Svg not found, SVG pictures are pixels in a PDF")
+endif()
 
 if(XQT_BUILD_TESTS)
     add_executable(xqt-session-tests
@@ -356,6 +364,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/PresenterMirrorTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/CanvasRotationTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/DarkPagesTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/SvgPicturesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/PdfCacheTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/ClockTest.cpp)
     target_link_libraries(xqt-canvas-tests PRIVATE xqt-canvas xqt-test-support Qt6::Test GTest::gtest)

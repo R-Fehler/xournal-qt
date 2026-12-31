@@ -164,6 +164,7 @@ struct Caches {
         bool ok = false;
         int width = 0;
         int height = 0;
+        bool scalable = false;
     };
     std::unordered_map<std::string, Size> sizes;  ///< by stamp
     using Entry = std::pair<std::string, std::shared_ptr<const Pixels>>;
@@ -404,12 +405,14 @@ Info info(std::string_view link) {
             i.state = it->second.ok ? Info::State::Ok : Info::State::Unreadable;
             i.width = it->second.width;
             i.height = it->second.height;
+            i.scalable = it->second.scalable;
             return i;
         }
     }
     Caches::Size s;
     const Decoder d = currentDecoder();
     s.ok = d.size && d.size(i.path, s.width, s.height) && s.width > 0 && s.height > 0;
+    s.scalable = s.ok && d.scalable && d.scalable(i.path);
     {
         std::lock_guard lock(c.mtx);
         if (c.sizes.size() > 4096) {
@@ -420,6 +423,7 @@ Info info(std::string_view link) {
     i.state = s.ok ? Info::State::Ok : Info::State::Unreadable;
     i.width = s.width;
     i.height = s.height;
+    i.scalable = s.scalable;
     return i;
 }
 
@@ -477,6 +481,22 @@ void draw(cairo_t* cr, const Info& info, double x, double y, double w, double h)
     const bool vector = type == CAIRO_SURFACE_TYPE_PDF || type == CAIRO_SURFACE_TYPE_PS ||
                         type == CAIRO_SURFACE_TYPE_SVG || type == CAIRO_SURFACE_TYPE_SCRIPT ||
                         type == CAIRO_SURFACE_TYPE_RECORDING;
+    const auto lines = [&] {
+        const Decoder d = currentDecoder();
+        if (!info.scalable || !d.drawLines) {
+            return false;
+        }
+        cairo_save(cr);
+        cairo_rectangle(cr, x, y, w, h);
+        cairo_clip(cr);
+        cairo_translate(cr, x, y);
+        const bool drawn = d.drawLines(cr, info.path, info.stamp, w, h);
+        cairo_restore(cr);
+        return drawn;
+    };
+    if (vector && lines()) {
+        return;
+    }
     int dw = info.width;
     int dh = info.height;
     bool jpeg = false;
@@ -498,6 +518,22 @@ void draw(cairo_t* cr, const Info& info, double x, double y, double w, double h)
         cairo_user_to_device_distance(cr, &bx, &by);
         const double needW = std::hypot(ax, ay);
         const double needH = std::hypot(bx, by);
+        if (info.scalable && (needW > dw || needH > dh)) {
+            // Larger than its natural size: drawn at the pixels needed (in steps, so that a zoom does not draw it all the time)
+            constexpr double MOST = 4096;
+            double f = 1;
+            while (dw * f < needW || dh * f < needH) {
+                f *= std::sqrt(2.0);
+            }
+            if (std::max(dw, dh) * f > MOST) {
+                if (lines()) {
+                    return;  // (zoomed in far: only what is seen of it is drawn)
+                }
+                f = std::max(1.0, MOST / std::max(dw, dh));
+            }
+            dw = static_cast<int>(std::ceil(dw * f));
+            dh = static_cast<int>(std::ceil(dh * f));
+        }
         for (int k = 1; k < 12; ++k) {
             const int hw = static_cast<int>(std::ceil(info.width / std::ldexp(1.0, k)));
             const int hh = static_cast<int>(std::ceil(info.height / std::ldexp(1.0, k)));

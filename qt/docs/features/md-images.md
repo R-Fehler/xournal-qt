@@ -154,6 +154,14 @@ document, each with an attribute naming the picture and its data in base64 (as a
     saved visibility), and they have no name to link to.
   - A folder next to the `.xopp`: files next to a document are what the plan avoids for notes.
 
+## SVG
+
+An SVG has no size in pixels that it is sharp at: it is drawn at the pixels its place on the screen needs (in steps of √2, up to
+4096 on the longer side), zoomed in further as lines, of which only what is seen is drawn. In a PDF and in print it is lines and
+letters, which can be selected and searched. For the lines Qt Svg writes the picture as a page of a PDF once, and Poppler draws that
+page with Cairo as it does the pages of PDFs. Without Qt Svg in the build an SVG is pixels in a PDF, as before.
+Code: `MdImageDecoder.cpp` (`Drawing`), `MdImages.cpp` (`draw`). Tests: `SvgPicturesTest`.
+
 ## Code
 
 | File | What |

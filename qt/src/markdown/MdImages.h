@@ -93,6 +93,7 @@ struct Info {
     std::string path;    ///< the file (Ok, Unreadable)
     int width = 0;       ///< pixels (natural size)
     int height = 0;
+    bool scalable = false;  ///< drawn from lines (SVG): sharp at any size
     std::string stamp;   ///< path, modification time and size: the picture's identity for caches
 };
 /// What a link shows now (its size read from the file's header; cached by stamp). Any thread.
@@ -110,6 +111,11 @@ struct Decoder {
     std::function<bool(const std::string& path, int& width, int& height)> size;
     /// The picture scaled to width × height; nullptr if it cannot be read.
     std::function<std::shared_ptr<Pixels>(const std::string& path, int width, int height)> decode;
+    /// Whether a picture is drawn from lines (SVG). Then `decode` draws it at any size, also a larger one.
+    std::function<bool(const std::string& path)> scalable = {};
+    /// Draw such a picture as lines and letters into (0, 0, width, height) of the current user space; false: it cannot be.
+    /// `stamp`: the file's identity, to keep what was read.
+    std::function<bool(cairo_t* cr, const std::string& path, const std::string& stamp, double width, double height)> drawLines = {};
 };
 /// The app's decoder (Qt). Without one, gdk-pixbuf reads the pictures.
 void setDecoder(Decoder decoder);
@@ -118,7 +124,7 @@ std::shared_ptr<const Pixels> pixels(const Info& info, int width, int height);
 
 /// Draw a picture into the rectangle (x, y, w, h) of the current user space. On a raster target it is decoded at the
 /// pixels needed there (rounded up to a halving of its natural size); on a vector target (PDF, print) at its natural
-/// size, a JPEG as the file itself.
+/// size, a JPEG as the file itself. One drawn from lines (SVG): at the pixels needed, and on a vector target as lines.
 void draw(cairo_t* cr, const Info& info, double x, double y, double w, double h);
 
 struct CacheStats {
