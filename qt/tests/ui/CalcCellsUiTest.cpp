@@ -17,6 +17,10 @@
 #include "Calculator.h"
 #include "CalcSession.h"
 #include "CalcSheet.h"
+#include <QClipboard>
+#include <QGuiApplication>
+
+#include "CanvasPage.h"
 #include "CanvasView.h"
 #include "CellTexts.h"
 #include "CellsControl.h"
@@ -512,6 +516,109 @@ TEST_F(CalcCellsUiTest, aPlotFollowsTheValues) {
     ASSERT_TRUE(comes("81"));
     settled();
     EXPECT_EQ(fs::last_write_time(picture), written);
+}
+
+TEST_F(CalcCellsUiTest, theMouseSelectsInACell) {
+    ASSERT_NO_FATAL_FAILURE(open("Some text above.\n\n```calc\nforce = 12\narea = 20\nstress = force / area\n```\n\nText below.\n"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("Some"));
+    settled();
+    CanvasPage* page = &editor().getPage();
+    auto* canvas = window->findChild<QQuickItem*>("canvas");
+    // Where a letter is on the screen, as the editor draws it with the cursor there
+    const auto at = [&](const std::string& after) {
+        editor().setCursorPosition(editor().text().find(after) + after.size());
+        const QRectF c = editor().cursorRectOnPage();
+        QRectF r;
+        QMetaObject::invokeMethod(canvas, "pageRectToItem", Q_RETURN_ARG(QRectF, r), Q_ARG(int, static_cast<int>(*view().indexOf(page))), Q_ARG(QRectF, c));
+        return canvas->mapToScene(r.center()).toPoint();
+    };
+    const auto drag = [&](QPoint from, QPoint to) {
+        QTest::mousePress(window, Qt::LeftButton, {}, from);
+        for (int i = 1; i <= 8; ++i) {
+            QTest::mouseMove(window, from + (to - from) * i / 8);
+        }
+        QTest::mouseRelease(window, Qt::LeftButton, {}, to);
+    };
+    const auto selected = [&] {
+        QGuiApplication::clipboard()->clear();
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        return QGuiApplication::clipboard()->text().toStdString();
+    };
+    // In the cell being written
+    const QPoint from = at("fo"), to = at("area = 2");
+    drag(from, to);
+    EXPECT_EQ(selected(), "rce = 12\narea = 2");
+    shot("cell-selection");
+    // The selection is seen: the background of the code does not cover it
+    const QImage with = window->grabWindow();
+    editor().setCursorPosition(editor().cursorPosition());
+    nextFrame();
+    const QImage without = window->grabWindow();
+    const QPoint inside = (from + QPoint(12, -5)) * with.devicePixelRatio();
+    EXPECT_NE(with.pixelColor(inside), without.pixelColor(inside));
+    // Nothing beside the line above it, which is not selected
+    const QPoint fence = (from + QPoint(200, -20)) * with.devicePixelRatio();
+    EXPECT_EQ(with.pixelColor(fence), without.pixelColor(fence));
+    // From outside, where it is drawn without its fences (lower by half a line): what is under the pointer
+    const QPoint line = at("fo"), end = at("area = 2");
+    for (const int lower: {0, 6, 12}) {
+        wait(600);
+        editor().setCursorPosition(2);
+        nextFrame();
+        drag(line + QPoint(0, lower), end + QPoint(0, lower));
+        EXPECT_EQ(selected(), "rce = 12\narea = 2") << lower;
+    }
+    // Two clicks: the word; three: the line; with Shift up to there
+    wait(600);
+    const QPoint word = at("str");
+    QTest::mouseClick(window, Qt::LeftButton, {}, word);
+    QTest::mouseClick(window, Qt::LeftButton, {}, word);
+    EXPECT_EQ(selected(), "stress");
+    QTest::mouseClick(window, Qt::LeftButton, {}, word);
+    EXPECT_EQ(selected(), "stress = force / area");
+    wait(600);
+    const QPoint behind = at("stress = force");
+    editor().setCursorPosition(editor().text().find("stress"));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::ShiftModifier, behind);
+    EXPECT_EQ(selected(), "stress = force");
+}
+
+TEST_F(CalcCellsUiTest, aCellIsWrittenAsInTheSourceEditor) {
+    ASSERT_NO_FATAL_FAILURE(open("```calc\na = 1\nb = 2\n```\n\nText\n\n```js\nif (a)\n```\n"));
+    ASSERT_NO_FATAL_FAILURE(writeAt("b = 2"));
+    const auto code = [&](const std::string& what) { return has(editor().text(), what); };
+    // The other half of a bracket, typed over; an empty pair goes at once
+    write("*(3)");
+    EXPECT_TRUE(code("b = 2*(3)\n")) << editor().text();
+    write("(");
+    EXPECT_TRUE(code("b = 2*(3)()\n")) << editor().text();
+    key(Qt::Key_Backspace);
+    EXPECT_TRUE(code("b = 2*(3)\n")) << editor().text();
+    // Comment, move, copy, delete: with the source editor's keys, one step each
+    QTest::keyClick(window, Qt::Key_Slash, Qt::ControlModifier);
+    EXPECT_TRUE(code("a = 1\n# b = 2*(3)\n")) << editor().text();
+    editor().undo();
+    EXPECT_TRUE(code("a = 1\nb = 2*(3)\n")) << editor().text();
+    QTest::keyClick(window, Qt::Key_Up, Qt::AltModifier);
+    EXPECT_TRUE(code("```calc\nb = 2*(3)\na = 1\n```")) << editor().text();
+    QTest::keyClick(window, Qt::Key_Up, Qt::AltModifier);
+    EXPECT_TRUE(code("```calc\nb = 2*(3)\na = 1\n```")) << "not out of the cell\n" << editor().text();
+    QTest::keyClick(window, Qt::Key_Down, Qt::AltModifier | Qt::ShiftModifier);
+    EXPECT_TRUE(code("```calc\nb = 2*(3)\nb = 2*(3)\na = 1\n```")) << editor().text();
+    QTest::keyClick(window, Qt::Key_K, Qt::ControlModifier | Qt::ShiftModifier);
+    EXPECT_TRUE(code("```calc\nb = 2*(3)\na = 1\n```")) << editor().text();
+    // Another language: its comments, and Enter goes in between brackets
+    ASSERT_NO_FATAL_FAILURE(writeAt("if (a)"));
+    write(" {");
+    key(Qt::Key_Return);
+    write("x");
+    EXPECT_TRUE(code("if (a) {\n  x\n}\n```")) << editor().text();
+    QTest::keyClick(window, Qt::Key_Slash, Qt::ControlModifier);
+    EXPECT_TRUE(code("\n  // x\n")) << editor().text();
+    // Not in the text around
+    ASSERT_NO_FATAL_FAILURE(writeAt("Text"));
+    write("(");
+    EXPECT_TRUE(code("Text(\n")) << editor().text();
 }
 
 TEST_F(CalcCellsUiTest, decimalsFromThePill) {

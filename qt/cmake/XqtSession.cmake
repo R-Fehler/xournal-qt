@@ -272,7 +272,7 @@ if(TARGET xournal-qt-cli)
 endif()
 
 target_include_directories(xqt-canvas PUBLIC "${CMAKE_CURRENT_LIST_DIR}/../src/canvas")
-target_link_libraries(xqt-canvas PUBLIC Qt6::Gui xqt-session xoj-tools)
+target_link_libraries(xqt-canvas PUBLIC Qt6::Gui xqt-session xoj-tools xqt-editor)  # (code in a fenced block: SourceLanguage)
 set_target_properties(xqt-canvas PROPERTIES AUTOMOC ON)
 
 if(XQT_BUILD_TESTS)

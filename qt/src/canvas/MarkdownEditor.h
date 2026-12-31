@@ -21,16 +21,19 @@
 
 #include <algorithm>
 #include <memory>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
 
+#include <QElapsedTimer>
 #include <QPointF>
 #include <QString>
 #include <cairo.h>
 
 #include "CanvasTextInput.h"
 #include "MarkdownSession.h"
+#include "editor/SourceEdit.h"
 #include "MdEditSet.h"
 #include "MdFormat.h"
 
@@ -38,7 +41,11 @@ namespace xoj::view {
 class OverlayView;
 }
 
+class QTextDocument;
+
 namespace xqt {
+
+class SourceLanguage;
 
 class CanvasView;
 class DocumentSession;
@@ -65,6 +72,15 @@ public:
     bool toggleCheckBox(CanvasPage& page, double x, double y);
     void mousePressed(double x, double y) override;
     void mouseMoved(double x, double y) override;
+    void mouseReleased() override;
+    /// How code in a fenced block is written, as in the source editor (EditorSettings; the app sets it): the command on
+    /// keys ("": none), whether brackets and quotes are written in pairs, the spaces of a step.
+    struct CodeKeys {
+        std::function<QString(int key, int modifiers)> command;
+        std::function<bool()> pairs;
+        std::function<int()> indent;
+    };
+    static void setCodeKeys(CodeKeys keys);
     bool keyPressed(const QKeyEvent* e, bool& finish) override;
     bool wantsKeyEvent(const QKeyEvent* e) const override;
     void inputMethodEvent(const QInputMethodEvent* e) override;
@@ -182,6 +198,23 @@ private:
     /// not so).
     size_t emptyItemMark() const;
     void indent(bool in);
+    /// The code of a fenced block: its lines without the fences and the last line break
+    struct Code {
+        size_t begin = 0;
+        size_t end = 0;
+        std::string language;
+    };
+    /// The one with the cursor and the whole selection
+    std::optional<Code> codeHere() const;
+    /// A command or a sign of the source editor (SourceLanguage) on that code: one undo step; false: it does nothing here
+    bool codeCommand(const QString& command);
+    bool codeTyped(QChar sign);
+    bool codeDo(const std::function<std::optional<source::Selection>(const SourceLanguage&, QTextDocument&, source::Selection)>& what);
+    static QString codeCommandOn(const QKeyEvent& e);
+    /// A press: the cursor there; again the word, then the line; with Shift the selection goes to there
+    void press(size_t part, size_t at, double x, double y);
+    /// Where the block drawn as its source is (while the mouse selects it stays the one pressed on: nothing moves)
+    size_t writingAt() const { return dragging && partOf(anchor) == current ? anchor : caret; }
     size_t verticalMove(bool down) const;
     size_t prevChar(size_t pos) const;
     size_t nextChar(size_t pos) const;
@@ -204,6 +237,11 @@ private:
     size_t caret = 0;
     size_t anchor = 0;
     size_t lastCaret = 0;         ///< the cursor as last shown (which way it moved)
+    bool dragging = false;        ///< the mouse selects
+    double dragShift = 0;         ///< the text pressed on went down by this, as its block is drawn with its fences now
+    int clicks = 0;               ///< on one place
+    QPointF clickedAt;
+    QElapsedTimer sinceClick;
     std::string preedit;          ///< the input method's text not yet typed
     /// A step: the changes of the text (not whole texts, which would be too much for a long file).
     struct Change {

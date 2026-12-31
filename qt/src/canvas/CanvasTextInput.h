@@ -29,6 +29,8 @@ public:
     virtual bool contains(double x, double y) const = 0;
     virtual void mousePressed(double x, double y) = 0;
     virtual void mouseMoved(double x, double y) = 0;
+    /// The press that selected (mouseMoved) ended
+    virtual void mouseReleased() {}
     /// Returns false if the key is not for the editor. `finish` is set for Escape.
     virtual bool keyPressed(const QKeyEvent* e, bool& finish) = 0;
     /// Whether the editor wants this key instead of an application shortcut.

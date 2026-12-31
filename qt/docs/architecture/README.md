@@ -460,6 +460,7 @@ A DocumentSession shown in a view: the visible pages and their rendering, the in
 Depends on:
 
 - [session](#session) (`links`): xqt-canvas links xqt-session: a view shows a session; edits go through its undo
+- [editor](#editor) (`links`): xqt-canvas links xqt-editor: code in a fenced block on the page is written as in the source editor (SourceLanguage)
 - [render](#render) (`calls`): PageRaster per visible page, rendered by the RenderService's workers
 - [Tools and handlers](#tools-and-handlers) (`links`): xqt-canvas links xoj-tools: CanvasPage drives StrokeHandler, EraseHandler, EditSelection, the shape handlers
 - [Shadow headers](#shadow-headers) (`shadows`): CanvasPage implements XojPageView (gui/PageView.h); CanvasView implements XournalView and Layout; ViewController feeds ZoomControl
@@ -568,6 +569,7 @@ Used by:
 
 - [AppController](#appcontroller) (`links`): xqt-shell links xqt-editor: SourceDocument keeps the editor's text and the document's together
 - [typst](#typst) (`links`): xqt-typst links xqt-editor: TypstLanguage, TypstHighlighter
+- [canvas](#canvas) (`links`): xqt-canvas links xqt-editor: code in a fenced block on the page is written as in the source editor (SourceLanguage)
 
 ### Documents, headless
 

@@ -556,6 +556,9 @@ bool CanvasPage::onButtonReleaseEvent(const PositionInputData& pos) {
         return false;
     }
     currentSequenceDeviceId.reset();
+    if (CanvasTextInput* editor = view.getTextInput()) {
+        editor->mouseReleased();
+    }
 
     DocumentSession& control = view.getSession();
     const auto scope = view.actingScope(view.indexOf(this));

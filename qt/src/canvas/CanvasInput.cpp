@@ -1121,6 +1121,9 @@ bool CanvasInput::actionEnd(const Event& event) {
         return false;
     }
     if (std::exchange(this->textPress, false)) {
+        if (MarkdownEditor* editor = view.getMarkdownEditor()) {
+            editor->mouseReleased();
+        }
         this->sequenceStartPage = nullptr;
         this->inputRunning = false;
         return false;

@@ -1611,6 +1611,10 @@ edges:
     kind: links
     what: "xqt-canvas links xqt-session: a view shows a session; edits go through its undo"
   - from: canvas
+    to: editor
+    kind: links
+    what: "xqt-canvas links xqt-editor: code in a fenced block on the page is written as in the source editor (SourceLanguage)"
+  - from: canvas
     to: render
     kind: calls
     what: PageRaster per visible page, rendered by the RenderService's workers

@@ -273,6 +273,18 @@ program changed it (its bytes differ from what was read or saved last; our own s
 - with changes here, the window asks: **Reload** (the file as it is now; Undo brings your version back) or **Keep
   mine** (not asked again for that version; saving writes over it).
 
+## Code written on the page
+
+A fenced block of the page's text (` ``` `, also the `calc` and `js` cells) is written as in the source editor
+([source-editor.md](source-editor.md)), with its language's rules (`SourceLanguage`) and the keys of Settings → Editor:
+brackets and quotes in pairs, Enter and Tab with the indentation, comments (Ctrl+/), lines moved, copied, deleted, selected.
+They work between the fences only: a line is never moved out of its block. Each is one undo step.
+
+**The mouse**, in the whole text: a drag selects, two clicks take the word, three the line, Shift+click selects up to there. A
+block is drawn with its fences while the cursor is in it, so its lines move a little when it is pressed on: the view goes along, so that
+the line stays under the pointer, and until the button is let go no other block changes its look.
+Code: `MarkdownEditor::press`, `mouseMoved`, `codeDo`. Tests: `CalcCellsUiTest.theMouseSelectsInACell`, `.aCellIsWrittenAsInTheSourceEditor`.
+
 ## Code
 - `qt/src/session/TextFile.*`: the file (bytes, byte order mark, line ends, its stamp), `encode` (the bytes for a
   text), the atomic write, `changedOnDisk`.

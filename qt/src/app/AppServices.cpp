@@ -24,6 +24,7 @@
 #include "shell/RecentFiles.h"
 #include "shell/SessionRecovery.h"
 #include "shell/SettingsModel.h"
+#include "canvas/MarkdownEditor.h"
 #include "shell/EditorSettings.h"
 #include "shell/ShortcutsModel.h"
 #include "shell/Todos.h"
@@ -82,6 +83,9 @@ AppServices::AppServices() {
             });
     keys = std::make_unique<ShortcutsModel>(stored);
     editorSettings = std::make_unique<EditorSettings>(stored);
+    // (code in a fenced block on the page is written with the source editor's keys)
+    MarkdownEditor::setCodeKeys({[e = editorSettings.get()](int key, int modifiers) { return e->commandOn(key, modifiers); },
+                                 [e = editorSettings.get()] { return e->pairs(); }, [e = editorSettings.get()] { return e->indent(); }});
     ink = std::make_unique<hwr::HandwritingSearch>(*app);
 
     lib = std::make_unique<LibraryModel>();
@@ -201,6 +205,7 @@ AppServices::AppServices() {
 }
 
 AppServices::~AppServices() {
+    MarkdownEditor::setCodeKeys({});
     background.waitForDone();  // (a document being written is finished before the library and the settings go)
 }
 

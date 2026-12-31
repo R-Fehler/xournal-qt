@@ -12,6 +12,8 @@
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
+#include <QStyleHints>
+#include <QTextDocument>
 
 #include <pango/pangocairo.h>
 
@@ -23,6 +25,7 @@
 #include "util/Color.h"
 #include "util/Range.h"
 #include "view/overlays/OverlayView.h"
+#include "editor/SourceCode.h"
 
 #include "CanvasPage.h"
 #include "CanvasView.h"
@@ -194,7 +197,7 @@ QPointF MarkdownEditor::originOf(size_t part) const {
 }
 
 const md::Layout& MarkdownEditor::layoutOf(size_t part) const {
-    const size_t active = part == current ? localOf(part, caret) + preedit.size() : md::NO_SOURCE;
+    const size_t active = part == current ? localOf(part, writingAt()) + preedit.size() : md::NO_SOURCE;
     return md::cachedLayout(shownText(part), styleOf(part), active);
 }
 
@@ -334,7 +337,9 @@ void MarkdownEditor::paint(cairo_t* cr) const {
     cairo_stroke(cr);
     cairo_set_dash(cr, nullptr, 0, 0);
 
-    // The selection: the drawn text of its source range
+    md::draw(cr, layout);
+
+    // The selection: the drawn text of its source range. Over the text, as code and tables have a background of their own
     if (hasSelection()) {
         const size_t from = localOf(current, std::min(caret, anchor));
         const size_t to = localOf(current, std::max(caret, anchor));
@@ -355,6 +360,9 @@ void MarkdownEditor::paint(cairo_t* cr) const {
                 PangoLayoutIter* iter = pango_layout_get_iter(it.layout.get());
                 do {
                     PangoLayoutLine* line = pango_layout_iter_get_line_readonly(iter);
+                    if (a > line->start_index + line->length || b <= line->start_index) {
+                        continue;  // (Pango gives the room behind a line that ends before the range, too)
+                    }
                     PangoRectangle lineRect;
                     pango_layout_iter_get_line_extents(iter, nullptr, &lineRect);
                     int* ranges = nullptr;
@@ -374,15 +382,15 @@ void MarkdownEditor::paint(cairo_t* cr) const {
         Util::cairo_set_source_rgbi(cr, selectionColor, 0.3);
         cairo_fill(cr);
     }
-
-    md::draw(cr, layout);
     cairo_restore(cr);
 
-    // The cursor
-    const QRectF c = caretRect();
-    cairo_rectangle(cr, c.x(), c.y(), c.width(), c.height());
-    Util::cairo_set_source_rgbi(cr, s.color);
-    cairo_fill(cr);
+    // The cursor (none where the mouse selects beyond the block drawn as its source: its place there is not known)
+    if (const size_t at = localOf(current, caret); !dragging || (at >= layout.rawBegin && at <= layout.rawEnd)) {
+        const QRectF c = caretRect();
+        cairo_rectangle(cr, c.x(), c.y(), c.width(), c.height());
+        Util::cairo_set_source_rgbi(cr, s.color);
+        cairo_fill(cr);
+    }
 
     // A text box: the handle that sets its width
     if (const auto h = widthHandle(); h && page) {
@@ -483,7 +491,7 @@ void MarkdownEditor::changed(bool textChanged, bool follow) {
     if (editing) {
         // The block with the cursor is drawn as its source: the search marks what is drawn (searched again when
         // another block is drawn as source; a change of the text is searched again anyway)
-        md::setWritingCursor(*editing, localOf(current, caret));
+        md::setWritingCursor(*editing, localOf(current, writingAt()));
         const size_t block = layoutOf(current).rawBegin;
         if (block != rawBegin) {
             rawBegin = block;
@@ -695,10 +703,7 @@ bool MarkdownEditor::tap(CanvasPage& onPage, double x, double y) {
         }
         const QRectF r = boxRect(i).adjusted(-FRAME_MARGIN, -FRAME_MARGIN, FRAME_MARGIN, FRAME_MARGIN);
         if (r.contains(x, y)) {
-            preedit.clear();
-            caret = anchor = hit(i, x, y);
-            lastWasTyping = false;
-            changed(false);
+            press(i, hit(i, x, y), x, y);
             return true;
         }
     }
@@ -708,10 +713,7 @@ bool MarkdownEditor::tap(CanvasPage& onPage, double x, double y) {
 bool MarkdownEditor::tapAnywhere(CanvasPage& onPage, double x, double y) {
     for (size_t i = 0; i < parts.size(); ++i) {
         if (view.canvasPageOf(parts[i].page.get()) == &onPage) {
-            preedit.clear();
-            caret = anchor = parts[i].box ? hit(i, x, y) : parts[i].part.begin;
-            lastWasTyping = false;
-            changed(false);
+            press(i, parts[i].box ? hit(i, x, y) : parts[i].part.begin, x, y);
             return true;
         }
     }
@@ -752,10 +754,191 @@ void MarkdownEditor::mousePressed(double x, double y) {
 }
 
 void MarkdownEditor::mouseMoved(double x, double y) {
-    if (page) {
-        caret = hit(current, x, y);  // drag: select
-        changed(false);
+    if (!page || parts.empty()) {
+        return;
     }
+    const size_t to = hit(current, x, y + dragShift);
+    if (to == caret) {
+        return;
+    }
+    dragging = true;  // (the block pressed on stays the one drawn as its source)
+    caret = to;
+    lastWasTyping = false;
+    clicks = 0;
+    changed(false, false);
+    if (const auto index = view.indexOf(page)) {
+        view.getViewController().scrollToPageRect(*index, QRectF(x - 1, y - 12, 2, 24));  // (at the edge: on)
+    }
+}
+
+void MarkdownEditor::mouseReleased() {
+    dragShift = 0;
+    if (std::exchange(dragging, false)) {
+        changed(false, false);
+    }
+}
+
+void MarkdownEditor::press(size_t part, size_t at, double x, double y) {
+    preedit.clear();
+    dragging = false;
+    dragShift = 0;
+    const double zoom = page ? page->getZoom() : 1.0;
+    const bool again = sinceClick.isValid() && sinceClick.elapsed() <= QGuiApplication::styleHints()->mouseDoubleClickInterval() &&
+                       part == current && std::hypot(x - clickedAt.x(), y - clickedAt.y()) * zoom <= 6;
+    const bool extend = QGuiApplication::keyboardModifiers() & Qt::ShiftModifier;
+    clicks = extend ? 0 : again ? clicks % 3 + 1 : 1;
+    sinceClick.start();
+    clickedAt = {x, y};
+    lastWasTyping = false;
+    const std::string& t = md.text();
+    at = std::min(at, t.size());
+    if (clicks == 2) {
+        const auto inWord = [&](size_t i) { return i < t.size() && isWordByte(static_cast<unsigned char>(t[i])); };
+        anchor = caret = at;
+        while (anchor > 0 && inWord(anchor - 1)) {
+            --anchor;
+        }
+        while (inWord(caret)) {
+            ++caret;
+        }
+        if (anchor == caret && caret < t.size() && t[caret] != '\n') {
+            caret = nextChar(caret);  // (a sign)
+        }
+    } else if (clicks == 3) {
+        anchor = md::text::lineStart(t, at);
+        caret = anchor + md::text::lineAt(t, anchor).size();
+    } else {
+        caret = at;
+        anchor = extend ? anchor : at;
+    }
+    changed(false);
+    // Code is drawn with its fences now, a line lower: the line pressed on stays under the pointer
+    if (clicks == 1 && codeHere()) {
+        const QRectF c = caretRect();
+        const double by = y < c.top() || y > c.bottom() ? c.center().y() - y : 0;
+        const double lines = c.height() * 3;
+        if (by != 0 && std::abs(by) <= lines && partOf(hit(current, x, y)) == current &&
+            md::text::lineStart(t, hit(current, x, y)) != md::text::lineStart(t, at)) {
+            ViewController& v = view.getViewController();
+            const QPointF was = v.scrollPosition();
+            v.setScrollPosition(was + QPointF(0, by * v.zoom()));
+            const double moved = (v.scrollPosition().y() - was.y()) / v.zoom();
+            clickedAt.ry() += moved;
+            dragShift = by - moved;  // (nothing to scroll: the pointer is that far from its line until it is let go)
+        }
+    }
+}
+
+// --- code in a fenced block: as in the source editor ---------------------------------------------------------------------
+
+namespace {
+MarkdownEditor::CodeKeys& codeKeys() {
+    static MarkdownEditor::CodeKeys keys;
+    return keys;
+}
+}  // namespace
+
+void MarkdownEditor::setCodeKeys(CodeKeys keys) { codeKeys() = std::move(keys); }
+
+QString MarkdownEditor::codeCommandOn(const QKeyEvent& e) {
+    static const QStringList known{"comment",      "indent",     "unindent",   "moveLineUp", "moveLineDown", "copyLineUp",
+                                   "copyLineDown", "deleteLine", "selectLine", "lineBelow",  "lineAbove"};
+    const auto& of = codeKeys().command;
+    const QString command = of ? of(e.key(), static_cast<int>(e.modifiers())) : QString();
+    return known.contains(command) ? command : QString();
+}
+
+std::optional<MarkdownEditor::Code> MarkdownEditor::codeHere() const {
+    using namespace md::text;
+    const std::string& t = md.text();
+    if (plain || raw || parts.empty() || (t.find("```") == std::string::npos && t.find("~~~") == std::string::npos)) {
+        return std::nullopt;
+    }
+    const size_t from = std::min(caret, anchor), to = std::max(caret, anchor);
+    const md::Document doc = md::parse(t);
+    const auto spans = md::topLevelSpans(t, doc);
+    for (size_t i = 0; i < spans.size(); ++i) {
+        const md::Block& b = doc.root.children[i];
+        if (spans[i].begin > from || spans[i].end < to || b.kind != md::BlockKind::CodeBlock || !b.fenced) {
+            continue;
+        }
+        const std::string fence = fenceOf(lineAt(t, spans[i].begin));
+        Code code;
+        code.begin = nextLine(t, spans[i].begin);
+        code.end = spans[i].end;
+        code.language = b.language.empty() ? b.info : b.language;
+        for (size_t l = code.begin; l < spans[i].end; l = nextLine(t, l)) {
+            if (closesFence(lineAt(t, l), fence)) {
+                code.end = l;
+                break;
+            }
+        }
+        if (code.end > code.begin && t[code.end - 1] == '\n') {
+            --code.end;
+        }
+        return !fence.empty() && from >= code.begin && to <= code.end ? std::optional(code) : std::nullopt;
+    }
+    return std::nullopt;
+}
+
+bool MarkdownEditor::codeDo(
+        const std::function<std::optional<source::Selection>(const SourceLanguage&, QTextDocument&, source::Selection)>& what) {
+    const auto code = codeHere();
+    if (!code) {
+        return false;
+    }
+    const std::string before = md.text().substr(code->begin, code->end - code->begin);
+    const auto letters = [&](size_t at) { return static_cast<int>(QString::fromStdString(before.substr(0, at - code->begin)).size()); };
+    QTextDocument document;
+    document.setPlainText(QString::fromStdString(before));
+    CodeLanguage language(QString::fromStdString(code->language));
+    if (codeKeys().indent) {
+        language.setIndent(codeKeys().indent());
+    }
+    const auto now = what(language, document, {letters(anchor), letters(caret)});
+    if (!now) {
+        return false;
+    }
+    const QString text = source::textOf(document);
+    const std::string after = text.toStdString();
+    const auto placeOf = [&](int at) { return code->begin + static_cast<size_t>(text.left(at).toUtf8().size()); };
+    if (after != before) {
+        // (only what is different: a step stays small)
+        size_t same = 0;
+        const size_t least = std::min(before.size(), after.size());
+        while (same < least && before[same] == after[same]) {
+            ++same;
+        }
+        while (same > 0 && ((same < before.size() && isContinuation(static_cast<unsigned char>(before[same]))) ||
+                            (same < after.size() && isContinuation(static_cast<unsigned char>(after[same]))))) {
+            --same;
+        }
+        size_t end = 0;
+        while (end < least - same && before[before.size() - 1 - end] == after[after.size() - 1 - end]) {
+            ++end;
+        }
+        while (end > 0 && isContinuation(static_cast<unsigned char>(before[before.size() - end]))) {
+            --end;
+        }
+        edit(code->begin + same, code->begin + before.size() - end, after.substr(same, after.size() - end - same));
+        undoStack.back().caretAfter = placeOf(now->caret);
+    }
+    anchor = placeOf(now->anchor);
+    caret = placeOf(now->caret);
+    lastWasTyping = false;
+    changed(false);
+    return true;
+}
+
+bool MarkdownEditor::codeCommand(const QString& command) {
+    return codeDo([&](const SourceLanguage& l, QTextDocument& d, source::Selection s) { return l.run(command, d, s); });
+}
+
+bool MarkdownEditor::codeTyped(QChar sign) {
+    if (codeKeys().pairs && !codeKeys().pairs()) {
+        return false;
+    }
+    return codeDo([&](const SourceLanguage& l, QTextDocument& d, source::Selection s) { return l.typed(sign, d, s); });
 }
 
 size_t MarkdownEditor::prevChar(size_t pos) const { return text::graphemeStep(md.text(), pos, false); }
@@ -862,7 +1045,10 @@ void MarkdownEditor::newLine(bool soft) {
         insert("\n" + line.substr(0, indent == std::string::npos ? line.size() : indent), EditKind::Other);
         return;
     }
-    // In a code block: a line, indented as this one
+    if (codeHere() && codeCommand(soft ? QStringLiteral("plainLine") : QStringLiteral("newLine"))) {
+        return;
+    }
+    // In a code block whose fences the selection touches: a line, indented as this one
     const md::Document doc = md::parse(t);
     const auto spans = md::topLevelSpans(t, doc);
     // (a fence that is not closed goes on to the end of the text: the end is in the code as well)
@@ -1047,6 +1233,9 @@ void MarkdownEditor::indent(bool in) {
 }
 
 bool MarkdownEditor::wantsKeyEvent(const QKeyEvent* e) const {
+    if (!codeCommandOn(*e).isEmpty() && codeHere()) {
+        return true;
+    }
     if (e->modifiers() & Qt::ControlModifier) {
         if (e->key() == Qt::Key_C && (e->modifiers() & Qt::AltModifier)) {
             return false;  // (the calculator's, qt/docs/features/calculator.md: not copying)
@@ -1089,6 +1278,10 @@ bool MarkdownEditor::keyPressed(const QKeyEvent* e, bool& finish) {
     const bool ctrl = e->modifiers() & Qt::ControlModifier;
     const bool shift = e->modifiers() & Qt::ShiftModifier;
     const std::string& t = md.text();
+    if (const QString command = codeCommandOn(*e); !command.isEmpty() && codeHere()) {
+        codeCommand(command);
+        return true;
+    }
     switch (e->key()) {
         case Qt::Key_Escape:
             finish = true;
@@ -1112,7 +1305,13 @@ bool MarkdownEditor::keyPressed(const QKeyEvent* e, bool& finish) {
             moveCursor(verticalMove(e->key() == Qt::Key_Down), shift);
             return true;
         case Qt::Key_Home:
-            moveCursor(ctrl ? 0 : md::text::lineStart(t, caret), shift);
+            if (const size_t line = md::text::lineStart(t, caret); !ctrl && codeHere()) {
+                // (code: first to where its text begins, then to the line's start)
+                const size_t text = std::min(t.find_first_not_of(" \t", line), line + md::text::lineAt(t, line).size());
+                moveCursor(caret == text ? line : text, shift);
+            } else {
+                moveCursor(ctrl ? 0 : line, shift);
+            }
             return true;
         case Qt::Key_End:
             moveCursor(ctrl ? t.size() : md::text::lineAt(t, md::text::lineStart(t, caret)).size() +
@@ -1122,6 +1321,8 @@ bool MarkdownEditor::keyPressed(const QKeyEvent* e, bool& finish) {
         case Qt::Key_Backspace:
             if (hasSelection()) {
                 removeSelection();
+            } else if (!ctrl && codeTyped(u'\b')) {
+                return true;  // (both halves of an empty pair)
             } else if (const size_t mark = emptyItemMark(); mark != std::string::npos) {
                 edit(mark, caret, "");  // an empty list item or quote line: its mark goes at once (as in Ghostwriter)
             } else if (caret > 0) {
@@ -1155,10 +1356,14 @@ bool MarkdownEditor::keyPressed(const QKeyEvent* e, bool& finish) {
             newLine(shift);
             return true;
         case Qt::Key_Tab:
-            indent(true);
+            if (!codeCommand(QStringLiteral("indent"))) {
+                indent(true);
+            }
             return true;
         case Qt::Key_Backtab:
-            indent(false);
+            if (!codeCommand(QStringLiteral("unindent"))) {
+                indent(false);
+            }
             return true;
         default:
             break;
@@ -1271,6 +1476,10 @@ bool MarkdownEditor::keyPressed(const QKeyEvent* e, bool& finish) {
     }
     const QString typed = e->text();
     if (!typed.isEmpty() && !(e->modifiers() & (Qt::AltModifier | Qt::MetaModifier)) && typed.at(0).isPrint()) {
+        static const QString paired = QStringLiteral("()[]{}\"'`");
+        if (typed.size() == 1 && paired.contains(typed) && codeTyped(typed.front())) {
+            return true;
+        }
         insert(typed.toStdString());
         return true;
     }

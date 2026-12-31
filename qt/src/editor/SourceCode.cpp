@@ -20,7 +20,7 @@ const QPair<QString, QString>& commentOf(const QString& language) {
             }
         };
         add("#", "", "python py sh bash zsh shell console fish yaml yml toml r julia jl ruby rb perl pl make makefile "
-                     "cmake dockerfile gnuplot nix elixir ex tcl awk conf ps1 powershell");
+                     "calc cmake dockerfile gnuplot nix elixir ex tcl awk conf ps1 powershell");
         add("--", "", "sql lua haskell hs ada vhdl elm");
         add("%", "", "tex latex bib bibtex matlab octave m erlang erl prolog");
         add(";", "", "lisp clojure clj scheme ini asm");
