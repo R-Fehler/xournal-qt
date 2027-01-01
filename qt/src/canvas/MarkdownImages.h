@@ -29,6 +29,7 @@ struct Place {
     fs::path folder;
     std::string prefix;
 };
+/// A .md in an Obsidian vault: the folder its settings say, which other notes use too (Vault.h).
 /// nullopt: the document keeps none (e.g. Markdown in a notes document not saved yet).
 std::optional<Place> placeOf(const DocumentSession& session);
 
@@ -45,6 +46,9 @@ bool isPictureName(const QString& name);
 
 /// The Markdown of a picture: "![alt](link)".
 std::string markdownFor(const std::string& link, const std::string& alt = {});
+/// The Markdown of a picture just added to this document (`link`: from addPictureFile, savePicture): in an Obsidian
+/// vault "![[name]]" as Obsidian writes it, which stays right when the note moves, unless its settings say otherwise.
+std::string markdownIn(const DocumentSession& session, const std::string& link, const std::string& alt = {});
 
 /// Save a picture (the clipboard's) as a PNG: its link, or nullopt with `error`.
 std::optional<std::string> savePicture(const DocumentSession& session, const QImage& image, QString& error,

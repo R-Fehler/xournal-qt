@@ -23,7 +23,8 @@ namespace xqt::DocumentImages {
 std::string assetsName(const fs::path& document);
 /// The folder next to a `.md` its pictures go into: "name.assets".
 fs::path assetsFolder(const fs::path& markdownFile);
-/// The root of a `.md` (or a text file shown as one): its folder, and "name.assets" next to it.
+/// The root of a `.md` (or a text file shown as one): its folder, and "name.assets" next to it; in an Obsidian vault
+/// any file of it by its name (Vault.h).
 md::images::Root markdownRoot(const fs::path& markdownFile);
 
 // --- pictures carried inside a document (a PDF text document, qt/docs/features/md-images.md) -------------------------
@@ -93,7 +94,7 @@ std::string linkEncoded(const std::string& name);
 
 /// The text with its links into "oldName/" (a `.md`'s "name.assets" folder) pointing into "newName/" instead: the
 /// document was renamed (qt/docs/features/md-images.md). Links as Markdown writes them: "](old/…", "](./old/…",
-/// "](<old/…", a reference definition "]: old/…", an HTML src="old/…"; the name written as it is or %-encoded (then the
+/// "](<old/…", "![[old/…", a reference definition "]: old/…", an HTML src="old/…"; the name written as it is or %-encoded (then the
 /// new one is written so too). Nothing else changes, byte for byte.
 std::string renamedAssetLinks(const std::string& text, const std::string& oldName, const std::string& newName);
 

@@ -23,6 +23,7 @@
 
 #include "MdDocument.h"
 #include "TextDocument.h"
+#include "Vault.h"
 
 namespace xqt::DocumentImages {
 
@@ -34,6 +35,14 @@ std::string utf8(const fs::path& p) {
 std::string bytesOf(const fs::path& p) {
     std::ifstream in(p, std::ios::binary);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+}
+}  // namespace
+
+namespace {
+/// In a vault a picture is found by its name, wherever it is (Vault::find).
+std::function<std::string(const std::string&)> finderFor(const fs::path& document) {
+    const auto vault = Vault::of(document);
+    return vault ? [v = *vault](const std::string& path) { return v.find(path); } : std::function<std::string(const std::string&)>();
 }
 }  // namespace
 
@@ -49,7 +58,7 @@ fs::path assetsFolder(const fs::path& markdownFile) {
 }
 
 md::images::Root markdownRoot(const fs::path& markdownFile) {
-    return {utf8(markdownFile.parent_path()), assetsName(markdownFile), utf8(assetsFolder(markdownFile))};
+    return {utf8(markdownFile.parent_path()), assetsName(markdownFile), utf8(assetsFolder(markdownFile)), finderFor(markdownFile)};
 }
 
 fs::path workFolder(const fs::path& document) {
@@ -87,7 +96,7 @@ md::images::Root embeddedRoot(const fs::path& document) {
     return {utf8(work), name, utf8(work / fs::path(std::u8string(name.begin(), name.end())))};
 }
 
-md::images::Root folderRoot(const fs::path& document) { return {utf8(document.parent_path()), "", ""}; }
+md::images::Root folderRoot(const fs::path& document) { return {utf8(document.parent_path()), "", "", finderFor(document)}; }
 
 std::vector<std::string> carriedLinks(const std::string& markdown) {
     std::vector<std::string> out;
@@ -354,6 +363,12 @@ std::vector<fs::path> unusedPictures(const fs::path& markdownFile, const std::st
             }
         }
     }
+    std::vector<std::string> named;  // (by "![[figure.png]]": wherever it is)
+    for (size_t i = 0; i < doc.wikiLinks.size(); ++i) {
+        if (doc.wikiLinks[i]) {
+            named.push_back(links[i].substr(links[i].rfind('/') + 1));
+        }
+    }
     for (const std::string& link: links) {
         const std::string rel = md::images::relativePath(link);
         if (!rel.empty()) {
@@ -370,7 +385,8 @@ std::vector<fs::path> unusedPictures(const fs::path& markdownFile, const std::st
         }
         const std::u8string inFolder = fs::relative(it->path(), folder, fec).generic_u8string();
         const std::string rel = prefix + std::string(inFolder.begin(), inFolder.end());
-        if (std::find(linked.begin(), linked.end(), rel) == linked.end()) {
+        if (std::find(linked.begin(), linked.end(), rel) == linked.end() &&
+            std::find(named.begin(), named.end(), rel.substr(rel.rfind('/') + 1)) == named.end()) {
             out.push_back(it->path());
         }
     }
@@ -445,9 +461,11 @@ std::string renamedAssetLinks(const std::string& text, const std::string& oldNam
             if (!link) {  // HTML: src="old/…"
                 link = q >= 5 && (out.compare(q - 5, 5, "src=\"") == 0 || out.compare(q - 5, 5, "src='") == 0);
             }
+            const bool embed = !link && q >= 3 && out.compare(q - 3, 3, "![[") == 0;
+            link = link || embed;
             if (link) {
-                // (between <>, a name may have blanks; elsewhere it is written as an address)
-                const std::string to = angle ? newName : linkEncoded(newName);
+                // (between <> and in "![[…]]", a name may have blanks; elsewhere it is written as an address)
+                const std::string to = angle || embed ? newName : linkEncoded(newName);
                 out.replace(at, from.size(), to);
                 at += to.size() - 1;
             }

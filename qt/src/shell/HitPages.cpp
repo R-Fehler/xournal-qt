@@ -107,7 +107,7 @@ void load(CachedDocument& cached, const DocumentItem& item) {
         if (!item.md.empty()) {
             // A Markdown file (its bookmarks, qt/docs/features/bookmarks.md): its pages as it opens, with its pictures
             cached.pictures = std::make_unique<md::images::RootHandle>(DocumentImages::markdownRoot(item.md));
-            cached.doc = MarkdownFile::document(MarkdownFile::read(item.md));
+            cached.doc = MarkdownFile::document(MarkdownFile::read(item.md), MarkdownFile::styleFor(item.md));
         } else {
             cached.doc = DocumentSession::loadFile(item.main()).document;
         }

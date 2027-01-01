@@ -121,7 +121,8 @@ std::unique_ptr<DocumentSession> AppController::openTextFile(const fs::path& fil
     if (editable) {
         doc = MarkdownFile::textDocument(*text, continuous);
     } else {
-        doc = MarkdownFile::document(markdown ? MarkdownFile::read(file) : MarkdownFile::readAsPlainText(file));
+        doc = markdown ? MarkdownFile::document(MarkdownFile::read(file), MarkdownFile::styleFor(file))
+                       : MarkdownFile::document(MarkdownFile::readAsPlainText(file));
     }
     auto session = std::make_unique<DocumentSession>(context(), std::move(doc));
     session->setTextContinuous(continuous);

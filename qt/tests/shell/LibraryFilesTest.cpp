@@ -529,6 +529,8 @@ TEST_F(LibraryFilesTest, aMarkdownFileAndItsPicturesAreOneDocument) {
               "[r]: Kalman%20filter.assets/a.png\n");
     EXPECT_EQ(DocumentImages::renamedAssetLinks(renamed, "Kalman filter.assets", "notes.assets"), text)
             << "and back";
+    EXPECT_EQ(DocumentImages::renamedAssetLinks("![[old.assets/a b.png|200]] [[old.assets/x]]", "old.assets", "my new.assets"),
+              "![[my new.assets/a b.png|200]] [[old.assets/x]]");
 
     // Moved: the folder too; copied (a free name): a copy of the folder, the copy's links to its own
     fs::create_directories(root / "Physics");

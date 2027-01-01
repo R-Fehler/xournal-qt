@@ -31,6 +31,7 @@
 #include "session/DocumentImages.h"
 #include "session/DocumentSession.h"
 #include "session/TextFile.h"
+#include "session/Vault.h"
 #include "shell/SystemApps.h"
 #include "shell/NetFetch.h"
 #include "shell/TabManager.h"
@@ -175,6 +176,9 @@ QStringList AppController::unusedMarkdownImages() const {
         return {};
     }
     const fs::path md = s->textFile()->path();
+    if (Vault::of(md)) {
+        return {};  // (any note of an Obsidian vault may show them, by their names)
+    }
     const fs::path folder = DocumentImages::assetsFolder(md);
     QStringList out;
     for (const fs::path& f: DocumentImages::unusedPictures(md, s->currentText())) {

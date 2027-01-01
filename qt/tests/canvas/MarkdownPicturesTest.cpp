@@ -9,6 +9,7 @@
 
 #include <QColor>
 #include <QImage>
+#include <QMimeData>
 #include <QTemporaryDir>
 #include <gtest/gtest.h>
 
@@ -22,6 +23,7 @@
 #include "CanvasView.h"
 #include "MarkdownEditor.h"
 #include "MarkdownFile.h"
+#include "MarkdownImages.h"
 #include "MarkdownPictures.h"
 #include "MdBox.h"
 #include "model/Text.h"
@@ -121,6 +123,7 @@ TEST(MarkdownPictureChange, theLinkInWhatIsWritten) {
     EXPECT_EQ(withFile("![a.png](a.png \"The gear\")", "a.png", "b.png"), "![a.png](b.png \"The gear\")");
     EXPECT_EQ(withFile("![x](<my notes/a b.png>)", "my notes/a b.png", "c.png"), "![x](my%20notes/c.png)");
     EXPECT_EQ(withFile("<img src=\"p/a.png\" alt=\"x\">", "p/a.png", "b.png"), "<img src=\"p/b.png\" alt=\"x\">");
+    EXPECT_EQ(withFile("![[Files/a b.png|200]]", "Files/a b.png", "a b (2).png"), "![[Files/a b (2).png|200]]");
     EXPECT_EQ(withFile("![A gear][g]", "p/a.png", "b.png"), "![A gear](p/b.png)") << "by reference: its own address";
 }
 
@@ -186,4 +189,40 @@ TEST_F(MarkdownPicturesTest, theLinkIsChangedAsOneUndoStep) {
     EXPECT_EQ(view->getMarkdownEditor()->cursorPosition(), changed.find("The end"));
     view->getMarkdownEditor()->undo();
     EXPECT_EQ(view->getMarkdownEditor()->text(), was);
+}
+
+// In an Obsidian vault (qt/docs/features/obsidian.md): pictures by their name, new ones where its settings say
+TEST_F(MarkdownPicturesTest, inAVaultAPictureGoesIntoItsAttachmentFolder) {
+    writeFile(root / ".obsidian" / "app.json", R"({"attachmentFolderPath": "Files"})");
+    fs::create_directories(root / "Files");
+    ASSERT_TRUE(redAndBlue().save(QString::fromStdString((root / "Files" / "plan.png").string())));
+    open("![[plan.png|600]]\n\nText %%not shown%% ^id\n");
+    const auto picture = pictureOn(0);
+    ASSERT_TRUE(picture);
+    EXPECT_EQ(picture->file.toStdString(), (root / "Files" / "plan.png").string());
+    EXPECT_EQ(picture->source, "![[plan.png|600]]");
+    EXPECT_EQ(session->currentText(), "![[plan.png|600]]\n\nText %%not shown%% ^id\n") << "the file's text stays as it is";
+
+    QMimeData mime;
+    mime.setImageData(redAndBlue());
+    QString error;
+    const auto pasted = MarkdownImages::pastedPictures(*session, &mime, error);
+    ASSERT_TRUE(pasted) << error.toStdString();
+    EXPECT_EQ(pasted->rfind("![[image-", 0), 0u) << *pasted;
+    EXPECT_TRUE(fs::exists(root / "Files" / pasted->substr(3, pasted->size() - 5)));
+    EXPECT_FALSE(MarkdownImages::markdownIn(*session, "https://a.b/c.png") == "![[c.png]]");
+
+    // Written as Markdown links if Obsidian does
+    writeFile(root / ".obsidian" / "app.json", R"({"attachmentFolderPath": "Files", "useMarkdownLinks": true})");
+    EXPECT_EQ(MarkdownImages::markdownIn(*session, "Files/plan.png", "Plan"), "![Plan](Files/plan.png)");
+}
+
+// A page drawn from the text being written knows that it is in a vault, also after an edit
+TEST_F(MarkdownPicturesTest, inAVaultCommentsStayHiddenWhileTheTextIsWritten) {
+    writeFile(root / ".obsidian" / "app.json", "{}");
+    open("One\n\nTwo\n");
+    MarkdownFile::setText(*session, "One\n\nTwo %%not shown%%\n");
+    EXPECT_EQ(session->currentText(), "One\n\nTwo %%not shown%%\n");
+    const Text* box = md::boxesOf(*session->getDocument()->getPage(0)).at(0);
+    EXPECT_EQ(box->getText().substr(0, box->getText().find('\n')), "<!-- xqt:doc vault -->");
 }

@@ -75,7 +75,7 @@ std::shared_ptr<LibraryIndex::Entry> LibraryIndex::read(const DocumentItem& item
         // Its bookmarks (qt/docs/features/bookmarks.md, "Markdown"): on the pages the text is laid out on as it opens
         if (md::bookmarks::mayContain(source)) {
             md::images::RootHandle root(DocumentImages::markdownRoot(item.md));  // (its pictures: their heights)
-            const auto pages = MarkdownFile::document(source);
+            const auto pages = MarkdownFile::document(source, MarkdownFile::styleFor(item.md));
             for (const auto& m: PageBookmarks::of(*pages)) {
                 e->bookmarks[static_cast<int>(m.page)] = QString::fromStdString(m.label);
             }

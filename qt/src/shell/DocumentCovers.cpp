@@ -363,7 +363,7 @@ QImage render(const DocumentItem& item) {
         }
         auto doc = MarkdownFile::document(item.md.empty() ? MarkdownFile::readAsPlainText(item.other, bytes)
                                                           : MarkdownFile::read(item.md, bytes),
-                                          title + 1);
+                                          item.md.empty() ? MarkdownFile::style() : MarkdownFile::styleFor(item.md), title + 1);
         return ThumbnailProvider::renderDocument(*doc, std::min(title, doc->getPageCount() - 1), DocumentCovers::WIDTH);
     }
     auto loaded = DocumentSession::loadFile(item.main());

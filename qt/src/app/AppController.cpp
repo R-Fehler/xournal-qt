@@ -3102,8 +3102,9 @@ DocumentSession::LoadResult loadShownFile(const fs::path& file) {
                     AppController::tr("\"%1\" cannot be read.").arg(QString::fromStdString(file.string())).toStdString();
             return result;
         }
-        result.document = MarkdownFile::document(DocumentFiles::isTextFile(file) ? MarkdownFile::readAsPlainText(file)
-                                                                                 : MarkdownFile::read(file));
+        result.document = DocumentFiles::isTextFile(file)
+                                  ? MarkdownFile::document(MarkdownFile::readAsPlainText(file))
+                                  : MarkdownFile::document(MarkdownFile::read(file), MarkdownFile::styleFor(file));
         return result;
     }
     if (DocumentFiles::isImageFile(file)) {

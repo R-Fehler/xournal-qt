@@ -313,6 +313,5 @@ Code: `MarkdownEditor::press`, `mouseMoved`, `codeDo`. Tests: `CalcCellsUiTest.t
 - [ ] The colours of the source are told apart on a phone in sunlight; the grey marks can still be read.
 
 ## Not yet
-- Obsidian vault detection and its warnings.
 - Table editor: cells of more than one line (a line break is written as `<br>`), moving rows and columns by drag.
 - "Save as" for a text file (use the library's Rename / Copy).
