@@ -48,6 +48,7 @@ fi
 # Wanted, but the build and the tests also run without them (their names differ between the distributions)
 optional=(
     fonts-dejavu-core fonts-noto-core
+    libsecret-1-dev  # (the keychain of GNOME and others: without its headers logins of git servers are kept in KWallet only)
 )
 if [ "$download_qt" != 1 ]; then
     # (Qt from qt.io has all of these; KSyntaxHighlighting is then built by linux-qt.sh)

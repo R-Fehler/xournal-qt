@@ -56,9 +56,22 @@ file changed again in the meantime is asked about again. The version not chosen 
 ## Login
 User name and password, or a token. GitHub and Bitbucket take tokens only, others need one with a two-factor login; the
 dialog has a link to where the known servers make them. The login
-- is kept **until the app is closed**, for all repositories of that server, and written nowhere. A login inside an address is
-  taken out of it;
+- is kept in the **system's keychain**, if the box for it is ticked (it is at first), once the server has taken it, and for all
+  repositories of that server. A login inside an address is taken out of it and kept in the same way;
+- is read from there only when a server asks for one, once while the app runs. If it cannot be read, or the server does not take it
+  any more (an expired token), the dialog comes. "Stop" goes on without a keychain that waits for its own password;
+- is never written unencrypted. Without a keychain, or with the box not ticked, it is kept until the app is closed;
+- is taken out by "Forget the login" in the menu;
 - goes to the repository's own server only, and only over https (or to this computer).
+
+| System | Where it is |
+| --- | --- |
+| Linux | GNOME Keyring or another Secret Service (by libsecret), on KDE KWallet |
+| Windows | the Credential Manager |
+| macOS | the Keychain |
+| Android | in the app's own settings, encrypted with a key of the Android Keystore. A new phone gets the settings but not the key: the login is asked for again |
+
+It is called `xournal-qt` / `git https://<server>:443` there. It is not synced: each device has a login of its own.
 
 An SSH address (`git@example.org:me/notes.git`) is used over https. The setting for web and citations (`networkAccess`) does not
 concern git: it goes to a server only when one asks it to.
@@ -73,8 +86,7 @@ is a small text in the folder, and the app says so.
 
 ## What it does not do
 - SSH, rebase, stash, tags, submodules, commits of single lines, syncing by itself.
-- Keep the login over a restart (that needs the system's keychain), or accept a certificate the system does not know.
-- Follow a file's history over a rename.
+- Accept a certificate the system does not know.
 - Commit in a repository where another program has begun a merge or rebase: it says so and leaves it alone.
 - Encrypted repositories (git-crypt): files of a filter it does not know are not committed.
 - Use little memory for LFS: a file is in memory as a whole while it is stored.
@@ -86,13 +98,20 @@ Tried on Linux, against a test server on the same computer, only. To check:
 - GitHub, GitLab and Codeberg with a token: get, Sync, LFS.
 - Android: a repository in the shared storage (owner and rights of its files), get one, Sync, the sheet and its dialogs with
   the on-screen keyboard.
+- The keychain: tried with GNOME Keyring only. KWallet; Windows; macOS, where an app without a Developer ID may be asked for
+  permission after each update; Android, after a restart and on a new phone.
 - Windows and macOS: line ends (`core.autocrlf`), names with umlauts (macOS), a file open in another program (Windows).
 
 ## Code
 - `qt/src/git/` (`xqt-git`, [README](../../src/git/README.md)): `Repo`, `Network`, `lfs`. libgit2 1.9 is a pinned download
   (`qt/cmake/XqtLibgit2.cmake`); `-DXQT_GIT=OFF` builds the app without git (`app.git` is null).
 - `qt/src/app/GitControl.*` (`app.git`): one worker thread, one step after the other; `AppGit.cpp` gives it the window.
+- `qt/src/app/LoginStore.*`: the keychain behind an interface, by QtKeychain (`qt/3rdparty/qtkeychain`, `qt/cmake/XqtKeychain.cmake`). Only
+  `main.cpp` sets the real one; tests have their own.
 - `GitSheet.qml` with its pages `GitChanges`, `GitHistory`, `GitCommit`, `GitCompare`, `GitConflict`, and `GitDialogs.qml`.
 - Choices of a conflict: `.git/xournal-qt-merge.json`. Old versions to read: the version cache, gone when the app closes.
 - Tests: `-L git` (with `qt/tests/git/server.py`, git's own server behind a login and a store for LFS; compared with `git` and
-  `git-lfs` where they are installed), `GitUiTest.*` (`-L ui`; `XQT_GIT_SHOTS=<folder>` for pictures).
+  `git-lfs` where they are installed), `GitUiTest.*` (`-L ui`; `XQT_GIT_SHOTS=<folder>` for pictures). The real keychain only on request, best in a
+  session and a home of its own:
+  `HOME=$(mktemp -d) dbus-run-session -- sh -c 'echo -n pw | gnome-keyring-daemon --unlock --components=secrets; XQT_TEST_KEYCHAIN=1
+  QT_QPA_PLATFORM=offscreen build-qt/xqt-ui-tests --gtest_filter=LoginStoreTest.*'`.

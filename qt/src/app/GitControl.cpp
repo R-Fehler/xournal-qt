@@ -14,6 +14,7 @@
 #include "shell/Library.h"
 #include "shell/SystemApps.h"
 
+#include "LoginStore.h"
 #include "SourceChanges.h"
 #include "SourceDocument.h"
 #include "filesystem.h"
@@ -30,9 +31,19 @@ constexpr int PAGE = 50;           ///< commits read at once
 constexpr int TRIES = 3;           ///< when others push at the same moment
 constexpr qsizetype LONGEST = 2'000'000;  ///< bytes of a text to compare (as the editor's longest)
 
-/// The logins given while the app runs, by server (git::serverOf). All windows have them.
+/// The logins given or read while the app runs, by server (git::serverOf). All windows have them.
 QHash<QString, git::Login>& logins() {
     static QHash<QString, git::Login> all;
+    return all;
+}
+/// The servers whose login the keychain was asked for: once while the app runs
+QSet<QString>& askedKeychain() {
+    static QSet<QString> all;
+    return all;
+}
+/// … whose login goes to the keychain when it has worked
+QSet<QString>& toKeep() {
+    static QSet<QString> all;
     return all;
 }
 
@@ -175,11 +186,7 @@ void GitControl::fail(const Failure& failure, const Then& retry) {
         case Failure::Kind::Cancelled:
             return;
         case Failure::Kind::Login: {
-            const QString server = git::serverOf(asking);
-            const git::Login had = logins().take(server);  // (a refused one is not tried again)
-            again = retry;
-            const QString host = asking.host();
-            Q_EMIT loginWanted(host, had.user, !had.empty(), host == "github.com" || host == "bitbucket.org");
+            findLogin(retry);
             return;
         }
         default:
@@ -187,7 +194,15 @@ void GitControl::fail(const Failure& failure, const Then& retry) {
     }
 }
 
-void GitControl::stop() { *stopped = true; }
+void GitControl::stop() {
+    *stopped = true;
+    if (waitsForKeychain) {  // (its window may stay open: what it says then is not used)
+        waitsForKeychain = false;
+        ++opening;
+        doing.clear();
+        Q_EMIT stepChanged();
+    }
+}
 
 // --- What is there ---------------------------------------------------------------------------------------------------
 
@@ -308,6 +323,7 @@ QUrl GitControl::withoutLogin(const QString& address) {
         QUrl bare = url;
         bare.setUserInfo({});
         logins()[git::serverOf(bare)] = {url.userName(QUrl::FullyDecoded), url.password(QUrl::FullyDecoded)};
+        toKeep() << git::serverOf(bare);
     }
     url.setUserInfo({});
     return url;
@@ -354,7 +370,8 @@ void GitControl::clone(const QString& address, const QString& wanted) {
     run(tr("Getting the repository"), [this, url, to, login = loginFor(url)](Work& work) -> Then {
         git::Network network(url, login, work.stopped, work.progress);
         const int missing = Repo::clone(url, to, network);
-        return [this, to, missing] {
+        return [this, to, missing, url] {
+            loginWorked(url);
             if (missing > 0) {
                 Q_EMIT failed(tr("%n big file(s) (Git LFS) are not on the server. Small text files are in their places.", "", missing));
             }
@@ -498,7 +515,7 @@ void GitControl::exchange(bool pulls, bool pushes) {
                 }
                 problem.emplace(f);  // (the folder changed before it: shown as it is)
             }
-            return [this, sum, problem, pulls, pushes] {
+            return [this, sum, problem, pulls, pushes, url] {
                 if (sum.files) {
                     window.filesChanged();
                 }
@@ -509,6 +526,7 @@ void GitControl::exchange(bool pulls, bool pushes) {
                 }
                 synced = QDateTime::currentDateTime();
                 look();
+                loginWorked(url);
                 if (sum.missing > 0) {
                     Q_EMIT failed(tr("%n big file(s) (Git LFS) are not on the server. Small text files are in their places.", "", sum.missing));
                 } else if (sum.conflicts == 0) {  // (else the sheet asks)
@@ -671,9 +689,9 @@ void GitControl::openVersion(const QString& commit, const QString& path, bool be
         const QString at = before ? commit + "^" : commit, name = before ? repo.nameBefore(commit, path) : path;
         const auto bytes = repo.fileAt(at, name);
         if (!bytes) {
-            throw Failure(tr("%1 was not there then.").arg(path));
+            throw Failure(tr("%1 was not there then.").arg(name));
         }
-        const QString file = versionFile(before ? tr("before %1").arg(commit.left(7)) : commit.left(7), path, *bytes);
+        const QString file = versionFile(before ? tr("before %1").arg(commit.left(7)) : commit.left(7), name, *bytes);
         // (the PDF that belongs to notes: "x.xopp.bg.pdf")
         if (const auto pdf = repo.fileAt(at, name + ".bg.pdf"); pdf) {
             QFile f(file + ".bg.pdf");
@@ -681,7 +699,10 @@ void GitControl::openVersion(const QString& commit, const QString& path, bool be
                 f.write(*pdf);
             }
         }
-        return [this, file] { window.open(file); };
+        return [this, file, url] {
+            loginWorked(url);
+            window.open(file);
+        };
     }, [this, commit, path, before] { openVersion(commit, path, before); });
 }
 
@@ -821,9 +842,90 @@ void GitControl::finishMerge() {
 
 git::Login GitControl::loginFor(const QUrl& url) const { return logins().value(git::serverOf(url)); }
 
-void GitControl::giveLogin(const QString& user, const QString& password) {
+bool GitControl::canKeepLogin() const {
+    const LoginStore* store = LoginStore::instance();
+    return store && store->available();
+}
+
+void GitControl::findLogin(const Then& retry) {
+    const QString server = git::serverOf(asking);
+    const git::Login had = logins().take(server);  // (a refused one is not tried again)
+    if (!canKeepLogin() || askedKeychain().contains(server) || !doing.isEmpty()) {
+        askLogin(had, retry);
+        return;
+    }
+    askedKeychain() << server;
+    waitsForKeychain = true;
+    doing = tr("Asking the system's keychain");
+    far = -1;
+    Q_EMIT stepChanged();
+    LoginStore::instance()->read(server, [guard = QPointer(this), this, server, had, retry, mine = ++opening](const std::optional<git::Login>& login) {
+        if (!guard || mine != opening) {
+            return;
+        }
+        waitsForKeychain = false;
+        doing.clear();
+        Q_EMIT stepChanged();
+        if (!login || login->password == had.password) {
+            askLogin(had, retry);
+            return;
+        }
+        logins()[server] = *login;
+        if (retry) {
+            retry();
+        }
+    });
+}
+
+void GitControl::askLogin(const git::Login& refused, const Then& retry) {
+    again = retry;
+    const QString host = asking.host();
+    Q_EMIT loginWanted(host, refused.user, !refused.empty(), host == "github.com" || host == "bitbucket.org");
+}
+
+void GitControl::loginWorked(const QUrl& url) {
+    const QString server = git::serverOf(url);
+    if (!toKeep().remove(server) || !canKeepLogin() || !logins().contains(server)) {
+        return;
+    }
+    LoginStore::instance()->write(server, logins().value(server), [guard = QPointer(this), this](const QString& problem) {
+        if (guard && !problem.isEmpty()) {
+            Q_EMIT done(tr("The login could not be put into the system's keychain (%1). It is kept until the app is closed.").arg(problem));
+        }
+    });
+}
+
+void GitControl::forgetLogin() {
+    const QUrl url = Repo::asHttps(shown.value("server").toString());
+    const QString server = git::serverOf(url);
+    logins().remove(server);
+    toKeep().remove(server);
+    const auto said = [guard = QPointer(this), this, host = url.host()](const QString& problem) {
+        if (guard && problem.isEmpty()) {
+            Q_EMIT done(tr("The login for %1 is forgotten").arg(host));
+        } else if (guard) {
+            Q_EMIT failed(tr("The login for %1 could not be taken out of the system's keychain: %2").arg(host, problem));
+        }
+    };
+    if (canKeepLogin()) {
+        LoginStore::instance()->remove(server, said);
+    } else {
+        said({});
+    }
+}
+
+void GitControl::giveLogin(const QString& user, const QString& password, bool keep) {
+    const QString server = git::serverOf(asking);
     // (GitHub and GitLab take a token with any name)
-    logins()[git::serverOf(asking)] = {user.trimmed().isEmpty() ? QStringLiteral("token") : user.trimmed(), password.trimmed()};
+    logins()[server] = {user.trimmed().isEmpty() ? QStringLiteral("token") : user.trimmed(), password.trimmed()};
+    if (keep) {
+        toKeep() << server;
+    } else {
+        toKeep().remove(server);
+        if (canKeepLogin()) {
+            LoginStore::instance()->remove(server, [](const QString&) {});  // (an older one would come back after the next start)
+        }
+    }
     if (const Then then = std::exchange(again, nullptr)) {
         then();
     }

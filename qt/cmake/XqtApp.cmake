@@ -276,9 +276,15 @@ if(TARGET xqt-calc)
 endif()
 if(TARGET xqt-git)
     target_sources(xqt-shell PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../src/app/GitControl.h
-        ${CMAKE_CURRENT_LIST_DIR}/../src/app/GitControl.cpp)
+        ${CMAKE_CURRENT_LIST_DIR}/../src/app/GitControl.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../src/app/LoginStore.h
+        ${CMAKE_CURRENT_LIST_DIR}/../src/app/LoginStore.cpp)
     target_link_libraries(xqt-shell PUBLIC xqt-git)
-    target_compile_definitions(xqt-shell PRIVATE XQT_HAVE_GIT)
+    target_compile_definitions(xqt-shell PUBLIC XQT_HAVE_GIT)
+    if(TARGET xqt-keychain)
+        target_link_libraries(xqt-shell PRIVATE xqt-keychain)
+        target_compile_definitions(xqt-shell PRIVATE XQT_HAVE_KEYCHAIN)
+    endif()
 endif()
 set_target_properties(xqt-shell PROPERTIES AUTOMOC ON)
 # The color palettes of the color chooser (qt/resources/palettes/README.md): :/xqt-palettes/palettes.json

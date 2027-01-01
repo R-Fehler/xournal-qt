@@ -81,5 +81,5 @@ set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
 # Not found by dpkg-shlibdeps: the QML modules and the SVG icon plugin (KDE neon names | Ubuntu names)
 set(CPACK_DEBIAN_PACKAGE_DEPENDS
     "qt6-declarative | qml6-module-qtquick-controls, qt6-declarative | qml6-module-qtquick-dialogs, qt6-declarative | qml6-module-qtquick-layouts, qt6-svg | qt6-svg-plugins")
-set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "qt6-wayland")
+set(CPACK_DEBIAN_PACKAGE_RECOMMENDS "qt6-wayland, libsecret-1-0")  # (libsecret: opened at run time, for git logins)
 include(CPack)

@@ -229,6 +229,7 @@ One window's QML API, the context property `app`: its tabs, the current document
 | [`AudioControl`](../../src/app/AudioControl.h) | recording and playing (app.audio) |
 | [`CellsControl`](../../src/app/CellsControl.h) | the calculating cells of the Markdown text being written (app.cells) |
 | [`GitControl`](../../src/app/GitControl.h) | git for the library's folder (app.git) |
+| [`LoginStore`](../../src/app/LoginStore.h) | the system's keychain for the logins of git servers |
 | [`TypstControl`](../../src/app/TypstControl.h) | Typst files, their pages and places (app.typst) |
 | [`TimelineControl`](../../src/app/TimelineControl.h) | the replay of how a page was written (app.timeline) |
 | [`PluginControl`](../../src/app/PluginControl.h) | plugins in the window (app.plugins): commands, the window's operations, dialogs, the live preview |
@@ -243,6 +244,7 @@ Depends on:
 - [control](#control) (`calls`): upstream's Settings (the xournalQt part) and the ToolHandler
 - [typst](#typst) (`links`): xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)
 - [calc](#calc) (`links`): xqt-shell links xqt-calc: the calculator of a window (app.calculator)
+- [Vendored libraries](#vendored-libraries) (`links`): QtKeychain
 - [git](#git) (`links`): xqt-shell links xqt-git: GitControl runs it on a worker and keeps the open documents in step (app.git)
 - [editor](#editor) (`links`): xqt-shell links xqt-editor: SourceDocument keeps the editor's text and the document's together
 - [plugins](#plugins) (`links`): xqt-shell links xqt-plugins: PluginControl runs a window's plugin commands, AppServices holds the host
@@ -1117,7 +1119,7 @@ The headless CLI, the tests, the developer tools, the vendored libraries, the pl
 | [Tests](#tests) | One GoogleTest binary per module and label (unit session canvas markdown audio hwr editor typst quick shell ui), shared helpers, the UI fixture that drives the real window off-screen, the golden tests. | `xqt-*-tests` |
 | [Upstream tests](#upstream-tests) | Upstream's unit tests, run against the Qt-free core, and its fixtures (read only: tests never write into test/files). | `xoj-unit-tests` |
 | [Build and tools](#build-and-tools) | The build (which upstream sources become which library), the environment and CI scripts, the upstream merge and developer tools. |  |
-| [Vendored libraries](#vendored-libraries) | Libraries compiled in: md4c and MicroTeX (Markdown), xdiff (comparing texts), libogg and libvorbis (audio), ONNX Runtime's C headers (hwr), gemoji. |  |
+| [Vendored libraries](#vendored-libraries) | Libraries compiled in: md4c and MicroTeX (Markdown), xdiff (comparing texts), QtKeychain (logins), libogg and libvorbis (audio), ONNX Runtime's C headers (hwr), gemoji. |  |
 | [Rust library](#rust-library) | The app's one Rust crate, a shared library with a small C API: compiles Typst documents. |  |
 | [Linux](#linux) | Desktop files, MIME types and the .deb package; the main platform. |  |
 | [Android](#android) | The APK: the manifest and Java activity, the setup before the core starts, Android's content:// files. |  |
@@ -1208,7 +1210,7 @@ Depends on:
 
 #### Vendored libraries
 
-Libraries compiled in: md4c and MicroTeX (Markdown), xdiff (comparing texts), libogg and libvorbis (audio), ONNX Runtime's C headers (hwr), gemoji.
+Libraries compiled in: md4c and MicroTeX (Markdown), xdiff (comparing texts), QtKeychain (logins), libogg and libvorbis (audio), ONNX Runtime's C headers (hwr), gemoji.
 
 **Where**: [`qt/3rdparty/`](../../3rdparty/). **Kind**: tools.
 
@@ -1218,11 +1220,13 @@ Libraries compiled in: md4c and MicroTeX (Markdown), xdiff (comparing texts), li
 | [`boost-math/`](../../3rdparty/boost-math/) | integrates to infinity (calculator) |
 | [`d3/`](../../3rdparty/d3/) | bins, logarithmic ticks, names of colours (plots of cells) |
 | [`microtex/`](../../3rdparty/microtex/) | formulas |
+| [`qtkeychain/`](../../3rdparty/qtkeychain/) | the system's keychain (logins of git servers) |
 | [`xdiff/`](../../3rdparty/xdiff/) | git's comparison of texts (the source editor's changes) |
 | [`onnxruntime/`](../../3rdparty/onnxruntime/) | ONNX Runtime's C API headers |
 
 Used by:
 
+- [AppController](#appcontroller) (`links`): QtKeychain
 - [editor](#editor) (`links`): xdiff
 - [markdown](#markdown) (`links`): md4c, MicroTeX
 - [audio](#audio) (`links`): libogg, libvorbis

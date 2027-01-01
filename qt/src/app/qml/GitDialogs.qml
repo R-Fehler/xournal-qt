@@ -20,6 +20,7 @@ Item {
         loginDialog.tokenOnly = tokenOnly
         loginUser.text = user
         loginPassword.text = ""
+        loginKeep.visible = git.canKeepLogin()
         loginDialog.open()
         ;(user === "" ? loginUser : loginPassword).forceActiveFocus()
     }
@@ -136,10 +137,22 @@ Item {
                 text: qsTr("Make a token on %1").arg(loginDialog.host)
                 onClicked: dialogs.git.openTokenPage(loginDialog.host)
             }
-            Hint { text: qsTr("It is kept until the app is closed, and not written anywhere.") }
+            CheckBox {
+                id: loginKeep
+                objectName: "gitKeepLogin"
+                Layout.fillWidth: true
+                leftPadding: 0
+                checked: true
+                text: qsTr("Keep it in the system's keychain")
+            }
+            Hint {
+                objectName: "gitLoginHint"
+                text: loginKeep.visible && loginKeep.checked ? qsTr("The app asks the keychain for it when this server wants a login. “Forget the login” in the menu takes it out.")
+                                                             : qsTr("It is kept until the app is closed, and not written anywhere.")
+            }
         }
         footer: Buttons { does: qsTr("Log in"); ready: loginPassword.text !== ""; name: "gitLoginYes" }
-        onAccepted: { dialogs.git.giveLogin(loginUser.text, loginPassword.text); loginPassword.text = "" }
+        onAccepted: { dialogs.git.giveLogin(loginUser.text, loginPassword.text, loginKeep.visible && loginKeep.checked); loginPassword.text = "" }
         onRejected: { dialogs.git.giveUp(); loginPassword.text = "" }
     }
 

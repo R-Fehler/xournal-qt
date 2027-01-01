@@ -6,6 +6,7 @@
 
 #include "../git/GitServer.h"
 #include "GitControl.h"
+#include "LoginStore.h"
 #include "session/DocumentSession.h"
 #include "shell/LibraryModel.h"
 #include "shell/SystemApps.h"
@@ -27,6 +28,31 @@ struct FakeApps: SystemApps {
     QStringList started, trashed;
 };
 
+/// A keychain that is a list; it answers later, as the system's does
+struct FakeKeychain: LoginStore {
+    bool available() const override { return there; }
+    void read(const QString& server, std::function<void(std::optional<git::Login>)> then) override {
+        reads << server;
+        if (!silent) {
+            QTimer::singleShot(20, qApp, [this, server, then] { then(logins.contains(server) ? std::optional(logins[server]) : std::nullopt); });
+        }
+    }
+    void write(const QString& server, const git::Login& login, std::function<void(QString)> then) override {
+        if (problem.isEmpty()) {
+            logins[server] = login;
+        }
+        QTimer::singleShot(20, qApp, [this, then] { then(problem); });
+    }
+    void remove(const QString& server, std::function<void(QString)> then) override {
+        logins.remove(server);
+        QTimer::singleShot(20, qApp, [then] { then({}); });
+    }
+    bool there = true, silent = false;
+    QString problem;
+    QMap<QString, git::Login> logins;
+    QStringList reads;
+};
+
 class GitUiTest: public test::UiFixture, public test::GitTools {
 protected:
     void SetUp() override {
@@ -39,7 +65,26 @@ protected:
     void TearDown() override {
         closeApp();
         SystemApps::setInstance(nullptr);
+        LoginStore::setInstance(nullptr);
     }
+    /// A server whose repository the library is connected to, with "First notes" to send
+    void connected() {
+        if (!test::GitServer::possible()) {
+            GTEST_SKIP() << "needs the programs git and python3";
+        }
+        LoginStore::setInstance(&keychain);
+        ASSERT_TRUE(server.start(home + "/server"));
+        name = git::serverOf(server.url());
+        ASSERT_NO_FATAL_FAILURE(start());
+        ASSERT_NO_FATAL_FAILURE(begun());
+        git(file(""), {"config", "user.name", "Ann"});
+        git(file(""), {"config", "user.email", "ann@example.org"});
+        git_().setServer(server.url().toString());
+        ASSERT_TRUE(until([&] { return !git_().state().value("server").toString().isEmpty(); }));
+        ASSERT_NO_FATAL_FAILURE(sheet());
+        ASSERT_TRUE(idle());
+    }
+    bool sent() { return until([&] { return note().contains("1 sent"); }); }
     QString file(const QString& name) const { return home + "/Notes/" + name; }
     GitControl& git_() const { return *qobject_cast<GitControl*>(controller->gitObject()); }
     /// The library with some texts
@@ -106,8 +151,112 @@ protected:
     QTemporaryDir tmp;
     QString home;
     FakeApps apps;
+    FakeKeychain keychain;
+    test::GitServer server;
+    QString name;  ///< of the server, in the keychain
 };
 }  // namespace
+
+// (each test is a process of its own: no login is known at its beginning, as after a start of the app)
+TEST_F(GitUiTest, aLoginThatWorkedGoesToTheKeychain) {
+    ASSERT_NO_FATAL_FAILURE(connected());
+    if (IsSkipped()) {
+        return;
+    }
+    press("gitSync");
+    put("gitUser", "me");
+    put("gitPassword", "wrong");
+    ASSERT_TRUE(there("gitKeepLogin"));
+    EXPECT_EQ(keychain.reads, QStringList{name}) << "it was asked first";
+    press("gitLoginYes", false);
+    ASSERT_TRUE(until([&] { return findInScene("gitLoginRefused", true); }));
+    EXPECT_TRUE(keychain.logins.isEmpty()) << "not one that was refused";
+    put("gitPassword", "secret");
+    shot("git-login-keep");
+    press("gitLoginYes");
+    ASSERT_TRUE(sent()) << note().toStdString();
+    ASSERT_TRUE(until([&] { return keychain.logins.contains(name); }));
+    EXPECT_EQ(keychain.logins[name].user, "me");
+    EXPECT_EQ(keychain.logins[name].password, "secret");
+    EXPECT_FALSE(read(file(".git/config")).contains("secret"));
+
+    press("gitMore");
+    press("gitForgetLogin");
+    EXPECT_TRUE(until([&] { return keychain.logins.isEmpty() && note().contains("forgotten"); })) << note().toStdString();
+}
+
+TEST_F(GitUiTest, theLoginComesFromTheKeychain) {
+    ASSERT_NO_FATAL_FAILURE(connected());
+    if (IsSkipped()) {
+        return;
+    }
+    keychain.logins[name] = {"me", "secret"};
+    press("gitSync");
+    ASSERT_TRUE(sent()) << note().toStdString();
+    EXPECT_FALSE(findInScene("gitPassword", true)) << "nobody was asked";
+    press("gitSync");
+    ASSERT_TRUE(until([&] { return note().contains("up to date"); }));
+    EXPECT_EQ(keychain.reads.size(), 1) << "once while the app runs";
+}
+
+TEST_F(GitUiTest, aLoginTheServerTakesNoMoreIsAskedForAgain) {
+    ASSERT_NO_FATAL_FAILURE(connected());
+    if (IsSkipped()) {
+        return;
+    }
+    keychain.logins[name] = {"me", "expired"};
+    press("gitSync");
+    ASSERT_TRUE(until([&] { return findInScene("gitLoginRefused", true); }));
+    EXPECT_EQ(there("gitUser")->property("text").toString(), "me");
+    put("gitPassword", "secret");
+    press("gitKeepLogin");  // not this one
+    press("gitLoginYes");
+    ASSERT_TRUE(sent()) << note().toStdString();
+    EXPECT_TRUE(until([&] { return keychain.logins.isEmpty(); })) << "the old one does not come back";
+}
+
+TEST_F(GitUiTest, aKeychainThatDoesNotOpenIsInNobodysWay) {
+    ASSERT_NO_FATAL_FAILURE(connected());
+    if (IsSkipped()) {
+        return;
+    }
+    keychain.silent = true;  // (its window waits for a password)
+    keychain.problem = "locked";
+    press("gitSync");
+    press("gitStop");
+    ASSERT_TRUE(idle());
+    press("gitSync");
+    put("gitUser", "me");
+    put("gitPassword", "secret");
+    press("gitLoginYes");
+    EXPECT_TRUE(until([&] { return note().contains("locked"); })) << note().toStdString();
+    EXPECT_EQ(git(home + "/server/r.git", {"log", "--format=%s"}), "First notes") << "it was sent all the same";
+}
+
+TEST_F(GitUiTest, aRenamedFileKeepsItsHistory) {
+    ASSERT_NO_FATAL_FAILURE(start());
+    ASSERT_NO_FATAL_FAILURE(begun());
+    const QByteArray was = read(file("lecture.typ"));
+    ASSERT_TRUE(QFile::rename(file("lecture.typ"), file("waves.typ")));
+    write(file("waves.typ"), was + "\nMore.\n");
+    git::Repo(file("").chopped(1)).commit({"lecture.typ", "waves.typ"}, "A better name", ann);
+    git_().refresh();
+    ASSERT_NO_FATAL_FAILURE(sheet());
+    QMetaObject::invokeMethod(gitSheet(), "showHistory", Q_ARG(QVariant, "waves.typ"), Q_ARG(QVariant, true));
+    ASSERT_TRUE(until([&] { return git_().commits().size() == 2; }));
+    there("gitCommit_1");
+    shot("git-history-renamed");
+    press("gitCommit_0");
+    EXPECT_TRUE(until([&] { return findInScene("gitCompareAbout", true)->property("text").toString().contains("lecture.typ"); }));
+    EXPECT_TRUE(until([&] { return findInScene("gitCompareSum", true)->property("text").toString().contains("+2"); }))
+            << findInScene("gitCompareSum", true)->property("text").toString().toStdString();
+    press("gitBack");
+    press("gitCommit_1");
+    press("gitRestore");
+    press("gitConfirmYes");
+    EXPECT_TRUE(until([&] { return read(file("waves.typ")) == was; }));
+    EXPECT_FALSE(QFile::exists(file("lecture.typ")));
+}
 
 TEST_F(GitUiTest, aRepositoryIsBegunAndCommitted) {
     ASSERT_NO_FATAL_FAILURE(start());
@@ -228,7 +377,6 @@ TEST_F(GitUiTest, theEditorComparesWithTheLastCommit) {
 }
 
 TEST_F(GitUiTest, aServerItsLoginAndAConflict) {
-    test::GitServer server;
     if (!test::GitServer::possible()) {
         GTEST_SKIP() << "needs the programs git and python3";
     }
@@ -292,7 +440,6 @@ TEST_F(GitUiTest, aServerItsLoginAndAConflict) {
 }
 
 TEST_F(GitUiTest, aRepositoryIsGotFromAServer) {
-    test::GitServer server;
     if (!test::GitServer::possible()) {
         GTEST_SKIP() << "needs the programs git and python3";
     }
@@ -336,4 +483,38 @@ TEST_F(GitUiTest, onAPhone) {
     press("gitFile_todo.md");
     there("gitCompareList");
     shot("git-phone-compare");
+}
+
+// The real keychain, and only when it is asked for: XQT_TEST_KEYCHAIN=1, in a session of its own (docs/features/git.md)
+TEST(LoginStoreTest, theSystemsKeychain) {
+    if (!qEnvironmentVariableIsSet("XQT_TEST_KEYCHAIN")) {
+        GTEST_SKIP() << "writes into the keychain of whoever runs it (XQT_TEST_KEYCHAIN=1)";
+    }
+    const auto store = LoginStore::ofTheSystem();
+    ASSERT_TRUE(store && store->available());
+    const QString server = "https://xournal-qt-test.invalid:443";
+    const auto read = [&] {
+        std::optional<std::optional<git::Login>> answer;
+        store->read(server, [&](const std::optional<git::Login>& login) { answer = login; });
+        EXPECT_TRUE(test::waitFor([&] { return answer.has_value(); }, 10000));
+        return answer.value_or(std::nullopt);
+    };
+    const auto problemOf = [&](const auto& call) {
+        std::optional<QString> answer;
+        call([&](const QString& problem) { answer = problem; });
+        EXPECT_TRUE(test::waitFor([&] { return answer.has_value(); }, 10000));
+        return answer.value_or("no answer");
+    };
+    const auto remove = [&](auto then) { store->remove(server, then); };
+    EXPECT_EQ(problemOf(remove), "") << "nothing there is no problem";
+    EXPECT_FALSE(read());
+    const QString token = QStringLiteral("glpat-") + QString(200, u'x') + QStringLiteral("ä€ \"\\");
+    EXPECT_EQ(problemOf([&](auto then) { store->write(server, {"me", "old"}, then); }), "");
+    EXPECT_EQ(problemOf([&](auto then) { store->write(server, {"ann@example.org", token}, then); }), "");
+    const auto login = read();
+    ASSERT_TRUE(login);
+    EXPECT_EQ(login->user, "ann@example.org");
+    EXPECT_EQ(login->password, token);
+    EXPECT_EQ(problemOf(remove), "");
+    EXPECT_FALSE(read());
 }

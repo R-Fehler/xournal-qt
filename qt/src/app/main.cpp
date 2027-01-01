@@ -35,6 +35,9 @@
 
 #include "AppController.h"
 #include "AppServices.h"
+#ifdef XQT_HAVE_GIT
+#include "LoginStore.h"
+#endif
 #include "AudioControl.h"
 #include "EngineSetup.h"
 #include "audio/AudioDevice.h"
@@ -265,6 +268,11 @@ int main(int argc, char* argv[]) {
 #endif
     // What the windows share (settings, tools, library, the background jobs): made before the first window, gone
     // after the last one
+#ifdef XQT_HAVE_GIT
+    // Logins of git servers: in the system's keychain (opened only when a server asks for one)
+    const auto keychain = xqt::LoginStore::ofTheSystem();
+    xqt::LoginStore::setInstance(keychain.get());
+#endif
     xqt::AppServices services;
     AppController controller(services);
 #ifdef Q_OS_ANDROID

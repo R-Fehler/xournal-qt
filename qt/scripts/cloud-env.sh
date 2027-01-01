@@ -42,6 +42,8 @@ packages=(
     poppler cairo pango glib gdk-pixbuf fontconfig expat libxml2 libxml2-devel libzip zlib libjpeg-turbo "qpdf>=12"
     # the calculator (qt/cmake/XqtQalculate.cmake)
     gmp mpfr
+    # the keychain of GNOME and others, for the logins of git servers (qt/cmake/XqtKeychain.cmake)
+    libsecret
     # OpenGL/EGL headers and X/xkb libraries that Qt6Gui's CMake package looks for
     libgl-devel libegl-devel libxkbcommon xorg-libx11
     # fonts for the off-screen tests (QML text, Pango)

@@ -296,6 +296,9 @@ blocks:
       - name: GitControl
         path: qt/src/app/GitControl.h
         what: git for the library's folder (app.git)
+      - name: LoginStore
+        path: qt/src/app/LoginStore.h
+        what: the system's keychain for the logins of git servers
       - name: TypstControl
         path: qt/src/app/TypstControl.h
         what: Typst files, their pages and places (app.typst)
@@ -1197,10 +1200,10 @@ blocks:
     name: Vendored libraries
     layer: around
     kind: tools
-    label: md4c, MicroTeX, xdiff, Ogg/Vorbis, ORT
+    label: md4c, MicroTeX, xdiff, QtKeychain, Ogg/Vorbis, ORT
     paths: [qt/3rdparty/]
     responsibility: >-
-      Libraries compiled in: md4c and MicroTeX (Markdown), xdiff (comparing texts), libogg and libvorbis (audio), ONNX Runtime's C headers
+      Libraries compiled in: md4c and MicroTeX (Markdown), xdiff (comparing texts), QtKeychain (logins), libogg and libvorbis (audio), ONNX Runtime's C headers
       (hwr), gemoji.
     key:
       - name: md4c/
@@ -1215,6 +1218,9 @@ blocks:
       - name: microtex/
         path: qt/3rdparty/microtex/
         what: formulas
+      - name: qtkeychain/
+        path: qt/3rdparty/qtkeychain/
+        what: the system's keychain (logins of git servers)
       - name: xdiff/
         path: qt/3rdparty/xdiff/
         what: git's comparison of texts (the source editor's changes)
@@ -1555,6 +1561,11 @@ edges:
     to: calc
     kind: links
     what: "xqt-shell links xqt-calc: the calculator of a window (app.calculator)"
+  - from: app-controller
+    to: thirdparty
+    kind: links
+    what: QtKeychain
+    hide: true
   - from: app-controller
     to: git
     kind: links

@@ -11,6 +11,8 @@ LFS. It should work on Android and, later, iOS, where no program `git` can be st
 - **Requests go through Qt Network** and not through libgit2's own HTTPS: no OpenSSL to build for each platform, and the system's
   certificates and proxy. No SSH at first: it would need libssh2, a crypto library and keys kept in the app.
 - **Git LFS is our own**, a filter for libgit2 and the server's JSON interface: there is no C library for it, and it is small.
+- **Logins in the system's keychain**, by QtKeychain (vendored, BSD): one interface for all platforms. Never in a file of our own; what
+  cannot be read is asked for again.
 - **Merges are made in memory**, and a conflict changes nothing in the folder. Git's usual way, markers in the files, would break a
   document that is open or synced elsewhere, and leaves a phone without a way out.
 - **Only what one person needs to sync**: the rest is left to git's own programs, which can be used on the same repository.

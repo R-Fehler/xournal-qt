@@ -24,7 +24,8 @@ cmake --build build-qt -j$(nproc) --target <what you need>  # e.g. xournal-qt, x
 - **libqalculate** for the calculator is built with the app too (`qt/cmake/XqtQalculate.cmake`, a pinned download); it needs
   `libgmp-dev` and `libmpfr-dev`. Without them the app has no calculator.
 - **libgit2** for [git in the library](../features/git.md) is built with the app, too (`qt/cmake/XqtLibgit2.cmake`, a pinned download;
-  `-DXQT_LIBGIT2_SOURCE_DIR=<unpacked libgit2-1.9.8>` for offline builds). `-DXQT_GIT=OFF` leaves it out.
+  `-DXQT_LIBGIT2_SOURCE_DIR=<unpacked libgit2-1.9.8>` for offline builds). `-DXQT_GIT=OFF` leaves it out. Its logins are kept in the system's keychain (QtKeychain, vendored); on Linux the headers of libsecret
+  (`libsecret-1-dev`) are needed for GNOME's and others', without them only KWallet is used.
 - **`XQT_FAST_DEV=ON`** is for development builds only (CI and releases leave it off): QML is not compiled ahead of
   time (an edit of a QML file rebuilds in seconds instead of minutes), debug info is line tables only (`-g1`), and lld
   links when installed. A build folder is about 1.2 GB.
@@ -88,7 +89,7 @@ when started by hand ([ci.md](ci.md)); [releasing.md](releasing.md) has the pack
 
 ## Vendored code
 
-`qt/3rdparty/` holds vendored libraries (md4c, MicroTeX, xdiff, libogg, libvorbis, ONNX Runtime's headers, a part of Boost.Math, some of D3, gemoji); each has
+`qt/3rdparty/` holds vendored libraries (md4c, MicroTeX, xdiff, QtKeychain, libogg, libvorbis, ONNX Runtime's headers, a part of Boost.Math, some of D3, gemoji); each has
 a `README.xournal-qt.md` with its version and what was changed. A global gitignore on some machines ignores common
 folder names (`lib/`, `env/`, `build/`, `out/`, `dist/`): after adding code there, check
 `git status --ignored qt/3rdparty` and add what is missing with `git add -f` (plus a `.gitignore` there with

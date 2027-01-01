@@ -150,8 +150,12 @@ public:
     Q_INVOKABLE void finishMerge();
 
     // --- what it asked for ---
-    /// The login for loginWanted's server; goes on with what asked
-    Q_INVOKABLE void giveLogin(const QString& user, const QString& password);
+    /// The login for loginWanted's server; goes on with what asked. `keep`: in the system's keychain, once it worked.
+    Q_INVOKABLE void giveLogin(const QString& user, const QString& password, bool keep = false);
+    /// There is a keychain for it
+    Q_INVOKABLE bool canKeepLogin() const;
+    /// The login of the repository's server is not known any more, here and in the keychain
+    Q_INVOKABLE void forgetLogin();
     Q_INVOKABLE void givePerson(const QString& name, const QString& email);
     Q_INVOKABLE void giveUp() { again = nullptr; }
     /// Where a server's tokens are made ("": not known)
@@ -195,6 +199,11 @@ private:
     /// Somebody for a commit, or it asks and `then` is called later
     bool hasPerson(git::Person& person, Then then);
     git::Login loginFor(const QUrl& url) const;
+    /// The server of `asking` wants a login: the keychain's, if it was not asked yet, else the user's
+    void findLogin(const Then& retry);
+    void askLogin(const git::Login& refused, const Then& retry);
+    /// It did what was asked: kept, if it is to be
+    void loginWorked(const QUrl& url);
     QUrl withoutLogin(const QString& address);
     QString versionFile(const QString& version, const QString& path, const QByteArray& bytes) const;
     void readCommits(int from);
@@ -216,6 +225,8 @@ private:
 
     Then again;  ///< what waits for a login or a name
     QUrl asking;
+    int opening = 0;  ///< the keychain is being asked (which time; an older answer is not waited for any more)
+    bool waitsForKeychain = false;
     int running = 0;
     bool lookAgain = false;
     QTimer soon;

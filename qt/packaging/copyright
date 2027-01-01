@@ -71,6 +71,12 @@ Comment: The calculator is compiled with libqalculate (https://github.com/Qalcul
  linking it into any program; its parts under other licences are listed in its COPYING).
 License: GPL-3+
 
+Files: qt/3rdparty/qtkeychain/*
+Copyright: 2011-2026 Frank Osterfeld and the other authors of QtKeychain
+Comment: QtKeychain (https://github.com/frankosterfeld/qtkeychain), for the logins of git servers.
+License: BSD-3-Clause
+ (given in qt/3rdparty/qtkeychain/COPYING; some files say BSD-2-Clause)
+
 Files: qt/3rdparty/xdiff/*
 Copyright: 2003-2016 Davide Libenzi, Johannes E. Schindelin; the git contributors; the libgit2 contributors
 Comment: xdiff as libgit2 carries it (https://github.com/libgit2/libgit2, deps/xdiff); git-xdiff.h is of xournal-qt.

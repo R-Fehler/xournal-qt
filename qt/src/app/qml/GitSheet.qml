@@ -190,6 +190,12 @@ AdaptiveDialog {
                         onTriggered: dialogs.askServer()
                     }
                     AdaptiveMenuItem {
+                        objectName: "gitForgetLogin"
+                        text: qsTr("Forget the login")
+                        offered: moreMenu.online
+                        onTriggered: sheet.git.forgetLogin()
+                    }
+                    AdaptiveMenuItem {
                         objectName: "gitLfs"
                         text: qsTr("Git LFS for new PDFs and pictures")
                         detail: sheet.git.active && sheet.repo.lfs ? qsTr("On (.gitattributes)") : ""
