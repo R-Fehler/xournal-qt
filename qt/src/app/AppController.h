@@ -2211,6 +2211,9 @@ private:
     void tabStep();
     QTimer tabStepSoon;
     QPointer<xqt::DocumentSession> settledTab;  ///< the tab the history was at last
+    /// The Markdown file just opened is in an Obsidian vault and has something of Obsidian's that is only shown as its
+    /// source (Dataview, Mermaid, …): a notice, once per vault and kind while the app runs (obsidian.md).
+    void noticeNotShown();
     /// A link whose file was gone: where it was followed from, as written, and the file found or chosen instead.
     struct Relink {
         QPointer<xqt::DocumentSession> source;

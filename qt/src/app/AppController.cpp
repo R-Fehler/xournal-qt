@@ -3216,6 +3216,7 @@ bool AppController::openLoaded(const fs::path& file, const QString& path, xqt::D
     }
     // Marks of other apps in its PDF: asked once whether to make them editable (qt/docs/features/adopt-annotations.md)
     scanAdoptable(tabs->currentSession(), true);
+    noticeNotShown();
     return true;
 }
 
