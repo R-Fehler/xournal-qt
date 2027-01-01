@@ -39,11 +39,16 @@ may also be a folder inside a repository. Without a repository nothing of this i
 - **Branches**: switch, begin one. Merging two branches of one's own is left to other programs.
 
 ## Sync
-One tap: commits the ticked files, gets what is new, puts both together, sends one's own commits. Nothing happens without
-the tap. Each step alone is in the menu. It never overwrites the server's commits (no force push); if somebody else sends at
+One tap: commits the ticked files, gets what is new, puts both together, sends one's own commits. Nothing in the folder or on
+the server changes without the tap. Each step alone is in the menu. It never overwrites the server's commits (no force push); if somebody else sends at
 the same moment, it starts again, three times at most. Without a network the commit stays here and goes with the next Sync.
 
 If a file with changes that are not committed (not ticked) is also new on the server, nothing is changed and the file is named.
+
+**News**: when the library opens, and when the app comes back to the front (at most every 5 minutes), it asks the server what is new.
+`↓` at the button, "2 to get" in the sheet and a note say so; the files stay as they are until one syncs. This is never in the way: it runs beside everything
+else, and no network, or a login that is missing or refused, is not mentioned. It reads the keychain if the server wants a login,
+but never asks for one. Off: "Look for news when the library opens" in the menu, or "Connect to the web: Off" in the settings.
 
 ## Changed here and on the server
 Different places of a text are put together by themselves. Otherwise the sheet lists the files to choose:
@@ -73,8 +78,8 @@ dialog has a link to where the known servers make them. The login
 
 It is called `xournal-qt` / `git https://<server>:443` there. It is not synced: each device has a login of its own.
 
-An SSH address (`git@example.org:me/notes.git`) is used over https. The setting for web and citations (`networkAccess`) does not
-concern git: it goes to a server only when one asks it to.
+An SSH address (`git@example.org:me/notes.git`) is used over https. The setting for web and citations (`networkAccess`) concerns
+only the look for news: to sync is to ask for it.
 
 Commits need a name and an e-mail: git's own settings, or what was entered once.
 
@@ -105,7 +110,7 @@ Tried on Linux, against a test server on the same computer, only. To check:
 ## Code
 - `qt/src/git/` (`xqt-git`, [README](../../src/git/README.md)): `Repo`, `Network`, `lfs`. libgit2 1.9 is a pinned download
   (`qt/cmake/XqtLibgit2.cmake`); `-DXQT_GIT=OFF` builds the app without git (`app.git` is null).
-- `qt/src/app/GitControl.*` (`app.git`): one worker thread, one step after the other; `AppGit.cpp` gives it the window.
+- `qt/src/app/GitControl.*` (`app.git`): one worker thread, one step after the other, and one that looks for news; `AppGit.cpp` gives it the window.
 - `qt/src/app/LoginStore.*`: the keychain behind an interface, by QtKeychain (`qt/3rdparty/qtkeychain`, `qt/cmake/XqtKeychain.cmake`). Only
   `main.cpp` sets the real one; tests have their own.
 - `GitSheet.qml` with its pages `GitChanges`, `GitHistory`, `GitCommit`, `GitCompare`, `GitConflict`, and `GitDialogs.qml`.

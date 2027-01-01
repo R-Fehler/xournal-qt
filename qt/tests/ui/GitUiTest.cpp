@@ -233,6 +233,61 @@ TEST_F(GitUiTest, aKeychainThatDoesNotOpenIsInNobodysWay) {
     EXPECT_EQ(git(home + "/server/r.git", {"log", "--format=%s"}), "First notes") << "it was sent all the same";
 }
 
+TEST_F(GitUiTest, whatIsNewOnTheServerIsSeenWhenTheLibraryOpens) {
+    if (!test::GitServer::possible()) {
+        GTEST_SKIP() << "needs the programs git and python3";
+    }
+    LoginStore::setInstance(&keychain);
+    ASSERT_TRUE(server.start(home + "/server"));
+    name = git::serverOf(server.url());
+    // The library is as it was left; another device has sent something since
+    write(file("lecture.typ"), "= Waves\n");
+    git::Repo repo = git::Repo::init(file("").chopped(1));
+    repo.setRemote(server.url());
+    repo.commit({"lecture.typ"}, "First", ann);
+    std::atomic_bool never = false;
+    const auto network = [&] { return std::make_unique<git::Network>(server.url(), git::Login{"me", "secret"}, never, [](const QString&, qint64, qint64) {}); };
+    repo.push(*network());
+    git::Repo::clone(server.url(), home + "/other", *network());
+    write(home + "/other/lecture.typ", "= Waves\n\nNew.\n");
+    git::Repo other(home + "/other");
+    other.commit({"lecture.typ"}, "Second", ann);
+    other.push(*network());
+
+    keychain.logins[name] = {"me", "secret"};
+    ASSERT_NO_FATAL_FAILURE(start());  // (it writes the texts of the other tests)
+    ASSERT_TRUE(until([&] { return git_().state().value("behind").toInt() == 1; }));
+    EXPECT_EQ(keychain.reads, QStringList{name});
+    EXPECT_TRUE(until([&] { const auto* text = findItem("gitButtonText", true); return text && text->property("text").toString().contains("↓"); }));
+    EXPECT_TRUE(until([&] { const auto* text = findItem("snackbarText", true); return text && text->property("text").toString().contains("on the server"); }));
+    shot("git-news");
+    EXPECT_FALSE(read(file("lecture.typ")).contains("New.")) << "nothing is changed by it";
+
+    // … and not if it is switched off
+    press("snackbarAction");
+    ASSERT_TRUE(waitOpened(gitSheet(), true));
+    EXPECT_TRUE(until([&] { return findInScene("gitServerText", true)->property("text").toString().contains("1"); }));
+    press("gitMore");
+    shot("git-news-menu");
+    press("gitLooksForNews");
+    EXPECT_TRUE(until([&] { return !git_().looksForNews(); }));
+}
+
+TEST_F(GitUiTest, aServerThatWantsALoginIsLeftAloneWhenTheLibraryOpens) {
+    if (!test::GitServer::possible()) {
+        GTEST_SKIP() << "needs the programs git and python3";
+    }
+    LoginStore::setInstance(&keychain);
+    ASSERT_TRUE(server.start(home + "/server"));
+    git::Repo::init(file("").chopped(1)).setRemote(server.url());
+    ASSERT_NO_FATAL_FAILURE(start());
+    ASSERT_TRUE(until([&] { return keychain.reads.size() == 1; }));
+    wait(300);
+    EXPECT_FALSE(findInScene("gitPassword", true)) << "nobody asked for it";
+    EXPECT_FALSE(gitSheet()->property("opened").toBool());
+    EXPECT_TRUE(git_().step().isEmpty());
+}
+
 TEST_F(GitUiTest, aRenamedFileKeepsItsHistory) {
     ASSERT_NO_FATAL_FAILURE(start());
     ASSERT_NO_FATAL_FAILURE(begun());

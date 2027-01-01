@@ -153,6 +153,9 @@ public:
     QUrl remoteUrl() const;
     static QUrl asHttps(const QString& address);
 
+    /// Only asks the server what is new, and leaves the folder and the branch as they are. Returns how many commits are
+    /// there and not here (State::behind).
+    int lookForNews(Network& network);
     /// Gets the server's commits and puts them together with one's own
     Exchange pull(Network& network, const Person& person);
     /// Gives the server one's own. Kind::Behind: it has some that are not here.
@@ -177,6 +180,8 @@ private:
     explicit Repo(git_repository* repository): repo(repository) {}
     void mustBeIdle() const;
     std::unique_ptr<Merge> mergeWithServer() const;
+    /// Gets the server's commits; the name of its main branch
+    QString fetch(Network& network);
     Exchange merge(const Person& person);
     void checkOut(const git_tree* tree);
     int fetchBigFiles(const git_tree* from, const git_tree* to) const;

@@ -123,13 +123,14 @@ Flickable {
             readonly property int waiting: repo.conflicts.length > 0 ? repo.conflicts.length : repo.files.length
             iconName: "xqt-git-branch"
             label: qsTr("Version control")
-            tip: repo.conflicts.length > 0 ? qsTr("Version control: %n conflict(s)", "", waiting)
-                 : waiting > 0 ? qsTr("Version control: %n changed file(s)", "", waiting)
-                 : repo.ahead > 0 ? qsTr("Version control: %n commit(s) to send", "", repo.ahead) : qsTr("Version control")
+            tip: (repo.conflicts.length > 0 ? qsTr("Version control: %n conflict(s)", "", waiting)
+                  : waiting > 0 ? qsTr("Version control: %n changed file(s)", "", waiting)
+                  : repo.ahead > 0 ? qsTr("Version control: %n commit(s) to send", "", repo.ahead) : qsTr("Version control"))
+                 + (repo.behind > 0 ? "\n" + qsTr("%n new commit(s) on the server", "", repo.behind) : "")
             onClicked: home.gitSheet.showChanges()
             Rectangle {
                 objectName: "gitButtonCount"
-                visible: gitButton.waiting > 0 || gitButton.repo.ahead > 0
+                visible: gitCount.text !== ""
                 anchors { right: parent.right; top: parent.top; margins: 4 }
                 width: Math.max(height, gitCount.implicitWidth + 8)
                 height: 16
@@ -141,7 +142,10 @@ Flickable {
                     font.pixelSize: 10
                     font.weight: Font.Bold
                     color: "#ffffff"
-                    text: gitButton.waiting > 99 ? "99+" : gitButton.waiting > 0 ? gitButton.waiting : "↑"
+                    // ("3 ↓": three files wait here, and the server has something new)
+                    objectName: "gitButtonText"
+                    text: [gitButton.waiting > 99 ? "99+" : gitButton.waiting > 0 ? gitButton.waiting : gitButton.repo.ahead > 0 ? "↑" : "",
+                           gitButton.repo.behind > 0 ? "↓" : ""].filter(function(s) { return s !== "" }).join(" ")
                 }
             }
         }

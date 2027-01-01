@@ -190,6 +190,17 @@ AdaptiveDialog {
                         onTriggered: dialogs.askServer()
                     }
                     AdaptiveMenuItem {
+                        objectName: "gitLooksForNews"
+                        text: qsTr("Look for news when the library opens")
+                        readonly property bool webOff: (app.settings.revision, app.settings.get("networkAccess")) === "off"
+                        detail: webOff ? qsTr("Not while the web is off in the settings") : qsTr("Only looks; nothing is changed before you sync")
+                        enabled: !webOff
+                        offered: moreMenu.online
+                        checkable: true
+                        checked: sheet.git.looksForNews
+                        onTriggered: sheet.git.looksForNews = checked
+                    }
+                    AdaptiveMenuItem {
                         objectName: "gitForgetLogin"
                         text: qsTr("Forget the login")
                         offered: moreMenu.online
@@ -299,6 +310,9 @@ AdaptiveDialog {
         target: sheet.git
         function onDone(text) { if (sheet.visible) sheet.say(text, false); else home.say(text) }
         function onFailed(text) { if (!sheet.visible) sheet.open(); sheet.say(text, true) }
+        function onNews(commits) {
+            if (!sheet.visible) home.say(qsTr("%n new commit(s) on the server", "", commits), qsTr("Show"), sheet.showChanges)
+        }
         function onLoginWanted(host, user, refused, tokenOnly) { dialogs.askLogin(host, user, refused, tokenOnly) }
         function onPersonWanted(name, email) { dialogs.askPerson(name, email) }
     }

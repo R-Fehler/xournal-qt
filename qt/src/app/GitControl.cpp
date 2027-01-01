@@ -27,6 +27,7 @@ using git::Repo;
 
 namespace {
 constexpr int A_MOMENT = 400;      ///< ms until it looks again
+constexpr int A_WHILE = 5 * 60;    ///< s until the server is asked again what is new
 constexpr int PAGE = 50;           ///< commits read at once
 constexpr int TRIES = 3;           ///< when others push at the same moment
 constexpr qsizetype LONGEST = 2'000'000;  ///< bytes of a text to compare (as the editor's longest)
@@ -39,6 +40,11 @@ QHash<QString, git::Login>& logins() {
 /// The servers whose login the keychain was asked for: once while the app runs
 QSet<QString>& askedKeychain() {
     static QSet<QString> all;
+    return all;
+}
+/// When the server of a repository (its folder) was asked last what is new, while the app runs
+QHash<QString, QDateTime>& askedForNews() {
+    static QHash<QString, QDateTime> all;
     return all;
 }
 /// … whose login goes to the keychain when it has worked
@@ -103,6 +109,7 @@ QVariantMap comparison(const QString& path, const QString& commit, const Side& b
 GitControl::GitControl(Window w, QObject* parent): QObject(parent), window(std::move(w)), stopped(std::make_shared<std::atomic_bool>(false)) {
     Repo::setUp();
     worker.setMaxThreadCount(1);
+    scout.setMaxThreadCount(1);
     soon.setSingleShot(true);
     soon.setInterval(A_MOMENT);
     connect(&soon, &QTimer::timeout, this, &GitControl::look);
@@ -110,7 +117,9 @@ GitControl::GitControl(Window w, QObject* parent): QObject(parent), window(std::
 
 GitControl::~GitControl() {
     *stopped = true;
+    stopLookingForNews();
     worker.waitForDone();
+    scout.waitForDone();
 }
 
 // --- Jobs ------------------------------------------------------------------------------------------------------------
@@ -229,6 +238,83 @@ void GitControl::stop() {
 
 void GitControl::refresh() { soon.start(); }
 
+void GitControl::comeBack() {
+    refresh();
+    // (only where it did so before: a library that just opens does it by itself)
+    if (!root.isEmpty() && askedForNews().contains(root)) {
+        lookForNews();
+    }
+}
+
+void GitControl::setLooksForNews(bool on) {
+    window.keepLooksForNews(on);
+    if (!on) {
+        stopLookingForNews();
+    }
+    Q_EMIT changed();
+}
+
+void GitControl::stopLookingForNews() {
+    if (scoutStopped) {
+        *scoutStopped = true;
+        scoutStopped.reset();
+    }
+}
+
+void GitControl::lookForNews(bool askedAlready) {
+    const QUrl url = Repo::asHttps(shown.value("server").toString());
+    const QDateTime now = QDateTime::currentDateTime();
+    if (root.isEmpty() || !doing.isEmpty() || scoutStopped || !looksForNews() || (url.scheme() != "https" && url.scheme() != "http")) {
+        return;
+    }
+    const QDateTime last = askedForNews().value(root);
+    if (!askedAlready && last.isValid() && last.secsTo(now) < A_WHILE) {
+        return;
+    }
+    const bool first = askedAlready || !last.isValid();
+    askedForNews()[root] = now;
+    scoutStopped = std::make_shared<std::atomic_bool>(false);
+    scout.start([this, guard = QPointer(this), stop = scoutStopped, root = root, url, login = loginFor(url), first, askedAlready] {
+        int found = 0;
+        bool wantsLogin = false;
+        try {
+            git::Network network(url, login, *stop, [](const QString&, qint64, qint64) {});
+            found = Repo(root).lookForNews(network);
+        } catch (const Failure& f) {
+            wantsLogin = f.kind == Failure::Kind::Login && login.empty() && !askedAlready;
+        } catch (const std::exception&) {
+        }
+        QMetaObject::invokeMethod(qApp, [this, guard, stop, root, url, found, wantsLogin, first] {
+            if (!guard || *stop) {
+                return;
+            }
+            scoutStopped.reset();
+            const QString server = git::serverOf(url);
+            if (root != this->root) {
+                lookForNews();  // (another library was opened meanwhile)
+            } else if (wantsLogin && canKeepLogin() && !askedKeychain().contains(server)) {
+                // (if it waits for its own password, that is all: Sync asks it again, or the user)
+                LoginStore::instance()->read(server, [this, guard, server](const std::optional<git::Login>& login) {
+                    if (!guard) {
+                        return;
+                    }
+                    askedKeychain() << server;
+                    if (login && !logins().contains(server)) {
+                        logins()[server] = *login;
+                        lookForNews(true);
+                    }
+                });
+            } else if (found > 0) {
+                const bool more = found > shown.value("behind").toInt();
+                look();
+                if (first || more) {
+                    Q_EMIT news(found);
+                }
+            }
+        });
+    });
+}
+
 void GitControl::look() {
     soon.stop();
     if (running > 0) {
@@ -289,6 +375,9 @@ void GitControl::show(const git::State& state) {
         }
     }
     Q_EMIT changed();
+    if (was.value("root") != shown.value("root")) {
+        lookForNews();
+    }
 }
 
 QString GitControl::inside(const QString& path) const {
@@ -480,6 +569,7 @@ void GitControl::exchange(bool pulls, bool pushes) {
     }
     doing = tr("Connecting");
     Q_EMIT stepChanged();
+    stopLookingForNews();
     window.save(root, [guard = QPointer(this), this, pulls, pushes, person, retry](bool saved) {
         if (!guard) {
             return;
@@ -502,6 +592,7 @@ void GitControl::exchange(bool pulls, bool pushes) {
         }
         asking = url;
         run(tr("Connecting"), [this, root = root, url, pulls, pushes, person, login = loginFor(url)](Work& work) -> Then {
+            scout.waitForDone();  // (it was stopped; not two at once at the server's branches)
             Repo repo(root);
             git::Network network(url, login, work.stopped, work.progress);
             git::Exchange sum;
@@ -546,6 +637,7 @@ void GitControl::exchange(bool pulls, bool pushes) {
                     return;
                 }
                 synced = QDateTime::currentDateTime();
+                askedForNews()[this->root] = synced;
                 look();
                 loginWorked(url);
                 if (sum.missing > 0) {

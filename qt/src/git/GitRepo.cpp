@@ -944,14 +944,10 @@ void Repo::setRemote(const QUrl& url) {
     }
 }
 
-Exchange Repo::pull(Network& network, const Person& person) {
-    mustBeIdle();
+QString Repo::fetch(Network& network) {
     const auto remote = remoteOf(repo);
     if (!remote) {
         throw Failure(tr("This repository has no server yet."));
-    }
-    if (branchOf(repo).isEmpty()) {
-        throw Failure(tr("A single commit is checked out. Switch to a branch first."));
     }
     check(git_remote_set_instance_url(remote.get(), remoteUrl().toString(QUrl::RemoveUserInfo).toUtf8().constData()));
     network.progress(tr("Connecting"), 0, 0);
@@ -969,6 +965,21 @@ Exchange Repo::pull(Network& network, const Person& person) {
     check(git_remote_download(remote.get(), nullptr, &options));
     check(git_remote_update_tips(remote.get(), &options.callbacks, GIT_REMOTE_UPDATE_FETCHHEAD, GIT_REMOTE_DOWNLOAD_TAGS_AUTO, "fetch"));
     git_remote_disconnect(remote.get());
+    return theirMain;
+}
+
+int Repo::lookForNews(Network& network) {
+    fetch(network);
+    const auto there = commitOf(upstreamOf(repo).get());
+    return there ? countBeyond(repo, there.get(), headOf(repo).get()) : 0;
+}
+
+Exchange Repo::pull(Network& network, const Person& person) {
+    mustBeIdle();
+    if (branchOf(repo).isEmpty()) {
+        throw Failure(tr("A single commit is checked out. Switch to a branch first."));
+    }
+    const QString theirMain = fetch(network);
 
     // The first exchange of a repository begun here: its only branch is the server's main one, whatever that is called
     const QString own = branchOf(repo);

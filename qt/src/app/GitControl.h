@@ -45,6 +45,8 @@ class GitControl final: public QObject {
     Q_PROPERTY(double progress READ progress NOTIFY stepChanged)
     /// The last exchange with the server in this session
     Q_PROPERTY(QDateTime lastSynced READ lastSynced NOTIFY changed)
+    /// The server is asked what is new when the library opens (and the app comes back to the front)
+    Q_PROPERTY(bool looksForNews READ looksForNews WRITE setLooksForNews NOTIFY changed)
     /// [{name, current, onlyThere}]
     Q_PROPERTY(QVariantList branches READ branches NOTIFY branchesChanged)
     /// Commits, the newest first: [{id, short, title, text, author, when, pushed, merge, path (what the file
@@ -72,6 +74,9 @@ public:
         std::function<bool(const QString& path)> openLibrary;
         std::function<git::Person()> person;
         std::function<void(const git::Person&)> keepPerson;
+        /// It may ask the server by itself what is new (a setting), and: change that
+        std::function<bool()> looksForNews;
+        std::function<void(bool)> keepLooksForNews;
     };
     explicit GitControl(Window window, QObject* parent = nullptr);
     ~GitControl() override;
@@ -82,6 +87,8 @@ public:
     QString step() const { return doing; }
     double progress() const { return far; }
     QDateTime lastSynced() const { return synced; }
+    bool looksForNews() const { return window.looksForNews(); }
+    void setLooksForNews(bool on);
     QVariantList branches() const { return branchList; }
     QVariantList commits() const { return commitList; }
     bool moreCommits() const { return more; }
@@ -92,6 +99,8 @@ public:
 
     /// Looks again a moment later: files changed, the app is in front again
     Q_INVOKABLE void refresh();
+    /// The app is in front again: looks at the files, and at the server if that was a while ago
+    void comeBack();
     /// A document of the library (a path) has changes that are not committed
     Q_INVOKABLE bool isChanged(const QString& path) const;
     /// The path in the repository ("": not in it)
@@ -176,6 +185,8 @@ Q_SIGNALS:
     /// A login is needed for this server; `refused`: the last one was. `tokenOnly`: it takes no passwords.
     void loginWanted(const QString& host, const QString& user, bool refused, bool tokenOnly);
     void personWanted(const QString& name, const QString& email);
+    /// Found by itself: this many commits are on the server and not here
+    void news(int commits);
     /// A sentence for the user
     void done(const QString& text);
     void failed(const QString& text);
@@ -193,6 +204,9 @@ private:
     /// … with the open documents saved before it, and shown as they are after it
     void runOnFiles(const QString& step, Job job, Then retry = {});
     void exchange(bool pulls, bool pushes);
+    /// Asks the server what is new, beside everything else. What does not work is not said: nobody asked for it.
+    void lookForNews(bool askedKeychain = false);
+    void stopLookingForNews();
     void look();
     void show(const git::State& state);
     void fail(const git::Failure& failure, const Then& retry);
@@ -233,6 +247,8 @@ private:
     QTimer soon;
     std::shared_ptr<std::atomic_bool> stopped;
     QThreadPool worker;
+    std::shared_ptr<std::atomic_bool> scoutStopped;  ///< (null: it does not look for news)
+    QThreadPool scout;  ///< looks for news; a server that does not answer holds nothing up
 };
 
 }  // namespace xqt

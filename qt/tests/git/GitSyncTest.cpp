@@ -66,6 +66,30 @@ TEST_F(GitSyncTest, twoDevicesExchangeTheirChanges) {
     EXPECT_FALSE(QFile::exists(at("ann/a.md")));
 }
 
+TEST_F(GitSyncTest, whatIsNewIsSeenWithoutChangingAnything) {
+    Repo repo = Repo::init(at("ann"));
+    write(at("ann/a.md"), "one\n");
+    repo.setRemote(url());
+    {
+        Net net(url());
+        EXPECT_EQ(repo.lookForNews(net.network), 0) << "the server is empty";
+    }
+    sync("ann", ann);
+    clone("bob");
+    write(at("bob/a.md"), "two\n");
+    sync("bob", bob);
+    write(at("ann/a.md"), "mine\n");
+    const QString head = repo.state().head;
+    EXPECT_EQ(repo.state().behind, 0);
+    Net net(url());
+    EXPECT_EQ(repo.lookForNews(net.network), 1);
+    const auto s = repo.state();
+    EXPECT_EQ(s.behind, 1);
+    EXPECT_EQ(s.head, head);
+    EXPECT_EQ(read(at("ann/a.md")), "mine\n");
+    EXPECT_EQ(changed(repo), QStringList{"M a.md"});
+}
+
 TEST_F(GitSyncTest, differentPlacesAreMerged) {
     ASSERT_NO_FATAL_FAILURE(twoDevices());
     write(at("ann/a.md"), "one\n2\n3\n4\n5\n6\n7\n8\n9\n");

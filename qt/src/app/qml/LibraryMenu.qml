@@ -103,7 +103,9 @@ AdaptiveMenu {
         text: qsTr("Version control (git)…")
         icon.source: app.iconUrl("xqt-git-branch")
         offered: app.git !== null && (app.git.active || app.git.canBegin)
-        detail: app.git !== null && app.git.active && app.git.state.files.length > 0 ? qsTr("%n changed file(s)", "", app.git.state.files.length) : ""
+        detail: app.git === null || !app.git.active ? ""
+                : [app.git.state.files.length > 0 ? qsTr("%n changed file(s)", "", app.git.state.files.length) : "",
+                   app.git.state.behind > 0 ? qsTr("%n new commit(s) on the server", "", app.git.state.behind) : ""].filter(function(s) { return s !== "" }).join(" · ")
         onTriggered: { libraryMenu.leaving(); home.gitSheet.showChanges() }
     }
     // (not on Android: there is no file manager the app could show a folder in reliably)

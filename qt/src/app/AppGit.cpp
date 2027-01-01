@@ -33,6 +33,7 @@ void AppController::saveForGit(const QString&, std::function<void(bool)> then) {
 namespace {
 const char* const NAME = "gitName";  // who makes commits, where git's own settings do not say it
 const char* const EMAIL = "gitEmail";
+const char* const NEWS = "gitLooksForNews";  // the server is asked what is new when a library opens
 }  // namespace
 
 void AppController::makeGitControl() {
@@ -64,6 +65,18 @@ void AppController::makeGitControl() {
         own.setString(EMAIL, person.email.toStdString());
         context().getSettings()->customSettingsChanged();
     };
+    w.looksForNews = [this] {
+        bool on = true;
+        std::string access;
+        auto& own = context().getSettings()->getCustomElement("xournalQt");
+        own.getBool(NEWS, on);
+        own.getString("networkAccess", access);  // (off: nothing goes out that was not asked for)
+        return on && access != "off";
+    };
+    w.keepLooksForNews = [this](bool on) {
+        context().getSettings()->getCustomElement("xournalQt").setBool(NEWS, on);
+        context().getSettings()->customSettingsChanged();
+    };
     auto control = std::make_unique<GitControl>(std::move(w));
     GitControl* git = control.get();
     gitControl = std::move(control);
@@ -76,7 +89,7 @@ void AppController::makeGitControl() {
     });
     connect(qGuiApp, &QGuiApplication::applicationStateChanged, git, [git](Qt::ApplicationState state) {
         if (state == Qt::ApplicationActive) {
-            git->refresh();
+            git->comeBack();
         }
     });
     git->refresh();

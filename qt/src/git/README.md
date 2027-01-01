@@ -13,7 +13,7 @@ download, static, without HTTPS and SSH of its own).
 **May depend on**: Qt Core and Network, libgit2. Not on the library, the session or the app.
 
 **Threads**: every call may take long and is made on a worker thread, with a `Repo` and a `Network` made there (`GitControl` in the app
-has one thread for it).
+has one thread for it, and one that looks for news).
 
 **Rules**: what fails leaves the folder as it was. A merge is made in memory first. Nothing is overwritten that is not committed.
 

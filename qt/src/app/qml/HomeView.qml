@@ -564,7 +564,7 @@ Rectangle {
     readonly property var gitSheet: gitLoader.item
     /// Its button in the header: the library is in a repository
     readonly property bool gitButton: app.git !== null && app.git.active && !phoneLayout && page === 0
-    function say(text) { importedNote.show(text, false) }
+    function say(text, actionName, action) { importedNote.show(text, false, actionName, action) }
 
     AdaptiveDialog {
         id: errorDialog
