@@ -543,6 +543,9 @@ the core part done")
 
 ## Not started (decide before building)
 
+- [?] **Collections** (`qt/collections`): marked text, snips and handwriting sent as movable cards into one PDF, each with
+  a link to its place. The design, for the author's last check before building:
+  [qt/research/collections.md](qt/research/collections.md).
 - [ ] **Collaboration with people and agents** (E2E-encrypted, peer to peer; agents through MCP): research in
   [qt/research/collaboration.md](qt/research/collaboration.md) (2026-10-05, restored; possibly outdated). Its
   permission-checked operations layer is being built with the plugins (`qt/js-plugins`, ADR 0008), so plugins and
