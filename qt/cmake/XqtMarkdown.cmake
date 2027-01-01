@@ -57,6 +57,8 @@ add_library(xqt-markdown STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdPaginate.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdBookmarks.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdBookmarks.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdObsidian.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdObsidian.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdRaw.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdRaw.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/markdown/MdSelect.h
@@ -110,6 +112,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdCellsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdPassagesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdRawTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdObsidianTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/MdSelectTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/EmojiFontTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/markdown/EmojiDataTest.cpp

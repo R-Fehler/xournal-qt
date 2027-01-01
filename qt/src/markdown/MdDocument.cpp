@@ -9,6 +9,7 @@
 #include "md4c.h"
 
 #include "MdHtml.h"
+#include "MdObsidian.h"
 #include "MdRaw.h"
 #include "MdReferences.h"
 #include "MdTexDelimiters.h"
@@ -669,6 +670,7 @@ Document parse(std::string_view source, const refs::Numbers* numbers) {
     }
     Document doc = parseMarkdown(matter > 0 ? std::string_view(body) : source, 0);
     html::resolve(doc, [](const std::string& part) { return parseMarkdown(part, MD_FLAG_NOHTMLBLOCKS); });
+    obsidian::resolve(doc, source, numbers ? numbers->vault : refs::inVault(text::lineAt(source, 0)));
     if (matter > 0) {
         Block b;
         b.kind = BlockKind::FrontMatter;

@@ -1,0 +1,179 @@
+/*
+ * xournal-qt: Obsidian's Markdown (qt/docs/features/obsidian.md): embeds, callouts, highlights, comments, block ids.
+ *
+ * @license GNU GPLv2 or later
+ */
+#include <string>
+
+#include <gtest/gtest.h>
+
+#include "MdDocument.h"
+#include "MdImages.h"
+#include "MdLayout.h"
+#include "MdObsidian.h"
+#include "MdPaginate.h"
+#include "MdPassages.h"
+#include "MdReferences.h"
+
+using namespace xqt::md;
+
+namespace {
+std::string textOf(const Block& b) {
+    std::string out = plainText(b);
+    for (const Block& c: b.children) {
+        const std::string t = textOf(c);
+        out += out.empty() || t.empty() ? t : "|" + t;
+    }
+    return out;
+}
+Document inVault(const std::string& src) {
+    refs::Numbers n;
+    n.vault = true;
+    return parse(src, &n);
+}
+const Run& runOf(const Document& d, const std::string& text, const Block* b = nullptr) {
+    static const Run none;
+    b = b ? b : &d.root;
+    for (const Run& r: b->runs) {
+        if (r.text == text) {
+            return r;
+        }
+    }
+    for (const Block& c: b->children) {
+        if (const Run& r = runOf(d, text, &c); &r != &none) {
+            return r;
+        }
+    }
+    return none;
+}
+}  // namespace
+
+TEST(MdObsidian, anEmbeddedPictureIsAPictureWithItsSize) {
+    const std::string src = "![[my figure.png]]\n\nText ![[a_b_c.JPG|200]] and ![[x.svg|A plan|300x100]] here.\n\n"
+                            "![plan|120](p.png)\n\n| a |\n|---|\n| ![[t.png\\|50]] |\n";
+    const Document d = parse(src);
+    ASSERT_EQ(d.links, (std::vector<std::string>{"p.png", "my figure.png", "a_b_c.JPG", "x.svg", "t.png"}));
+    EXPECT_EQ(d.wikiLinks, (std::vector<bool>{false, true, true, true, true}));
+    const xqt::md::Run& alone = d.root.children[0].runs.at(0);
+    EXPECT_EQ(alone.flags, Image);
+    EXPECT_EQ(src.substr(alone.source, alone.sourceLength), "![[my figure.png]]");
+    EXPECT_EQ(alone.imageWidth, 0);
+    const Block& p = d.root.children[1];
+    EXPECT_EQ(plainText(p), "Text  and A plan here.");
+    ASSERT_EQ(p.runs.size(), 5u);
+    EXPECT_EQ(p.runs[1].imageWidth, 200);
+    EXPECT_EQ(p.runs[1].imageHeight, 0);
+    EXPECT_EQ(p.runs[3].imageWidth, 300);
+    EXPECT_EQ(p.runs[3].imageHeight, 100);
+    EXPECT_EQ(p.runs[4].source, src.find(" here."));
+    EXPECT_EQ(d.root.children[2].runs.at(0).text, "plan");
+    EXPECT_EQ(d.root.children[2].runs.at(0).imageWidth, 120);
+    EXPECT_EQ(d.root.children[3].children[1].children[0].children[0].runs.at(0).imageWidth, 50);
+    // (not in code, not escaped, not over a line break)
+    EXPECT_TRUE(parse("`![[a.png]]`\n\n    ![[a.png]]\n\n![[a\nb.png]]\n\n\\![a.png]\n").links.empty());
+}
+
+TEST(MdObsidian, anEmbeddedNoteIsALinkAloneACard) {
+    const std::string src = "![[Plan#Goals]]\n\nSee ![[Lectures/x.pdf|the lecture]].\n";
+    const Document d = parse(src);
+    ASSERT_EQ(d.links, (std::vector<std::string>{"Plan#Goals", "Lectures/x.pdf"}));
+    const Block& card = d.root.children[0];
+    EXPECT_EQ(card.kind, BlockKind::Quote);
+    EXPECT_EQ(card.callout, "embed");
+    EXPECT_EQ(textOf(card), "Plan \xe2\x80\xba Goals");
+    EXPECT_EQ(textOf(d.root.children[1]), "See the lecture.");
+    EXPECT_EQ(linksOf(d), (std::vector<LinkTarget>{{"Plan#Goals", true}, {"Lectures/x.pdf", true}}));
+    const auto boxes = linkBoxes(layout(d, Style{}));
+    ASSERT_EQ(boxes.size(), 2u);
+    EXPECT_TRUE(boxes[0].wiki);
+    EXPECT_EQ(boxes[0].target, "Plan#Goals");
+}
+
+TEST(MdObsidian, aCalloutHasItsTitleAndItsColour) {
+    const std::string src = "> [!Warning]- Mind the **gap**\n> Text one\n> two\n>\n> - item\n\n> [!note]\n> Body\n\n"
+                            "> [!tip] Only a title\n\n> [not one]\n> x\n\n> outer\n> > [!bug]\n> > inner\n";
+    const Document d = parse(src);
+    ASSERT_EQ(d.root.children.size(), 5u);
+    const Block& warning = d.root.children[0];
+    EXPECT_EQ(warning.callout, "warning");
+    ASSERT_EQ(warning.children.size(), 3u);
+    EXPECT_EQ(warning.children[0].kind, BlockKind::Summary);
+    EXPECT_EQ(plainText(warning.children[0]), "Mind the gap");
+    EXPECT_EQ(runOf(d, "gap").flags, Strong);
+    EXPECT_EQ(plainText(warning.children[1]), "Text one two");
+    EXPECT_EQ(warning.children[1].textBegin, src.find("Text one"));
+    EXPECT_EQ(textOf(d.root.children[1]), "Note|Body");
+    EXPECT_EQ(textOf(d.root.children[2]), "Only a title");
+    EXPECT_TRUE(d.root.children[3].callout.empty());
+    EXPECT_EQ(d.root.children[4].children.at(1).callout, "bug");
+    // Its blocks are where they were: the pages are split the same
+    EXPECT_EQ(topLevelSpans(src, d)[1].begin, src.find("> [!note]"));
+    EXPECT_NE(obsidian::calloutColor("warning"), obsidian::calloutColor("note"));
+}
+
+TEST(MdObsidian, highlights) {
+    const Document d = parse("A ==marked *and* more== word, a == b and c == d, 1==2\n\n`==code==` \\==no==\n\n==one\n");
+    const Block& p = d.root.children[0];
+    EXPECT_EQ(plainText(p), "A marked and more word, a == b and c == d, 1==2");
+    EXPECT_EQ(plainText(d.root.children[1]), "==code== ==no==");
+    EXPECT_EQ(plainText(d.root.children[2]), "==one");
+    EXPECT_EQ(runOf(d, "marked ").flags, Highlight);
+    EXPECT_EQ(runOf(d, "and").flags, Emphasis | Highlight);
+    EXPECT_EQ(runOf(d, " more").flags, Highlight);
+    EXPECT_EQ(runOf(d, "==code==").flags, Code);
+}
+
+TEST(MdObsidian, commentsAndBlockIdsAreHiddenInAVaultOnly) {
+    const std::string src = "One %%hidden%% two. ^id-1\n\n%%\n\nAll *this*\n\n- and this\n\n```\ncode\n```\n\n%%\n\n"
+                            "Shown, 100%% sure and x^2 \n\n- item ^i2\n\n^i3\n\nEnd\n";
+    EXPECT_EQ(plainText(parse(src).root.children[0]), "One %%hidden%% two. ^id-1");
+    const Document d = inVault(src);
+    EXPECT_EQ(plainText(d.root.children[0]), "One  two.");
+    std::string rest;
+    for (size_t i = 1; i < d.root.children.size(); ++i) {
+        rest += textOf(d.root.children[i]) + "/";
+    }
+    EXPECT_EQ(rest, "/////Shown, 100%% sure and x^2/item//End/");
+    EXPECT_EQ(d.root.children[1].kind, BlockKind::FrontMatter) << "not drawn";
+    // Hidden blocks take no room
+    EXPECT_NEAR(layout(inVault("a\n\n%%\n\nx\n\ny\n\n%%\n\nb\n"), Style{}).height, layout(parse("a\n\nb\n"), Style{}).height, 0.01);
+    // The text is found in its source as before
+    const xqt::md::Run& r = runOf(d, " two.");
+    EXPECT_EQ(r.source, src.find(" two."));
+}
+
+TEST(MdObsidian, aPageKnowsThatItIsInAVault) {
+    std::string src = "# Start\n\nplain\n\n";
+    for (int i = 0; i < 60; ++i) {
+        src += "Paragraph " + std::to_string(i) + (i % 20 == 0 ? " %%secret%% text ^b" + std::to_string(i) : "") + "\n\n";
+    }
+    Style s;
+    s.vault = true;
+    const auto frame = [](size_t) { return Frame{400, 300}; };
+    const Pagination pages = paginate(src, s, frame);
+    ASSERT_GT(pages.slices.size(), 3u);
+    EXPECT_EQ(join(pages.slices), src);
+    int marked = 0;
+    for (const std::string& slice: pages.slices) {
+        const std::string shown = textOf(parse(slice).root);
+        EXPECT_EQ(shown.find("secret"), std::string::npos) << slice;
+        EXPECT_EQ(shown.find("^b"), std::string::npos);
+        marked += slice.substr(0, slice.find('\n')).find(" vault") != std::string::npos;
+    }
+    EXPECT_GE(marked, 3);
+    EXPECT_LT(marked, static_cast<int>(pages.slices.size())) << "only where it is needed";
+    // Typing goes on from the pages before
+    const std::string changed = src + "More %%x%%\n";
+    EXPECT_EQ(paginate(changed, s, frame, &pages, &src).slices, paginate(changed, s, frame).slices);
+    EXPECT_EQ(join(onePage(src, s).slices), src);
+    EXPECT_EQ(textOf(parse(onePage(src, s).slices[0]).root).find("secret"), std::string::npos);
+    s.vault = false;
+    EXPECT_EQ(onePage(src, s).slices[0], src);
+}
+
+TEST(MdObsidian, whatIsNotShownIsNamed) {
+    const Document d = parse("```dataview\nTABLE x\n```\n\n```cpp\nx\n```\n\n![[talk.mp4]] ![[a.png]] ![[Note]]\n\n```Mermaid\na\n```\n\n"
+                             "```dataview\ny\n```\n");
+    EXPECT_EQ(obsidian::notShown(d), (std::vector<std::string>{"dataview", "mp4", "mermaid"}));
+    EXPECT_TRUE(obsidian::notShown(parse("> [!note]\n> ==x== [[a]] ![[b]]\n")).empty());
+}

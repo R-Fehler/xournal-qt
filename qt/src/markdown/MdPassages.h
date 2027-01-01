@@ -48,7 +48,7 @@ std::pair<size_t, size_t> sourceRange(const Passage& p, size_t a, size_t b);
 /// source of `doc`.
 Document snippet(const Document& doc, const Passage& p);
 
-/// The links of a text (not images): each target once, in order.
+/// The links of a text (of its pictures only ![[these]]): each target once, in order.
 struct LinkTarget {
     std::string target;
     bool wiki = false;  ///< [[a wiki link]]

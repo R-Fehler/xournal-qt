@@ -10,6 +10,7 @@
 #include <set>
 #include <utility>
 
+#include "MdObsidian.h"
 #include "MdText.h"
 
 namespace xqt::md::refs {
@@ -197,6 +198,9 @@ std::string decoded(std::string_view s) {
 }
 
 /// " num=1.2.0.0.0.0;3;4;1;s ref=fig:gear~3,^1~2"
+/// In the first line of a slice: the text is in a vault
+constexpr std::string_view VAULT = " vault";
+
 std::string written(const Numbers& n) {
     std::string out;
     if (n.sections || !(n.counters == Counters{})) {
@@ -210,7 +214,7 @@ std::string written(const Numbers& n) {
     for (auto it = n.known.begin(); it != n.known.end(); ++it) {
         out += (it == n.known.begin() ? " ref=" : ",") + encoded(it->first) + "~" + encoded(it->second);
     }
-    return out;
+    return n.vault ? out + std::string(VAULT) : out;
 }
 
 std::string_view field(std::string_view line, std::string_view name) {
@@ -222,11 +226,16 @@ std::string_view field(std::string_view line, std::string_view name) {
     return rest.substr(0, rest.find(' '));
 }
 
+bool isSliceLine(std::string_view line) {
+    return line.substr(0, CONT.size()) == CONT || line.substr(0, FIRST.size()) == FIRST;
+}
+
 Numbers readNumbers(std::string_view line) {
     Numbers n;
-    if (line.substr(0, CONT.size()) != CONT && line.substr(0, FIRST.size()) != FIRST) {
+    if (!isSliceLine(line)) {
         return n;
     }
+    n.vault = line.find(VAULT) != std::string_view::npos;
     const std::string num(field(line, " num="));
     if (!num.empty()) {
         const char* p = num.c_str();
@@ -851,6 +860,8 @@ std::string namesIn(std::string_view source) {
     return out + n->figureTitle + '\x1f' + n->tableTitle;
 }
 
+bool inVault(std::string_view line) { return isSliceLine(line) && line.find(VAULT) != std::string_view::npos; }
+
 bool mayUse(std::string_view s) {
     for (const std::string_view mark: {"{#", "[^", "numbersections", "@fig:", "@eq:", "@tbl:", "@sec:", "@Fig:", "@Eq:", "@Tbl:",
                                        "@Sec:"}) {
@@ -992,7 +1003,8 @@ std::vector<Suggestion> complete(std::string_view source, std::string_view typed
     return begins;
 }
 
-Text::Text(const std::string& source): used(mayUse(source)), size(source.size()) {
+Text::Text(const std::string& source, bool vault): used(mayUse(source)), source(source), size(source.size()) {
+    numbers.vault = vault && obsidian::needsVault(source);
     if (!used) {
         return;
     }
@@ -1009,7 +1021,7 @@ Text::Text(const std::string& source): used(mayUse(source)), size(source.size())
 
 const Numbers* Text::at(size_t begin) {
     if (!used) {
-        return nullptr;
+        return numbers.vault ? &numbers : nullptr;
     }
     numbers.counters = {};
     for (const Step& s: doc.steps) {
@@ -1022,10 +1034,11 @@ const Numbers* Text::at(size_t begin) {
 }
 
 std::string Text::withNumbers(const std::string& prefix, size_t begin, size_t end) const {
-    if (!used || (begin == 0 && end >= size)) {
+    Numbers n;
+    n.vault = numbers.vault && obsidian::needsVault(std::string_view(source).substr(begin, end - begin));
+    if (!n.vault && (!used || (begin == 0 && end >= size))) {
         return prefix;
     }
-    Numbers n;
     // What it names and cannot number itself
     for (const Use& u: doc.uses) {
         if (u.offset < begin || u.offset >= end) {
@@ -1040,7 +1053,7 @@ std::string Text::withNumbers(const std::string& prefix, size_t begin, size_t en
         }
     }
     // Where its counting starts, if anything is numbered on it
-    if (begin > 0 && std::any_of(doc.steps.begin(), doc.steps.end(),
+    if (used && begin > 0 && std::any_of(doc.steps.begin(), doc.steps.end(),
                                  [&](const Step& s) { return s.offset >= begin && s.offset < end; })) {
         n.sections = numbers.sections;
         for (const Step& s: doc.steps) {
@@ -1066,7 +1079,7 @@ std::string withoutNumbers(std::string_view prefix) {
         return std::string(prefix.substr(nextLine(prefix, 0)));
     }
     std::string out(prefix);
-    for (const std::string_view name: {" num=", " ref="}) {
+    for (const std::string_view name: {std::string_view(" num="), std::string_view(" ref="), VAULT}) {
         const size_t line = out.find('\n');
         const size_t at = out.find(name);
         if (at != std::string::npos && at < line) {

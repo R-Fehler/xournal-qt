@@ -38,6 +38,9 @@ struct Style {
     bool plain = false;
     /// With plain: the source of a Markdown text (MdRaw.h), its slices with the raw marker.
     bool raw = false;
+    /// The text is in an Obsidian vault (MdObsidian.h): paginate() says so in the slices that need it. (Drawing knows
+    /// it from there.)
+    bool vault = false;
 };
 
 /// A link in the text of an item: its bytes in the Pango layout's text, and the index into Layout::links.
