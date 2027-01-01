@@ -93,6 +93,7 @@
 #include "shell/FileStamps.h"
 #include "shell/Library.h"
 #include "shell/LibraryIndex.h"
+#include "shell/LinkSuggestions.h"
 #include "shell/LibraryArchive.h"
 #include "shell/LibraryShare.h"
 #include "shell/LibraryUnzip.h"
@@ -279,6 +280,10 @@ void AppController::makeTabs() {
     current = std::make_unique<CurrentDocument>();
     connectCurrentDocument();
     tabs = std::make_unique<TabManager>(context());
+    tabs->linkSource = [this](const DocumentSession& s, const md::obsidian::TypedLink& typed) {
+        const LibraryIndex* index = library ? library->searchIndex() : nullptr;
+        return index ? LinkSuggestions::find(*index, typed, s.documentFile()) : std::vector<LinkSuggestion>();
+    };
     connect(tabs.get(), &TabManager::currentTabChanged, this, &AppController::currentTabChanged);
     tabStepSoon.setSingleShot(true);
     tabStepSoon.setInterval(0);

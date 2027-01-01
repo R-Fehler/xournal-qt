@@ -155,6 +155,10 @@ void SourceDocuments::keepOnly(const std::vector<const DocumentSession*>& sessio
 SourceControl::SourceControl(const WindowContext& window, QObject* parent):
         QObject(parent), window(window), beside(nullptr) {
     connect(&this->window.tabs, &TabManager::countChanged, this, &SourceControl::tabsChanged);
+    beside.setLinkSource([this](const md::obsidian::TypedLink& typed) {
+        const DocumentSession* s = this->window.session();
+        return s && this->window.tabs.linkSource ? this->window.tabs.linkSource(*s, typed) : std::vector<LinkSuggestion>();
+    });
     placeSoon.setSingleShot(true);
     placeSoon.setInterval(120);
     connect(&placeSoon, &QTimer::timeout, this, &SourceControl::showPlace);
@@ -171,7 +175,11 @@ void SourceControl::add(DocumentSession& session) {
     const bool markdown = session.textFile()->kind() == TextFile::Kind::Markdown;
     std::unique_ptr<SourceDocument> d;
     if (markdown) {
-        d = std::make_unique<MarkdownSource>(session, nullptr);
+        auto source = std::make_unique<MarkdownSource>(session, nullptr);
+        source->setLinkSource([this, s = &session](const md::obsidian::TypedLink& typed) {
+            return window.tabs.linkSource ? window.tabs.linkSource(*s, typed) : std::vector<LinkSuggestion>();
+        });
+        d = std::move(source);
     } else {
         d = std::make_unique<SourceDocument>(session, plainLanguageOf(QString::fromStdString(session.textFile()->path().string())), nullptr);
     }

@@ -51,14 +51,14 @@ std::string_view trimmed(std::string_view s) {
     return s;
 }
 
-/// A value of the front matter's list without its quotes and `#`
-QString item(QStringView v) {
+/// A value of a front matter's list without its quotes
+QStringView unquoted(QStringView v) {
     v = v.trimmed();
-    if (v.size() >= 2 && (v.front() == u'"' || v.front() == u'\'') && v.back() == v.front()) {
-        v = v.mid(1, v.size() - 2).trimmed();
-    }
-    return fromKeyword(v);
+    return v.size() >= 2 && (v.front() == u'"' || v.front() == u'\'') && v.back() == v.front() ? v.mid(1, v.size() - 2).trimmed() : v;
 }
+
+/// A tag of such a list, without its `#`
+QString item(QStringView v) { return fromKeyword(unquoted(v)); }
 
 void collect(const md::Block& b, std::string& text) {
     switch (b.kind) {
@@ -80,6 +80,54 @@ void collect(const md::Block& b, std::string& text) {
     for (const md::Block& child: b.children) {
         collect(child, text);
     }
+}
+/// What a front matter (`---` … `---` at the start) lists under one of these names: "- a" lines, [a, b] or `a`.
+/// `separators`: what lies between several ones on a line without brackets ("": it is one).
+QStringList listed(std::string_view source, const QStringList& names, const QString& separators) {
+    QStringList out;
+    const size_t end = md::refs::frontMatterEnd(source);
+    if (end == 0) {
+        return out;
+    }
+    size_t at = source.find('\n') + 1;
+    bool inList = false;  // (after "tags:" with nothing behind it: "  - name" lines)
+    while (at < end) {
+        const size_t nl = source.find('\n', at);
+        const size_t lineEnd = nl == std::string_view::npos ? source.size() : nl;
+        const std::string_view raw = source.substr(at, lineEnd - at);
+        const std::string_view line = trimmed(raw);
+        at = lineEnd + 1;
+        if (line == "---") {
+            break;  // (its end, no item of a list)
+        }
+        if (inList) {
+            if (line.substr(0, 1) == "-" && (raw.front() == ' ' || raw.front() == '\t' || raw.front() == '-')) {
+                out << QString::fromUtf8(line.substr(1));
+                continue;
+            }
+            if (line.empty()) {
+                continue;
+            }
+            inList = false;
+        }
+        const size_t colon = line.find(':');
+        if (colon == std::string_view::npos || raw.front() == ' ' || raw.front() == '\t' ||
+            !names.contains(QString::fromUtf8(trimmed(line.substr(0, colon))).toLower())) {
+            continue;
+        }
+        QString value = QString::fromUtf8(trimmed(line.substr(colon + 1)));
+        const bool brackets = value.startsWith(u'[') && value.endsWith(u']');
+        if (value.isEmpty()) {
+            inList = true;
+        } else if (!brackets && separators.isEmpty()) {
+            out << value;
+        } else {
+            value = brackets ? value.mid(1, value.size() - 2) : value;
+            out << value.split(QRegularExpression(u'[' + (separators.isEmpty() ? QStringLiteral(",") : separators) + QStringLiteral("]+")),
+                               Qt::SkipEmptyParts);
+        }
+    }
+    return out;
 }
 }  // namespace
 
@@ -105,47 +153,18 @@ QStringList inText(QStringView text) {
 
 QStringList inFrontMatter(std::string_view source) {
     QStringList out;
-    const size_t end = md::refs::frontMatterEnd(source);
-    if (end == 0) {
-        return out;
+    for (const QString& v: listed(source, {QStringLiteral("tags"), QStringLiteral("tag")}, QStringLiteral(",\\s"))) {
+        add(out, item(v));
     }
-    size_t at = source.find('\n') + 1;
-    bool inList = false;  // (after "tags:" with nothing behind it: "  - name" lines)
-    while (at < end) {
-        const size_t nl = source.find('\n', at);
-        const size_t lineEnd = nl == std::string_view::npos ? source.size() : nl;
-        const std::string_view raw = source.substr(at, lineEnd - at);
-        const std::string_view line = trimmed(raw);
-        at = lineEnd + 1;
-        if (inList) {
-            if (line.substr(0, 1) == "-" && (raw.front() == ' ' || raw.front() == '\t' || raw.front() == '-')) {
-                add(out, item(QString::fromUtf8(line.substr(1))));
-                continue;
-            }
-            if (line.empty()) {
-                continue;
-            }
-            inList = false;
-        }
-        const size_t colon = line.find(':');
-        if (colon == std::string_view::npos || raw.front() == ' ' || raw.front() == '\t') {
-            continue;
-        }
-        const QString name = QString::fromUtf8(trimmed(line.substr(0, colon))).toLower();
-        if (name != QLatin1String("tags") && name != QLatin1String("tag")) {
-            continue;
-        }
-        QString value = QString::fromUtf8(trimmed(line.substr(colon + 1)));
-        if (value.isEmpty()) {
-            inList = true;
-            continue;
-        }
-        if (value.startsWith(u'[') && value.endsWith(u']')) {
-            value = value.mid(1, value.size() - 2);
-        }
-        static const QRegularExpression separators(QStringLiteral("[,\\s]+"));
-        for (const QString& v: value.split(separators, Qt::SkipEmptyParts)) {
-            add(out, item(v));
+    return out;
+}
+
+QStringList aliasesOf(std::string_view source) {
+    QStringList out;
+    for (const QString& v: listed(source, {QStringLiteral("aliases"), QStringLiteral("alias")}, {})) {
+        const QString name = unquoted(v).toString();
+        if (!name.isEmpty() && !out.contains(name)) {
+            out << name;
         }
     }
     return out;

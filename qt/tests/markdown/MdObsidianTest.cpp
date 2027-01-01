@@ -177,3 +177,16 @@ TEST(MdObsidian, whatIsNotShownIsNamed) {
     EXPECT_EQ(obsidian::notShown(d), (std::vector<std::string>{"dataview", "mp4", "mermaid"}));
     EXPECT_TRUE(obsidian::notShown(parse("> [!note]\n> ==x== [[a]] ![[b]]\n")).empty());
 }
+
+TEST(MdObsidian, aLinkBeingTyped) {
+    using obsidian::typedLink;
+    ASSERT_TRUE(typedLink("See [["));
+    EXPECT_EQ(typedLink("a\nSee [[Kalman fi")->text, "Kalman fi");
+    EXPECT_FALSE(typedLink("See [[a")->embed);
+    EXPECT_TRUE(typedLink("![[a")->embed);
+    EXPECT_TRUE(typedLink("| x | [[a")->inTable);
+    EXPECT_TRUE(typedLink("```\nx\n```\n[[a")) << "after code";
+    for (const char* none: {"", "[a", "[[a]]", "[[a]] b", "[[a|b", "[[a#b", "[[a\n", "`[[a", "\\[[a", "```bash\nif [[ -f", "x\n~~~\n```\n[[a"}) {
+        EXPECT_FALSE(typedLink(none)) << none;
+    }
+}

@@ -234,6 +234,9 @@ void TabManager::listenTo(Tab& tab) {
     connect(s, &DocumentSession::filePathChanged, this,
             [this, s] { tabDataChanged(s, {TitleRole, FilePathRole, LocationRole, ThumbnailRole}); });
     const quint64 id = SessionRegistry::add(s);
+    tab.view->setLinkSource([this, s](const md::obsidian::TypedLink& typed) {
+        return linkSource ? linkSource(*s, typed) : std::vector<LinkSuggestion>();
+    });
     // Pages not rendered yet show their stand-in on the canvas
     tab.view->setStandInSource([id, s](size_t page) { return PageSketches::instance().standIn(id, s->pageId(page)); });
     auto thumbnailChanged = [this, s] { tabDataChanged(s, {ThumbnailRole, PageCountRole, SketchRole}); };

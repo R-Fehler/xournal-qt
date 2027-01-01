@@ -196,6 +196,15 @@ std::vector<LinkRewrite::Source> LibraryIndex::linkSources() const {
     return sources;
 }
 
+void LibraryIndex::eachName(const std::function<void(const fs::path&, const QStringList&)>& visit) const {
+    std::lock_guard lock(mtx);
+    for (const auto& [folder, f]: folders) {
+        for (const auto& [name, e]: f.docs) {
+            visit(e->file, e->aliases);
+        }
+    }
+}
+
 std::vector<fs::path> LibraryIndex::files() const {
     std::vector<fs::path> all;
     std::lock_guard lock(mtx);

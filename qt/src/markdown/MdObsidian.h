@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -40,5 +41,15 @@ std::vector<std::string> notShown(const Document& doc);
 
 /// The colour of a callout of this type (Obsidian's), 0xRRGGBB.
 uint32_t calloutColor(std::string_view type);
+
+/// A link being typed: "[[", and what follows it up to the cursor.
+struct TypedLink {
+    std::string text;      ///< without the "[["
+    bool embed = false;    ///< after a "!"
+    bool inTable = false;  ///< (a "|" in it is written "\\|" there)
+};
+/// The link typed at the end of `before` (the text up to the cursor). None in code, after its "|" or "#", or once it is
+/// longer than a name.
+std::optional<TypedLink> typedLink(std::string_view before);
 
 }  // namespace xqt::md::obsidian

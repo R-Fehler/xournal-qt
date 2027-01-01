@@ -157,6 +157,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/DocumentChapters.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/DocumentLinks.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/DocumentLinks.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LinkSuggestions.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LinkSuggestions.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/WikiFiles.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/WikiFiles.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LinkRewrite.h
@@ -723,6 +725,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/TabsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/QuickNoteTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LinkRewriteTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/LinkSuggestionsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/AnnotationsTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/ReferenceModeTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/shell/AppServicesTest.cpp

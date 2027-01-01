@@ -475,4 +475,30 @@ uint32_t calloutColor(std::string_view type) {
     return 0x1a5fd8;  // (note, info, todo and any other type)
 }
 
+std::optional<TypedLink> typedLink(std::string_view before) {
+    constexpr size_t LONGEST = 80;
+    const size_t line = before.rfind('\n') == std::string_view::npos ? 0 : before.rfind('\n') + 1;
+    const std::string_view written = before.substr(line);
+    const size_t open = written.rfind("[[");
+    if (open == std::string_view::npos || written.size() - open - 2 > LONGEST ||
+        written.find_first_of("[]|#", open + 2) != std::string_view::npos || (open > 0 && written[open - 1] == '\\') ||
+        std::count(written.begin(), written.begin() + static_cast<std::ptrdiff_t>(open), '`') % 2 != 0) {
+        return std::nullopt;
+    }
+    // (in a fenced block: after an odd number of fences)
+    char fence = 0;
+    for (size_t at = 0; at < line; at = before.find('\n', at) + 1) {
+        const size_t text = before.find_first_not_of(' ', at);
+        const std::string_view mark = text < line ? before.substr(text, 3) : std::string_view();
+        if ((mark == "```" || mark == "~~~") && (fence == 0 || fence == mark[0])) {
+            fence = fence == 0 ? mark[0] : '\0';
+        }
+    }
+    if (fence != 0) {
+        return std::nullopt;
+    }
+    return TypedLink{std::string(written.substr(open + 2)), open > 0 && written[open - 1] == '!',
+                     written.substr(std::min(written.find_first_not_of(' '), written.size())).substr(0, 1) == "|"};
+}
+
 }  // namespace xqt::md::obsidian

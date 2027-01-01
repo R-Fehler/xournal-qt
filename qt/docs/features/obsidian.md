@@ -22,7 +22,7 @@ Markdown box:
 ## What is different in a vault
 
 A **vault** is a folder with `.obsidian` in it (`Vault::of`, `qt/src/session/Vault.*`: the closest one above the file).
-Everywhere else nothing of this happens. Nothing in `.obsidian` is ever written; of `app.json` two settings are read.
+Everywhere else nothing of this happens. Nothing in `.obsidian` is ever written; of `app.json` four settings are read.
 
 - **Pictures by name**: `![[figure.png]]` is found wherever it is in the vault (`Vault::find`: the path from the vault's
   folder, else the file of that name with the shortest path). The vault's files are listed when a picture is asked for that
@@ -37,6 +37,14 @@ Everywhere else nothing of this happens. Nothing in `.obsidian` is ever written;
   follows only if the paragraph begins with it. A page's slice says in its first line that it is in a vault
   (`<!-- xqt:doc vault -->`), and only where it has something to hide.
 
+- **Links** are typed and written as `[[name]]` ([links.md](links.md), "Typing a link"), or as Markdown links if the vault
+  is set to them. A note made for a link goes where the vault's settings say ("Default location for new notes",
+  `newFileLocation`, `newFileFolderPath`).
+- **A notice** when a note is opened that has something Obsidian draws and the app shows as its source only: code blocks
+  of Dataview, Mermaid, Tasks, Bases, Excalidraw and queries, embedded audio and video
+  (`md::obsidian::notShown`). Once for each kind and vault while the app runs; it asks nothing, as the text is kept
+  byte for byte. Other plugins' syntax is not known to it.
+
 ## Not built
 
 - Single line breaks are a space, as in every Markdown text here ([md-editor.md](md-editor.md)); Obsidian shows them as
@@ -47,4 +55,10 @@ Everywhere else nothing of this happens. Nothing in `.obsidian` is ever written;
 
 ## Tests
 
-`MdObsidianTest` (`-L markdown`), `VaultTest` (`-L session`), `MarkdownPicturesTest.inAVault…` (`-L canvas`).
+`MdObsidianTest` (`-L markdown`), `VaultTest` (`-L session`), `MarkdownPicturesTest.inAVault…` (`-L canvas`),
+`LinkSuggestionsTest` (`-L shell`), `DocumentLinksTest` (`-L ui`).
+
+## On the device
+
+- [ ] A real vault on the phone: the first picture found by its name does not hold up the page noticeably.
+- [ ] The list after `[[` is usable with the on-screen keyboard open.

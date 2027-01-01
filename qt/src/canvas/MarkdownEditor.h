@@ -99,6 +99,7 @@ public:
     QRectF cursorRectOnPage() const override;
     std::string textBeforeCursor() const override;
     std::string referableText() const override;
+    std::optional<md::obsidian::TypedLink> typedLink() const override;
     void replaceBeforeCursor(size_t bytes, const std::string& text) override;
 
     /// Draws the box with the cursor, the selection and the cursor (page coordinates of getPage()). A sticky note's

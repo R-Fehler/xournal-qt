@@ -2740,7 +2740,7 @@ bool CanvasView::textKeyPressed(const QKeyEvent* e, bool& finish) {
 }
 
 void CanvasView::refreshEmojiCompletion() {
-    bool changed = completion.update(getTextInput());
+    bool changed = completion.update(getTextInput(), linkSource);
     // The function the cursor is in the brackets of. (Asked with every frame: worked out when the cursor is somewhere else.)
     const MarkdownEditor* cell = markdownEditor && markdownEditor->inCell() ? markdownEditor.get() : nullptr;
     size_t now = 0;

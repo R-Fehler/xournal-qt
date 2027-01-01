@@ -257,6 +257,9 @@ public:
     std::vector<LinkRewrite::Source> linkSources() const;
     /// The main files of all documents it has.
     std::vector<fs::path> files() const;
+    /// Each indexed document with its other names (the "aliases" of a note's front matter). `visit` must not ask the index.
+    void eachName(const std::function<void(const fs::path& file, const QStringList& aliases)>& visit) const;
+    const fs::path& root() const { return rootDir; }
     /// The indexed documents with a page whose text (of its text elements) has this fingerprint (DocumentLink.h).
     std::vector<fs::path> filesWithPageText(const QString& fingerprint) const;
 
@@ -283,7 +286,7 @@ public:
 
     /// Format of the stored entries: packs of another format are not read; their documents are read anew and the
     /// packs written over.
-    static constexpr int FORMAT = 5;
+    static constexpr int FORMAT = 6;  // (6: the aliases of notes)
     /// Text files up to this size are indexed with their text, bigger ones by name only.
     static constexpr qint64 TEXT_LIMIT = 1024 * 1024;
     /// The packs of a folder's cache

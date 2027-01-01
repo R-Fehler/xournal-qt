@@ -58,6 +58,13 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
 - **Pasting** it into a Markdown box inserts `[title](../link)`. Pasting it on the page with nothing selected creates
   a link marker. Pasting it with a selection ("link this") attaches it to the selection as a marker next to it.
 
+- **Typing a link**: `[[` in a Markdown text, on the page or in its source, lists the documents of the library whose
+  name or alias has what follows (`LinkSuggestions`, [md-editor.md](md-editor.md) for the list's keys): names that begin
+  with it first, then the closest folder. In an Obsidian vault the one chosen is written `[[name]]` (with its path if
+  several have the name, `[[name|alias]]` by an alias), elsewhere `[name](path)`; after `![[` always `![[name]]`. Not in
+  code, and not in a document that has no file yet. An **alias** is another name in a note's front matter (`aliases:`);
+  the library's search finds a note by it too, but `[[alias]]` alone is no link to it, as in Obsidian.
+
 ## Following a link
 
 - A tap on a link (finger, mouse, or the pen with the hand or select tool; the pen keeps writing otherwise, as with
@@ -75,7 +82,8 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
   that are open, the change goes through the document with undo.
 - **Moves outside the app:** following a link whose path is gone looks for the target in the library index by file
   name, then by the page fingerprint. If found, the link opens and offers "Update the link". If not, it asks to
-  locate the file.
+  locate the file, or, for a link to a note, offers to **create the note**: where the link says; a wiki link's bare
+  name beside the document, in a vault where its settings want new notes. A tap alone makes nothing.
 - **Backlinks** come for free from the same index: a small "Linked from" list for the current document (sidebar or ⋮
   menu), useful for notes that reference each other.
 

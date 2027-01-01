@@ -113,7 +113,7 @@ public:
     /// {line, column (from 1), words, characters, of (the selection's: true)}
     Q_INVOKABLE QVariantMap statusOf(int anchor, int caret) const;
     /// A suggestion (suggested) in place of the text from `from` to `to`: the selection after it
-    Q_INVOKABLE QVariantMap applySuggestion(int from, int to, const QString& apply);
+    Q_INVOKABLE virtual QVariantMap applySuggestion(int from, int to, const QString& apply);
     /// Find `query`, from `from` on, or before it. {count, index (from 0, -1: none), anchor, caret}
     Q_INVOKABLE QVariantMap find(const QString& query, bool caseSensitive, bool wholeWord, bool regex, int from,
                                  bool backward);

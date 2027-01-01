@@ -88,6 +88,7 @@ std::shared_ptr<LibraryIndex::Entry> LibraryIndex::read(const DocumentItem& item
         numberTodos(*e);
         // Its tags: `#tag` in its text, its front matter's tags
         e->textTags = tags::inMarkdown(source);
+        e->aliases = tags::aliasesOf(source);
         return e;
     }
     if (!item.other.empty()) {

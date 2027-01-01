@@ -31,6 +31,8 @@ QStringList inText(QStringView text);
 QStringList inMarkdown(std::string_view source);
 /// The tags of an Obsidian front matter (`---` … `---` at the start), "tags:" or "tag:".
 QStringList inFrontMatter(std::string_view source);
+/// The other names of a note, its front matter's "aliases:" or "alias:" (a list, [a, b] or one name).
+QStringList aliasesOf(std::string_view source);
 
 /// A keyword as a tag ("" if it cannot be one): "Machine learning" → "Machine-learning", "#exam" → "exam".
 QString fromKeyword(QStringView keyword);
