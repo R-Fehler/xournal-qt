@@ -52,8 +52,10 @@ std::string plainText(const std::string& text, const std::string& language);
 
 /// How the text of a Markdown file is drawn.
 md::Style style();
-/// The same for the text of this Markdown file (in an Obsidian vault some of it is hidden: md::Style::vault).
+/// The same for the text of this Markdown file (in an Obsidian vault some of it is read differently: readAsIn).
 md::Style styleFor(const fs::path& markdownFile);
+/// Set what the Obsidian vault the file is in says of its text (md::Style::vault, lineBreaks); in none: nothing of it.
+void readAsIn(md::Style& style, const fs::path& markdownFile);
 /// How the text of this file is drawn while it is edited: a Markdown file as style(); a plain text file as it is,
 /// monospaced (plainStyle()).
 md::Style style(const TextFile& file);

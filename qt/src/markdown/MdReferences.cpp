@@ -200,6 +200,8 @@ std::string decoded(std::string_view s) {
 /// " num=1.2.0.0.0.0;3;4;1;s ref=fig:gear~3,^1~2"
 /// In the first line of a slice: the text is in a vault
 constexpr std::string_view VAULT = " vault";
+/// Its single line breaks are line breaks
+constexpr std::string_view LINES = " lines";
 
 std::string written(const Numbers& n) {
     std::string out;
@@ -214,7 +216,9 @@ std::string written(const Numbers& n) {
     for (auto it = n.known.begin(); it != n.known.end(); ++it) {
         out += (it == n.known.begin() ? " ref=" : ",") + encoded(it->first) + "~" + encoded(it->second);
     }
-    return n.vault ? out + std::string(VAULT) : out;
+    out += n.vault ? VAULT : std::string_view();
+    out += n.lineBreaks ? LINES : std::string_view();
+    return out;
 }
 
 std::string_view field(std::string_view line, std::string_view name) {
@@ -236,6 +240,7 @@ Numbers readNumbers(std::string_view line) {
         return n;
     }
     n.vault = line.find(VAULT) != std::string_view::npos;
+    n.lineBreaks = line.find(LINES) != std::string_view::npos;
     const std::string num(field(line, " num="));
     if (!num.empty()) {
         const char* p = num.c_str();
@@ -861,6 +866,7 @@ std::string namesIn(std::string_view source) {
 }
 
 bool inVault(std::string_view line) { return isSliceLine(line) && line.find(VAULT) != std::string_view::npos; }
+bool hasLineBreaks(std::string_view line) { return isSliceLine(line) && line.find(LINES) != std::string_view::npos; }
 
 bool mayUse(std::string_view s) {
     for (const std::string_view mark: {"{#", "[^", "numbersections", "@fig:", "@eq:", "@tbl:", "@sec:", "@Fig:", "@Eq:", "@Tbl:",
@@ -1003,8 +1009,9 @@ std::vector<Suggestion> complete(std::string_view source, std::string_view typed
     return begins;
 }
 
-Text::Text(const std::string& source, bool vault): used(mayUse(source)), source(source), size(source.size()) {
+Text::Text(const std::string& source, bool vault, bool lineBreaks): used(mayUse(source)), source(source), size(source.size()) {
     numbers.vault = vault && obsidian::needsVault(source);
+    numbers.lineBreaks = lineBreaks && obsidian::hasSingleLineBreak(source);
     if (!used) {
         return;
     }
@@ -1021,7 +1028,7 @@ Text::Text(const std::string& source, bool vault): used(mayUse(source)), source(
 
 const Numbers* Text::at(size_t begin) {
     if (!used) {
-        return numbers.vault ? &numbers : nullptr;
+        return numbers.vault || numbers.lineBreaks ? &numbers : nullptr;
     }
     numbers.counters = {};
     for (const Step& s: doc.steps) {
@@ -1035,8 +1042,10 @@ const Numbers* Text::at(size_t begin) {
 
 std::string Text::withNumbers(const std::string& prefix, size_t begin, size_t end) const {
     Numbers n;
-    n.vault = numbers.vault && obsidian::needsVault(std::string_view(source).substr(begin, end - begin));
-    if (!n.vault && (!used || (begin == 0 && end >= size))) {
+    const std::string_view part = std::string_view(source).substr(begin, end - begin);
+    n.vault = numbers.vault && obsidian::needsVault(part);
+    n.lineBreaks = numbers.lineBreaks && obsidian::hasSingleLineBreak(part);
+    if (!n.vault && !n.lineBreaks && (!used || (begin == 0 && end >= size))) {
         return prefix;
     }
     // What it names and cannot number itself
@@ -1079,7 +1088,7 @@ std::string withoutNumbers(std::string_view prefix) {
         return std::string(prefix.substr(nextLine(prefix, 0)));
     }
     std::string out(prefix);
-    for (const std::string_view name: {std::string_view(" num="), std::string_view(" ref="), VAULT}) {
+    for (const std::string_view name: {std::string_view(" num="), std::string_view(" ref="), VAULT, LINES}) {
         const size_t line = out.find('\n');
         const size_t at = out.find(name);
         if (at != std::string::npos && at < line) {

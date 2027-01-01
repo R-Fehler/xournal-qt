@@ -183,6 +183,9 @@ private:
                 continue;
             }
             if (!isSource(r, source)) {
+                if (isBreak(r) && k > 0 && !isBreak(runs[k - 1]) && !out.empty() && isBreak(out.back())) {
+                    continue;  // (a comment had the line: no empty one in its place)
+                }
                 Run shown = r;
                 if (shown.flags & Image) {
                     pictureSize(shown);
@@ -432,6 +435,20 @@ bool needsVault(std::string_view s) {
         if (at == 0 || isSpace(s[at - 1])) {
             return true;
         }
+    }
+    return false;
+}
+
+bool hasSingleLineBreak(std::string_view s) {
+    bool before = false;
+    while (!s.empty()) {
+        const size_t end = s.find('\n');
+        const bool words = !trimmed(s.substr(0, end)).empty();
+        if (before && words) {
+            return true;
+        }
+        before = words;
+        s.remove_prefix(end == std::string_view::npos ? s.size() : end + 1);
     }
     return false;
 }

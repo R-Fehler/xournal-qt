@@ -28,6 +28,8 @@ public:
     fs::path noteFolder(const fs::path& note) const;
     /// Links are written as [text](path) instead of [[path]] (Obsidian's setting).
     bool markdownLinks() const { return standardLinks; }
+    /// A single line break in a note is a space, as Markdown has it (Obsidian's "Strict line breaks"; off: a line break).
+    bool strictLineBreaks() const { return strictLines; }
     /// How a link names a file of the vault: its name; its path from the vault's folder if another file has the name.
     std::string linkName(const fs::path& file) const;
 
@@ -49,6 +51,7 @@ private:
     std::string attachments;  ///< "attachmentFolderPath" as written
     std::string notes;        ///< the folder of new notes, written so
     bool standardLinks = false;
+    bool strictLines = false;
     std::shared_ptr<Files> files;
 };
 

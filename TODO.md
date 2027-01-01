@@ -406,8 +406,7 @@ Rerun a failure alone before calling it a flake; harden a test by waiting for th
 - [ ] A Markdown box written while recording is not tied to the recording (plain new texts were; since 0.9.0 the text
   tool always writes Markdown).
 - [ ] **Vaults** (Obsidian), what is left of it ([obsidian.md](qt/docs/features/obsidian.md)): `[[Note#` offering the headings
-  of the note, wiki links of more than 100 bytes, single line breaks as Obsidian shows them (a decision: md-editor.md has
-  one rule everywhere), the text of an embedded note in its place.
+  of the note, wiki links of more than 100 bytes, the text of an embedded note in its place.
 - [ ] Bookmarks in Markdown: on a continuous page, go to the comment's place; Markdown boxes and flows that start
   after page 1 of a `.xopp`.
 - [ ] Find and replace in plain (non-Markdown) text boxes; a phrase across formatting marks ("a **b**").

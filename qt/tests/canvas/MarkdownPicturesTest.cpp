@@ -226,3 +226,20 @@ TEST_F(MarkdownPicturesTest, inAVaultCommentsStayHiddenWhileTheTextIsWritten) {
     const Text* box = md::boxesOf(*session->getDocument()->getPage(0)).at(0);
     EXPECT_EQ(box->getText().substr(0, box->getText().find('\n')), "<!-- xqt:doc vault -->");
 }
+
+// Single line breaks are shown as such while the text is written too, and the file keeps them as they are
+TEST_F(MarkdownPicturesTest, inAVaultSingleLineBreaksAreShown) {
+    writeFile(root / ".obsidian" / "app.json", "{}");
+    open("One\n");
+    const auto firstLine = [&] {
+        const Text* box = md::boxesOf(*session->getDocument()->getPage(0)).at(0);
+        return box->getText().substr(0, box->getText().find('\n'));
+    };
+    EXPECT_EQ(firstLine(), "One");
+    MarkdownFile::setText(*session, "One\nTwo\n");
+    EXPECT_EQ(session->currentText(), "One\nTwo\n");
+    EXPECT_EQ(firstLine(), "<!-- xqt:doc lines -->");
+    writeFile(root / ".obsidian" / "app.json", R"({"strictLineBreaks": true})");
+    MarkdownFile::setText(*session, "One\nTwo\nThree\n");
+    EXPECT_EQ(firstLine(), "One");
+}

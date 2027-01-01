@@ -6,10 +6,11 @@
  *  - > [!warning] Title: a callout (also GitHub's alerts), always open: a page cannot fold;
  *  - ==highlighted==;
  *  - only in a vault (`vault`, a folder with ".obsidian"), where a text means it: %%comments%% and the ids of blocks,
- *    "^id" at the end of one, are not shown.
+ *    "^id" at the end of one, are not shown; and a single line break is one (md4c reads those, md::parse), unless the
+ *    vault is set to "Strict line breaks".
  *
  * md::parse calls `resolve` on the blocks and runs md4c gave, so md4c stays as it is and the text keeps its places. A
- * page's slice carries "vault" in its first line (MdReferences.h: Numbers) when it has something only a vault hides.
+ * page's slice carries "vault" and "lines" in its first line (MdReferences.h: Numbers) when it has something they change.
  *
  * Qt-free (the page renderer, worker threads).
  *
@@ -31,6 +32,8 @@ void resolve(Document& doc, std::string_view source, bool vault);
 
 /// Whether a text has something that is read differently in a vault (cheap: a search for the marks).
 bool needsVault(std::string_view source);
+/// Whether it has two lines right below each other (cheap: also true for a list, a table, code).
+bool hasSingleLineBreak(std::string_view source);
 
 /// A file name of a picture, as Obsidian embeds them.
 bool isPicture(std::string_view name);

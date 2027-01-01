@@ -54,6 +54,14 @@ TEST(VaultTest, newAttachmentsGoWhereObsidianPutsThem) {
     }
 }
 
+TEST(VaultTest, singleLineBreaksAreShownUnlessItIsStrict) {
+    for (const auto& [settings, strict]: {std::pair(R"({})", false), std::pair(R"({"strictLineBreaks": false})", false),
+                                          std::pair(R"({"strictLineBreaks": true})", true)}) {
+        QTemporaryDir tmp;
+        EXPECT_EQ(Vault::of(made(tmp, settings) / "a.md")->strictLineBreaks(), strict) << settings;
+    }
+}
+
 TEST(VaultTest, filesAreFoundByTheirName) {
     QTemporaryDir tmp;
     const fs::path root = made(tmp, "{}");

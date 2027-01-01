@@ -668,9 +668,11 @@ Document parse(std::string_view source, const refs::Numbers* numbers) {
         std::replace_if(body.begin() + static_cast<std::ptrdiff_t>(lead),
                         body.begin() + static_cast<std::ptrdiff_t>(lead + matter), [](char c) { return c != '\n'; }, ' ');
     }
-    Document doc = parseMarkdown(matter > 0 ? std::string_view(body) : source, 0);
+    const std::string_view first = text::lineAt(source, 0);
+    const bool lineBreaks = numbers ? numbers->lineBreaks : refs::hasLineBreaks(first);
+    Document doc = parseMarkdown(matter > 0 ? std::string_view(body) : source, lineBreaks ? MD_FLAG_HARD_SOFT_BREAKS : 0);
     html::resolve(doc, [](const std::string& part) { return parseMarkdown(part, MD_FLAG_NOHTMLBLOCKS); });
-    obsidian::resolve(doc, source, numbers ? numbers->vault : refs::inVault(text::lineAt(source, 0)));
+    obsidian::resolve(doc, source, numbers ? numbers->vault : refs::inVault(first));
     if (matter > 0) {
         Block b;
         b.kind = BlockKind::FrontMatter;

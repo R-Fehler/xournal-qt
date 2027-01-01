@@ -213,6 +213,57 @@ TEST(MdObsidian, aPageKnowsThatItIsInAVault) {
     EXPECT_EQ(onePage(src, s).slices[0], src);
 }
 
+// Obsidian's default: what is on a line of its own in the text is so on the page
+TEST(MdObsidian, aSingleLineBreakIsOneInAVault) {
+    const std::string br = "\xe2\x80\xa8";
+    refs::Numbers n;
+    n.vault = n.lineBreaks = true;
+    const auto shown = [&](const std::string& src) { return textOf(parse(src, &n).root); };
+    EXPECT_EQ(shown("Buy milk\nCall Anna  \nBook train\n"), "Buy milk" + br + "Call Anna" + br + "Book train");
+    EXPECT_EQ(textOf(inVault("Buy milk\nCall Anna\n").root), "Buy milk Call Anna") << "set to strict line breaks";
+    EXPECT_EQ(textOf(parse("Buy milk\nCall Anna\n").root), "Buy milk Call Anna") << "outside";
+    EXPECT_EQ(shown("- a\n  b\n- c\n\n> d\n> e\n"), "a" + br + "b|c|d" + br + "e");
+    EXPECT_EQ(shown("> [!note] Title\n> one\n> two\n"), "Title|one" + br + "two");
+    EXPECT_EQ(shown("a\n%%gone%%\nb\n"), "a" + br + "b") << "a comment leaves no empty line";
+    EXPECT_EQ(shown("a\n%%gone\ntoo%%\nb ^id\n"), "a" + br + "b");
+    EXPECT_EQ(shown("`a\nb` c\n"), "a b c") << "not in code";
+    EXPECT_EQ(shown("| a |\n|---|\n| b |\n"), textOf(parse("| a |\n|---|\n| b |\n").root));
+    EXPECT_EQ(shown("Text[^1] and[^2]\n\n[^1]: one\n[^2]: two\n"), textOf(parse("Text[^1] and[^2]\n\n[^1]: one\n[^2]: two\n").root));
+    EXPECT_FALSE(obsidian::hasSingleLineBreak("# a\n\nb\n  \nc\n"));
+    EXPECT_TRUE(obsidian::hasSingleLineBreak("a\n\nb\nc"));
+}
+
+TEST(MdObsidian, aPageKnowsThatItsLineBreaksAreThem) {
+    std::string src = "---\ntags: x\n---\n\n";
+    for (int i = 0; i < 60; ++i) {
+        src += "Paragraph " + std::to_string(i) + "\n\n";
+    }
+    for (int i = 0; i < 60; ++i) {  // (one paragraph over several pages)
+        src += "Line " + std::to_string(i) + "\n";
+    }
+    Style s;
+    s.vault = s.lineBreaks = true;
+    const auto frame = [](size_t) { return Frame{400, 300}; };
+    const Pagination pages = paginate(src, s, frame);
+    EXPECT_EQ(join(pages.slices), src);
+    size_t marked = 0;
+    for (const std::string& slice: pages.slices) {
+        const std::string shown = textOf(parse(slice).root);
+        for (int i = 0; i + 1 < 60; ++i) {
+            EXPECT_EQ(shown.find("Line " + std::to_string(i) + " Line"), std::string::npos) << slice;
+        }
+        marked += slice.substr(0, slice.find('\n')).find(" lines") != std::string::npos;
+        EXPECT_LE(layout(parse(slice), s).height, 300.5);
+    }
+    EXPECT_GE(marked, 3u);
+    EXPECT_LT(marked, pages.slices.size()) << "only where it is needed";
+    const std::string changed = src + "More\nlines\n";
+    EXPECT_EQ(paginate(changed, s, frame, &pages, &src).slices, paginate(changed, s, frame).slices);
+    EXPECT_EQ(join(onePage(src, s).slices), src);
+    s.lineBreaks = false;
+    EXPECT_EQ(onePage(src, s).slices[0], src);
+}
+
 TEST(MdObsidian, whatIsNotShownIsNamed) {
     const Document d = parse("```dataview\nTABLE x\n```\n\n```cpp\nx\n```\n\n![[talk.mp4]] ![[a.png]] ![[Note]]\n\n```Mermaid\na\n```\n\n"
                              "```dataview\ny\n```\n");

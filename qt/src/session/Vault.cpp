@@ -76,6 +76,7 @@ Vault::Vault(fs::path root): folder(std::move(root)) {
                 : where == QLatin1String("folder") ? o.value(QLatin1String("newFileFolderPath")).toString().toStdString()
                                                    : std::string();
         standardLinks = o.value(QLatin1String("useMarkdownLinks")).toBool();
+        strictLines = o.value(QLatin1String("strictLineBreaks")).toBool();
     }
     static std::mutex mutex;
     static std::list<std::shared_ptr<Files>> kept;  // (the last two vaults)

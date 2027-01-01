@@ -23,7 +23,7 @@ Markdown box:
 ## What is different in a vault
 
 A **vault** is a folder with `.obsidian` in it (`Vault::of`, `qt/src/session/Vault.*`: the closest one above the file).
-Everywhere else nothing of this happens. Nothing in `.obsidian` is ever written; of `app.json` four settings are read.
+Everywhere else nothing of this happens. Nothing in `.obsidian` is ever written; of `app.json` five settings are read.
 
 - **Pictures by name**: `![[figure.png]]` is found wherever it is in the vault (`Vault::find`: the path from the vault's
   folder, else the file of that name with the shortest path). The vault's files are listed when a picture is asked for that
@@ -37,7 +37,10 @@ Everywhere else nothing of this happens. Nothing in `.obsidian` is ever written;
   They are in the text and are seen while their block is written. A `%%` that is not closed in its paragraph hides what
   follows only if the paragraph begins with it. A page's slice says in its first line that it is in a vault
   (`<!-- xqt:doc vault -->`), and only where it has something to hide.
-
+- **A single line break** is shown as one, as Obsidian does, unless the vault is set to "Strict line breaks"
+  (`strictLineBreaks`): then, and everywhere else, it is a space, as Markdown has it. Only the drawing differs: Enter writes
+  what it always does ([md-editor.md](md-editor.md)), a line break every program shows. A page's slice with such lines says
+  so in its first line (`lines`). A text wrapped at a fixed width has short lines in a vault, as in Obsidian.
 - **Links** are typed and written as `[[name]]` ([links.md](links.md), "Typing a link"), or as Markdown links if the vault
   is set to them. A note made for a link goes where the vault's settings say ("Default location for new notes",
   `newFileLocation`, `newFileFolderPath`).
@@ -48,8 +51,6 @@ Everywhere else nothing of this happens. Nothing in `.obsidian` is ever written;
 
 ## Not built
 
-- Single line breaks are a space, as in every Markdown text here ([md-editor.md](md-editor.md)); Obsidian shows them as
-  line breaks unless it is set to "Strict line breaks".
 - Live embeds of notes, Dataview, Mermaid, Canvas, Bases, the graph, folding, daily notes and templates with
   `{{placeholders}}`.
 - A wiki link of more than 100 bytes stays text (a limit of md4c).

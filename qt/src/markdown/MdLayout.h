@@ -41,6 +41,8 @@ struct Style {
     /// The text is in an Obsidian vault (MdObsidian.h): paginate() says so in the slices that need it. (Drawing knows
     /// it from there.)
     bool vault = false;
+    /// The same for single line breaks that are line breaks, as Obsidian shows them, instead of spaces.
+    bool lineBreaks = false;
 };
 
 /// A link in the text of an item: its bytes in the Pango layout's text, and the index into Layout::links.

@@ -108,8 +108,14 @@ md::Style style() {
 
 md::Style styleFor(const fs::path& markdownFile) {
     md::Style s = style();
-    s.vault = Vault::of(markdownFile).has_value();
+    readAsIn(s, markdownFile);
     return s;
+}
+
+void readAsIn(md::Style& style, const fs::path& markdownFile) {
+    const auto vault = Vault::of(markdownFile);
+    style.vault = vault.has_value();
+    style.lineBreaks = vault && !vault->strictLineBreaks();
 }
 
 md::Style plainStyle() {
