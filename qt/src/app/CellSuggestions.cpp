@@ -603,6 +603,9 @@ std::optional<Signature> signatureAt(const std::string& markdown, size_t cursor,
                 if (!a.preset.empty()) {
                     about += (about.isEmpty() ? QString() : QStringLiteral(" ")) + QStringLiteral("(") + tr("left out: %1").arg(QString::fromStdString(a.preset)) + u')';
                 }
+                if (name == "integrate" && (out.arguments.size() == 1 || out.arguments.size() == 2)) {
+                    about = tr("without both limits the result is the antiderivative, + C");
+                }
                 out.arguments.push_back({QString::fromStdString(a.name), about, a.optional});
             }
             if (f->more) {

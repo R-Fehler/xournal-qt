@@ -133,6 +133,7 @@ QString ProLine::problemOf(const Result& result) {
            error == QLatin1String("itself")   ? tr("A function cannot use itself") :
            error == QLatin1String("ansInside") ? tr("A function cannot use ans") :
            error == QLatin1String("notValue") ? tr("Only a result without unknowns can be kept") :
+           error == QLatin1String("onelimit") ? tr("An integral needs both limits, or none") :
            error == QLatin1String("integral") ? tr("No result found for the integral: it may be infinite, or too hard to calculate here") :
                                                 tr("No result found");
 }

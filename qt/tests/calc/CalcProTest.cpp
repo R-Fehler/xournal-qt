@@ -81,6 +81,8 @@ TEST_F(CalcProTest, numbersUnitsAndBases) {
 TEST_F(CalcProTest, algebraAndCalculus) {
     EXPECT_EQ(tex("diff(x^3+2x)"), "= 3{x}^{2}+2");
     EXPECT_EQ(tex("integrate(x^2)"), "= \\frac{{x}^{3}}{3}+C");
+    EXPECT_EQ(tex("integrate(x^2; )"), "= \\frac{{x}^{3}}{3}+C");
+    EXPECT_EQ(tex("integrate(y^2; y)"), "= \\frac{{y}^{3}}{3}+C");
     EXPECT_EQ(tex("x^2-5x+6=0"), "\\Rightarrow x=3\\;\\mathrm{or}\\;x=2");
     EXPECT_EQ(tex("factor(x^2-5x+6)"), "= \\begin{pmatrix}x-2&x-3\\end{pmatrix}");
     EXPECT_EQ(of("limit(sin(x)/x;0)"), "= 1") << "in radians";

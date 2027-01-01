@@ -993,3 +993,19 @@ TEST_F(CalcSheetTest, digitsAreForTheLinesBelow) {
     EXPECT_EQ(trouble("digits = 3"), "0 taken:digits");
     EXPECT_FALSE(Sheet::problemOf("places").isEmpty());
 }
+
+/// Without limits: the antiderivative, however they are left out
+TEST_F(CalcSheetTest, anIntegralWithoutLimits) {
+    const std::string cubed = "\\int {x}^{2}\\,dx &= \\frac{{x}^{3}}{3}+C";
+    for (const char* t: {"integrate(x^2)", "integrate(x^2; )", "integrate(x^2;;)", "integrate(x^2;;;x)", "integrate(x^2; x)", "integrate(x^2; undefined; undefined; x)"}) {
+        EXPECT_EQ(rows(t), cubed) << t;
+        EXPECT_EQ(trouble(t), "") << t;
+    }
+    EXPECT_EQ(rows("integrate(y^2; y)"), "\\int {y}^{2}\\,dy &= \\frac{{y}^{3}}{3}+C") << "y is no limit";
+    EXPECT_EQ(rows("integrate(x*y; y)"), rows("integrate(x*y;;;y)"));
+    EXPECT_NE(rows("integrate(integrate(x^2; ))").find("{x}^{4}"), std::string::npos) << rowsOf(0);
+    EXPECT_EQ(rows("integrate(x^2; 0; 3)"), "\\int_{0}^{3} {x}^{2}\\,dx &= 9");
+    EXPECT_EQ(trouble("integrate(x^2; 0)"), "0 onelimit");
+    EXPECT_EQ(trouble("integrate(x^2; 0; )"), "0 onelimit");
+    EXPECT_NE(trouble("integrate( ; 0; 3)"), "");
+}

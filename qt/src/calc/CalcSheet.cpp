@@ -250,6 +250,9 @@ QString Sheet::problemOf(const std::string& error, bool late) {
     if (error == "bracket") {
         return tr("A bracket is not closed, or one too many");
     }
+    if (error == "onelimit") {
+        return tr("An integral needs both limits, or none");
+    }
     if (error == "unfinished") {
         return tr("Something is missing at the end");
     }

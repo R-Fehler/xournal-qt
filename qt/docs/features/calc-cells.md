@@ -128,6 +128,9 @@ away from what a fast one found.
 
 ### Plots in a `calc` cell
 
+`integrate(f)` is the antiderivative, `integrate(f; from; to)` the integral. The variable is `x` if it is not said: `integrate(y^2; y)`,
+`integrate(y^2; 0; 3; y)`. What is left empty is left out (`integrate(f; )`), one limit without the other is an error.
+
 A line that is only `plot(…)` draws a picture between the results, and draws it again when a value changes:
 
 ````md

@@ -1980,7 +1980,8 @@ struct Engine::Private: Scope {
         return std::string::npos;
     }
     /// "1,5; g(2, 3)": by ; or , outside of brackets (not the decimal comma)
-    static std::vector<std::string> valuesIn(const std::string& s, const std::string& decimal) {
+    /// `gaps`: with those that are empty (else there are none at all then)
+    static std::vector<std::string> valuesIn(const std::string& s, const std::string& decimal, bool gaps = false) {
         std::vector<std::string> out(1);
         int depth = 0;
         const auto digit = [&](size_t i) { return i < s.size() && std::isdigit(static_cast<unsigned char>(s[i])); };
@@ -1996,7 +1997,7 @@ struct Engine::Private: Scope {
         for (std::string& one: out) {
             one = trimmed(one);
         }
-        return std::any_of(out.begin(), out.end(), [](const std::string& one) { return one.empty(); }) ? std::vector<std::string>() : out;
+        return !gaps && std::any_of(out.begin(), out.end(), [](const std::string& one) { return one.empty(); }) ? std::vector<std::string>() : out;
     }
     static bool isWord(const std::string& s) { return !s.empty() && s.size() <= 24 && std::isalpha(static_cast<unsigned char>(s[0])) && wordEnd(s, 0) == s.size(); }
     /// "" or why a function cannot have this name
@@ -2500,6 +2501,52 @@ struct Engine::Private: Scope {
             if (given ? mentions(values[place->second], n) || (function == "solve2" && mentions(values.back(), n)) : mentions(values[0], n) && (out.names.empty() || function == "dsolve")) {
                 out.names.insert(n);
             }
+        }
+        return out;
+    }
+
+    /// Integrals without limits as the engine wants them: integrate(x^2; ), integrate(y^2;;;y) and integrate(y^2; y), which would
+    /// have y as its lower limit
+    /// `oneLimit`: there is one without the other (the engine would take infinity for it).
+    static std::string withOpenIntegrals(const std::string& typed, const std::string& decimal, bool& oneLimit) {
+        std::string out;
+        for (size_t i = 0; i < typed.size();) {
+            const size_t end = wordEnd(typed, i);
+            const std::string word = typed.substr(i, end - i);
+            const size_t close = (word == "integrate" || word == "integral") && end < typed.size() && typed[end] == '(' ? closing(typed, end) : std::string::npos;
+            if (close == std::string::npos) {
+                const size_t next = std::max(end, i + 1);
+                out += typed.substr(i, next - i);
+                i = next;
+                continue;
+            }
+            const std::string inside = typed.substr(end + 1, close - end - 2);
+            std::vector<std::string> values = valuesIn(inside, decimal, true);
+            const size_t all = values.size();
+            while (values.size() > 1 && values.back().empty()) {
+                values.pop_back();
+            }
+            bool changed = values.size() != all;
+            if (values.size() == 2 && (values[1] == "x" || values[1] == "y" || values[1] == "z")) {
+                values.insert(values.begin() + 1, 2, "");
+            }
+            for (size_t k = 1; k < values.size(); ++k) {
+                if (values[k].empty()) {
+                    values[k] = "undefined";
+                    changed = true;
+                }
+            }
+            const auto limit = [&](size_t k) { return k < values.size() && values[k] != "undefined"; };
+            oneLimit = oneLimit || limit(1) != limit(2);
+            if (!changed) {
+                values = {inside};
+            }
+            out += word + '(';
+            for (size_t k = 0; k < values.size(); ++k) {
+                out += (k > 0 ? "; " : "") + (k == 0 || !changed ? withOpenIntegrals(values[k], decimal, oneLimit) : values[k]);
+            }
+            out += ')';
+            i = close;
         }
         return out;
     }
@@ -3154,9 +3201,13 @@ struct Engine::Private: Scope {
         // name := value, f(x) := …
         std::string typed = r.expression;
         std::string name;
+        bool oneLimit = false;
         if (const size_t at = typed.find(":="); at != std::string::npos) {
             name = withGreekName(trimmed(typed.substr(0, at)));
-            typed = trimmed(typed.substr(at + 2));
+            typed = withOpenIntegrals(trimmed(typed.substr(at + 2)), r.decimal, oneLimit);
+            if (oneLimit) {
+                return fail(Result::Problem::NoResult, "onelimit");
+            }
             if (name.find('(') != std::string::npos) {
                 if (const std::string why = define(name, typed, r.decimal, out, r.cell); !why.empty()) {
                     return fail(why == "long" ? Result::Problem::Timeout : Result::Problem::NoResult, why);
@@ -3173,6 +3224,10 @@ struct Engine::Private: Scope {
             if ((!letterNode(name) && !r.cell) || !why.empty() || typed.empty()) {
                 return fail(Result::Problem::NoResult, "assign");
             }
+        }
+        typed = withOpenIntegrals(typed, r.decimal, oneLimit);
+        if (oneLimit) {
+            return fail(Result::Problem::NoResult, "onelimit");
         }
         if (const auto inside = r.cell && name.empty() ? plotted(typed) : std::nullopt) {
             if (const std::string why = plot(*inside, r.decimal, out); !why.empty()) {
@@ -3241,7 +3296,8 @@ struct Engine::Private: Scope {
         // An integral with limits has to have a value of its own (libqalculate gives the antiderivative of one that is not finite)
         bool byNumbers = false;
         for (const std::string& one: callsIn(expression, "integrate")) {
-            if (std::count(one.begin(), one.end(), ';') < 2) {
+            if (std::count(one.begin(), one.end(), ';') < 2 || one.find(";undefined;undefined") != std::string::npos ||
+                one.find("; undefined; undefined") != std::string::npos) {
                 continue;
             }
             eval.approximation = APPROXIMATION_APPROXIMATE;
