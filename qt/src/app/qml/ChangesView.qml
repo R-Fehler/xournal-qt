@@ -15,7 +15,7 @@ FocusScope {
     /// What it compares with (SourceChanges::Base), and the change one is at
     property int base: 0
     property int hunk: -1
-    readonly property int hunks: base === 1 ? changes.sinceOpened : changes.unsaved
+    readonly property int hunks: base === 2 ? changes.sinceCommitted : base === 1 ? changes.sinceOpened : changes.unsaved
     /// Old and new beside each other: where there is room and it is wanted
     readonly property bool roomForTwo: width >= 760
     readonly property bool beside: roomForTwo && app.editor.changesBeside
@@ -26,6 +26,7 @@ FocusScope {
     signal wanted(int position)
 
     function begin(position) {
+        if (app.git !== null) app.git.compareWithCommit(host.document)
         base = changes.latest.base
         go(rows.hunkNear(position))
         forceActiveFocus()
@@ -135,6 +136,12 @@ FocusScope {
                 spacing: 4
                 Choice { objectName: view.namePrefix + "ChangesSaved"; value: 0; number: view.changes.unsaved; text: qsTr("Not saved yet") }
                 Choice { objectName: view.namePrefix + "ChangesOpened"; value: 1; number: view.changes.sinceOpened; text: qsTr("Since opening") }
+                Choice {
+                    objectName: view.namePrefix + "ChangesCommitted"
+                    visible: view.changes.hasCommitted
+                    value: 2; number: view.changes.sinceCommitted
+                    text: view.narrow ? qsTr("Commit") : qsTr("Since the last commit")
+                }
                 Item { Layout.fillWidth: true; visible: view.narrow }
                 Tool {
                     visible: view.narrow
@@ -188,7 +195,7 @@ FocusScope {
                     enabled: view.hunks > 0
                     iconName: "xopp-edit-undo"
                     label: qsTr("Undo all changes")
-                    tip: view.base === 1 ? qsTr("The text as it was opened (can be undone)") : qsTr("The text as it was saved (can be undone)")
+                    tip: view.base === 2 ? qsTr("The text of the last commit (can be undone)") : view.base === 1 ? qsTr("The text as it was opened (can be undone)") : qsTr("The text as it was saved (can be undone)")
                     onClicked: { view.changes.undoAll(view.base); view.hunk = view.hunks > 0 ? 0 : -1 }
                 }
                 Tool {
@@ -261,6 +268,6 @@ FocusScope {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         color: "#5f6368"
-        text: view.base === 1 ? qsTr("Nothing was changed since the file was opened.") : qsTr("Everything is saved.")
+        text: view.base === 2 ? qsTr("Nothing was changed since the last commit.") : view.base === 1 ? qsTr("Nothing was changed since the file was opened.") : qsTr("Everything is saved.")
     }
 }

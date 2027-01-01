@@ -59,7 +59,7 @@ Rectangle {
     /// What the expanded row needs: the switch, a search wide enough for its placeholder (300; below that the grouped
     /// row with a wider search is better), New, Last page, Import, New folder, Flat, Show, Sort, − and + with their
     /// separators, Settings, and the spacing between them
-    readonly property real expandedNeed: switchNeed + 300 + 6 + 48 + 48 + homeHeader.resume.implicitWidth + 5 * 48
+    readonly property real expandedNeed: switchNeed + 300 + 6 + 48 + 48 + homeHeader.resume.implicitWidth + (gitButton ? 54 : 0) + 5 * 48
                                          + 2 * 40 + 2 * 13 + 48 + 15 * 6
     readonly property bool expanded: !phoneLayout && headerRoom >= expandedNeed
     /// Room for the words beside the icons of the switch (Favourites, Bookmarks), and a search at its full
@@ -69,7 +69,7 @@ Rectangle {
     /// (Import's word: its icon alone did not say what it does, testers in xournalpp#7770)
     TextMetrics { id: importWord; text: qsTr("Import") }
     /// The grouped row: the switch, the search at its smallest, "+", View and Settings
-    readonly property real groupedNeed: switchNeed + searchMinimum + 3 * 48 + 6 * 6
+    readonly property real groupedNeed: switchNeed + searchMinimum + (gitButton ? 54 : 0) + 3 * 48 + 6 * 6
     /// The search in a row of its own: on a phone upright, and in a window too narrow for it in the header
     readonly property bool searchOwnRow: portraitPhone || (!phoneLayout && !expanded && headerRoom < groupedNeed)
     /// The actions on a selection in a bar at the bottom (Open, Copy, Move, Trash, ⋮): on a phone, and where the
@@ -558,6 +558,13 @@ Rectangle {
     LibraryArchive { id: archiveDialogs }
 
     LibraryImport { id: importDialogs }
+
+    // Git in the library (qt/docs/features/git.md); nothing in a build without it
+    Loader { id: gitLoader; active: app.git !== null; sourceComponent: GitSheet {} }
+    readonly property var gitSheet: gitLoader.item
+    /// Its button in the header: the library is in a repository
+    readonly property bool gitButton: app.git !== null && app.git.active && !phoneLayout && page === 0
+    function say(text) { importedNote.show(text, false) }
 
     AdaptiveDialog {
         id: errorDialog

@@ -62,10 +62,13 @@ Comment: A part of Boost.Math (https://github.com/boostorg/math), for the calcul
 License: BSL-1.0
 
 Files: usr/bin/xournal-qt
-Copyright: xournal-qt contributors; 2003-2026 Hanna Knutsson and contributors (libqalculate)
+Copyright: xournal-qt contributors; 2003-2026 Hanna Knutsson and contributors (libqalculate); the libgit2 contributors
 Comment: The calculator is compiled with libqalculate (https://github.com/Qalculate/libqalculate; Copyright 2003-2026
  Hanna Knutsson and contributors; GPL-2+) and uses GMP (LGPL-3+ or GPL-2+) and MPFR (LGPL-3+): with them the app
  is distributed under version 3 of the GNU General Public License.
+ .
+ Git in the library is compiled with libgit2 (https://github.com/libgit2/libgit2; GPL-2 with an exception that allows
+ linking it into any program; its parts under other licences are listed in its COPYING).
 License: GPL-3+
 
 Files: qt/3rdparty/xdiff/*

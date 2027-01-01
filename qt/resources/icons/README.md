@@ -89,3 +89,5 @@ visited (qt/docs/features/navigation.md), unlike the chevrons of the previous / 
 
 `xqt-calculator` is Lucide's `calculator`, `xqt-paste` its `clipboard-paste`; `xqt-size-reset` its `minimize`; `xqt-calculator-simple` and `xqt-calculator-mini` are drawn after it: the calculator with fewer keys
 and only its display (qt/docs/features/calculator.md).
+
+`xqt-git-branch` and `xqt-sync` are Lucide's `git-branch` and `refresh-cw`: git in the library (qt/docs/features/git.md).

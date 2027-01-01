@@ -16,6 +16,7 @@ is replaced keeps its file and says by which.
 | [0008](0008-js-plugins.md) | Plugins are JavaScript in a `QJSEngine` of their own; every call is an operation checked against the plugin's permissions; one command, one undo step |
 | [0009](0009-rust-library.md) | What comes from Rust (Typst) is one shared library, opened at run time behind C++ interfaces; the app is built and tested without it |
 | [0010](0010-one-source-editor.md) | One editor for source (Typst, Markdown source, text, code), our own on Qt Quick's text field; languages behind an interface |
+| [0011](0011-git-by-libgit2.md) | Proposed: git in the app by libgit2, requests by Qt Network, Git LFS our own, merges in memory |
 
 Decisions recorded in the feature docs (each where it applies):
 

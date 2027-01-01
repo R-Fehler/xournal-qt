@@ -257,6 +257,7 @@ void AppController::setUp(AppServices& services) {
     }
     // Files renamed or moved in the library or the recent files: the open documents follow
     library->onFilesChanged = [this](const DocumentFiles::Result& r) { filesChanged(r); };
+    makeGitControl();
     recent->onFilesChanged = [this](const DocumentFiles::Result& r) {
         library->filesMoved(r);  // a renamed library document keeps its search index entry
         filesChanged(r);
@@ -414,6 +415,7 @@ AppController::~AppController() {
     typstControl.reset();  // (the pages being made are given up)
     cellsControl.reset();
     sourceControl.reset();
+    gitControl.reset();  // (what it does is stopped)
     pages->setSession(nullptr);
     outline->setSession(nullptr);
     annotations->setSession(nullptr);

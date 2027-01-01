@@ -1,0 +1,93 @@
+# Git in the library
+
+A library in a git repository shows what was changed, keeps versions of it (commits), and exchanges them with a server. It is
+meant for texts (Typst, Markdown, code) and for one person with several devices. It is a **prototype**: the limits are below.
+
+The app has git in it (libgit2): the program `git` is not needed, and the two can be used on the same repository. A library
+may also be a folder inside a repository. Without a repository nothing of this is there but an entry in the menu.
+
+## To begin
+- **The library's folder becomes a repository**: library menu → "Version control…" → "Begin a repository here…". The files stay as they
+  are; the folder gets a hidden `.git`.
+- **It goes to a server later**: make an empty repository there (GitHub, GitLab, Codeberg, one's own), "Add a server…", its address,
+  Sync. If the server's has a README or a licence already, both are put together.
+- **Get one that exists**: library menu → "Get a repository…". It becomes a library in `Documents/Xournal_Libraries`.
+
+## What was changed
+- The button with the branch in the library's bar counts the files that are not committed, or shows `↑` with commits to send. On a
+  phone it is in the library menu. Cards have a small **M**.
+- It opens a sheet: the files, new (N), changed (M) or deleted (D), each with a tick, and a message that is filled in ("Update
+  notes.typ and 2 more"). Only ticked files are committed. In a library that is a part of a repository, files outside of it are
+  not ticked.
+- A tap on a file shows what was changed in it, as in [all changes of a text](text-changes.md). The open text's own list has "Since
+  the last commit", too.
+- **Discard** brings a file back to the last commit; what was there goes to the trash, where there is one.
+- Open documents are saved before a commit, and before anything that changes the folder. Files that were changed by it are
+  read again.
+
+## History
+- All commits, or those of one file (menu of its card → "History"). A filled dot is on the server, a ring is not.
+- A commit shows its files, and each file what was changed. From there: **open** the file as it was, in a tab of its own, to read
+  only; or **restore** it: it becomes a change that can be looked at, committed or discarded.
+- **Revert**: a new commit that takes an old one back. **Undo the last commit** (menu): only one that was not sent; its changes stay
+  in the files.
+- **Branches**: switch, begin one. Merging two branches of one's own is left to other programs.
+
+## Sync
+One tap: commits the ticked files, gets what is new, puts both together, sends one's own commits. Nothing happens without
+the tap. Each step alone is in the menu. It never overwrites the server's commits (no force push); if somebody else sends at
+the same moment, it starts again, three times at most. Without a network the commit stays here and goes with the next Sync.
+
+If a file with changes that are not committed (not ticked) is also new on the server, nothing is changed and the file is named.
+
+## Changed here and on the server
+Different places of a text are put together by themselves. Otherwise the sheet lists the files to choose:
+- **A text, place by place**: mine, the server's, or both.
+- **Any file as a whole** (`.xopp`, PDF, pictures): keep mine or the server's. "Compare" shows both beside each other.
+
+Until everything is chosen nothing is sent, and the folder is as one left it: work can go on, also after the app was closed. A
+file changed again in the meantime is asked about again. The version not chosen stays in the history.
+
+## Login
+User name and password, or a token. GitHub and Bitbucket take tokens only, others need one with a two-factor login; the
+dialog has a link to where the known servers make them. The login
+- is kept **until the app is closed**, for all repositories of that server, and written nowhere. A login inside an address is
+  taken out of it;
+- goes to the repository's own server only, and only over https (or to this computer).
+
+An SSH address (`git@example.org:me/notes.git`) is used over https. The setting for web and citations (`networkAccess`) does not
+concern git: it goes to a server only when one asks it to.
+
+Commits need a name and an e-mail: git's own settings, or what was entered once.
+
+## Big files: Git LFS
+Files that `.gitattributes` gives to Git LFS are kept as `git-lfs` does: a pointer in git, the file in `.git/lfs/objects` and in the
+server's store. So both programs can be used. "Git LFS for PDFs and pictures", when a repository is begun or in the menu, writes
+the `.gitattributes`; files committed before stay in git. Each version of a file is stored whole. A file that the server does not have
+is a small text in the folder, and the app says so.
+
+## What it does not do
+- SSH, rebase, stash, tags, submodules, commits of single lines, syncing by itself.
+- Keep the login over a restart (that needs the system's keychain), or accept a certificate the system does not know.
+- Follow a file's history over a rename.
+- Commit in a repository where another program has begun a merge or rebase: it says so and leaves it alone.
+- Encrypted repositories (git-crypt): files of a filter it does not know are not committed.
+- Use little memory for LFS: a file is in memory as a whole while it is stored.
+
+The cache in `.xournal_library/` is left out by a `.gitignore` of its own ([library.md](library.md)).
+
+## On the device
+Tried on Linux, against a test server on the same computer, only. To check:
+- GitHub, GitLab and Codeberg with a token: get, Sync, LFS.
+- Android: a repository in the shared storage (owner and rights of its files), get one, Sync, the sheet and its dialogs with
+  the on-screen keyboard.
+- Windows and macOS: line ends (`core.autocrlf`), names with umlauts (macOS), a file open in another program (Windows).
+
+## Code
+- `qt/src/git/` (`xqt-git`, [README](../../src/git/README.md)): `Repo`, `Network`, `lfs`. libgit2 1.9 is a pinned download
+  (`qt/cmake/XqtLibgit2.cmake`); `-DXQT_GIT=OFF` builds the app without git (`app.git` is null).
+- `qt/src/app/GitControl.*` (`app.git`): one worker thread, one step after the other; `AppGit.cpp` gives it the window.
+- `GitSheet.qml` with its pages `GitChanges`, `GitHistory`, `GitCommit`, `GitCompare`, `GitConflict`, and `GitDialogs.qml`.
+- Choices of a conflict: `.git/xournal-qt-merge.json`. Old versions to read: the version cache, gone when the app closes.
+- Tests: `-L git` (with `qt/tests/git/server.py`, git's own server behind a login and a store for LFS; compared with `git` and
+  `git-lfs` where they are installed), `GitUiTest.*` (`-L ui`; `XQT_GIT_SHOTS=<folder>` for pictures).

@@ -25,7 +25,7 @@ Undoing a change puts the old lines back. That is a change of the text like typi
 Ctrl+Alt+D, or the tap below the text. It lies over the text and is for reading; writing is done in the text.
 
 - **Not saved yet** or **Since opening**, each with its number of changes. It begins with the first, if there are any, at the change nearest to
-  the cursor.
+  the cursor. In a [git repository](git.md) also **Since the last commit**.
 - **Side by side**, old at the left, new at the right, lines that are alike beside each other; or in one column, which a narrow window
   (under 760 px) always has. The choice is kept.
 - Colours of the language as in the text. Only the words that differ are marked in a changed line; one that is another line nearly as

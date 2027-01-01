@@ -92,6 +92,20 @@ AdaptiveMenu {
         text: app.libraryWindows ? qsTr("Open a folder as library… (new window)") : qsTr("Open a folder as library…")
         onTriggered: home.pickLibraryFolder()
     }
+    AdaptiveMenuItem {
+        objectName: "cloneLibraryItem"
+        text: qsTr("Get a library from a git server…")
+        offered: app.git !== null
+        onTriggered: { libraryMenu.leaving(); home.gitSheet.show("start"); home.gitSheet.askClone() }
+    }
+    AdaptiveMenuItem {
+        objectName: "gitItem"
+        text: qsTr("Version control (git)…")
+        icon.source: app.iconUrl("xqt-git-branch")
+        offered: app.git !== null && (app.git.active || app.git.canBegin)
+        detail: app.git !== null && app.git.active && app.git.state.files.length > 0 ? qsTr("%n changed file(s)", "", app.git.state.files.length) : ""
+        onTriggered: { libraryMenu.leaving(); home.gitSheet.showChanges() }
+    }
     // (not on Android: there is no file manager the app could show a folder in reliably)
     AdaptiveMenuItem {
         objectName: "libraryShowInFileManagerItem"

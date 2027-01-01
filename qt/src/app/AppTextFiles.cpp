@@ -30,6 +30,7 @@
 #include "session/PdfEncryption.h"
 #include "session/TextDocument.h"
 #include "session/TextFile.h"
+#include "session/VersionCache.h"
 #include "shell/DocumentFiles.h"
 #include "shell/LibraryModel.h"
 #include "shell/LocalUrl.h"
@@ -101,7 +102,9 @@ std::unique_ptr<DocumentSession> AppController::openTextFile(const fs::path& fil
         return nullptr;
     }
     // Edited when it can be written back as it was: UTF-8, not too big, a file we may write
-    const bool editable = text->editable() && QFileInfo(QString::fromStdString(file.string())).isWritable();
+    // (an old version of it, from git, is only looked at)
+    const bool editable = text->editable() && QFileInfo(QString::fromStdString(file.string())).isWritable() &&
+                          !VersionCache::instance().contains(file);
     if (typst) {
         // An empty page until its pages are made (app.typst does it when the tab is shown)
         auto session = std::make_unique<DocumentSession>(context());

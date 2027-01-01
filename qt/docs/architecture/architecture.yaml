@@ -293,6 +293,9 @@ blocks:
       - name: CellsControl
         path: qt/src/app/CellsControl.h
         what: the calculating cells of the Markdown text being written (app.cells)
+      - name: GitControl
+        path: qt/src/app/GitControl.h
+        what: git for the library's folder (app.git)
       - name: TypstControl
         path: qt/src/app/TypstControl.h
         what: Typst files, their pages and places (app.typst)
@@ -602,6 +605,27 @@ blocks:
         path: qt/src/calc/Calculator.h
         what: the keys and what SHIFT makes of them (app.calculator)
     docs: [qt/src/calc/README.md, qt/docs/features/calculator.md, qt/docs/features/calc-cells.md]
+  - id: git
+    name: git
+    layer: view
+    kind: qt
+    label: git
+    target: xqt-git
+    paths: [qt/src/git/]
+    responsibility: >-
+      A git repository without a window, by libgit2: changes, commits, old versions, branches, the exchange with a server
+      over Qt Network, conflicts, Git LFS. Every call is for a worker thread. A build with XQT_GIT=OFF has none.
+    key:
+      - name: Repo
+        path: qt/src/git/GitRepo.h
+        what: one repository; a merge with conflicts changes nothing until everything is chosen
+      - name: Network
+        path: qt/src/git/GitHttp.h
+        what: requests that wait for their answer, libgit2's transport, where the login may go
+      - name: lfs
+        path: qt/src/git/GitLfs.h
+        what: "Git LFS: pointers, the files beside git, upload and download"
+    docs: [qt/src/git/README.md, qt/docs/features/git.md, qt/docs/decisions/0011-git-by-libgit2.md]
   - id: editor
     name: editor
     layer: view
@@ -1531,6 +1555,10 @@ edges:
     to: calc
     kind: links
     what: "xqt-shell links xqt-calc: the calculator of a window (app.calculator)"
+  - from: app-controller
+    to: git
+    kind: links
+    what: "xqt-shell links xqt-git: GitControl runs it on a worker and keeps the open documents in step (app.git)"
   - from: app-controller
     to: editor
     kind: links

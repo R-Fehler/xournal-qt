@@ -50,7 +50,19 @@ void SourceChanges::update() {
     }
 }
 
+void SourceChanges::setCommitted(std::optional<QString> text) {
+    std::optional<std::string> now = text ? std::optional(text->toStdString()) : std::nullopt;
+    if (now != committed) {
+        committed = std::move(now);
+        letOld();
+        compare();
+    }
+}
+
 std::string SourceChanges::baseText(Base base) const {
+    if (base == Committed) {
+        return committed.value_or(std::string());
+    }
     const TextFile* file = document.session() ? document.session()->textFile() : nullptr;
     return !file ? document.currentText().toStdString() : base == Saved ? file->text() : document.session()->textAsOpened();
 }
@@ -64,6 +76,7 @@ void SourceChanges::compare() {
     const std::string saved = baseText(Saved), opened = baseText(Opened);
     found[Saved] = diff::lines(saved, now);
     found[Opened] = opened == saved ? found[Saved] : diff::lines(opened, now);
+    found[Committed] = committed ? diff::lines(*committed, now) : std::vector<diff::Hunk>();
 
     places.clear();
     for (const diff::Hunk& h: found[Saved]) {
@@ -97,7 +110,7 @@ void SourceChanges::compare() {
 
 QVariantMap SourceChanges::summary(int base) const {
     int added = 0, removed = 0;
-    const auto& list = found[base == Opened ? Opened : Saved];
+    const auto& list = found[base == Opened || base == Committed ? static_cast<size_t>(base) : Saved];
     for (const diff::Hunk& h: list) {
         added += h.newCount;
         removed += h.oldCount;
@@ -108,7 +121,7 @@ QVariantMap SourceChanges::summary(int base) const {
 QVariantMap SourceChanges::latest() const { return summary(found[Saved].empty() ? Opened : Saved); }
 
 bool SourceChanges::has(int base, int hunk) const {
-    return (base == Saved || base == Opened) && hunk >= 0 && hunk < static_cast<int>(found[static_cast<size_t>(base)].size());
+    return base >= Saved && base <= Committed && hunk >= 0 && hunk < static_cast<int>(found[static_cast<size_t>(base)].size());
 }
 
 QVariantMap SourceChanges::at(int line) const {
@@ -186,7 +199,7 @@ void SourceChanges::undo(int base, int hunk) {
 
 void SourceChanges::undoAll(int base) {
     update();
-    if (base != Saved && base != Opened) {
+    if (base < Saved || base > Committed) {
         return;
     }
     const QStringList lines = QString::fromStdString(baseText(static_cast<Base>(base))).split(u'\n');

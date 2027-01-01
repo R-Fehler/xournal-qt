@@ -1,6 +1,6 @@
 /*
  * xournal-qt: what was changed in a text of the source editor (qt/docs/features/text-changes.md): since its file was
- * saved last, and since it was opened. The bars in the margin, the change shown at its place, the ticks at the edge and
+ * saved last, since it was opened, and since it was committed (qt/docs/features/git.md). The bars in the margin, the change shown at its place, the ticks at the edge and
  * the list of all changes are made of it (LineGutter, ChangeTicks, ChangeRows; ChangePeek.qml, ChangesView.qml).
  *
  * Found again after each edit: at once in a text of usual length, in a long one a moment later.
@@ -15,6 +15,7 @@
 #include <QVariantMap>
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -33,12 +34,14 @@ class SourceChanges final: public QObject {
     /// How many places were changed since it was saved, and since it was opened
     Q_PROPERTY(int unsaved READ unsaved NOTIFY changed)
     Q_PROPERTY(int sinceOpened READ sinceOpened NOTIFY changed)
+    Q_PROPERTY(int sinceCommitted READ sinceCommitted NOTIFY changed)
+    Q_PROPERTY(bool hasCommitted READ hasCommitted NOTIFY changed)
     /// {base, count, added, removed (lines)}: not saved yet; if there is nothing, since it was opened
     Q_PROPERTY(QVariantMap latest READ latest NOTIFY changed)
 
 public:
     /// What the text is compared with
-    enum Base { Saved = 0, Opened = 1 };
+    enum Base { Saved = 0, Opened = 1, Committed = 2 };
     Q_ENUM(Base)
 
     explicit SourceChanges(SourceDocument& document);
@@ -57,6 +60,10 @@ public:
     bool available() const { return session != nullptr; }
     int unsaved() const { return static_cast<int>(found[Saved].size()); }
     int sinceOpened() const { return static_cast<int>(found[Opened].size()); }
+    int sinceCommitted() const { return static_cast<int>(found[Committed].size()); }
+    /// The text of the last commit (nothing: it is not in one). Only the list of all changes shows it.
+    void setCommitted(std::optional<QString> text);
+    bool hasCommitted() const { return committed.has_value(); }
     QVariantMap latest() const;
     Q_INVOKABLE QVariantMap summary(int base) const;
 
@@ -98,9 +105,10 @@ private:
 
     SourceDocument& document;
     class DocumentSession* const session;
-    std::array<std::vector<diff::Hunk>, 2> found;
+    std::array<std::vector<diff::Hunk>, 3> found;
     std::vector<Mark> places;
-    std::array<std::unique_ptr<QTextDocument>, 2> olds;
+    std::array<std::unique_ptr<QTextDocument>, 3> olds;
+    std::optional<std::string> committed;
     QTimer later;
 };
 

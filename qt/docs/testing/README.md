@@ -19,6 +19,7 @@ working directory.
 | `hwr` | `xqt-hwr-tests` | `qt/tests/hwr` | 84 | | layout, recognisers (tiny stand-in models in `qt/tests/hwr/data`), search |
 | `typst` | `xqt-typst-tests` | `qt/tests/typst` | 32 | ~12 s | the compiler's library and its absence, the worker, Typst's colours and commands in the source editor; 9 need the Rust library |
 | `editor` | `xqt-editor-tests` | `qt/tests/editor` | 12 | <1 s | the source editor without a window: changes of a text, languages, marks |
+| `git` | `xqt-git-tests` | `qt/tests/git` | 28 | ~10 s | repositories, commits, merges and a server (`server.py`; needs `git` and `python3`), Git LFS |
 | `quick` | `xqt-quick-tests` | `qt/tests/quick` | 64 | ~74 s | `DocumentCanvasItem`: rendering, input, fractional scales |
 | `shell` | `xqt-shell-tests` | `qt/tests/shell` | 434 | ~62 s | library, tabs, models, settings, CLI |
 | `ui` | `xqt-ui-tests` | `qt/tests/ui` | 435 | ~1700 s | the real window (`Main.qml` + `AppController`) driven off-screen |
@@ -128,7 +129,7 @@ cmake --build /home/user/build-qt68 -j3 --target xqt-ui-tests && ctest --test-di
 | Variable | Effect |
 | --- | --- |
 | `XQT_BENCH_PDF=<file>`, `XQT_BENCH_SCROLL`, `XQT_BENCH_HYBRID`, `XQT_BENCH_STICKY`, `XQT_BENCH_GEOMETRY` | turn on benchmarks that otherwise skip |
-| `XQT_SHOTS=<dir>` | regenerates the README's pictures from the UI tests (also `XQT_TOOLBAR_SHOTS`, `XQT_STICKY_SHOTS`, `XQT_MATH_SHOTS`) |
+| `XQT_SHOTS=<dir>` | regenerates the README's pictures from the UI tests (also `XQT_GIT_SHOTS`, `XQT_TOOLBAR_SHOTS`, `XQT_STICKY_SHOTS`, `XQT_MATH_SHOTS`) |
 | `XQT_UI_AUDIT=<dir>` | the pictures and a report of the UI's screens at 18 window sizes, below |
 | `XOJ_UPSTREAM_BIN` | upstream's `xournalpp` for the golden tests and `StickyNoteTest` |
 | `XQT_HWR_MODEL`, `XQT_HWR_CTC_MODEL` | run the handwriting tests with a real model folder |

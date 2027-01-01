@@ -103,6 +103,15 @@ AdaptiveMenu {
         offered: file !== ""
         onTriggered: app.openWithSystemApp(file)
     }
+    // Its commits (qt/docs/features/git.md)
+    AdaptiveMenuItem {
+        objectName: "gitHistoryItem"
+        readonly property string inside: !target.many && app.git !== null && app.git.active ? app.git.inside(target.path) : ""
+        text: qsTr("History (git)…")
+        icon.source: app.iconUrl("xqt-git-branch")
+        offered: inside !== "" && target.kind !== "library"
+        onTriggered: home.gitSheet.showHistory(inside, !target.folder)
+    }
     AdaptiveMenuItem {
         objectName: "copyLinkItem"
         text: qsTr("Copy link")

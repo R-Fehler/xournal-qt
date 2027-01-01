@@ -23,6 +23,8 @@ cmake --build build-qt -j$(nproc) --target <what you need>  # e.g. xournal-qt, x
   `-DXQT_SYSTEM_QPDF=ON` takes the system's (12 or newer).
 - **libqalculate** for the calculator is built with the app too (`qt/cmake/XqtQalculate.cmake`, a pinned download); it needs
   `libgmp-dev` and `libmpfr-dev`. Without them the app has no calculator.
+- **libgit2** for [git in the library](../features/git.md) is built with the app, too (`qt/cmake/XqtLibgit2.cmake`, a pinned download;
+  `-DXQT_LIBGIT2_SOURCE_DIR=<unpacked libgit2-1.9.8>` for offline builds). `-DXQT_GIT=OFF` leaves it out.
 - **`XQT_FAST_DEV=ON`** is for development builds only (CI and releases leave it off): QML is not compiled ahead of
   time (an edit of a QML file rebuilds in seconds instead of minutes), debug info is line tables only (`-g1`), and lld
   links when installed. A build folder is about 1.2 GB.

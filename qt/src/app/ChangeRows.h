@@ -1,7 +1,8 @@
 /*
  * xournal-qt: what was changed in a source, line by line, for a list (qt/docs/features/text-changes.md; ChangesView.qml,
  * ChangePeek.qml): the lines removed and added with their words marked and in their colours, the lines around them, the
- * others folded. In one column, or old and new beside each other.
+ * others folded. In one column, or old and new beside each other. Of a source being written, or of two texts
+ * (compareTexts).
  *
  * @license GNU GPLv2 or later
  */
@@ -10,6 +11,7 @@
 #include <QAbstractListModel>
 #include <QPointer>
 #include <map>
+#include <memory>
 #include <set>
 #include <vector>
 
@@ -31,6 +33,10 @@ class ChangeRows: public QAbstractListModel {
     /// Only this change, with nothing around it; -1: all of them. -2: none
     Q_PROPERTY(int only READ only WRITE setOnly NOTIFY asked)
     Q_PROPERTY(int count READ count NOTIFY rowsChanged)
+    /// How many changes, and lines added and removed
+    Q_PROPERTY(int changes READ changes NOTIFY rowsChanged)
+    Q_PROPERTY(int added READ added NOTIFY rowsChanged)
+    Q_PROPERTY(int removed READ removed NOTIFY rowsChanged)
 
 public:
     /// What a row is: a line that is the same, a removed or an added one, both beside each other, or lines not shown
@@ -57,6 +63,12 @@ public:
     void setOnly(int hunk);
     int count() const { return static_cast<int>(rows.size()); }
 
+    int changes() const { return static_cast<int>(hunks().size()); }
+    int added() const;
+    int removed() const;
+    /// Two versions of a file, in the colours its name asks for
+    Q_INVOKABLE void compareTexts(const QString& before, const QString& after, const QString& fileName);
+
     /// The lines folded in this row are shown.
     Q_INVOKABLE void unfold(int row);
     /// The first row of a change (-1: none), and the change a row is in or the next one after it
@@ -81,12 +93,21 @@ private:
         std::vector<std::vector<diff::Range>> before, after;
     };
     void build();
+    const std::vector<diff::Hunk>& hunks() const;
+    const QTextDocument* newText() const;
+    const QTextDocument* oldText() const;
     const Marks& marksOf(int hunk) const;
     QString html(const QTextBlock& line, const std::vector<diff::Range>* marks, const char* mark) const;
     QString oldHtml(const Row& row) const;
     QString newHtml(const Row& row) const;
 
     QPointer<SourceDocument> shown;
+    /// compareTexts
+    struct Two {
+        std::unique_ptr<QTextDocument> before, after;
+        std::vector<diff::Hunk> hunks;
+    };
+    std::unique_ptr<Two> texts;
     int compared = 0;
     bool two = false;
     int single = -1;

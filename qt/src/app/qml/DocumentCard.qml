@@ -59,6 +59,8 @@ Item {
     property int hits: 0
     /// Conflict copies of sync apps next to it (their number): a badge that opens "compare / keep one"
     property int conflicts: 0
+    /// In a git repository, with changes that are not committed (qt/docs/features/git.md): a mark at the top left
+    property bool uncommitted: false
     property string snippet
     /// A favourite (starred): a star on the card, tap it to take the star away; the mouse over a card shows an empty
     /// star to add it (qt/docs/features/bookmarks.md)
@@ -422,6 +424,27 @@ Item {
                     ToolTip.text: card.tags.map(function(t) { return "#" + t }).join("  ")
                     ToolTip.delay: 500
                     HoverHandler { id: tagHover }
+                }
+                Rectangle {
+                    objectName: "uncommittedMark"
+                    visible: !card.isFolder && card.uncommitted
+                    anchors.left: parent.left
+                    anchors.bottom: parent.bottom
+                    anchors.margins: 6
+                    anchors.bottomMargin: card.lastRead !== "" && card.snippet === "" ? 28 : 6
+                    z: 2
+                    width: 18
+                    height: 18
+                    radius: 9
+                    color: "#1a5fb4"
+                    readonly property string description: qsTr("Changed since the last commit")
+                    Accessible.role: Accessible.StaticText
+                    Accessible.name: description
+                    Label { anchors.centerIn: parent; text: "M"; font.pixelSize: 10; font.weight: Font.Bold; color: "#ffffff" }
+                    HoverHandler { id: uncommittedHover }
+                    ToolTip.visible: uncommittedHover.hovered
+                    ToolTip.delay: 500
+                    ToolTip.text: description
                 }
                 // Sync conflicts: a badge that opens "compare / keep one" (conflictsRequested)
                 Rectangle {

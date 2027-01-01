@@ -241,6 +241,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellSuggestions.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsStale.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceLanguages.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceLanguages.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceControl.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/LineGutter.h
@@ -262,6 +264,7 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppMarkdownImages.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppOpenedCopies.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppHelp.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/AppGit.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/EngineSetup.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/EngineSetup.cpp)
 target_include_directories(xqt-shell PUBLIC ${CMAKE_CURRENT_LIST_DIR}/../src ${CMAKE_CURRENT_LIST_DIR}/../src/app)
@@ -270,6 +273,12 @@ target_link_libraries(xqt-shell PUBLIC Qt6::Network Qt6::PrintSupport Qt6::Widge
 if(TARGET xqt-calc)
     target_link_libraries(xqt-shell PUBLIC xqt-calc)
     target_compile_definitions(xqt-shell PRIVATE XQT_HAVE_CALCULATOR)
+endif()
+if(TARGET xqt-git)
+    target_sources(xqt-shell PRIVATE ${CMAKE_CURRENT_LIST_DIR}/../src/app/GitControl.h
+        ${CMAKE_CURRENT_LIST_DIR}/../src/app/GitControl.cpp)
+    target_link_libraries(xqt-shell PUBLIC xqt-git)
+    target_compile_definitions(xqt-shell PRIVATE XQT_HAVE_GIT)
 endif()
 set_target_properties(xqt-shell PROPERTIES AUTOMOC ON)
 # The color palettes of the color chooser (qt/resources/palettes/README.md): :/xqt-palettes/palettes.json
@@ -321,6 +330,14 @@ set(XQT_QML_FILES
     src/app/qml/PanelEdge.qml
     src/app/qml/SourceEditor.qml
     src/app/qml/ChangesView.qml
+    src/app/qml/GitSheet.qml
+    src/app/qml/GitFileRow.qml
+    src/app/qml/GitChanges.qml
+    src/app/qml/GitHistory.qml
+    src/app/qml/GitCommit.qml
+    src/app/qml/GitCompare.qml
+    src/app/qml/GitConflict.qml
+    src/app/qml/GitDialogs.qml
     src/app/qml/ChangePeek.qml
     src/app/qml/ChangeLine.qml
     src/app/qml/SourceViewButton.qml
@@ -655,6 +672,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/PluginsUiTest.cpp
         $<$<TARGET_EXISTS:xqt-calc>:${CMAKE_CURRENT_LIST_DIR}/../tests/ui/CalculatorUiTest.cpp>
         $<$<TARGET_EXISTS:xqt-calc>:${CMAKE_CURRENT_LIST_DIR}/../tests/ui/CalcCellsUiTest.cpp>
+        $<$<TARGET_EXISTS:xqt-git>:${CMAKE_CURRENT_LIST_DIR}/../tests/ui/GitUiTest.cpp>
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.h
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/LayoutWalk.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AddPageTest.cpp
@@ -665,6 +683,7 @@ if(XQT_BUILD_TESTS)
     target_link_libraries(xqt-ui-tests PRIVATE xqt-quick xqt-shell xqt-test-support xqt-uiplugin Qt6::QuickControls2
         Qt6::Test GTest::gtest)
     target_compile_definitions(xqt-ui-tests PRIVATE XQT_BUILD_RESOURCE_DIR="${XQT_BUILD_RESOURCE_DIR}"
+        XQT_GIT_SERVER="${CMAKE_CURRENT_LIST_DIR}/../tests/git/server.py"
         XQT_QML_SOURCE_DIR="${CMAKE_CURRENT_LIST_DIR}/../src/app/qml"
         XQT_UI_TEST_QML_CACHE="${CMAKE_BINARY_DIR}/ui-tests-qmlcache"
         XQT_TYPST_DOCUMENTS="${CMAKE_CURRENT_LIST_DIR}/../rust/tests/documents")

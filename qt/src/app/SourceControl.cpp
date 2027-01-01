@@ -1,13 +1,11 @@
 #include "SourceControl.h"
 
 #include <algorithm>
-#include <cctype>
 #include <string>
 
 #include <QKeyEvent>
 
 #include "canvas/CanvasView.h"
-#include "editor/SourceCode.h"
 #include "session/DocumentSession.h"
 #include "session/TextFile.h"
 #include "shell/TabManager.h"
@@ -16,6 +14,7 @@
 #include "MarkdownEditor.h"
 #include "MarkdownFile.h"
 #include "MarkdownSession.h"
+#include "SourceLanguages.h"
 
 namespace xqt {
 
@@ -25,18 +24,6 @@ namespace {
 constexpr int SOON = 150, LATER = 700;
 constexpr qsizetype LONG = 50'000, MOST = 300'000;
 
-/// What a plain text file is written in: prose, or code by the name of its file
-std::unique_ptr<SourceLanguage> languageOf(const fs::path& file) {
-    std::string name = file.extension().string();
-    name = name.empty() ? file.filename().string() : name.substr(1);
-    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return std::tolower(c); });
-    for (const char* prose: {"txt", "text", "log", "readme", "license", "copying", "authors", "todo"}) {
-        if (name == prose) {
-            return std::make_unique<SourceLanguage>();
-        }
-    }
-    return std::make_unique<CodeLanguage>(QString::fromStdString(name), true);
-}
 size_t bytesTo(const QString& text, int position) { return static_cast<size_t>(text.left(position).toUtf8().size()); }
 int positionAt(const std::string& text, size_t bytes) {
     return static_cast<int>(QString::fromUtf8(text.data(), static_cast<qsizetype>(std::min(bytes, text.size()))).size());
@@ -186,7 +173,7 @@ void SourceControl::add(DocumentSession& session) {
     if (markdown) {
         d = std::make_unique<MarkdownSource>(session, nullptr);
     } else {
-        d = std::make_unique<SourceDocument>(session, languageOf(session.textFile()->path()), nullptr);
+        d = std::make_unique<SourceDocument>(session, plainLanguageOf(QString::fromStdString(session.textFile()->path().string())), nullptr);
     }
     d->setLocked(lockedNow);
     connect(d.get(), &SourceDocument::undoRedoChanged, this, &SourceControl::undoRedoChanged);

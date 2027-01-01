@@ -74,6 +74,7 @@ it and runs `python3 qt/scripts/architecture/generate.py`; CI checks it).
 | `qt/src/session` | `xqt-session` | `DocumentSession` (one open document, undo, autosave, saving), `AppContext`, the PDF formats, search, `FileIo` |
 | `qt/src/canvas` | `xqt-canvas` | `CanvasView` (a document in a view), `CanvasPage`, `CanvasInput`, tools, editors, `CanvasMemory` |
 | `qt/src/hwr` | `xqt-hwr` | handwriting search (ONNX Runtime loaded at run time) |
+| `qt/src/git` | `xqt-git` | a git repository without a window, by libgit2: changes, commits, sync, conflicts, Git LFS (ADR 0011) |
 | `qt/src/editor` | `xqt-editor` | the source editor without a window: changes of a text, languages, colours, marks (ADR 0010) |
 | `qt/src/quick` | `xqt-quick` | `DocumentCanvasItem`: the canvas in the scene graph, the input filter; `AdaptiveLayout` |
 | `qt/src/shell` | `xqt-shell` | library, tabs, `CanvasActions`, image providers and their owners (`ImageMemory`, `ImageWorkers`), models for the QML lists, settings models |

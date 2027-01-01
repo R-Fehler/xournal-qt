@@ -114,6 +114,38 @@ Flickable {
             }
         }
 
+        // Git: how many files wait for a commit, or for a choice (qt/docs/features/git.md)
+        IconButton {
+            id: gitButton
+            objectName: "gitButton"
+            visible: home.gitButton
+            readonly property var repo: visible ? app.git.state : ({ files: [], conflicts: [], ahead: 0, behind: 0 })
+            readonly property int waiting: repo.conflicts.length > 0 ? repo.conflicts.length : repo.files.length
+            iconName: "xqt-git-branch"
+            label: qsTr("Version control")
+            tip: repo.conflicts.length > 0 ? qsTr("Version control: %n conflict(s)", "", waiting)
+                 : waiting > 0 ? qsTr("Version control: %n changed file(s)", "", waiting)
+                 : repo.ahead > 0 ? qsTr("Version control: %n commit(s) to send", "", repo.ahead) : qsTr("Version control")
+            onClicked: home.gitSheet.showChanges()
+            Rectangle {
+                objectName: "gitButtonCount"
+                visible: gitButton.waiting > 0 || gitButton.repo.ahead > 0
+                anchors { right: parent.right; top: parent.top; margins: 4 }
+                width: Math.max(height, gitCount.implicitWidth + 8)
+                height: 16
+                radius: 8
+                color: gitButton.repo.conflicts.length > 0 ? "#e65100" : "#1a5fb4"
+                Label {
+                    id: gitCount
+                    anchors.centerIn: parent
+                    font.pixelSize: 10
+                    font.weight: Font.Bold
+                    color: "#ffffff"
+                    text: gitButton.waiting > 99 ? "99+" : gitButton.waiting > 0 ? gitButton.waiting : "↑"
+                }
+            }
+        }
+
         // New: a document of notes, a Markdown file or a text file (in the current folder). Grouped ("+"): also
         // Import, New folder and (Recent) Open a file. On a phone the floating "+" (newDocumentFab) opens it.
         IconButton {

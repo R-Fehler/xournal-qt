@@ -356,6 +356,8 @@ class AppController: public QObject {
     Q_PROPERTY(QObject* audio READ audioObject CONSTANT)
     /// The other texts written as their source (SourceControl.h, qt/docs/features/source-editor.md)
     Q_PROPERTY(QObject* sources READ sourcesObject CONSTANT)
+    /// Git in the library (GitControl.h, qt/docs/features/git.md); null in a build without it and in second windows
+    Q_PROPERTY(QObject* git READ gitObject CONSTANT)
     /// The calculating cells of the Markdown being written (CellsControl.h)
     Q_PROPERTY(QObject* cells READ cellsObject CONSTANT)
     /// Typst files: their editor and their pages (TypstControl.h, qt/docs/features/typst.md)
@@ -1072,6 +1074,7 @@ public:
     QObject* citationsObject() const;
     QObject* audioObject() const;
     QObject* sourcesObject() const;
+    QObject* gitObject() const;
     QObject* cellsObject() const;
     QObject* typstObject() const;
     QObject* timelineObject() const;
@@ -2043,6 +2046,10 @@ private:
     std::unique_ptr<xqt::AudioControl> audioControl;  ///< (one recording per window; qt/docs/features/audio.md)
     void makeAudioControl();
     std::unique_ptr<xqt::SourceControl> sourceControl;
+    /// (AppGit.cpp)
+    void makeGitControl();
+    void saveForGit(const QString& folder, std::function<void(bool)> then);
+    std::unique_ptr<QObject> gitControl;
     std::unique_ptr<xqt::CellsControl> cellsControl;
     std::unique_ptr<xqt::TypstControl> typstControl;  ///< (qt/docs/features/typst.md; made with the audio's)
     /// The Typst file whose text undo() and redo() are about (nullptr: another document, or read only)

@@ -6,6 +6,7 @@
 #include <algorithm>
 
 #include "SourceChanges.h"
+#include "SourceLanguages.h"
 
 namespace xqt {
 
@@ -45,6 +46,54 @@ std::vector<std::vector<diff::Range>> byLine(const QString& text, const std::vec
 ChangeRows::ChangeRows(QObject* parent): QAbstractListModel(parent) {}
 ChangeRows::~ChangeRows() { setDocument(nullptr); }
 
+const std::vector<diff::Hunk>& ChangeRows::hunks() const {
+    static const std::vector<diff::Hunk> none;
+    return texts ? texts->hunks : shown ? shown->changes()->hunks(static_cast<SourceChanges::Base>(compared)) : none;
+}
+const QTextDocument* ChangeRows::newText() const { return texts ? texts->after.get() : shown ? shown->editorText() : nullptr; }
+const QTextDocument* ChangeRows::oldText() const {
+    return texts ? texts->before.get() : shown ? shown->changes()->old(static_cast<SourceChanges::Base>(compared)) : nullptr;
+}
+
+int ChangeRows::added() const {
+    int lines = 0;
+    for (const diff::Hunk& h: hunks()) {
+        lines += h.newCount;
+    }
+    return lines;
+}
+int ChangeRows::removed() const {
+    int lines = 0;
+    for (const diff::Hunk& h: hunks()) {
+        lines += h.oldCount;
+    }
+    return lines;
+}
+
+void ChangeRows::compareTexts(const QString& before, const QString& after, const QString& fileName) {
+    setDocument(nullptr);
+    texts = std::make_unique<Two>();
+    const auto language = languageOf(fileName);
+    const auto make = [&](const QString& text) {
+        auto d = std::make_unique<QTextDocument>();
+        d->setUndoRedoEnabled(false);
+        d->setPlainText(text);
+        language->highlight(d.get());
+        // (the colours come a moment later)
+        connect(d.get(), &QTextDocument::contentsChanged, this, [this] {
+            if (!rows.empty()) {
+                Q_EMIT dataChanged(index(0), index(count() - 1), {OldTextRole, NewTextRole});
+            }
+        });
+        return d;
+    };
+    texts->before = make(before);
+    texts->after = make(after);
+    texts->hunks = diff::lines(before.toStdString(), after.toStdString());
+    unfolded.clear();
+    build();
+}
+
 void ChangeRows::setDocument(SourceDocument* document) {
     if (shown == document) {
         return;
@@ -71,7 +120,7 @@ void ChangeRows::setDocument(SourceDocument* document) {
 }
 
 void ChangeRows::setBase(int base) {
-    if (compared != base && (base == SourceChanges::Saved || base == SourceChanges::Opened)) {
+    if (compared != base && base >= SourceChanges::Saved && base <= SourceChanges::Committed) {
         compared = base;
         unfolded.clear();
         build();
@@ -99,10 +148,10 @@ void ChangeRows::build() {
     beginResetModel();
     rows.clear();
     words.clear();
-    const QTextDocument* text = shown ? shown->editorText() : nullptr;
+    const QTextDocument* text = newText();
     if (text) {
-        const auto& hunks = shown->changes()->hunks(static_cast<SourceChanges::Base>(compared));
-        const QTextDocument* old = hunks.empty() || single < -1 ? nullptr : shown->changes()->old(static_cast<SourceChanges::Base>(compared));
+        const auto& hunks = this->hunks();
+        const QTextDocument* old = hunks.empty() || single < -1 ? nullptr : oldText();
         int line = 0, oldLine = 0;  // (of the lines that are the same: where they go on)
         const auto same = [&](int until, bool first, bool last) {
             const int count = until - line;
@@ -182,12 +231,12 @@ int ChangeRows::rowOf(int hunk) const {
 }
 
 int ChangeRows::hunkNear(int position) const {
-    if (!shown || !shown->editorText()) {
+    if (!newText()) {
         return -1;
     }
-    const int line = shown->editorText()->findBlock(position).blockNumber();
+    const int line = newText()->findBlock(position).blockNumber();
     int best = -1, away = 0;
-    const auto& hunks = shown->changes()->hunks(static_cast<SourceChanges::Base>(compared));
+    const auto& hunks = this->hunks();
     for (size_t i = 0; i < hunks.size(); ++i) {
         const int end = hunks[i].newLine + std::max(1, hunks[i].newCount) - 1;
         const int d = line < hunks[i].newLine ? hunks[i].newLine - line : std::max(0, line - end);
@@ -205,12 +254,11 @@ const ChangeRows::Marks& ChangeRows::marksOf(int hunk) const {
         return it->second;
     }
     Marks marks;
-    const auto base = static_cast<SourceChanges::Base>(compared);
-    const auto& hunks = shown->changes()->hunks(base);
+    const auto& hunks = this->hunks();
     if (hunk >= 0 && hunk < static_cast<int>(hunks.size())) {
         const diff::Hunk& h = hunks[static_cast<size_t>(hunk)];
-        const QString before = textOf(*shown->changes()->old(base), h.oldLine, h.oldCount);
-        const QString after = textOf(*shown->editorText(), h.newLine, h.newCount);
+        const QString before = textOf(*oldText(), h.oldLine, h.oldCount);
+        const QString after = textOf(*newText(), h.newLine, h.newCount);
         const diff::Words found = diff::words(before, after);
         marks = {byLine(before, found.before), byLine(after, found.after)};
     }
@@ -282,14 +330,13 @@ QString ChangeRows::oldHtml(const Row& row) const {
     if (row.oldLine < 0 || row.kind == Folded) {
         return {};
     }
-    const auto base = static_cast<SourceChanges::Base>(compared);
     const std::vector<diff::Range>* marks = nullptr;
     if (row.hunk >= 0) {
         const auto& lines = marksOf(row.hunk).before;
-        const auto i = static_cast<size_t>(row.oldLine - shown->changes()->hunks(base)[static_cast<size_t>(row.hunk)].oldLine);
+        const auto i = static_cast<size_t>(row.oldLine - hunks()[static_cast<size_t>(row.hunk)].oldLine);
         marks = i < lines.size() ? &lines[i] : nullptr;
     }
-    return html(shown->changes()->old(base)->findBlockByNumber(row.oldLine), marks, "#ffb8b0");
+    return html(oldText()->findBlockByNumber(row.oldLine), marks, "#ffb8b0");
 }
 
 QString ChangeRows::newHtml(const Row& row) const {
@@ -299,17 +346,16 @@ QString ChangeRows::newHtml(const Row& row) const {
     const std::vector<diff::Range>* marks = nullptr;
     if (row.hunk >= 0) {
         const auto& lines = marksOf(row.hunk).after;
-        const auto& hunks = shown->changes()->hunks(static_cast<SourceChanges::Base>(compared));
-        const auto i = static_cast<size_t>(row.newLine - hunks[static_cast<size_t>(row.hunk)].newLine);
+        const auto i = static_cast<size_t>(row.newLine - hunks()[static_cast<size_t>(row.hunk)].newLine);
         marks = i < lines.size() ? &lines[i] : nullptr;
     }
-    return html(shown->editorText()->findBlockByNumber(row.newLine), marks, "#9be3ac");
+    return html(newText()->findBlockByNumber(row.newLine), marks, "#9be3ac");
 }
 
 int ChangeRows::rowCount(const QModelIndex& parent) const { return parent.isValid() ? 0 : count(); }
 
 QVariant ChangeRows::data(const QModelIndex& index, int role) const {
-    if (!index.isValid() || index.row() >= count() || !shown || !shown->editorText()) {
+    if (!index.isValid() || index.row() >= count() || !newText()) {
         return {};
     }
     const Row& row = rows[static_cast<size_t>(index.row())];

@@ -19,6 +19,7 @@
 #include <string.h>
 
 #define xdl_alloc_grow_helper xqt_xdl_alloc_grow_helper
+#define xdl_bogosqrt xqt_xdl_bogosqrt
 #define xdl_blankline xqt_xdl_blankline
 #define xdl_build_script xqt_xdl_build_script
 #define xdl_cha_alloc xqt_xdl_cha_alloc

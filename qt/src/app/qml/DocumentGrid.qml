@@ -127,6 +127,7 @@ GridView {
         locked: model.locked || false
         fileIcon: fromLibrary ? model.fileIcon : ""
         hits: fromLibrary ? model.hits : 0
+        uncommitted: fromLibrary && app.git !== null && (app.git.state, app.git.isChanged(model.path))
         conflicts: fromLibrary && model.conflicts ? model.conflicts.length : 0
         onConflictsRequested: importDialogs.conflictDialog.show(model.path)
         snippet: fromLibrary ? model.snippet : ""

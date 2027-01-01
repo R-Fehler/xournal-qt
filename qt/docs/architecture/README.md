@@ -228,6 +228,7 @@ One window's QML API, the context property `app`: its tabs, the current document
 | [`App*.cpp`](../../src/app/AppBookmarks.cpp) | one area each: bookmarks, tags, templates, stickers, snip, text files, … |
 | [`AudioControl`](../../src/app/AudioControl.h) | recording and playing (app.audio) |
 | [`CellsControl`](../../src/app/CellsControl.h) | the calculating cells of the Markdown text being written (app.cells) |
+| [`GitControl`](../../src/app/GitControl.h) | git for the library's folder (app.git) |
 | [`TypstControl`](../../src/app/TypstControl.h) | Typst files, their pages and places (app.typst) |
 | [`TimelineControl`](../../src/app/TimelineControl.h) | the replay of how a page was written (app.timeline) |
 | [`PluginControl`](../../src/app/PluginControl.h) | plugins in the window (app.plugins): commands, the window's operations, dialogs, the live preview |
@@ -242,6 +243,7 @@ Depends on:
 - [control](#control) (`calls`): upstream's Settings (the xournalQt part) and the ToolHandler
 - [typst](#typst) (`links`): xqt-shell links xqt-typst: TypstControl shows the pages of a .typ and goes between them and its text (app.typst)
 - [calc](#calc) (`links`): xqt-shell links xqt-calc: the calculator of a window (app.calculator)
+- [git](#git) (`links`): xqt-shell links xqt-git: GitControl runs it on a worker and keeps the open documents in step (app.git)
 - [editor](#editor) (`links`): xqt-shell links xqt-editor: SourceDocument keeps the editor's text and the document's together
 - [plugins](#plugins) (`links`): xqt-shell links xqt-plugins: PluginControl runs a window's plugin commands, AppServices holds the host
 
@@ -409,6 +411,7 @@ A document shown in a view (canvas), the view in the Qt Quick scene graph (quick
 | [hwr](#hwr) | Reads handwriting in the background (ONNX Runtime, loaded at run time) so the search finds it; the ink is never converted. | `xqt-hwr` |
 | [typst](#typst) | What the app needs of Typst: the compiler behind an interface (a Rust library, loaded at run time, may be missing), the worker that makes the pages of the newest text, and Typst as a language of the source editor. | `xqt-typst` |
 | [calc](#calc) | The calculator without its window: the formula being entered with its cursor, the keys, and libqalculate behind a plain interface on a thread of its own. | `xqt-calc` |
+| [git](#git) | A git repository without a window, by libgit2: changes, commits, old versions, branches, the exchange with a server over Qt Network, conflicts, Git LFS. | `xqt-git` |
 | [editor](#editor) | What the one editor for source (Typst, Markdown source, text, code) does without a window: changes of a text, what a language's commands and colours are, marks of errors. | `xqt-editor` |
 
 #### quick
@@ -546,6 +549,24 @@ The calculator without its window: the formula being entered with its cursor, th
 Used by:
 
 - [AppController](#appcontroller) (`links`): xqt-shell links xqt-calc: the calculator of a window (app.calculator)
+
+#### git
+
+A git repository without a window, by libgit2: changes, commits, old versions, branches, the exchange with a server over Qt Network, conflicts, Git LFS. Every call is for a worker thread. A build with XQT\_GIT=OFF has none.
+
+**Where**: [`qt/src/git/`](../../src/git/). **Target**: `xqt-git`. **Kind**: xournal-qt module.
+
+**Docs**: [git/README.md](../../src/git/README.md), [git.md](../features/git.md), [0011-git-by-libgit2.md](../decisions/0011-git-by-libgit2.md).
+
+| Key class or file | What |
+| --- | --- |
+| [`Repo`](../../src/git/GitRepo.h) | one repository; a merge with conflicts changes nothing until everything is chosen |
+| [`Network`](../../src/git/GitHttp.h) | requests that wait for their answer, libgit2's transport, where the login may go |
+| [`lfs`](../../src/git/GitLfs.h) | Git LFS: pointers, the files beside git, upload and download |
+
+Used by:
+
+- [AppController](#appcontroller) (`links`): xqt-shell links xqt-git: GitControl runs it on a worker and keeps the open documents in step (app.git)
 
 #### editor
 

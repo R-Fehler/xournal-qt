@@ -13,6 +13,14 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 
 ---
 
+## Git in the library (`claude/git-prototype`; a prototype for the author to try)
+
+- [?] Does it stay, and as it is? [git.md](qt/docs/features/git.md), [ADR 0011](qt/docs/decisions/0011-git-by-libgit2.md) (proposed).
+- [ ] The login over a restart: the system's keychain (QtKeychain), asking again where it cannot be read.
+- [ ] Try it on the devices and with real servers ([git.md](qt/docs/features/git.md), "On the device").
+- [ ] Git LFS: big files piece by piece instead of whole in memory.
+- [?] Get what is new when the library is opened; syncing by itself; SSH; a certificate the system does not know.
+
 ## P1 of 2026-12 (`qt/toolbar-p1`; the author's notes sorted into clusters on 2026-12-16)
 
 - [x] Tool bar: no width change by the wheel at all (scrolling over the rail changed pens' widths); five pens at a
