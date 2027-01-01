@@ -1,15 +1,18 @@
 # What was changed in a text
 
 A text in the [source editor](source-editor.md) (Typst, the source of a `.md`, `.txt`, code) shows where it was changed, since it
-was **saved** last and since it was **opened**, and what was there before. It needs no version control: the file is compared with
-itself. Markdown written beside a page has no file of its own, and no marks.
+was **saved** last and since it was **committed** ([git](git.md)) or, in no repository, **opened**, and what was there before. It needs no
+version control: without it the file is compared with itself. Markdown written beside a page has no file of its own, and no marks.
 
 ## The bars beside the text
-- **Orange**: not saved yet. **Green**: saved, but other than when the file was opened. A **bar** is for lines changed or added, a **wedge**
+- **Orange**: not saved yet. **Green**: saved, but not committed: other than in the last commit, also where it was changed before it was
+  opened here. For a text that is in no commit (no repository, or a new file) green is what is other than when it was opened. A **bar** is for lines changed or added, a **wedge**
   between two lines for lines that were removed there. A change taken back by hand has no bar any more.
 - At the right edge of a text that scrolls, ticks in the same colours show where in the whole text the changes are.
-- Below the text: `● +12 −3`, the lines added and removed since it was saved; with everything saved, since it was opened. A tap shows all
+- Below the text: `● +12 −3`, the lines added and removed since it was saved; with everything saved, since the last commit (or since it was opened). A tap shows all
   changes.
+- The repository is the one the file is in, also outside the library or in a folder of it. The last commit is read when the text is opened, after
+  saving, after what git does in the app, and when the app comes back to the front (a commit made in a terminal). Other line ends are no change.
 - "Opened" is when the document was opened in this window; it ends when its tab is closed. If another program writes the file and it is
   read again, that is a change since opening, as it is saved.
 
@@ -25,7 +28,7 @@ Undoing a change puts the old lines back. That is a change of the text like typi
 Ctrl+Alt+D, or the tap below the text. It lies over the text and is for reading; writing is done in the text.
 
 - **Not saved yet** or **Since opening**, each with its number of changes. It begins with the first, if there are any, at the change nearest to
-  the cursor. In a [git repository](git.md) also **Since the last commit**.
+  the cursor. For a text that is in a commit also **Since the last commit**.
 - **Side by side**, old at the left, new at the right, lines that are alike beside each other; or in one column, which a narrow window
   (under 760 px) always has. The choice is kept.
 - Colours of the language as in the text. Only the words that differ are marked in a changed line; one that is another line nearly as
@@ -50,7 +53,7 @@ Settings → Source editor → "Mark changed lines" takes the bars and ticks awa
 - `qt/src/editor/TextDiff.*`: lines by git's xdiff (`qt/3rdparty/xdiff`), words by the same on a hunk's words, lines beside each other by their
   likeness. Tests: `TextDiff.*` (`-L editor`).
 - `qt/src/app/SourceChanges.*` (`SourceDocument::changes`): compares the text with `TextFile::text` and
-  `DocumentSession::textAsOpened`, after each edit (over 60,000 letters: 0.1 s later, over 400,000: 0.5 s), and undoes changes.
+  `DocumentSession::textAsOpened` and the last commit's text (`GitControl::compareWithCommit`), after each edit (over 60,000 letters: 0.1 s later, over 400,000: 0.5 s), and undoes changes.
 - `LineGutter` (bars), `ChangeTicks`, `ChangeRows` (the lists' rows; the old text has a document of its own for its colours, only while it is
   shown), `ChangePeek.qml`, `ChangesView.qml`, `ChangeLine.qml`. Tests: `TextChangesTest.*` (`-L ui`; `XQT_EDITOR_SHOTS=<folder>` for
   pictures, `XQT_BENCH_TEXT=<kB>` for times).

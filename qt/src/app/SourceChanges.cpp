@@ -85,7 +85,7 @@ void SourceChanges::compare() {
     // …and what was saved already, where nothing newer is
     const size_t newer = places.size();
     size_t from = 0;
-    for (const diff::Hunk& h: found[Opened]) {
+    for (const diff::Hunk& h: found[older()]) {
         const int end = h.newLine + h.newCount;
         while (from < newer && places[from].line + places[from].count < h.newLine) {
             ++from;
@@ -118,14 +118,14 @@ QVariantMap SourceChanges::summary(int base) const {
     return {{"base", base}, {"count", static_cast<int>(list.size())}, {"added", added}, {"removed", removed}};
 }
 
-QVariantMap SourceChanges::latest() const { return summary(found[Saved].empty() ? Opened : Saved); }
+QVariantMap SourceChanges::latest() const { return summary(found[Saved].empty() ? older() : Saved); }
 
 bool SourceChanges::has(int base, int hunk) const {
     return base >= Saved && base <= Committed && hunk >= 0 && hunk < static_cast<int>(found[static_cast<size_t>(base)].size());
 }
 
 QVariantMap SourceChanges::at(int line) const {
-    for (const Base base: {Saved, Opened}) {
+    for (const Base base: {Saved, older()}) {
         const auto& list = found[base];
         const auto it = std::find_if(list.begin(), list.end(), [&](const diff::Hunk& h) {
             return h.newCount == 0 ? line == h.newLine || line == h.newLine - 1 : line >= h.newLine && line < h.newLine + h.newCount;
@@ -150,11 +150,11 @@ QVariantMap SourceChanges::next(int position, bool backward) const {
     } else if (it == places.end()) {
         it = places.begin();
     }
-    const auto& list = found[it->unsaved ? Saved : Opened];
+    const auto& list = found[it->unsaved ? Saved : older()];
     for (size_t i = 0; i < list.size(); ++i) {
         const diff::Hunk& h = list[i];
         if (it->line >= h.newLine && it->line + it->count <= h.newLine + h.newCount) {
-            const int base = it->unsaved ? Saved : Opened;
+            const int base = it->unsaved ? Saved : older();
             return {{"base", base}, {"hunk", static_cast<int>(i)}, {"position", positionOf(base, static_cast<int>(i))}};
         }
     }

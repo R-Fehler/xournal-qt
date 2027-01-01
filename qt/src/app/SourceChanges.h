@@ -36,7 +36,7 @@ class SourceChanges final: public QObject {
     Q_PROPERTY(int sinceOpened READ sinceOpened NOTIFY changed)
     Q_PROPERTY(int sinceCommitted READ sinceCommitted NOTIFY changed)
     Q_PROPERTY(bool hasCommitted READ hasCommitted NOTIFY changed)
-    /// {base, count, added, removed (lines)}: not saved yet; if there is nothing, since it was opened
+    /// {base, count, added, removed (lines)}: not saved yet; if there is nothing, since the last commit or since it was opened
     Q_PROPERTY(QVariantMap latest READ latest NOTIFY changed)
 
 public:
@@ -53,7 +53,8 @@ public:
         bool unsaved = false;
         bool operator==(const Mark&) const = default;
     };
-    /// Each line has one at most: what is not saved goes before what was changed since opening. Sorted.
+    /// Each line has one at most: what is not saved goes before what was changed since the last commit (a text in none:
+    /// since it was opened). Sorted.
     const std::vector<Mark>& marks() const { return places; }
     const std::vector<diff::Hunk>& hunks(Base base) const { return found[base]; }
 
@@ -61,7 +62,7 @@ public:
     int unsaved() const { return static_cast<int>(found[Saved].size()); }
     int sinceOpened() const { return static_cast<int>(found[Opened].size()); }
     int sinceCommitted() const { return static_cast<int>(found[Committed].size()); }
-    /// The text of the last commit (nothing: it is not in one). Only the list of all changes shows it.
+    /// The text of the last commit (nothing: it is not in one)
     void setCommitted(std::optional<QString> text);
     bool hasCommitted() const { return committed.has_value(); }
     QVariantMap latest() const;
@@ -102,6 +103,8 @@ private:
     void compare();
     std::string baseText(Base base) const;
     bool has(int base, int hunk) const;
+    /// What a saved text is compared with in the margin
+    Base older() const { return committed ? Committed : Opened; }
 
     SourceDocument& document;
     class DocumentSession* const session;

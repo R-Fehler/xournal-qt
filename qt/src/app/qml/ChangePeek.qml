@@ -67,7 +67,7 @@ Popup {
     background: Rectangle {
         color: "#ffffff"
         radius: 6
-        border.color: peek.base === 1 ? "#34a853" : "#f29900"
+        border.color: peek.base !== 0 ? "#34a853" : "#f29900"
     }
     ChangeRows {
         id: rows
@@ -92,7 +92,7 @@ Popup {
                 elide: Text.ElideRight
                 font.pixelSize: 12
                 color: "#5f6368"
-                text: peek.base === 1 ? qsTr("Saved since the file was opened") : qsTr("Not saved yet")
+                text: peek.base === 2 ? qsTr("Saved, not committed yet") : peek.base === 1 ? qsTr("Saved since the file was opened") : qsTr("Not saved yet")
             }
             Tool {
                 objectName: peek.host.namePrefix + "PeekUndo"

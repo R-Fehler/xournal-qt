@@ -142,7 +142,8 @@ public:
     Q_INVOKABLE void openVersion(const QString& commit, const QString& path, bool before = false);
     /// `now`: what it is called today, if it was renamed since ("": the same)
     Q_INVOKABLE void restore(const QString& commit, const QString& path, const QString& now = {});
-    /// The text of its last commit, for its list of changes (SourceChanges::Committed)
+    /// The text of its last commit, for its marks and its list of changes (SourceChanges::Committed), from now on: read
+    /// again whenever this looks at the files. In whatever repository its file is, not only the library's.
     Q_INVOKABLE void compareWithCommit(xqt::SourceDocument* document);
 
     // --- branches ---
@@ -224,6 +225,8 @@ private:
     /// Where a version of a file is put to be read
     QString versionFile(const QString& version, const QString& path) const;
     void readCommits(int from);
+    void readCommitted(SourceDocument* document);
+    void readCommitted();
 
     const Window window;
     QString root;  ///< the repository's folder
@@ -238,7 +241,7 @@ private:
     bool more = false;
     QString logPath;
     QVariantMap two;
-    QHash<QString, QPointer<SourceDocument>> texts;  ///< whose last commit is shown, by path
+    QList<QPointer<SourceDocument>> texts;  ///< compared with their last commit
 
     Then again;  ///< what waits for a login or a name
     QUrl asking;

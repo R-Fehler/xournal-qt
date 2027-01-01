@@ -79,6 +79,9 @@ FocusScope {
     readonly property bool compares: document !== null && document.changes.available
     /// All changes are shown over the text
     readonly property bool changesShown: changesView.active
+    /// … and with the last commit, where it is in a repository
+    function compareWithCommit() { if (compares && app.git !== null) app.git.compareWithCommit(document) }
+    onDocumentChanged: compareWithCommit()
     function lineOfCursor() { return gutter.lineOf(area.cursorPosition) }
     function toChange(backward) {
         const to = document.changes.next(area.cursorPosition, backward)
@@ -275,6 +278,7 @@ FocusScope {
         function onVisibleChanged() { if (!searchBar.visible && editor.document) editor.document.clearHits() }
     }
     Component.onCompleted: {
+        compareWithCommit()
         document.setIndent(app.editor.indent)
         document.attach(area.textDocument)
         area.cursorPosition = 0
@@ -794,7 +798,7 @@ FocusScope {
             text: status.now.line === undefined ? "" : qsTr("Line %1, column %2").arg(status.now.line).arg(status.now.column)
             TapHandler { onTapped: lineBox.open() }
         }
-        // What was changed: lines added and removed since it was saved, else since it was opened
+        // What was changed: lines added and removed since it was saved, else since the last commit or since it was opened
         Label {
             objectName: editor.namePrefix + "StatusChanges"
             anchors { left: statusPlace.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
@@ -803,9 +807,9 @@ FocusScope {
             font.pixelSize: 11
             textFormat: Text.StyledText
             color: "#5f6368"
-            text: "<font color='" + (sum.base === 1 ? "#34a853" : "#f29900") + "'>●</font> <font color='#0b6b2c'>+" + sum.added
+            text: "<font color='" + (sum.base !== 0 ? "#34a853" : "#f29900") + "'>●</font> <font color='#0b6b2c'>+" + sum.added
                   + "</font> <font color='#b3261e'>−" + sum.removed + "</font>"
-            ToolTip.text: sum.base === 1 ? qsTr("Changed since the file was opened, and saved") : qsTr("Not saved yet")
+            ToolTip.text: sum.base === 2 ? qsTr("Saved, not committed yet") : sum.base === 1 ? qsTr("Changed since the file was opened, and saved") : qsTr("Not saved yet")
             ToolTip.visible: changesHover.hovered
             ToolTip.delay: 600
             HoverHandler { id: changesHover; cursorShape: Qt.PointingHandCursor }

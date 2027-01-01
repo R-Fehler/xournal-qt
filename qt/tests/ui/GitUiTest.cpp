@@ -7,6 +7,8 @@
 #include "../git/GitServer.h"
 #include "GitControl.h"
 #include "LoginStore.h"
+#include "SourceChanges.h"
+#include "SourceControl.h"
 #include "session/DocumentSession.h"
 #include "shell/LibraryModel.h"
 #include "shell/SystemApps.h"
@@ -120,6 +122,24 @@ protected:
                 EXPECT_TRUE(until([&] { return !findInScene(name, true); })) << "its dialog closes";
             }
         }
+    }
+    SourceChanges& changes() const { return *findItem("textEditor", true)->property("document").value<SourceDocument*>()->changes(); }
+    /// The marks in the margin: "+1:2" (lines 1 and 2 are saved, not committed), "!" not saved, "<3" removed before line 3
+    QStringList marks() const {
+        QStringList all;
+        for (const auto& m: changes().marks()) {
+            all << (m.count == 0 ? QStringLiteral("<%1").arg(m.line) : QStringLiteral("+%1:%2").arg(m.line).arg(m.count)) + (m.unsaved ? "!" : "");
+        }
+        return all;
+    }
+    bool marked(const QStringList& wanted) {
+        const bool good = until([&] { return marks() == wanted; });
+        EXPECT_EQ(marks().join(" ").toStdString(), wanted.join(" ").toStdString());
+        return good;
+    }
+    void openText(const QString& path) {
+        ASSERT_TRUE(controller->openPath(path));
+        ASSERT_TRUE(until([&] { return findItem("textArea", true) && findItem("textArea", true)->hasActiveFocus(); }));
     }
     void put(const QString& field, const QString& text) {
         if (QQuickItem* item = there(field)) {
@@ -465,6 +485,66 @@ TEST_F(GitUiTest, theEditorComparesWithTheLastCommit) {
     press("textChangesCommitted");
     EXPECT_TRUE(until([&] { return findItem("textChangesCount", true) && findItem("textChangesCount", true)->property("text").toString().contains("+1"); }));
     shot("git-editor");
+}
+
+TEST_F(GitUiTest, theMarginShowsWhatIsNotCommitted) {
+    ASSERT_NO_FATAL_FAILURE(start());
+    // (with the line ends of Windows, which are no changes)
+    write(file("a.txt"), "one\r\ntwo\r\nthree\r\nfour\r\nfive\r\nsix\r\n");
+    ASSERT_NO_FATAL_FAILURE(begun());
+    git::Repo repo(file("").chopped(1));
+    repo.commit({"a.txt"}, "a", ann);
+    // Changed before it is opened: a line changed, one removed, one added
+    write(file("a.txt"), "one\r\nTWO\r\nthree\r\nfive\r\nsix\r\nseven\r\n");
+    ASSERT_NO_FATAL_FAILURE(openText(file("a.txt")));
+    EXPECT_TRUE(marked({"+1:1", "<3", "+5:1"}));
+    EXPECT_EQ(changes().latest().value("added"), 2);
+
+    // What is written is not saved first, then not committed
+    findItem("textArea", true)->setProperty("cursorPosition", 0);
+    key(Qt::Key_X);
+    EXPECT_TRUE(marked({"+0:1!", "+1:1", "<3", "+5:1"}));
+    shot("git-margin");
+    ASSERT_TRUE(controller->save());
+    EXPECT_TRUE(marked({"+0:2", "<3", "+5:1"}));
+
+    // The change at its place: what the commit has there
+    QMetaObject::invokeMethod(findItem("textEditor", true), "act", Q_ARG(QVariant, "peekChange"));
+    there("textPeekUndo");
+    EXPECT_EQ(changes().oldText(SourceChanges::Committed, 0), "one\ntwo");
+    shot("git-margin-peek");
+    press("textPeekUndo");
+    EXPECT_TRUE(marked({"+0:2!", "<3", "+5:1"}));
+    ASSERT_TRUE(controller->save());
+    EXPECT_TRUE(marked({"<3", "+5:1"}));
+
+    // Committed, here and by another program
+    repo.commit({"a.txt"}, "b", ann);
+    git_().refresh();
+    EXPECT_TRUE(marked({}));
+}
+
+TEST_F(GitUiTest, theMarginKnowsTheRepositoryOfEachFile) {
+    ASSERT_NO_FATAL_FAILURE(start());  // (the library is in none)
+    for (const QString& folder: {home + "/project", file("nested")}) {
+        write(folder + "/src/main.txt", "one\ntwo\n");
+        write(folder + "/new.txt", "one\n");
+        git::Repo repo = git::Repo::init(folder);
+        repo.commit({"src/main.txt"}, "a", ann);
+        write(folder + "/src/main.txt", "one\n2\n");
+        ASSERT_NO_FATAL_FAILURE(openText(folder + "/src/main.txt"));
+        EXPECT_TRUE(marked({"+1:1"}));
+        EXPECT_FALSE(git_().active());
+        repo.commit({"src/main.txt"}, "b", ann);
+        git_().refresh();
+        EXPECT_TRUE(marked({}));
+
+        // One that is in no commit is compared with what it was
+        ASSERT_NO_FATAL_FAILURE(openText(folder + "/new.txt"));
+        ASSERT_TRUE(idle());
+        EXPECT_FALSE(changes().hasCommitted());
+        EXPECT_TRUE(marked({}));
+    }
 }
 
 TEST_F(GitUiTest, aServerItsLoginAndAConflict) {

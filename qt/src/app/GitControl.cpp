@@ -332,6 +332,7 @@ void GitControl::look() {
                 shown.clear();
                 changedFiles.clear();
                 Q_EMIT changed();
+                readCommitted();
             };
         }
         const Repo repo(found);
@@ -339,6 +340,7 @@ void GitControl::look() {
             looked = true;
             configured = person;
             show(state);
+            readCommitted();
         };
     });
 }
@@ -372,9 +374,6 @@ void GitControl::show(const git::State& state) {
     if (was.value("head") != shown.value("head") || was.value("ahead") != shown.value("ahead") || was.value("root") != shown.value("root")) {
         if (!commitList.isEmpty()) {
             readCommits(0);
-        }
-        for (const auto& document: std::exchange(texts, {})) {
-            compareWithCommit(document);
         }
     }
     if (was != shown) {  // (else the lists would be made anew, and jump to their beginning)
@@ -851,17 +850,42 @@ void GitControl::restore(const QString& commit, const QString& path, const QStri
 }
 
 void GitControl::compareWithCommit(SourceDocument* document) {
-    DocumentSession* session = document ? document->session() : nullptr;
-    const QString path = session ? inside(QString::fromStdString(session->textFile() ? session->textFile()->path().string() : std::string())) : QString();
-    if (path.isEmpty()) {
+    if (document && document->session() && !texts.contains(document)) {
+        texts << document;
+        readCommitted(document);
+    }
+}
+
+void GitControl::readCommitted() {
+    texts.removeIf([](const QPointer<SourceDocument>& d) { return !d || !d->session(); });
+    for (const auto& document: texts) {
+        readCommitted(document);
+    }
+}
+
+void GitControl::readCommitted(SourceDocument* document) {
+    const TextFile* file = document->session()->textFile();
+    if (!file || file->path().empty()) {
         return;
     }
-    texts[path] = document;
-    run({}, [this, root = root, path, document = QPointer(document)](Work&) -> Then {
-        const Side text = sideAt(Repo(root), "HEAD", path);
+    run({}, [path = QString::fromStdString(file->path().string()), document = QPointer(document)](Work&) -> Then {
+        std::optional<QString> text;
+        try {
+            const QFileInfo info(path);
+            const QString folder = QFileInfo(info.path()).canonicalFilePath(), root = folder.isEmpty() ? QString() : Repo::find(folder);
+            if (!root.isEmpty()) {
+                const Side side = sideAt(Repo(root), "HEAD", QDir(root).relativeFilePath(folder + u'/' + info.fileName()));
+                if (side.there && side.isText()) {
+                    // (as the editor has it: other line ends are no changes)
+                    text = QString::fromStdString(TextFile::normalized(side.bytes->toStdString()));
+                }
+            }
+        } catch (const Failure&) {
+            // (nobody asked for it: it has no marks of a commit then)
+        }
         return [document, text] {
             if (document) {
-                document->changes()->setCommitted(text.there && text.isText() ? std::optional(QString::fromUtf8(*text.bytes)) : std::nullopt);
+                document->changes()->setCommitted(text);
             }
         };
     });

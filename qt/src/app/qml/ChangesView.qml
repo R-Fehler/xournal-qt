@@ -26,7 +26,6 @@ FocusScope {
     signal wanted(int position)
 
     function begin(position) {
-        if (app.git !== null) app.git.compareWithCommit(host.document)
         base = changes.latest.base
         go(rows.hunkNear(position))
         forceActiveFocus()

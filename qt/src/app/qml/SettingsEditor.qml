@@ -72,7 +72,7 @@ ScrollView {
         }
         OnOff {
             name: "editorChangeMarksSwitch"
-            text: qsTr("Mark changed lines: orange are not saved yet, green were saved since the file was opened")
+            text: qsTr("Mark changed lines: orange are not saved yet, green are saved but not committed (without git: saved since the file was opened)")
             on: app.editor.changeMarks
             onToggled: function(on) { app.editor.changeMarks = on }
         }
