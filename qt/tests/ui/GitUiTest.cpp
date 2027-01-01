@@ -104,9 +104,17 @@ protected:
     }
     /// A click once it is there and lies still
     void press(const QString& name, bool closes = true) {
-        if (QQuickItem* item = there(name)) {
+        if (there(name)) {
+            // (looked for each time: a list may make its rows anew while it is laid out)
+            QPointer<QQuickItem> item;
             QRectF at;
-            until([&] { return std::exchange(at, sceneRect(item)) == at && (nextFrame(), sceneRect(item) == at); });
+            until([&] {
+                const QPointer<QQuickItem> before = std::exchange(item, findInScene(name, true));
+                const QRectF was = std::exchange(at, item ? sceneRect(item) : QRectF());
+                nextFrame();
+                return item && item == before && at == was && sceneRect(item) == at;
+            });
+            ASSERT_TRUE(item) << name.toStdString();
             click(item);
             if (closes && name.endsWith("Yes")) {
                 EXPECT_TRUE(until([&] { return !findInScene(name, true); })) << "its dialog closes";
@@ -376,6 +384,34 @@ TEST_F(GitUiTest, aChangeIsShownAndDiscarded) {
     ASSERT_TRUE(until([&] { return read(file("lecture.typ")).contains("not matter"); }));
     EXPECT_EQ(apps.trashed, QStringList{file("lecture.typ")});
     EXPECT_TRUE(until([&] { return git_().state().value("files").toList().size() == 1; }));
+}
+
+TEST_F(GitUiTest, aNewFileIsIgnored) {
+    ASSERT_NO_FATAL_FAILURE(start());
+    ASSERT_NO_FATAL_FAILURE(begun());
+    write(file("out/lecture.pdf"), "%PDF\n");
+    git_().refresh();
+    ASSERT_NO_FATAL_FAILURE(sheet());
+    press("gitIgnore");
+    ASSERT_TRUE(there("gitIgnoreKind"));
+    EXPECT_TRUE(there("gitIgnoreFolder"));
+    write(file("todo.md"), "changed meanwhile\n");
+    git_().refresh();
+    ASSERT_TRUE(until([&] { return git_().state().value("files").toList().size() == 2; }));
+    EXPECT_TRUE(there("gitIgnoreKind")) << "the menu stays open";
+    shot("git-ignore");
+    press("gitIgnoreFile");
+    EXPECT_TRUE(until([&] { return note().contains("lecture.pdf is ignored"); })) << note().toStdString();
+    EXPECT_EQ(read(file(".gitignore")), "/out/lecture.pdf\n");
+    EXPECT_TRUE(until([&] { return git_().state().value("files").toList().size() == 2; })) << ".gitignore itself and the changed text";
+    ASSERT_TRUE(there("gitFile_.gitignore"));
+
+    // All notes are never ignored with one
+    write(file("more.md"), "x\n");
+    git_().refresh();
+    ASSERT_TRUE(there("gitFile_more.md"));
+    const auto files = git_().state().value("files").toList();
+    EXPECT_TRUE(std::any_of(files.begin(), files.end(), [](const QVariant& f) { return f.toMap().value("name") == "more.md" && f.toMap().value("suffix") == ""; }));
 }
 
 TEST_F(GitUiTest, anOldVersionIsOpenedAndRestored) {

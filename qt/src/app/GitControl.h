@@ -37,7 +37,7 @@ class GitControl final: public QObject {
     /// The library can become one
     Q_PROPERTY(bool canBegin READ canBegin NOTIFY changed)
     /// {root, branch, server (its address, "": none), known, ahead, behind, files [{path, name, folder, kind ("new", "changed",
-    /// "deleted"), here (in the library)}], conflicts [{path, name, folder, text, hereGone, thereGone, chosen}], chosen (all of
+    /// "deleted"), here (in the library), suffix (all such files can be ignored; "": not notes or texts)}], conflicts [{path, name, folder, text, hereGone, thereGone, chosen}], chosen (all of
     /// them), other (something of another git program), canUndo, lfs, empty (no commit yet)}
     Q_PROPERTY(QVariantMap state READ state NOTIFY changed)
     /// Something runs that may take long: what ("": nothing), and how far (0 to 1; -1: not known)
@@ -125,6 +125,8 @@ public:
     Q_INVOKABLE void pull();
     Q_INVOKABLE void push();
     Q_INVOKABLE void discard(const QStringList& paths);
+    /// A new file is not shown any more: "file", "kind" (all with its suffix) or "folder"
+    Q_INVOKABLE void ignore(const QString& path, const QString& what);
     Q_INVOKABLE void undoLast();
     Q_INVOKABLE void revert(const QString& commit);
 

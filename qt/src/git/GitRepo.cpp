@@ -782,6 +782,67 @@ QStringList Repo::discard(const QStringList& paths) {
     return added;
 }
 
+namespace {
+/// A name as it stands in a .gitignore: nothing in it means more than itself
+QString literal(const QString& name) {
+    QString out;
+    for (const QChar c: name) {
+        if (c == u'\\' || c == u'*' || c == u'?' || c == u'[') {
+            out += u'\\';
+        }
+        out += c;
+    }
+    if (out.endsWith(u' ')) {  // (else it does not count)
+        out.insert(out.size() - 1, u'\\');
+    }
+    return out;
+}
+}  // namespace
+
+void Repo::ignore(const QString& path, Ignored what) {
+    const QString folder = path.left(std::max<qsizetype>(0, path.lastIndexOf(u'/'))), suffix = QFileInfo(path).suffix();
+    if ((what == Ignored::Kind && suffix.isEmpty()) || (what == Ignored::Folder && folder.isEmpty())) {
+        throw Failure(tr("%1 cannot be ignored in this way.").arg(path));
+    }
+    const QString line = what == Ignored::Kind     ? QStringLiteral("*.") + literal(suffix)
+                         : what == Ignored::Folder ? u'/' + literal(folder) + u'/'
+                                                   : u'/' + literal(path);
+    QFile file(root() + QStringLiteral("/.gitignore"));
+    QByteArray text;
+    if (file.exists()) {
+        if (!file.open(QIODevice::ReadOnly)) {
+            throw Failure(tr("The file could not be read: %1").arg(file.errorString()));
+        }
+        text = file.readAll();
+        file.close();
+    }
+    const QByteArray end = text.contains("\r\n") ? "\r\n" : "\n";
+    if (!text.isEmpty() && !text.endsWith('\n')) {
+        text += end;
+    }
+    text += line.toUtf8() + end;
+    QSaveFile out(file.fileName());
+    if (!out.open(QIODevice::WriteOnly) || out.write(text) != text.size() || !out.commit()) {
+        throw Failure(tr("The file could not be written: %1").arg(out.errorString()));
+    }
+    // (added for a commit elsewhere: it would stay in the list)
+    const QByteArray name = path.toUtf8();
+    const auto head = headOf(repo);
+    const auto tree = treeOf(head.get());
+    const auto committed = tree ? maybe<EntryPtr>([&](auto** e) { return git_tree_entry_bypath(e, tree.get(), name.constData()); }) : nullptr;
+    const auto index = made<IndexPtr>([&](auto** i) { return git_repository_index(i, repo); });
+    check(git_index_read(index.get(), 0));
+    if (!committed && git_index_get_bypath(index.get(), name.constData(), 0)) {
+        check(git_index_remove_bypath(index.get(), name.constData()));
+        check(git_index_write(index.get()));
+    }
+    int ignored = 0;
+    check(git_ignore_path_is_ignored(&ignored, repo, name.constData()));
+    if (!ignored) {
+        throw Failure(tr("Another .gitignore, in a folder below, still wants %1.").arg(path));
+    }
+}
+
 void Repo::checkOut(const git_tree* tree) {
     QStringList files;
     git_checkout_options options = GIT_CHECKOUT_OPTIONS_INIT;

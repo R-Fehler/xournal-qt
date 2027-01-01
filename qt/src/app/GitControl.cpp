@@ -348,10 +348,13 @@ void GitControl::show(const git::State& state) {
     const QString library = QDir(window.library()).canonicalPath();
     const QString here = library == root ? QString() : QDir(root).relativeFilePath(library) + u'/';
     QVariantList files, conflicts;
+    // (to ignore all of these would leave out the notes one writes later, without a word)
+    static const QSet<QString> ownKinds{"xopp", "typ", "md", "txt"};
     changedFiles.clear();
     for (const FileChange& f: state.files) {
         QVariantMap row = fileRow(f);
         row["here"] = f.path.startsWith(here);
+        row["suffix"] = ownKinds.contains(QFileInfo(f.path).suffix().toLower()) ? QString() : QFileInfo(f.path).suffix();
         files << row;
         changedFiles << f.path;
     }
@@ -374,7 +377,9 @@ void GitControl::show(const git::State& state) {
             compareWithCommit(document);
         }
     }
-    Q_EMIT changed();
+    if (was != shown) {  // (else the lists would be made anew, and jump to their beginning)
+        Q_EMIT changed();
+    }
     if (was.value("root") != shown.value("root")) {
         lookForNews();
     }
@@ -638,6 +643,7 @@ void GitControl::exchange(bool pulls, bool pushes) {
                 }
                 synced = QDateTime::currentDateTime();
                 askedForNews()[this->root] = synced;
+                Q_EMIT changed();
                 look();
                 loginWorked(url);
                 if (sum.missing > 0) {
@@ -678,6 +684,26 @@ void GitControl::discard(const QStringList& paths) {
             QFile::remove(root + u'/' + p);  // (a new file; without a trash the window has asked)
         }
         return [this, n = static_cast<int>(paths.size())] { Q_EMIT done(tr("Changes of %n file(s) discarded", "", n)); };
+    });
+}
+
+void GitControl::ignore(const QString& path, const QString& what) {
+    const Repo::Ignored how = what == "kind" ? Repo::Ignored::Kind : what == "folder" ? Repo::Ignored::Folder : Repo::Ignored::File;
+    run(tr("Ignoring"), [this, root = root, path, how](Work&) -> Then {
+        try {
+            Repo(root).ignore(path, how);
+        } catch (const Failure& f) {
+            return [this, f] {
+                look();
+                fail(f, {});
+            };
+        }
+        const QFileInfo info(path);
+        const QString name = how == Repo::Ignored::Kind ? "*." + info.suffix() : how == Repo::Ignored::Folder ? info.path() + u'/' : info.fileName();
+        return [this, name] {
+            look();
+            Q_EMIT done(tr("%1 is ignored from now on (a line in .gitignore)").arg(name));
+        };
     });
 }
 

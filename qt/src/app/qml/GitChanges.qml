@@ -175,7 +175,17 @@ ColumnLayout {
                 padding: 4
                 onClicked: view.tick([fileRow.modelData.path], checked)
             }
-            after: IconButton {
+            after: [IconButton {
+                objectName: "gitIgnore"
+                visible: fileRow.modelData.kind === "new"
+                implicitWidth: win.adaptive.minTarget; implicitHeight: win.adaptive.minTarget
+                icon.width: 18; icon.height: 18
+                enabled: !view.blocked
+                iconName: "xqt-eye-off"
+                label: qsTr("Ignore…")
+                tip: qsTr("Ignore: never show or commit it")
+                onClicked: { ignoreMenu.file = fileRow.modelData; ignoreMenu.openMenu(mapToItem(view, 0, height), view) }
+            }, IconButton {
                 objectName: "gitDiscard"
                 implicitWidth: win.adaptive.minTarget; implicitHeight: win.adaptive.minTarget
                 icon.width: 18; icon.height: 18
@@ -184,7 +194,32 @@ ColumnLayout {
                 label: qsTr("Discard the changes")
                 tip: label
                 onClicked: view.asks.askDiscard([fileRow.modelData])
-            }
+            }]
+        }
+    }
+    // (not in the row, and not belonging to its button: the rows are made anew when a file changes)
+    AdaptiveMenu {
+        id: ignoreMenu
+        objectName: "gitIgnoreMenu"
+        property var file: ({ path: "", name: "", suffix: "", folder: "" })
+        title: qsTr("Ignore")
+        AdaptiveMenuItem {
+            objectName: "gitIgnoreFile"
+            text: qsTr("Ignore %1").arg(ignoreMenu.file.name)
+            onTriggered: view.git.ignore(ignoreMenu.file.path, "file")
+        }
+        AdaptiveMenuItem {
+            objectName: "gitIgnoreKind"
+            offered: ignoreMenu.file.suffix !== ""
+            text: qsTr("Ignore all .%1 files").arg(ignoreMenu.file.suffix)
+            detail: qsTr("In every folder")
+            onTriggered: view.git.ignore(ignoreMenu.file.path, "kind")
+        }
+        AdaptiveMenuItem {
+            objectName: "gitIgnoreFolder"
+            offered: ignoreMenu.file.folder !== ""
+            text: qsTr("Ignore the folder %1").arg(ignoreMenu.file.folder)
+            onTriggered: view.git.ignore(ignoreMenu.file.path, "folder")
         }
     }
     Label {

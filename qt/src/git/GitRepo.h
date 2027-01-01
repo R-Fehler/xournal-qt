@@ -139,6 +139,14 @@ public:
     void restore(const QString& commit, const QString& path, const QString& to = {});
     /// The folder's files as in the last commit. Those that are not in it stay: they are returned.
     QStringList discard(const QStringList& paths);
+    enum class Ignored {
+        File,    ///< this one
+        Kind,    ///< all with its suffix, in every folder
+        Folder,  ///< all in its folder
+    };
+    /// A new file is not shown and not committed from now on: a line in the repository's .gitignore, which is a change to
+    /// commit itself. What is in git already stays in it.
+    void ignore(const QString& path, Ignored what = Ignored::File);
     /// A new commit that takes the changes of one back
     void revert(const QString& commit, const Person& person);
     /// The last commit is gone, its changes are not committed again

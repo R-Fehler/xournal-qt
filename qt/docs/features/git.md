@@ -22,6 +22,10 @@ may also be a folder inside a repository. Without a repository nothing of this i
 - A tap on a file shows what was changed in it, as in [all changes of a text](text-changes.md). The open text's own list has "Since
   the last commit", too.
 - **Discard** brings a file back to the last commit; what was there goes to the trash, where there is one.
+- **Ignore** (the crossed eye at a new file): this file, all with its ending, or its folder is not shown and not committed any
+  more. It is a line in the repository's `.gitignore`, which appears in the list as a change to commit, so it holds on the other devices, too. What is in git already stays
+  in it. To take it back, delete the line. All files of a kind of note (`.xopp`, `.typ`, `.md`, `.txt`) are not offered: it would
+  leave out what is written later.
 - Open documents are saved before a commit, and before anything that changes the folder. Files that were changed by it are
   read again.
 

@@ -162,6 +162,32 @@ TEST_F(GitRepoTest, aFileIsFollowedBesideAMerge) {
     EXPECT_EQ(titles, (QSet<QString>{"renamed: new.md", "on the side, by its old name: old.md", "begun: old.md"}) + (titles & QSet<QString>{"both: new.md"}));
 }
 
+TEST_F(GitRepoTest, newFilesAreIgnored) {
+    Repo repo = Repo::init(at("lib"));
+    for (const char* f: {"a.md", "build/x.log", "build/deep/y.log", "sub/z.aux", "z.aux", "[draft] *1.pdf", "d1.pdf", "!x#.tmp", "sub/build/k.txt"}) {
+        write(at(QStringLiteral("lib/") + f), "x\n");
+    }
+    write(at("lib/.gitignore"), "# mine\r\n*.bak");  // (no end of line, and those of Windows)
+    repo.commit({"a.md", ".gitignore"}, "1", ann);
+    repo.ignore("build/x.log", Repo::Ignored::Folder);
+    repo.ignore("z.aux", Repo::Ignored::Kind);
+    repo.ignore("[draft] *1.pdf");
+    repo.ignore("!x#.tmp");
+    EXPECT_EQ(read(at("lib/.gitignore")), "# mine\r\n*.bak\r\n/build/\r\n*.aux\r\n/\\[draft] \\*1.pdf\r\n/!x#.tmp\r\n");
+    EXPECT_EQ(changed(repo), (QStringList{"M .gitignore", "+ d1.pdf", "+ sub/build/k.txt"})) << "these, and no others";
+    if (hasGit()) {
+        EXPECT_EQ(git(at("lib"), {"status", "--porcelain", "-uall"}), "M .gitignore\n?? d1.pdf\n?? sub/build/k.txt") << "as git reads it";
+        // Added for a commit elsewhere
+        git(at("lib"), {"add", "d1.pdf"});
+        repo.ignore("d1.pdf");
+        EXPECT_EQ(changed(repo), (QStringList{"M .gitignore", "+ sub/build/k.txt"}));
+    }
+    EXPECT_FALSE(failure([&] { repo.ignore("noSuffix", Repo::Ignored::Kind); }).isEmpty());
+    EXPECT_FALSE(failure([&] { repo.ignore("d1.pdf", Repo::Ignored::Folder); }).isEmpty());
+    write(at("lib/sub/build/.gitignore"), "*.txt\n!k.txt\n");
+    EXPECT_TRUE(failure([&] { repo.ignore("sub/build/k.txt"); }).contains(".gitignore"));
+}
+
 TEST_F(GitRepoTest, changesAreDiscarded) {
     Repo repo = Repo::init(at("lib"));
     write(at("lib/a.md"), "one\n");
