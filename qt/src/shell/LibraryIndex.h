@@ -255,6 +255,8 @@ public:
     /// The links every indexed document holds (Markdown files; Markdown boxes and link markers of notes): for
     /// backlinks and for rewriting links after a move (LinkRewrite.h). Documents without links are left out.
     std::vector<LinkRewrite::Source> linkSources() const;
+    /// The main files of all documents it has.
+    std::vector<fs::path> files() const;
     /// The indexed documents with a page whose text (of its text elements) has this fingerprint (DocumentLink.h).
     std::vector<fs::path> filesWithPageText(const QString& fingerprint) const;
 

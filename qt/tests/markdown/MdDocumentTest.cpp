@@ -158,3 +158,15 @@ TEST(MdDocument, spansOfCodeThatStartsWithBlankLines) {
     EXPECT_EQ(spans[2].begin, src.find("after"));
     EXPECT_EQ(spans[2].end, src.size());
 }
+
+// In a table the "|" of a wiki link has to be escaped: Obsidian writes "[[Note\\|text]]"
+TEST(MdDocument, WikiLinksInATable) {
+    const std::string src = "| a | b |\n|---|---|\n| [[Some note\\|the text]] | [[Other]] |\n";
+    const Document d = parse(src);
+    ASSERT_EQ(d.links, (std::vector<std::string>{"Some note", "Other"}));
+    EXPECT_TRUE(d.wikiLinks[0]);
+    const Block& row = d.root.children[0].children[1].children[0];
+    EXPECT_EQ(plainText(row.children[0]), "the text");
+    EXPECT_EQ(plainText(row.children[1]), "Other");
+    expectRunsMatchSource(d.root, src);
+}

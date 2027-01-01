@@ -42,11 +42,13 @@ struct Plan {
 };
 using Moves = std::vector<std::pair<fs::path, fs::path>>;
 
-/// The links to write anew after these moves (old, new: files and folders).
-std::vector<Plan> plan(const std::vector<Source>& sources, const Moves& moves);
+/// The links to write anew after these moves (old, new: files and folders). `files`: the documents of the library
+/// (LibraryIndex::files, before or after the moves), among which a wiki link's name is looked for: a link that means
+/// another document of the same name stays as it is.
+std::vector<Plan> plan(const std::vector<Source>& sources, const Moves& moves, const std::vector<fs::path>& files = {});
 
-/// Change the link targets in a Markdown text: `[t](from…)`, `[t](<from>)`, `[id]: from`, `[[from#…|…]]`. Returns
-/// how many were changed.
+/// Change the link targets in a Markdown text: `[t](from…)`, `[t](<from>)`, `[id]: from`, `[[from#…|…]]` (in a table
+/// `[[from\|…]]`). Returns how many were changed.
 int rewriteMarkdown(std::string& text, const std::vector<Change>& changes);
 
 /// The same in the Markdown boxes and link markers of a document (the caller locks it; not undoable: for a document

@@ -99,7 +99,9 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
 - The fragment: `chapter=`, `heading=`, `page=`, `pdfpage=`, `line=`, and **`text=`**, the page's fingerprint (its
   first five words, normalised, at most 48 characters), written only for a page that shows no PDF page. Unknown keys
   (`zoom=`, …) are left out. A plain fragment is a heading of a `.md` (`note.md#blade-design`), else a chapter.
-- `links::parseWiki` reads `[[note#heading]]` (the name is looked up later: it has no extension).
+- `links::parseWiki` reads `[[note#heading]]` (the name is looked up later: it needs no extension), `[[#heading]]` (this
+  text), `[[note#heading#below it]]` (the last one is the place) and `[[note#^id]]` (Obsidian's id of a block, at the end
+  of a paragraph). In a table the `|` before a link's text is written `\|`.
 - `links::write` writes the fragment in the order chapter, heading, page, pdfpage, line, text, and escapes what a
   Markdown link cannot hold (space, `%`, `#`, `?`, parentheses, brackets, `<` `>`; in values also `&`, `=`, `+`).
   Letters beyond ASCII stay as they are (`Übung%203.xopp`). `links::markdown` gives `[title](../link)`.
@@ -124,9 +126,10 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
   `reference` opens it there at once, any other remembered choice goes there. A PDF link to a page offers "Go to
   page N" and "In the reference" as well. A web address still shows "Open".
 - The file: the path relative to the document holding the link (a new document: relative to the library); a PDF
-  with its `.xopp` opens as the `.xopp`, as in the library. A wiki link's name is looked for next to the document
-  (with `.md` added), then in the library index by file name (`LibraryIndex::filesNamed`; a `.md` first, then the
-  closest folder). A file that is not there: "Document not found" (the search for a moved file is step 4).
+  with its `.xopp` opens as the `.xopp`, as in the library. Which file a wiki link means is one rule (`WikiFiles`), also for the
+  backlinks and the links rewritten after a rename: the path from the document's folder (with `.md` added), then in the
+  library index the file with that whole name, else with that name without its extension (so `[[v1.2 notes]]` is
+  `v1.2 notes.md`; a `.md` first), in a folder that ends as the link's path does (`[[Projects/Plan]]`), the closest one. A file that is not there: "Document not found" (the search for a moved file is step 4).
 - An open document is switched to (its tab), not opened twice. The place is looked up in it
   (`DocumentLinks::placeIn`: the chapters of its contents, its pages; a `.md` by heading and line); a note says what
   was not found.
@@ -167,12 +170,13 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
 - **Outgoing links in the index**: besides a Markdown file's links, a `.xopp`'s entry in `notes.pack` has the links and wiki links of its Markdown boxes and link markers (`links`, `wikiLinks`).
   `LibraryIndex::linkSources` lists them.
 - **Backlinks**: ⋮ → Document → **Linked from…** lists the documents of the library whose links lead to the current one
-  (a link to any of its files: the PDF of a `.xopp` counts; a wiki link by its name); a tap opens one.
+  (a link to any of its files: the PDF of a `.xopp` counts; a wiki link that means it); a tap opens one.
 - **Rewritten after a rename or move in the app** (the library's Rename, Move to…, dragging onto a folder; also whole
   folders; a rename from a tab, ⋮ → Document → Rename… or the overview of open documents, which is the library's
   rename): `LinkRewrite::plan` finds the links that point elsewhere now - links to what moved, and the relative links of
-  a moved document itself - and writes each anew relative to where it is (the fragment stays; a wiki link to a renamed
-  document gets the new name). Only link targets change: `](../…)`, `](<../…>)`, `[id]: …`, `[[…]]`; the rest of the text
+  a moved document itself - and writes each anew relative to where it is (the fragment stays; a wiki link that
+  means a renamed document gets the new name, one with folders in it follows a moved folder, and one that means another
+  document of the same name stays). Only link targets change: `](../…)`, `](<../…>)`, `[id]: …`, `[[…]]`; the rest of the text
   stays byte for byte.
   - Open documents change through themselves, with undo (a `.xopp`'s texts as text edits, a `.md` as one edit of
     its text), and are saved when they had no unsaved changes (so the file has the new link too); with unsaved

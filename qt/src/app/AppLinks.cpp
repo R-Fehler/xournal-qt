@@ -520,7 +520,7 @@ QVariantList AppController::backlinks() const {
     if (!s || !index || s->documentFile().empty()) {
         return list;
     }
-    for (const fs::path& file: DocumentLinks::backlinks(index->linkSources(), s->documentFile())) {
+    for (const fs::path& file: DocumentLinks::backlinks(index->linkSources(), s->documentFile(), index->files())) {
         const QString path = QString::fromStdString(file.string());
         list.append(QVariantMap{{"name", QString::fromStdString(file.stem().string())},
                                 {"path", path},
@@ -606,7 +606,7 @@ void AppController::rewriteLinksAfter(const std::vector<std::pair<fs::path, fs::
     if (moves.empty() || !index) {
         return;
     }
-    std::vector<LinkRewrite::Plan> plans = LinkRewrite::plan(index->linkSources(), moves);
+    std::vector<LinkRewrite::Plan> plans = LinkRewrite::plan(index->linkSources(), moves, index->files());
     int updated = 0;
     std::vector<LinkRewrite::Plan> closed;
     for (auto& plan: plans) {

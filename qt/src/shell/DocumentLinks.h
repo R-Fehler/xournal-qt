@@ -38,8 +38,8 @@ std::vector<links::Page> pagesOf(Document& doc);
 links::Place placeIn(DocumentSession& session, const links::Link& link);
 
 /// The file a link means, from the document holding it (`from`: its file; empty: a new document, then relative to
-/// `libraryRoot`). A wiki link's name is looked up: next to `from`, then in the library (by file name, `.md` added
-/// when it has no extension; the one closest to `from` wins). The file as the library opens it: a PDF with its
+/// `libraryRoot`). A wiki link's name is looked up (WikiFiles.h): next to `from`, then in the library (by file name, or
+/// the name without the extension; the one closest to `from` wins). The file as the library opens it: a PDF with its
 /// .xopp is the .xopp. Empty when nothing is found.
 fs::path targetOf(const links::Link& link, const fs::path& from, const fs::path& libraryRoot,
                   const LibraryIndex* index = nullptr);
@@ -51,8 +51,10 @@ links::Link linkTo(DocumentSession& session, size_t page, const fs::path& from, 
 links::Link linkToFile(const fs::path& file, const fs::path& from);
 
 /// The documents whose links lead to `target` (any of its files: a PDF with its .xopp is one document; a wiki link
-/// by its name), each once, in the order of `sources`. `target` itself is left out.
-std::vector<fs::path> backlinks(const std::vector<LinkRewrite::Source>& sources, const fs::path& target);
+/// that means it among `files`, the documents of the library), each once, in the order of `sources`. `target` itself is
+/// left out.
+std::vector<fs::path> backlinks(const std::vector<LinkRewrite::Source>& sources, const fs::path& target,
+                                const std::vector<fs::path>& files = {});
 
 /// A link whose file is gone (moved or renamed by another program): the document it probably means, from the library
 /// index - one of that file name (the closest to `from`), else one with a page that has the link's fingerprint.

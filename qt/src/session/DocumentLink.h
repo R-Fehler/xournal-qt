@@ -60,7 +60,8 @@ struct Link {
 /// opens as one: .xopp, .pdf, .md, images, ...), or nothing (a web or mail address, any other scheme, any other
 /// file, "#Page:12" of upstream, an empty target). `file://` URLs of documents are documents too.
 std::optional<Link> parse(const QString& target);
-/// The target of a [[wiki link]] (md4c gives it without the "|label"): "note#heading" or "note".
+/// The target of a [[wiki link]] (md4c gives it without the "|label"): "note#heading", "note",
+/// "#heading" (this document), "note#^id" (a block: its heading is "^id").
 std::optional<Link> parseWiki(const QString& target);
 /// Whether a Markdown link target is a link to a document (parse() takes it).
 inline bool isDocumentLink(const QString& target) { return parse(target).has_value(); }

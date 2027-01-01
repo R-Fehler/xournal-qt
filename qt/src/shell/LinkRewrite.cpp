@@ -10,6 +10,8 @@
 #include "model/XojPage.h"
 
 #include "DocumentFiles.h"
+#include "Paths.h"
+#include "WikiFiles.h"
 #include "session/DocumentLink.h"
 #include "session/DocumentSession.h"
 #include "session/FileIo.h"
@@ -45,6 +47,31 @@ QString encodedPath(const QString& path) {
     return links::write(l);
 }
 
+/// How a wiki link's path `name` reads that meant `before` and means `after` now, in a document at `holder`: with its
+/// extension if it had it, with folders (from where they began) if it had some.
+QString renamedWiki(const QString& name, const fs::path& before, const fs::path& after, const fs::path& holder) {
+    const bool whole = name.section(QLatin1Char('/'), -1).compare(qstr(before.filename()), Qt::CaseInsensitive) == 0;
+    const auto shown = [&](fs::path p) {
+        return qstr((whole ? p : p.replace_filename(after.stem())).generic_string());
+    };
+    if (!name.contains(QLatin1Char('/'))) {
+        return shown(after.filename());
+    }
+    if (name.startsWith(QLatin1Char('.'))) {  // (from the document's folder)
+        return shown(fs::path(links::relativePath(holder, after).toStdString()));
+    }
+    const QString top = name.startsWith(QLatin1Char('/')) ? QStringLiteral("/") : QString();
+    fs::path base = before.parent_path();
+    for (qsizetype i = name.mid(top.size()).count(QLatin1Char('/')); i > 0; --i) {
+        base = base.parent_path();
+    }
+    const fs::path inside = after.lexically_relative(base);
+    if (inside.empty() || *inside.begin() == "..") {
+        return shown(after.filename());  // (it left that folder: by its name)
+    }
+    return top + shown(inside);
+}
+
 /// Replace `from` where it is a link target: after one of `before`, followed by one of `after` (or the end).
 int replaceTargets(std::string& text, const std::string& from, const std::string& to,
                    const std::vector<std::string>& before, const std::string& after) {
@@ -70,12 +97,23 @@ int replaceTargets(std::string& text, const std::string& from, const std::string
 }
 }  // namespace
 
-std::vector<Plan> plan(const std::vector<Source>& sources, const Moves& moves) {
+std::vector<Plan> plan(const std::vector<Source>& sources, const Moves& moves, const std::vector<fs::path>& files) {
     std::vector<Plan> plans;
     if (moves.empty()) {
         return plans;
     }
     const Moves back = inverse(moves);
+    // The documents as they were, for the names of wiki links
+    std::vector<fs::path> had;
+    for (const fs::path& f: files) {
+        had.push_back(fileExists(f) ? remapAll(f, back) : f);
+    }
+    for (const auto& [from, to]: moves) {
+        if (from.has_extension()) {
+            had.push_back(from);
+        }
+    }
+    const WikiFiles wiki(had);
     for (const Source& s: sources) {
         // Where the document was and is (the index may have taken over the move already, or not)
         const bool there = fileExists(s.file);
@@ -107,29 +145,22 @@ std::vector<Plan> plan(const std::vector<Source>& sources, const Moves& moves) {
             }
             p.changes.push_back({from, encodedPath(newPath) + fragment, false});
         }
-        // Wiki links name a document: a renamed one gets its new name
+        // Wiki links name a document: those that mean a renamed one get its new name, those with folders in them
+        // follow it
         for (const QString& written: s.wikiLinks) {
+            const auto link = links::parseWiki(written);
+            if (!link || link->path.isEmpty()) {
+                continue;
+            }
+            const fs::path oldTarget = wiki.find(link->path, before.parent_path());
+            const fs::path newTarget = remapAll(oldTarget, moves);
+            if (oldTarget.empty() || newTarget == oldTarget || !DocumentFiles::isDocumentFile(newTarget)) {
+                continue;
+            }
             const qsizetype hash = written.indexOf(QLatin1Char('#'));
-            const QString name = hash < 0 ? written : written.left(hash);
-            const QString rest = hash < 0 ? QString() : written.mid(hash);
-            const qsizetype slash = name.lastIndexOf(QLatin1Char('/'));
-            const QString last = name.mid(slash + 1);
-            for (const auto& [from, to]: moves) {
-                if (from.stem() == to.stem() || !from.has_extension() || !DocumentFiles::isDocumentFile(to)) {
-                    continue;
-                }
-                const QString stem = QString::fromStdString(from.stem().string());
-                const QString file = QString::fromStdString(from.filename().string());
-                QString renamed;
-                if (last.compare(stem, Qt::CaseInsensitive) == 0) {
-                    renamed = QString::fromStdString(to.stem().string());
-                } else if (last.compare(file, Qt::CaseInsensitive) == 0) {
-                    renamed = QString::fromStdString(to.filename().string());
-                } else {
-                    continue;
-                }
-                p.changes.push_back({written, name.left(slash + 1) + renamed + rest, true});
-                break;
+            const QString name = renamedWiki(link->path, oldTarget, newTarget, now);
+            if (name.compare(link->path, Qt::CaseInsensitive) != 0) {
+                p.changes.push_back({written, name + (hash < 0 ? QString() : written.mid(hash)), true});
             }
         }
         if (!p.changes.empty()) {
@@ -145,7 +176,7 @@ int rewriteMarkdown(std::string& text, const std::vector<Change>& changes) {
         const std::string from = c.from.toStdString();
         const std::string to = c.to.toStdString();
         if (c.wiki) {
-            count += replaceTargets(text, from, to, {"[["}, "]|");
+            count += replaceTargets(text, from, to, {"[["}, "]|\\");
         } else {
             count += replaceTargets(text, from, to, {"](", "](<", "]: ", "]:"}, ")> \t\"'\n\r");
         }

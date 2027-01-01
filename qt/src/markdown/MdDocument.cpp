@@ -252,6 +252,10 @@ public:
                 links.push_back(static_cast<int>(doc.links.size()));
                 doc.links.push_back(attributeText(static_cast<MD_SPAN_WIKILINK_DETAIL*>(detail)->target));
                 doc.wikiLinks.push_back(true);
+                if (const size_t bar = doc.links.back().find('|'); bar != std::string::npos) {
+                    doc.links.back().erase(bar);  // ("[[Note\\|text]]" in a table: md4c takes all of it as the target)
+                    beforeBar = true;
+                }
                 break;
         }
         spans.push_back(flag);
@@ -269,6 +273,7 @@ public:
                 endImage();
             }
         }
+        beforeBar = false;
         if (!spans.empty()) {
             spans.pop_back();
         }
@@ -321,6 +326,19 @@ public:
                 r.text = std::string(r.source != NO_SOURCE
                                              ? original.substr(r.source, r.sourceLength)
                                              : s);
+        }
+        if (beforeBar) {
+            const size_t bar = r.text.find('|');
+            if (bar == std::string::npos || r.source == NO_SOURCE) {
+                return 0;
+            }
+            beforeBar = false;
+            r.text.erase(0, bar + 1);
+            r.source += bar + 1;
+            r.sourceLength -= bar + 1;
+            if (r.text.empty()) {
+                return 0;
+            }
         }
         if (math) {  // (a formula's text: kept until its end, see endFormula)
             if (math->runs.empty()) {
@@ -555,6 +573,7 @@ private:
         std::vector<Run> runs;
     };
     std::optional<PendingImage> image;
+    bool beforeBar = false;  ///< in a wiki link of a table, before the "|" its text begins after
     size_t parsedEnd = 0;  ///< the end of the last text that is in the parsed text
     size_t blockEvents = 0;
     size_t implicitAt = static_cast<size_t>(-1);

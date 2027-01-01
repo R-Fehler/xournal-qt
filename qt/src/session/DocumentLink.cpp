@@ -151,13 +151,10 @@ std::optional<Link> parseWiki(const QString& target) {
     Link link;
     link.wiki = true;
     link.path = (hash < 0 ? t : t.left(hash)).trimmed();
-    if (link.path.isEmpty()) {
-        return std::nullopt;
+    if (hash >= 0) {  // ("#Goals#Short term": a heading below another one; the last one is the place)
+        link.heading = t.mid(hash + 1).section(QLatin1Char('#'), -1, -1, QString::SectionSkipEmpty).trimmed();
     }
-    if (hash >= 0) {
-        link.heading = t.mid(hash + 1).trimmed();
-    }
-    return link;
+    return link.path.isEmpty() && link.heading.isEmpty() ? std::nullopt : std::optional<Link>(link);
 }
 
 QString write(const Link& link) {
@@ -338,8 +335,29 @@ Place resolve(const Link& link, const std::vector<Chapter>& chapters, const std:
     return withNote(wanted);
 }
 
+namespace {
+/// Where the line with the block id "^id" (Obsidian: at the end of a paragraph, or alone below a block) begins.
+std::optional<size_t> blockOffset(const std::string& text, const std::string& id) {
+    for (size_t at = text.find(id); at != std::string::npos; at = text.find(id, at + 1)) {
+        const size_t end = std::min(text.find('\n', at), text.size());
+        const bool begins = at == 0 || std::isspace(static_cast<unsigned char>(text[at - 1]));
+        if (begins && text.find_first_not_of(" \t\r", at + id.size()) >= end) {
+            const size_t nl = at == 0 ? std::string::npos : text.rfind('\n', at - 1);
+            return nl == std::string::npos ? 0 : nl + 1;
+        }
+    }
+    return std::nullopt;
+}
+}  // namespace
+
 TextPlace resolveInText(const Link& link, const std::string& markdown) {
     TextPlace place;
+    if (link.heading.startsWith(QLatin1Char('^'))) {
+        if (const auto at = blockOffset(markdown, link.heading.toStdString())) {
+            place.offset = *at;
+            return place;
+        }
+    }
     if (!link.heading.isEmpty()) {
         const QString wanted = slug(link.heading);
         const md::Document doc = md::parse(markdown);

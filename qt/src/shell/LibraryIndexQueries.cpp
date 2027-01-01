@@ -196,6 +196,17 @@ std::vector<LinkRewrite::Source> LibraryIndex::linkSources() const {
     return sources;
 }
 
+std::vector<fs::path> LibraryIndex::files() const {
+    std::vector<fs::path> all;
+    std::lock_guard lock(mtx);
+    for (const auto& [folder, f]: folders) {
+        for (const auto& [name, e]: f.docs) {
+            all.push_back(e->file);
+        }
+    }
+    return all;
+}
+
 std::vector<fs::path> LibraryIndex::filesWithPageText(const QString& fingerprint) const {
     std::vector<fs::path> found;
     const QString wanted = links::normalised(fingerprint);

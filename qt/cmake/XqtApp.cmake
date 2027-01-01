@@ -157,6 +157,8 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/DocumentChapters.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/DocumentLinks.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/DocumentLinks.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/WikiFiles.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/shell/WikiFiles.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LinkRewrite.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/LinkRewrite.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/shell/OutlineModel.h
