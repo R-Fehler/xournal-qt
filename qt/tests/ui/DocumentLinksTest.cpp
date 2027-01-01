@@ -36,6 +36,7 @@
 #include "session/DocumentLink.h"
 #include "markdown/MdBox.h"
 #include "session/DocumentSession.h"
+#include "session/PageNoteSpace.h"
 #include "shell/LibraryModel.h"
 #include "shell/PageSketches.h"
 #include "shell/DocumentCovers.h"
@@ -356,6 +357,62 @@ TEST_F(DocumentLinksTest, wikiLinksHeadingsReferenceAndWhatWasNotFound) {
     // Web addresses are not links to documents
     EXPECT_FALSE(controller->documentLink("https://example.org/a.pdf").value("document").toBool());
     EXPECT_TRUE(controller->documentLink("../Lectures/kalman.xopp#page=2").value("found").toBool());
+}
+
+// A link to a part of a page (`rect=`) shows that part and marks it for a moment, wherever the document opens
+TEST_F(DocumentLinksTest, aLinkToAPartOfAPageShowsAndMarksIt) {
+    const QRectF part(300, 760, 120, 40);  // (low on the page: not in sight when its top is)
+    const QString uri = "../Lectures/kalman.xopp#page=3&rect=300,760,120,40";
+    const auto shows = [&](xqt::CanvasView* view, const QRectF& rect) {
+        const auto& vc = view->getViewController();
+        const QRectF page = view->pageViewRect(2);
+        const QRectF there(page.topLeft() + rect.topLeft() * vc.zoom(), rect.size() * vc.zoom());
+        return view->currentPageNo() == 2 && QRectF(QPointF(0, 0), vc.viewSize()).contains(there);
+    };
+    const auto marked = [](xqt::CanvasView* view) {
+        return view && view->placeMark() ? view->placeMark()->rect : QRectF();
+    };
+    const auto mainView = [&] { return controller->tabManager().currentView(); };
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "a.md").string())));
+    wait(200);
+
+    // In a new tab (the view has no size when the link is followed)
+    ASSERT_TRUE(controller->followDocumentLink(uri, "tab"));
+    ASSERT_EQ(currentFile(), "kalman.xopp");
+    EXPECT_EQ(marked(mainView()), part);
+    until([&] { return shows(mainView(), part); });
+    EXPECT_TRUE(shows(mainView(), part));
+    until([&] { return !mainView()->placeMark(); }, 12000);
+    EXPECT_FALSE(mainView()->placeMark()) << "for a moment only";
+
+    // In the document itself, from its first page; Back returns there
+    controller->goToPage(0);
+    wait(100);
+    ASSERT_TRUE(controller->followDocumentLink("#page=3&rect=300,760,120,40", "tab"));
+    EXPECT_EQ(marked(mainView()), part);
+    EXPECT_TRUE(shows(mainView(), part));
+    ASSERT_TRUE(controller->canGoBack());
+    controller->navigateBack();
+    until([&] { return controller->pageNumber() == 1; });
+    EXPECT_EQ(controller->pageNumber(), 1);
+
+    // Space for notes at the left and the top moves the page's content: the link still leads to it
+    ASSERT_EQ(xqt::notespace::apply(*current(), {2}, {150, 100, 0, 0, false}), 1u);
+    ASSERT_TRUE(controller->followDocumentLink("#page=3&rect=300,760,120,40", "tab"));
+    EXPECT_EQ(marked(mainView()), part.translated(150, 100));
+    EXPECT_TRUE(shows(mainView(), part.translated(150, 100)));
+    controller->undo();
+
+    // Beside the notes
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "a.md").string())));
+    wait(100);
+    ASSERT_TRUE(controller->followDocumentLink(uri, "reference"));
+    EXPECT_EQ(currentFile(), "a.md");
+    auto* beside = qobject_cast<xqt::CanvasView*>(controller->reference().property("view").value<QObject*>());
+    ASSERT_NE(beside, nullptr);
+    EXPECT_EQ(marked(beside), part);
+    until([&] { return shows(beside, part); });
+    EXPECT_TRUE(shows(beside, part));
 }
 
 TEST_F(DocumentLinksTest, copiedLinksArePastedAsMarkdownAndAsMarkers) {

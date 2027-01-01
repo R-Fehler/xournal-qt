@@ -1,7 +1,7 @@
 # Collections: marked passages and pictures sent to one place (design, 2027-01)
 
-> **Nothing here is built.** This is the design worked out with the author on 2027-01-01, for a last check before any
-> code. "Agreed" is what the author decided or said yes to; "New here" (at the end) lists what was filled in while
+> **Step 1 is built** (links to a place: [links.md](../docs/features/links.md)); the rest is not. This is the design
+> worked out with the author on 2027-01-01. "Agreed" is what the author decided or said yes to; "New here" (at the end) lists what was filled in while
 > writing this down and was not talked about yet. Once it is built, how it works goes into
 > a feature doc of its own, and this file goes.
 
@@ -167,7 +167,7 @@ Checked in the code on 2027-01-01.
 | Marking the source | `CanvasView::commentSelectedText` (highlight and card as one step, `UndoGathering`) | the same for Send, across two documents |
 | Marks that are there | `comments::markAt` finds the mark tapped; the Annotations panel reads the text below highlighter strokes | the two together, for one mark |
 | Pictures | snips by rectangle and lasso, `snip::Source` (title, link, page, area); "Copy page as image" | the button in the messages, "Send page" |
-| Links | `links::Place::rect`, `AppController::jumpToPlace` | `rect=` in the link format. A jump to a place works **only inside one document** now; a link into another one goes to its page (`followDocumentLinkFrom`, both the tab and the reference) |
+| Links | `links::Place::rect`, `AppController::jumpToPlace` | Built: `rect=` in the link format (`DocumentLinks::linkToPlace` makes it), followed into another document and the reference, marked for a moment |
 | Clipboard | a note, several notes with elements | a copied note **loses its elements' data** (`sticky::serialize` writes no `xqt-data`), so bar, source and link would be lost; links written anew on pasting |
 | Tab | `TabManager`, the tab's menu, tabs reopened at the next start | the active collection, the narrow coloured tab |
 | Undo over two documents | each has its own history | the tie between the two steps |
@@ -179,7 +179,7 @@ the left or top; else in points of the page. Other viewers ignore it and go to t
 
 One block, `qt/collections`; each step a commit with its tests, usable by itself.
 
-1. **Links to a place**: `rect=` written, read and followed, also into another document and the reference, the place
+1. **Links to a place** (built): `rect=` written, read and followed, also into another document and the reference, the place
    shown for a moment. Useful without the rest.
 2. **The card**: data, look, text width, height; the clipboard keeps the data and writes links anew.
 3. **Send selected text** to a new or existing collection: the choices, the placing, the headings, the highlight, the message.

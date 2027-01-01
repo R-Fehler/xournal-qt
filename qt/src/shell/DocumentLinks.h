@@ -30,7 +30,8 @@ namespace DocumentLinks {
 /// The chapters of a document as its contents list them: the PDF outline (at the first page showing its PDF page),
 /// else the chapters written in it (DocumentChapters.h).
 std::vector<links::Chapter> chaptersOf(Document& doc);
-/// Its pages: the PDF page each shows (1-based) and the text of its text elements.
+/// Its pages: the PDF page each shows (1-based), the text of its text elements, and its paper (without the space for
+/// notes).
 std::vector<links::Page> pagesOf(Document& doc);
 
 /// Where a link leads in an open document: its page (0-based) and the note when something was not found. A text
@@ -47,6 +48,11 @@ fs::path targetOf(const links::Link& link, const fs::path& from, const fs::path&
 /// The link to page `page` (0-based) of an open document, for a document at `from` (empty: an absolute path): its
 /// PDF page, or the fingerprint of its text. `chapter`: a chapter's title (its page is `page`).
 links::Link linkTo(DocumentSession& session, size_t page, const fs::path& from, const QString& chapter = {});
+/// The link to a part of that page (`area`: page points), which is shown and marked when it is followed. A text
+/// document has no places on its pages (they flow): its line, as linkTo.
+links::Link linkToPlace(DocumentSession& session, size_t page, const fs::path& from, const QRectF& area);
+/// `area` of a page (page points) as a link's `rect=`: from the corner of its paper, on whole points around it.
+QRectF linkRect(const links::Page& page, const QRectF& area);
 /// The link to a document (a library card), with no place in it.
 links::Link linkToFile(const fs::path& file, const fs::path& from);
 

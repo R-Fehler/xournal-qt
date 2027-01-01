@@ -811,7 +811,7 @@ fs::path assetsFolder(const fs::path& markdownFile) {
     return markdownFile.parent_path() / (markdownFile.stem().string() + ".assets");
 }
 
-links::Link pageLink(const ExportInput& input, size_t page, const fs::path& markdownFile) {
+links::Link pageLink(const ExportInput& input, size_t page, const QRectF& rect, const fs::path& markdownFile) {
     links::Link link;
     link.path = links::relativePath(markdownFile, input.document);
     link.page = static_cast<int>(page) + 1;
@@ -821,6 +821,7 @@ links::Link pageLink(const ExportInput& input, size_t page, const fs::path& mark
         } else {
             link.text = links::fingerprint(input.pages[page].text);
         }
+        link.rect = DocumentLinks::linkRect(input.pages[page], rect);
     }
     return link;
 }
@@ -984,7 +985,7 @@ std::string markdown(const std::vector<Item>& items, const ExportInput& input, c
         lastPage = item.page;
 
         const QString place = links::markdown(QObject::tr("p. %1").arg(item.page + 1),
-                                              pageLink(input, item.page, markdownFile));
+                                              pageLink(input, item.page, item.rect, markdownFile));
         out += u'\n';
         switch (item.kind) {
             case Kind::Highlight:

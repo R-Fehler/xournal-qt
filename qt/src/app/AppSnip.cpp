@@ -135,14 +135,15 @@ void AppController::snipped(DocumentSession& s, const QImage& image, int page, c
         image.save(&buffer, "PNG");
     }
     mime->setData(QStringLiteral("image/png"), png);
-    // Where it came from: a link to the page (with the document's absolute path; none for a document without a file)
+    // Where it came from: a link to that part of the page (with the document's absolute path; none for a document
+    // without a file)
     snip::Source source;
     source.page = page;
     source.area = area;
     const fs::path file = s.documentFile();
     source.title = tr("%1, page %2").arg(QString::fromStdString(file.stem().string())).arg(page + 1);
     if (!file.empty()) {
-        links::Link link = DocumentLinks::linkTo(s, static_cast<size_t>(page), {});
+        links::Link link = DocumentLinks::linkToPlace(s, static_cast<size_t>(page), {}, area);
         link.wiki = false;
         link.path = QString::fromStdString(file.generic_string());
         source.link = links::write(link);

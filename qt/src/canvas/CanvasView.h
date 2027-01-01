@@ -566,6 +566,20 @@ public:
     void jumpToRect(size_t page, QRectF rect);
     /// The same, with `top` (page points) a little below the top of the view: a heading.
     void jumpToHeading(size_t page, double top);
+    /// Show a page, or this part of it (page points; null: the page), with no place to go back to: where a link from
+    /// another document leads (the way back is the link's own).
+    void showPlace(size_t page, const QRectF& rect);
+    /// Mark a part of a page (page points) for a moment: what a link leads to. Drawn by the canvas item over the page;
+    /// never part of the document, its pictures or exports. The time begins anew until the page is drawn.
+    void markPlace(size_t page, const QRectF& rect);
+    struct PlaceMark {
+        PageRef page;
+        QRectF rect;
+        quint64 revision = 0;  ///< another one with each mark
+    };
+    /// The mark shown now
+    const std::optional<PlaceMark>& placeMark() const { return shownMark; }
+    static constexpr int PLACE_MARK_MS = 2000;
     bool canGoBack() const { return !backStack.empty(); }
     /// How many places Back can go to in this view (a link from another document came in at this depth).
     size_t backDepth() const { return backStack.size(); }
@@ -829,6 +843,10 @@ private:
     Clock* clock = &Clock::steady();
     std::optional<double> lastVisibilityMs;  ///< when the visibility was last updated (clock)
     ClockTimer visibilityTimer;
+    std::optional<PlaceMark> shownMark;  ///< markPlace
+    ClockTimer markTimer;
+    quint64 markCount = 0;
+    int markWaits = 0;  ///< how often the mark's time began anew (its page was not drawn yet)
     /// Visibility updates so far (tests)
     quint64 visibilityCount = 0;
     std::function<QImage(size_t)> standInSource;

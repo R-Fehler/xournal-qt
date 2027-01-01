@@ -267,3 +267,53 @@ TEST(DocumentLinkTest, theClipboardHoldsTheLinkAsMarkdownAndHtmlAndIsMadeRelativ
     plain.setText("[x](/lib/a.xopp)");
     EXPECT_FALSE(links::fromMime(&plain)) << "only the app's own format";
 }
+
+TEST(DocumentLinkTest, aPartOfAPageIsWrittenAndReadAgain) {
+    Link link = make("lecture.pdf", 12, 7);
+    link.rect = QRectF(72, 130.5, 250, 24);
+    EXPECT_EQ(links::write(link), "lecture.pdf#page=12&pdfpage=7&rect=72,130.5,250,24");
+    const auto again = links::parse(links::write(link));
+    ASSERT_TRUE(again);
+    EXPECT_EQ(*again, link);
+    // Encoded by another program: the same
+    EXPECT_EQ(links::parse("lecture.pdf#page=12&rect=72%2C130.5%2C250%2C24")->rect, link.rect);
+    // Not a part of a page: the page alone
+    for (const char* bad: {"", "1,2,3", "1,2,3,4,5", "a,b,c,d", "1,2,0,4", "1,2,3,-4", "nan,1,2,3", "1,2,inf,4", "1e9,0,1,1"}) {
+        const auto parsed = links::parse(QStringLiteral("a.pdf#page=2&rect=") + bad);
+        ASSERT_TRUE(parsed) << bad;
+        EXPECT_TRUE(parsed->rect.isNull()) << bad;
+        EXPECT_EQ(parsed->page, 2) << bad;
+    }
+    // It goes along on the clipboard
+    QMimeData mime;
+    links::toMime(mime, "Kalman", fs::path("/lib/Lectures/lecture.pdf"), link);
+    EXPECT_EQ(links::markdownFor(*links::fromMime(&mime), "/lib/Notes/a.md"),
+              "[Kalman](../Lectures/lecture.pdf#page=12&pdfpage=7&rect=72,130.5,250,24)");
+}
+
+TEST(DocumentLinkTest, aPartOfAPageIsFoundOnlyWithItsPage) {
+    // A PDF page with 100 points of space for notes at its left and 50 above it, then notes pages
+    const QRectF a4(0, 0, 595, 842);
+    std::vector<links::Page> pages{{1, "", a4}, {2, "", a4.translated(100, 50)}, {0, "the gain", a4}, {0, "", a4}};
+    const auto at = [&](Link link, QRectF rect) {
+        link.rect = rect;
+        return links::resolve(link, {}, pages);
+    };
+    const QRectF part(10, 20, 30, 40);
+    const links::Place onPdf = at(make("l.pdf", 1, 2), part);
+    EXPECT_EQ(onPdf.page, 1);
+    EXPECT_EQ(onPdf.rect, part.translated(100, 50)) << "from the PDF page's corner, not the page's";
+    EXPECT_TRUE(onPdf.marked);
+    const links::Place byText = at(make("l.xopp", 1, 0, {}, {}, 0, "the gain"), part);
+    EXPECT_EQ(byText.page, 2) << "the page moved: its part with it";
+    EXPECT_EQ(byText.rect, part);
+    EXPECT_EQ(at(make("l.xopp", 4), part).rect, part);
+    EXPECT_EQ(at(make("l.xopp", 4), QRectF(590, 10, 50, 10)).rect, QRectF(590, 10, 5, 10)) << "as far as the page goes";
+
+    // The page is a guess (its PDF page, its text or the page itself is gone), or the part is off it: the page alone
+    for (const links::Place& p: {at(make("l.pdf", 1, 9), part), at(make("l.xopp", 4, 0, {}, {}, 0, "gone"), part),
+                                 at(make("l.xopp", 9), part), at(make("l.xopp", 4), QRectF(700, 10, 50, 10))}) {
+        EXPECT_TRUE(p.rect.isNull()) << p.page;
+        EXPECT_FALSE(p.marked) << p.page;
+    }
+}

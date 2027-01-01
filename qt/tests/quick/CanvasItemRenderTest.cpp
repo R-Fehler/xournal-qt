@@ -305,3 +305,26 @@ TEST_F(CanvasItemRenderTest, aHitInHandwritingAtAnAngleIsMarkedTurned) {
     EXPECT_GT(middle.red(), middle.blue() + 40) << "marked (yellow): " << middle.name().toStdString();
     EXPECT_LT(corner.red(), corner.blue() + 20) << "not marked: " << corner.name().toStdString();
 }
+
+// The place a link leads to is marked for a moment: on the screen only, then it is gone
+TEST_F(CanvasItemRenderTest, aPlaceIsMarkedForAMoment) {
+    const QRectF place(100, 100, 120, 60);
+    const auto inside = [&] {
+        const QImage shot = window->grabWindow();
+        const QPointF at = view->pageViewRect(0).topLeft() + QPointF(103, 103) * view->getViewController().zoom();
+        return QColor(xqt::test::pixelAt(shot, window, at.toPoint()));
+    };
+    zoomSettles();
+    const QColor before = inside();
+    view->markPlace(0, place);
+    ASSERT_TRUE(view->placeMark());
+    run(100);
+    const QColor marked = inside();
+    EXPECT_NE(marked, before) << marked.name().toStdString();
+    if (qEnvironmentVariableIsSet("XQT_TEST_SHOT")) {
+        window->grabWindow().save(qEnvironmentVariable("XQT_TEST_SHOT"));
+    }
+    run(CanvasView::PLACE_MARK_MS + 300);
+    EXPECT_FALSE(view->placeMark());
+    EXPECT_EQ(inside(), before) << inside().name().toStdString();
+}

@@ -333,19 +333,39 @@ void ReferenceMode::popOut() {
 bool ReferenceMode::isSelf() const { return active() && tabs.isSelfReference(tabs.currentIndex()); }
 
 void ReferenceMode::showBeside(int page) {
+    links::Place place;
+    place.page = page;
+    showBeside(place);
+}
+
+void ReferenceMode::goToPlace(const links::Place& place) {
+    if (place.rect.isNull() || !shownView) {
+        edits->goToPage(place.page);
+        return;
+    }
+    const auto page = static_cast<size_t>(std::max(0, place.page));
+    shownView->jumpToRect(page, place.rect);
+    if (place.marked) {
+        shownView->markPlace(page, place.rect);
+    }
+}
+
+void ReferenceMode::showBeside(const links::Place& place) {
     const int current = tabs.currentIndex();
     if (current < 0) {
         return;
     }
     if (tabs.isSelfReference(current)) {
-        edits->goToPage(page);  // (Back returns to where it was)
+        goToPlace(place);  // (Back returns to where it was)
         return;
     }
     showTab(current);  // (where the tab is)
-    if (shownView && page >= 0 && static_cast<size_t>(page) < shownView->pageCount()) {
+    if (shownView && place.page >= 0 && static_cast<size_t>(place.page) < shownView->pageCount()) {
         // A new view opens there
-        shownView->setCurrentPageNo(static_cast<size_t>(page));
-        shownView->getViewController().scrollToPage(static_cast<size_t>(page));
+        shownView->showPlace(static_cast<size_t>(place.page), place.rect);
+        if (place.marked) {
+            shownView->markPlace(static_cast<size_t>(place.page), place.rect);
+        }
     }
 }
 
@@ -353,12 +373,7 @@ void ReferenceMode::followLink(const QString& uri, int page) {
     const bool wiki = uri.startsWith(QLatin1String("[[")) && uri.endsWith(QLatin1String("]]"));
     const auto link = wiki || uri.isEmpty() ? std::nullopt : links::parse(uri);
     if (link && link->path.isEmpty() && shownSession && shownView) {  // (a place in the reference itself)
-        const links::Place place = DocumentLinks::placeIn(*shownSession, *link);
-        if (place.rect.isNull()) {
-            edits->goToPage(place.page);
-        } else {
-            shownView->jumpToRect(static_cast<size_t>(std::max(0, place.page)), place.rect);
-        }
+        goToPlace(DocumentLinks::placeIn(*shownSession, *link));
     } else if (wiki || link) {
         Q_EMIT openDocumentLink(uri, shownSession ? QString::fromStdString(shownSession->documentFile().string())
                                                   : QString());

@@ -179,10 +179,13 @@ bool AppController::followDocumentLinkFrom(const QString& uri, const QString& ho
         const links::Place place = DocumentLinks::placeIn(*source, *link);
         if (how == QLatin1String("reference")) {
             // In the reference: this document beside itself (qt/self-reference), there
-            referenceMode->showBeside(place.page);
+            referenceMode->showBeside(place);
             setHomeVisible(false);
         } else if (!place.rect.isNull()) {
             jumpToPlace(place.page, place.rect);
+            if (place.marked && canvas()) {
+                canvas()->markPlace(static_cast<size_t>(place.page), place.rect);
+            }
         } else {
             jumpToPage(place.page);
         }
@@ -214,7 +217,7 @@ bool AppController::followDocumentLinkFrom(const QString& uri, const QString& ho
         const int ref = tabs->referenceOf(tabs->currentIndex());
         if (DocumentSession* shown = ref >= 0 ? tabs->session(ref) : nullptr) {
             const links::Place place = DocumentLinks::placeIn(*shown, *link);
-            referenceMode->actions().goToPage(place.page);
+            referenceMode->goToPlace(place);
             if (!place.note.isEmpty()) {
                 Q_EMIT pageActionDone(place.note, false);
             }
@@ -237,6 +240,12 @@ bool AppController::followDocumentLinkFrom(const QString& uri, const QString& ho
     DocumentSession* opened = session();
     const links::Place place = DocumentLinks::placeIn(*opened, *link);
     showLinkedPage(*opened, place.page);
+    if (CanvasView* view = canvas(); view && !place.rect.isNull()) {
+        view->showPlace(static_cast<size_t>(place.page), place.rect);
+        if (place.marked) {
+            view->markPlace(static_cast<size_t>(place.page), place.rect);
+        }
+    }
     // "Here": the document the link was in goes, unless it has unsaved changes (Back opens it again)
     jump.here = how == QLatin1String("here");
     if (jump.here && source && source != opened && !wasOpen && !jump.from.file.empty() && !source->isModified() &&

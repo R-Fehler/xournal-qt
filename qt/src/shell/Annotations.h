@@ -153,12 +153,12 @@ struct Picture {
     size_t item = 0;
 };
 /// The Markdown text: a title, a link to the document, a heading per chapter (or page), each item as a quote or a
-/// bullet with a link to its page (qt/docs/features/links.md). `markdownFile`: where it goes (links are relative to
+/// bullet with a link to its place (qt/docs/features/links.md). `markdownFile`: where it goes (links are relative to
 /// it). `pictures` (with inkImages): the pictures to write next to it.
 std::string markdown(const std::vector<Item>& items, const ExportInput& input, const fs::path& markdownFile,
                      std::vector<Picture>* pictures = nullptr);
-/// The link to an item's page, relative to `markdownFile`.
-links::Link pageLink(const ExportInput& input, size_t page, const fs::path& markdownFile);
+/// The link to an item's place on its page (`rect`: page points; null: the page), relative to `markdownFile`.
+links::Link pageLink(const ExportInput& input, size_t page, const QRectF& rect, const fs::path& markdownFile);
 
 /// Where the export goes by default: "<name>.annotations.md" next to the document.
 fs::path defaultFile(const fs::path& document);

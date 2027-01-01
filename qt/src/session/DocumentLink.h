@@ -17,6 +17,9 @@
  *  - `page=` the page (1-based, the PDF "open parameters" form that other viewers follow), checked against `text=`, a
  *    short fingerprint of the page's text (its first words), when the page has text: when page 12 no longer has it
  *    and page 13 does, page 13;
+ *  - `rect=x,y,w,h` the part of that page, in points from the top left of what the page shows without its space for
+ *    notes (the PDF page's own corner), so it stays right when that space comes and goes. Used only when the page was
+ *    found as the link says; shown, and marked for a moment;
  *  - `heading=` a heading of a `.md` file (its slug, as GitHub and Obsidian anchors), with `line=` (1-based) as the
  *    fallback.
  *
@@ -49,6 +52,7 @@ struct Link {
     QString text;      ///< the page's fingerprint (its first words, normalised)
     QString heading;   ///< a heading of a .md: its slug, or its text (a plain `#fragment`, a wiki link)
     int line = 0;      ///< 1-based line of a .md, 0: none
+    QRectF rect;       ///< the part of the page (points, without the page's space for notes); null: none
     bool wiki = false; ///< read from [[a wiki link]]: the path is a name to look for
 
     bool operator==(const Link& o) const = default;
@@ -66,7 +70,7 @@ std::optional<Link> parseWiki(const QString& target);
 inline bool isDocumentLink(const QString& target) { return parse(target).has_value(); }
 
 /// The link as a URI: the path percent-encoded where Markdown and URIs need it (space, '%', '#', '?', '(', ')', '<',
-/// '>', '[', ']'), then the fragment: chapter, heading, page, pdfpage, line, text.
+/// '>', '[', ']'), then the fragment: chapter, heading, page, pdfpage, line, text, rect.
 QString write(const Link& link);
 /// `[title](link)`, the title's brackets escaped (an empty title: the file name).
 QString markdown(const QString& title, const Link& link);
@@ -96,11 +100,13 @@ struct Chapter {
 struct Page {
     int pdfPage = 0;  ///< 1-based PDF page it shows, 0: none
     QString text;     ///< its text (text elements, Markdown), for the fingerprint
+    QRectF paper;     ///< the page without its space for notes, in page points (null: not known, no `rect=`)
 };
 struct Place {
     int page = 0;  ///< 0-based
     QString name;  ///< what is there ("Figure 3: A gear", the text of a footnote), if it is known
-    QRectF rect;   ///< where on the page (points; null: the page)
+    QRectF rect;   ///< where on the page (page points; null: the page)
+    bool marked = false;  ///< the link names this part of the page (`rect=`): marked for a moment when shown
     /// Something was not found where the link said (the chapter, the page's text): shown to the reader.
     QString note;
 };

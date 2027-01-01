@@ -543,9 +543,10 @@ the core part done")
 
 ## Not started (decide before building)
 
-- [?] **Collections** (`qt/collections`): marked text, snips and handwriting sent as movable cards into one PDF, each with
-  a link to its place. The design, for the author's last check before building:
-  [qt/research/collections.md](qt/research/collections.md).
+- [ ] **Collections** (`qt/collections`): marked text, snips and handwriting sent as movable cards into one PDF, each with
+  a link to its place. The design, agreed with the author: [qt/research/collections.md](qt/research/collections.md).
+  Built: step 1, links that lead to a part of a page ([links.md](qt/docs/features/links.md)). Left: the card, sending
+  text, the active collection's tab, undo over both documents, snips and the other marks, Tidy up.
 - [ ] **Collaboration with people and agents** (E2E-encrypted, peer to peer; agents through MCP): research in
   [qt/research/collaboration.md](qt/research/collaboration.md) (2026-10-05, restored; possibly outdated). Its
   permission-checked operations layer is being built with the plugins (`qt/js-plugins`, ADR 0008), so plugins and

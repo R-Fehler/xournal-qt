@@ -258,6 +258,29 @@ TEST(DocumentLayout, fitWidthFitsThePageInView) {
     EXPECT_LT(vc2.fitWidthZoom(2), vc2.fitWidthZoom(0)) << "the second row holds the slide: wider";
 }
 
+// A link to a place in a document that opens for it: the view has no size yet, and shows the place once it has one
+TEST(DocumentLayout, aPlaceAskedForBeforeTheViewHasASizeIsShownThen) {
+    const QSizeF a4(595.27559, 841.88976);
+    Pages pages({a4, a4, a4});
+    DocumentLayout layout = pages.layout({});
+    const QRectF low(100, 700, 50, 20);
+    const auto inView = [&](const ViewController& vc) {
+        const QRectF p = layout.pageRect(1, vc.zoom());
+        return vc.visibleContentRect().contains(
+                QRectF(p.topLeft() + low.topLeft() * vc.zoom(), low.size() * vc.zoom()));
+    };
+    ViewController vc(&layout);
+    vc.scrollToPageRect(1, low);
+    vc.setViewSize(QSizeF(800, 400));
+    EXPECT_TRUE(inView(vc));
+    // Another page asked for after it: that one
+    ViewController other(&layout);
+    other.scrollToPageRect(1, low);
+    other.scrollToPage(1);
+    other.setViewSize(QSizeF(800, 400));
+    EXPECT_FALSE(inView(other)) << "the page's top";
+}
+
 // Reading (qt/docs/features/toolbox.md): up and down, a drag or a fling comes to rest on a row of pages, as sideways
 TEST(ViewSnapping, upAndDownWhileReadingARowOfPagesComesToRest) {
     const QSizeF a4(595.27559, 841.88976);

@@ -73,6 +73,11 @@ void AppController::exportAnnotations(const QUrl& url) {
         input.title = QString::fromStdString(input.document.stem().string());
         input.chapters = annotations::chaptersOf(doc);
         input.pages = DocumentLinks::pagesOf(doc);
+        if (s->textFile()) {  // (its text flows: links to its pages, not to parts of them)
+            for (links::Page& p: input.pages) {
+                p.paper = {};
+            }
+        }
         input.inkImages = inkPictures();
         const std::vector<annotations::Item>& items = annotations->all();
         std::vector<annotations::Picture> pictures;

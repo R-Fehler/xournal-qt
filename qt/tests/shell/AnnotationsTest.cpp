@@ -378,7 +378,12 @@ TEST(Annotations, markdownWithLinksBackToThePlaces) {
         const auto link = links::parse(m.captured(2));
         ASSERT_TRUE(link.has_value()) << m.captured(2).toStdString();
         EXPECT_EQ(links::resolvePath(mdFile.parent_path(), link->path).lexically_normal(), xopp.lexically_normal());
-        EXPECT_EQ(links::resolve(*link, {}, input.pages).page + 1, m.captured(1).toInt()) << m.captured(2).toStdString();
+        const links::Place place = links::resolve(*link, {}, input.pages);
+        EXPECT_EQ(place.page + 1, m.captured(1).toInt()) << m.captured(2).toStdString();
+        // ... and to the place on it
+        EXPECT_TRUE(std::any_of(items.begin(), items.end(), [&](const an::Item& i) {
+            return static_cast<int>(i.page) == place.page && place.rect.adjusted(-1, -1, 1, 1).contains(i.rect);
+        })) << m.captured(2).toStdString();
         ++placeLinks;
     }
     EXPECT_EQ(placeLinks, static_cast<int>(items.size())) << "one per item";

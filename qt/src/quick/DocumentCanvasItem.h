@@ -268,6 +268,8 @@ protected:
 
 private:
     void updateSearchHits(QSGNode* pageNode, size_t pageIndex, double scale);
+    /// The part of a page that a link led to, marked for a moment (CanvasView::markPlace)
+    void updatePlaceMark(QSGNode* pageNode, size_t pageIndex, double scale);
     void takeKeyboardFocus();
     void updateSelectionNode(QSGNode* root, double zoom, double dpr);
     void updatePreviewNode(QSGNode* root, double zoom, double dpr);

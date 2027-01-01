@@ -102,9 +102,10 @@ The download button of the panel writes a `.md`:
   the chapters above a chapter written once. Without chapters, a heading per page.
 - Highlights as quotes (with the PDF annotation's note under them), text boxes and notes as bullets, Markdown boxes
   as quotes that stay Markdown (their relative links rewritten for the `.md`'s folder), link markers as links.
-- Each item ends with a link to its page in the app's link format ([links.md](links.md)): `#page=N`, plus
+- Each item ends with a link to its place in the app's link format ([links.md](links.md)): `#page=N`, plus
   `pdfpage=N` for a page showing a PDF page, else the page's text fingerprint (`text=`), so the link finds the page
-  after pages were inserted before it. Plain text is escaped (`*`, `_`, `[`, `$`, a `#` or `1.` at a line's start).
+  after pages were inserted before it, and the part of the page it is on (`rect=`), which is shown and marked for a
+  moment when the link is followed (not for a text document: its text flows). Plain text is escaped (`*`, `_`, `[`, `$`, a `#` or `1.` at a line's start).
 - **Handwriting: a page link with "(handwriting)", not a picture**, by default. The picture export is built and
   tested: `XQT_ANNOTATION_PICTURES=1` writes each piece as `<name>.assets/p<page>-<n>.png` (Typora's folder
   convention, the same crop as the panel's, with the page under the ink) and links it as
@@ -167,7 +168,5 @@ each save should stay opt-in: a file that changes by itself surprises people who
 - Handwriting as pictures by default (`XQT_ANNOTATION_PICTURES`).
 - The recognised words of handwriting ([handwriting-search.md](handwriting-search.md)) as its text in the list and
   the export.
-- Links to the exact place on a page (the link format has pages, chapters and headings; the panel jumps to the place,
-  the Markdown links to the page).
 - The strokes' times: upstream strokes carry no time of writing, so "written close in time" is the order in which
   they were written (the layer's order).

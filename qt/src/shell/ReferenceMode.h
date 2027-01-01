@@ -36,6 +36,8 @@
 #include <utility>
 #include <vector>
 
+#include "session/DocumentLink.h"
+
 #include "ScrollLock.h"
 
 class Settings;
@@ -124,6 +126,10 @@ public:
     /// "Show this document beside" (the page menu, a link to a page of it): the current tab's own document as its
     /// reference (if it is not already), at `page` (-1: where the tab is).
     Q_INVOKABLE void showBeside(int page = -1);
+    /// The same, at the place a link leads to
+    void showBeside(const links::Place& place);
+    /// Go to a place of the document shown as the reference (its Back returns)
+    void goToPlace(const links::Place& place);
     /// The current tab shows no reference any more (its tab stays open).
     Q_INVOKABLE void close();
     Q_INVOKABLE void swapSides() { setOnLeft(!onLeft()); }

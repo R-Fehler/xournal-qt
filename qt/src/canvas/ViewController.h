@@ -330,6 +330,7 @@ private:
     bool twistActive = false;
     bool initialized = false;
     std::optional<size_t> pendingPage;
+    std::optional<QRectF> pendingRect;  ///< the part of it asked for (scrollToPageRect), page points
 
     Anchor pinchAnchor;
     double pinchStartDistance = 1.0;

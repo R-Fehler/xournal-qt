@@ -40,6 +40,7 @@
 #include "canvas/Snip.h"
 #include "render/RegionRender.h"
 #include "markdown/MdBox.h"
+#include "session/DocumentLink.h"
 #include "session/DocumentSession.h"
 #include "shell/HitPages.h"
 #include "shell/MdSnippets.h"
@@ -167,6 +168,11 @@ TEST_F(SnipTest, aSnipFromTheSnipButtonsListCopiesThePictureWithItsSourceAndGive
     EXPECT_EQ(source->title, "source, page 1");
     EXPECT_TRUE(source->link.startsWith(QString::fromStdString((root / "source.xopp").generic_string()) + "#page=1"))
             << source->link.toStdString();
+    // ... to the part of the page it shows, on whole points
+    const auto link = xqt::links::parse(source->link);
+    ASSERT_TRUE(link);
+    EXPECT_TRUE(link->rect.adjusted(-0.1, -0.1, 0.1, 0.1).contains(source->area)) << source->link.toStdString();
+    EXPECT_NEAR(link->rect.width(), 240, 4);
     EXPECT_NEAR(source->area.x(), 80, 2);
     EXPECT_NEAR(source->area.y(), 150, 2);
     EXPECT_NEAR(source->area.width(), 240, 3);
