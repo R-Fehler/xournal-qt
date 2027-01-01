@@ -3,7 +3,7 @@
 > **Nothing here is built.** This is the design worked out with the author on 2027-01-01, for a last check before any
 > code. "Agreed" is what the author decided or said yes to; "New here" (at the end) lists what was filled in while
 > writing this down and was not talked about yet. Once it is built, how it works goes into
-> `qt/docs/features/collections.md`, and this file goes.
+> a feature doc of its own, and this file goes.
 
 Reading several documents, one marks passages, figures and handwriting in each. A **collection** is a PDF that gathers
 them as movable cards, each with a link to the exact place it came from, for writing something of one's own later.
@@ -28,13 +28,21 @@ hand in the collection. A card is a copy made once; it does not follow its sourc
 | Marked | How | On the card |
 | --- | --- | --- |
 | PDF text | select it, **Send** in the selection's pill | the quote, the source link |
-| A highlight that is there, with or without a comment | tap the mark, **Send** | the quote, the comment's text below it, the link |
-| An area (figure, table, formula) | the **snip** tool as it is; its message "Copied picture" gets **Send to …** | the picture, the link |
-| Handwriting, a selection of elements | **Send** in the selection's pill | a picture of that part of the page, the link |
+| A mark that is there: highlighted, underlined or struck through text, with or without a comment | tap the mark, **Send** | the quote, the comment's text below it |
+| Lines or areas marked freehand with the highlighter | tap the mark, **Send** | the text below the mark; without text there, a picture of the marked area |
+| An area (figure, table, formula) | the **snip** tool as it is, rectangle or lasso; its message "Copied picture" gets **Send to …** | the picture, a lasso's see-through outside its shape |
+| A whole page | **Send page** in the page menu (sidebar, page grid); the message of "Copy page as image" gets **Send to …** too | a picture of the page with everything written on it |
+| Handwriting, a selection of elements | **Send** in the selection's pill | a picture of that part of the page |
 
+Every card has its source in its footer ("The card", below).
+
+- **A page that should stay a page** (sharp at every zoom, its text selectable) is copied in the page grid and pasted into
+  the collection, as between any two documents; it is no card then, and has no link.
 - **The source is highlighted** when PDF text is sent, in the highlighter's current colour, as "Comment" on selected text
   does. A mark that is there already stays as it is.
 - **A document that is read only is not changed**: sending works, without the highlight.
+- **Lines drawn with the pen** (an underline, a circle) are handwriting, not marks: they are selected and sent as such, as
+  a picture with the text they mark in it.
 - **A snip needs the extra tap.** Snips are used for ordinary copying too, so they never go to the collection by
   themselves. The picture is on the clipboard either way.
 
@@ -67,10 +75,10 @@ message names the collection.
 
 ```
 ┌──────────────────────────────────────────────┐
-┃ The gain balances model and       │          │
-┃ measurement.                      │  free,   │
-┃                                   │  for the │
-┃ 🔗 Kalman lecture, p. 12          │  pen     │
+┃ The gain balances model and       │  free,   │
+┃ measurement.                      │  for the │
+┃                                   │  pen     │
+┃ Kalman lecture · p. 12            │          │
 └──────────────────────────────────────────────┘
   ↑ bar in the highlight's colour     (no line is drawn between the two)
 ```
@@ -79,8 +87,11 @@ message names the collection.
   highlight's colour. Pastel colours from the note's pill, for example to mark what was used; white is added to them.
 - **Size:** as wide as the page between its margins, as high as its content. Text and picture take about the left two
   thirds; the right third is free for the pen. What is written on a card moves with it.
-- **The quote** is the note's Markdown text and can be edited. A picture lies below the link line.
-- **The link** leads to the exact place: `[Kalman lecture, p. 12](../Lectures/kalman.pdf#page=12&pdfpage=12&rect=…)`.
+- **The quote** is the note's Markdown text and can be edited. A picture lies in its place.
+- **The footer**, small and grey at the card's bottom: the source's title and the page. It is the link to the exact
+  place: `[Kalman lecture · p. 12](../Lectures/kalman.pdf#page=12&pdfpage=12&rect=…)`. It is a text of its own, so editing
+  the quote never breaks it, it is printed, and it still names the source where the link leads nowhere (the collection
+  given to someone without the papers). The popup of the tapped link names the file.
 
 Why not plain Markdown boxes: a rectangle or lasso takes ink or boxes, and a group cannot hold both (they lie in
 different layers), so a pen note beside a quote would stay behind when the quote is moved.
@@ -91,8 +102,12 @@ The price: in Xournal++ every card is a layer in the layer list, as every sticky
 
 A heading with the source's title (the PDF's own title where it has a good one, else the file name) is put before a card
 **when its source differs from the last card's** in the collection. Collecting from one document gives one heading.
-Going back to an earlier document gives its heading again. Headings are Markdown boxes, so the contents sidebar lists them.
-Each card keeps its own link, so nothing is lost when it is moved below another heading.
+Going back to an earlier document gives its heading again. Headings are Markdown boxes, so the contents sidebar lists
+them.
+
+Below the title, small and grey, is the file's name: a title guessed from a PDF can be wrong, a file name can be looked
+up. Headings structure the collection, footers say where a card is from; so a card moved below another heading, or
+pasted into another document, still says it.
 
 ## Where the next card lands
 
@@ -120,7 +135,9 @@ Loose ink (written on the page, not on a card) is never moved by the app; cards 
 | a `.md` or a text being written | the quote as Markdown with its link; a picture is saved with the document as pasted pictures are |
 | another app | the quote with a `file://` link; a picture alone for a snip |
 
-Relative links are written anew for the folder of the document pasted into, as "Copy link" does today.
+Relative links are written anew for the folder of the document pasted into, as "Copy link" does today. They go on working
+as long as the source is on the same computer (or in the same synced folder); several cards copied together keep
+theirs too. A picture on a card is part of the card and always comes along.
 
 ## Undo
 
@@ -146,9 +163,10 @@ Checked in the code on 2027-01-01.
 
 | Part | There | New |
 | --- | --- | --- |
-| The card | `sticky::makeNote`, `draw`, moving, `NotePageUndoAction` (to another page); white paper, the bar and growing with the content from `session/Comments` | its data on the paper (key `xqt:collected`: source, place, colour), the text narrower than the note (`textWidth` is the note's width now), the look between note and comment card, white in `presetColors` |
-| Marking the source | `CanvasView::commentSelectedText` (highlight and card as one step, `UndoGathering`), `markAt` | the same for Send, across two documents |
-| Pictures | `snip::Source` has the title, the link, the page and the area | the button in the message |
+| The card | `sticky::makeNote`, `draw`, moving, `NotePageUndoAction` (to another page); white paper, the bar and growing with the content from `session/Comments` | its data on the paper (key `xqt:collected`: source, place, colour), the text narrower than the note (`textWidth` is the note's width now), the look between note and comment card, white in `presetColors`; the footer (a second Markdown text in the note, marked as in `session/InlineMarkdown.h`) that keeps to the bottom when the card grows |
+| Marking the source | `CanvasView::commentSelectedText` (highlight and card as one step, `UndoGathering`) | the same for Send, across two documents |
+| Marks that are there | `comments::markAt` finds the mark tapped; the Annotations panel reads the text below highlighter strokes | the two together, for one mark |
+| Pictures | snips by rectangle and lasso, `snip::Source` (title, link, page, area); "Copy page as image" | the button in the messages, "Send page" |
 | Links | `links::Place::rect`, `AppController::jumpToPlace` | `rect=` in the link format. A jump to a place works **only inside one document** now; a link into another one goes to its page (`followDocumentLinkFrom`, both the tab and the reference) |
 | Clipboard | a note, several notes with elements | a copied note **loses its elements' data** (`sticky::serialize` writes no `xqt-data`), so bar, source and link would be lost; links written anew on pasting |
 | Tab | `TabManager`, the tab's menu, tabs reopened at the next start | the active collection, the narrow coloured tab |
@@ -167,7 +185,7 @@ One block, `qt/collections`; each step a commit with its tests, usable by itself
 3. **Send selected text** to a new or existing collection: the choices, the placing, the headings, the highlight, the message.
 4. **The active collection**: the coloured tab, "Collect here", the phone's button, remembered over a restart.
 5. **Undo over both documents.**
-6. **Snips, existing marks with their comments, handwriting**; "Copy with source".
+6. **Snips, whole pages, existing marks with their comments, handwriting**; "Copy with source".
 7. **Tidy up.**
 
 Later: "Keep in order"; the cards of a collection laid out on one large page (A0) to group and connect with the pen;
