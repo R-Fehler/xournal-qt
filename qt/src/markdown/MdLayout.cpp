@@ -162,7 +162,7 @@ PictureSize pictureSize(const images::Info& info, const Run& r, double fontSize,
     }
     p.width = naturalW;
     p.height = naturalH;
-    if (!block && r.imageWidth <= 0) {
+    if (!block && r.imageWidth == 0) {
         p.height = std::min(naturalH, fontSize * 1.2);
         p.width = naturalW * p.height / naturalH;
     }
@@ -171,13 +171,14 @@ PictureSize pictureSize(const images::Info& info, const Run& r, double fontSize,
         p.height *= maxW / p.width;
         p.width = maxW;
     }
-    if (block) {
+    if (block || r.imageWidth < 0) {
         const double maxH = (column > 0 ? column : naturalW) * images::MAX_BLOCK_ASPECT;
         if (p.height > maxH) {
             p.width *= maxH / p.height;
             p.height = maxH;
         }
-    } else {
+    }
+    if (!block) {
         p.descent = std::min(0.22 * fontSize, 0.25 * p.height);
     }
     return p;
@@ -771,7 +772,19 @@ private:
         pango_font_description_free(d);
         pango_layout_set_width(l.get(), o.width > 0 ? static_cast<int>(o.width * PANGO_SCALE) : -1);
         pango_layout_set_wrap(l.get(), PANGO_WRAP_WORD_CHAR);
-        pango_layout_set_line_spacing(l.get(), static_cast<float>(o.lineSpacing));
+        const bool tall = std::any_of(pictureSpans.begin(), pictureSpans.end(), [&](const ImageSpan& p) {
+            return p.drawn && !o.blockImage && p.height - p.descent > 1.2 * o.size;
+        });
+        if (tall && o.lineSpacing > 1) {
+            // (a picture with a size of its own in a line: a factor sets the lines apart by the font alone, and the
+            // picture would lie over the line above it)
+            PangoFontMetrics* metrics =
+                    pango_context_get_metrics(context(), pango_layout_get_font_description(l.get()), nullptr);
+            pango_layout_set_spacing(l.get(), static_cast<int>((o.lineSpacing - 1) * pango_font_metrics_get_height(metrics)));
+            pango_font_metrics_unref(metrics);
+        } else {
+            pango_layout_set_line_spacing(l.get(), static_cast<float>(o.lineSpacing));
+        }
         pango_layout_set_alignment(l.get(), o.align);
 
         PangoAttrList* attrs = pango_attr_list_new();

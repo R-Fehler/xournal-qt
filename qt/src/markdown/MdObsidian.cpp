@@ -227,6 +227,21 @@ private:
             }
             flush(s.size());
         }
+        // "![[figure.png]]" on a line of its own between lines of text: as big as it is, on a line of its own here too
+        for (size_t i = 0; i < out.size() && out.size() > 1; ++i) {
+            Run* before = i > 0 ? &out[i - 1] : nullptr;
+            Run* after = i + 1 < out.size() ? &out[i + 1] : nullptr;
+            if (!(out[i].flags & Image) || out[i].source == NO_SOURCE || source.substr(out[i].source, 3) != "![[" ||
+                (before && !isBreak(*before)) || (after && !isBreak(*after))) {
+                continue;
+            }
+            out[i].imageWidth = out[i].imageWidth > 0 ? out[i].imageWidth : -1;
+            for (Run* beside: {before, after}) {
+                if (beside) {
+                    beside->text = HARD_BREAK;
+                }
+            }
+        }
         // (the line break beside a comment that is gone)
         while (!out.empty() && isBreak(out.back()) && !isBreak(runs.back())) {
             out.pop_back();

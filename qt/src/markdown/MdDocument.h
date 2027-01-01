@@ -58,7 +58,8 @@ struct Run {
     int32_t color = -1;       ///< 0xRRGGBB (-1: the text's; with Styled)
     TextSize size;            ///< (with Styled)
     std::string number;       ///< of a display formula with a label: "(2)" (on its last run)
-    int imageWidth = 0;       ///< of a picture, as written: pixels ("![[figure.png|200x100]]"; 0: its own)
+    int imageWidth = 0;       ///< of a picture, as written: pixels ("![[figure.png|200x100]]"; 0: its own, in a
+                              ///< line of text the line's height; -1: its own there too)
     int imageHeight = 0;
 };
 

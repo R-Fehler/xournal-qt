@@ -11,7 +11,8 @@ Markdown box:
 
 - `![[figure.png]]`, `![[figure.png|200]]`, `![[figure.png|200x100]]`, and the sizes in `![alt|200](figure.png)`: a
   picture, as wide as written (pixels; 0.75 pt each), never wider than the column. In a line of text a picture with a
-  size has that size instead of the line's height.
+  size has that size instead of the line's height, and `![[figure.png]]` on a line of its own right below text (no empty
+  line between, as vaults often have it) is as big as it is, on a line of its own.
 - `![[Note]]`, `![[Note#Heading|text]]`, `![[lecture.pdf]]`: a link to the document; alone in its paragraph, a card with
   the link. The note's text is not shown in its place: a page is drawn from its own text alone.
 - `> [!warning] Title`: a callout in its colour, also GitHub's alerts (`> [!NOTE]`). Always open (`-` and `+` after the

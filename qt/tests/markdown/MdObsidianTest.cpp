@@ -3,8 +3,10 @@
  *
  * @license GNU GPLv2 or later
  */
+#include <filesystem>
 #include <string>
 
+#include <cairo.h>
 #include <gtest/gtest.h>
 
 #include "MdDocument.h"
@@ -71,6 +73,46 @@ TEST(MdObsidian, anEmbeddedPictureIsAPictureWithItsSize) {
     EXPECT_EQ(d.root.children[3].children[1].children[0].children[0].runs.at(0).imageWidth, 50);
     // (not in code, not escaped, not over a line break)
     EXPECT_TRUE(parse("`![[a.png]]`\n\n    ![[a.png]]\n\n![[a\nb.png]]\n\n\\![a.png]\n").links.empty());
+}
+
+// As vaults have it: no empty line between the text and the picture
+TEST(MdObsidian, aPictureOnItsOwnLineIsAsBigAsItIs) {
+    const Document d = parse("Text\n![[a.png]]\nmore ![[b.png]]\n![[c.png|50]]\n\n> Quote\n> ![[d.png]]\n\nx\n![](e.png)\n");
+    const Block& p = d.root.children[0];
+    EXPECT_EQ(plainText(p), "Text\xe2\x80\xa8\xe2\x80\xa8more \xe2\x80\xa8");
+    std::vector<int> widths;
+    for (const auto* b: {&p, &d.root.children[1].children[0], &d.root.children[2]}) {
+        for (const auto& r: b->runs) {
+            if (r.flags & Image) {
+                widths.push_back(r.imageWidth);
+            }
+        }
+    }
+    EXPECT_EQ(widths, (std::vector<int>{-1, 0, 50, -1, 0})) << "a Markdown picture stays as it was";
+}
+
+// A picture with a size of its own takes its room also when it is not on the first line of its paragraph
+TEST(MdObsidian, aTallPictureLiesOverNoOtherLine) {
+    std::string tmp = ::testing::TempDir() + "xqt-obsidian-tall";
+    std::filesystem::create_directories(tmp);
+    cairo_surface_t* s = cairo_image_surface_create(CAIRO_FORMAT_RGB24, 200, 100);
+    cairo_surface_write_to_png(s, (tmp + "/p.png").c_str());
+    cairo_surface_destroy(s);
+    {
+        const images::RootHandle root({tmp, "", ""});
+        for (const char* src: {"Above\n![[p.png]]\nbelow\n", "Above  \n![[p.png|200]] beside  \nbelow\n"}) {
+            const Layout l = layout(parse(src), Style{});
+            const auto pictures = imageRects(l);
+            ASSERT_EQ(pictures.size(), 1u);
+            EXPECT_NEAR(pictures[0].rect.width, 150, 0.5);
+            const auto above = findText(l, "Above"), below = findText(l, "below");
+            ASSERT_EQ(above.size(), 1u);
+            ASSERT_EQ(below.size(), 1u);
+            EXPECT_GE(pictures[0].rect.y + 0.5, above[0].y + above[0].height) << src;
+            EXPECT_GE(below[0].y + 0.5, pictures[0].rect.y + pictures[0].rect.height) << src;
+        }
+    }
+    std::filesystem::remove_all(tmp);
 }
 
 TEST(MdObsidian, anEmbeddedNoteIsALinkAloneACard) {
