@@ -78,6 +78,7 @@ struct Result {
     Form degrees;  ///< 2° 30′ 15″ (a real number)
     Form factors;  ///< 2² × 3 (a whole number from 2)
     Form understood;  ///< what was calculated (Pro)
+    bool constantIsZero = false;  ///< of an integral in a function: it was taken as 0, as nothing says what it is
     std::vector<std::string> unitsNotValues;  ///< names in a cell's line that were read as units, though there are values of that name
     bool given = false;      ///< it is only a number with its unit: there was nothing to calculate (Pro)
     bool statement = false;  ///< the result says something by itself: x = 3 (Pro)

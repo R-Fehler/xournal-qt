@@ -132,6 +132,9 @@ QString ProLine::problemOf(const Result& result) {
            error == QLatin1String("assign")   ? tr("To keep a value: F := 12 kN (one letter, also with an index: F_max, sigma). A function: f(x) := x^2") :
            error == QLatin1String("itself")   ? tr("A function cannot use itself") :
            error == QLatin1String("ansInside") ? tr("A function cannot use ans") :
+           error.startsWith(QLatin1String("notValue:")) ? tr("The result still contains %1, so it is no single value. As a function of %1: %2(%1) := …").arg(error.section(u':', 1, 1), error.section(u':', 2)) :
+           error == QLatin1String("unsolved") ? tr("No formula was found for this function") :
+           error == QLatin1String("constant") ? tr("The constant C is not known, and the solution depends on it. Say a value: dsolve(diff(y; x) = …; 5; 2) is the one with y = 5 at x = 2") :
            error == QLatin1String("notValue") ? tr("Only a result without unknowns can be kept") :
            error == QLatin1String("onelimit") ? tr("An integral needs both limits, or none") :
            error == QLatin1String("integral") ? tr("No result found for the integral: it may be infinite, or too hard to calculate here") :

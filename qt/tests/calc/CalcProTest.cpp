@@ -82,6 +82,8 @@ TEST_F(CalcProTest, algebraAndCalculus) {
     EXPECT_EQ(tex("diff(x^3+2x)"), "= 3{x}^{2}+2");
     EXPECT_EQ(tex("integrate(x^2)"), "= \\frac{{x}^{3}}{3}+C");
     EXPECT_EQ(tex("integrate(x^2; )"), "= \\frac{{x}^{3}}{3}+C");
+    enter("W(x) := integrate(x)");
+    EXPECT_EQ(of("W(3)"), "= 9/2 = 4.5");
     EXPECT_EQ(tex("integrate(y^2; y)"), "= \\frac{{y}^{3}}{3}+C");
     EXPECT_EQ(tex("x^2-5x+6=0"), "\\Rightarrow x=3\\;\\mathrm{or}\\;x=2");
     EXPECT_EQ(tex("factor(x^2-5x+6)"), "= \\begin{pmatrix}x-2&x-3\\end{pmatrix}");
@@ -132,7 +134,7 @@ TEST_F(CalcProTest, lettersWithAValue) {
     // What cannot be kept
     EXPECT_TRUE(of("x := 5").starts_with("! To keep a value"));
     EXPECT_TRUE(of("length := 5").starts_with("! To keep a value"));
-    EXPECT_TRUE(of("k := y + 1").starts_with("! Only a result without unknowns"));
+    EXPECT_TRUE(of("k := y + 1").starts_with("! The result still contains y"));
     EXPECT_EQ(of("k"), "= 3");
 }
 
@@ -233,7 +235,7 @@ TEST_F(CalcProTest, systemsStatisticsAndDistributions) {
     EXPECT_EQ(of("linearfit([1; 2; 3]; [2; 4; 6])"), "= 2x");
     EXPECT_EQ(of("[3; 4] mm * 2"), "= [(6 mm); (8 mm)]");
     EXPECT_EQ(of("cross([1; 0; 0]; [0; 1; 0])"), "= [0  0  1]");
-    EXPECT_EQ(tex("dsolve(diff(y; x) = 2y)"), "= {e}^{2x}C");
+    EXPECT_EQ(tex("dsolve(diff(y; x) = 2y)"), "\\Rightarrow y={e}^{2x}C");
     EXPECT_EQ(tex("integrate(e^(2x))"), "= \\frac{{e}^{2x}}{2}+C");
     EXPECT_EQ(tex("sqrt(8) + pi"), "= \\pi +2\\sqrt{2} \\approx 5.970019778");
 }

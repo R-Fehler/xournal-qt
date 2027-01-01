@@ -85,6 +85,7 @@ struct Style {
     bool pro = false;    ///< vectors as such, functions and unknowns as in a formula
     const std::map<const Variable*, std::string>* letters = nullptr;  ///< the memories' names
     const std::map<const MathFunction*, std::string>* functions = nullptr;  ///< the names of the user's
+    bool primes = false;           ///< y' for diff(y; x), in a differential equation
     const Places* typed = nullptr;  ///< sums and products in the order typed (the engine sorts them)
 
     [[nodiscard]] std::string fraction(const std::string& a, const std::string& b) const {
@@ -206,6 +207,29 @@ std::string numberTex(std::string s, const Style& style) {
 
 std::string texOf(const MathStructure& m, const Style& style);
 std::string functionTex(const MathStructure& m, const Style& style);
+bool isDsolve(const MathStructure& m) { return m.isFunction() && m.size() > 0 && m.function()->referenceName() == "dsolve"; }
+/// The function a differential equation is of (y), for TeX and for Typst
+std::pair<std::string, std::string> unknownOfDsolve(const MathStructure& m, Style style) {
+    const std::function<const MathStructure*(const MathStructure&)> in = [&](const MathStructure& s) -> const MathStructure* {
+        if (s.isFunction() && s.function()->id() == FUNCTION_ID_DIFFERENTIATE && s.size() > 0) {
+            return &s[0];
+        }
+        for (size_t i = 0; i < s.size(); ++i) {
+            if (const MathStructure* found = in(s[i])) {
+                return found;
+            }
+        }
+        return nullptr;
+    };
+    const MathStructure* y = in(m);
+    if (!y) {
+        return {"y", "y"};
+    }
+    style.typst = false;
+    std::string tex = texOf(*y, style);
+    style.typst = true;
+    return {std::move(tex), texOf(*y, style)};
+}
 
 bool isHalf(const MathStructure& m) {
     return m.isNumber() ? m.number().equals(Number(1, 2)) :
@@ -542,6 +566,19 @@ std::string functionTex(const MathStructure& m, const Style& style) {
         const std::string of = m[0].isAddition() ? style.brackets(texOf(m[0], style)) : texOf(m[0], style);
         return style.typst ? "integral" + (limits ? "_(" + from + ")^(" + to + ")" : "") + " " + of + " thin dif " + variableOf(3) :
                              "\\int" + (limits ? "_{" + from + "}^{" + to + "}" : "") + " " + of + "\\,d" + variableOf(3);
+    }
+    if (style.primes && m.function()->id() == FUNCTION_ID_DIFFERENTIATE && m[0].isVariable() && !m[0].variable()->isKnown()) {
+        return texOf(m[0], style) + "'";
+    }
+    if (isDsolve(m)) {  // y' = x, y(2) = 5
+        Style inside(style);
+        inside.primes = true;
+        std::string out = texOf(m[0], inside);
+        if (m.size() > 2 && !m[1].isUndefined()) {
+            const auto [y, yTypst] = unknownOfDsolve(m, style);
+            out += (style.typst ? ", quad " + yTypst : ",\\quad " + y) + style.brackets(texOf(m[2], style)) + (style.typst ? " = " : "=") + texOf(m[1], style);
+        }
+        return out;
     }
     if (m.function()->id() == FUNCTION_ID_DIFFERENTIATE && !variableOf(1).empty() && (given < 3 || m[2].isOne()) && (given < 4 || m[3].isUndefined())) {
         const std::string x = variableOf(1);
@@ -1318,7 +1355,8 @@ struct Engine::Private: Scope {
                 }
                 if (wrong.empty()) {
                     given = eachOneValue(std::move(given), f->second);
-                    out += "(" + proExpression(f->second.marked.empty() ? f->second.body : f->second.marked, f->second.decimal, wrong, {.values = &given, .of = &f->second, .depth = 1}) + ")";
+                    const std::string body = solvedBody(f->second, given, wrong, 1);
+                    out += "(" + proExpression(body, f->second.decimal, wrong, {.values = &given, .of = &f->second, .depth = 1}) + ")";
                 }
                 continue;
             }
@@ -2369,8 +2407,161 @@ struct Engine::Private: Scope {
         out.functions = own;
     }
 
+    /// A parameter in the engine while a definition is looked at: x, y and z are themselves (the unknowns of an integral)
+    std::string parameterName(const std::string& p, size_t at) {
+        if (p == "x" || p == "y" || p == "z") {
+            return p;
+        }
+        while (at >= parameterDrawn.size()) {
+            parameterDrawn.push_back(static_cast<UnknownVariable*>(
+                    CALCULATOR->addVariable(new UnknownVariable("", "xqtpar" + std::to_string(1000 + parameterDrawn.size())))));
+        }
+        return parameterDrawn[at]->referenceName();
+    }
+    /// A(x) = integrate(x), diff(x^2), dsolve(…): calculations with the parameter as their unknown. Their formula has to be found
+    /// before a value is put in (A(3) is no integral over 3). Where they are in the definition: from, to
+    static std::vector<std::pair<size_t, size_t>> openCalls(const OwnFunction& f) {
+        const std::string& s = f.marked.empty() ? f.body : f.marked;
+        std::vector<std::pair<size_t, size_t>> out;
+        for (size_t i = 0; i < s.size();) {
+            const size_t end = wordEnd(s, i);
+            if (end == i || end >= s.size() || s[end] != '(') {
+                i = std::max(end, i + 1);
+                continue;
+            }
+            const std::string word = s.substr(i, end - i);
+            const auto bound = boundBy(word, s, end, f.decimal);
+            if (!bound) {
+                i = end + 1;
+                continue;
+            }
+            const size_t close = closing(s, end);
+            const std::vector<std::string> values = valuesIn(s.substr(end + 1, close - end - 2), f.decimal);
+            const bool integral = word == "integrate" || word == "integral";
+            const bool open = word == "diff" || word == "dsolve" || (integral && (values.size() < 3 || (values[1] == "undefined" && values[2] == "undefined")));
+            if (open && std::any_of(f.parameters.begin(), f.parameters.end(), [&](const std::string& p) { return bound->names.contains(p); })) {
+                out.emplace_back(i, close);
+            }
+            i = close;  // (what is in another one has an unknown that is not the parameter)
+        }
+        return out;
+    }
+    bool constantLeftOut = false;  ///< a constant of integration was taken as 0 (solvedBody)
+    /// The definition with each of its open calls as a word, whose value (the formula found, with the values of the
+    /// parameters in it) is added to `given`. Found anew with every call: the values of the document may be others.
+    std::string solvedBody(const OwnFunction& f, std::map<std::string, std::string>& given, std::string& wrong, int depth) {
+        const std::string& s = f.marked.empty() ? f.body : f.marked;
+        const auto calls = openCalls(f);
+        if (calls.empty() || !wrong.empty()) {
+            return s;
+        }
+        std::map<std::string, std::string> names, values;  // (parameter → in the engine → what is given)
+        for (size_t i = 0; i < f.parameters.size(); ++i) {
+            const std::string name = parameterName(f.parameters[i], i);
+            names[f.parameters[i]] = name;
+            values[name] = given[f.parameters[i]];
+        }
+        std::string out;
+        size_t from = 0;
+        for (size_t c = 0; c < calls.size() && wrong.empty(); ++c) {
+            const std::string typed = s.substr(calls[c].first, calls[c].second - calls[c].first);
+            const std::string found = solved(proExpression(typed, f.decimal, wrong, {.values = &names, .of = &f, .depth = depth + 1}), names, wrong);
+            std::string with;
+            for (size_t i = 0; i < found.size();) {
+                const size_t end = wordEnd(found, i);
+                const auto v = end > i ? values.find(found.substr(i, end - i)) : values.end();
+                const size_t next = std::max(end, i + 1);
+                with += v != values.end() ? "(" + v->second + ")" : found.substr(i, next - i);
+                i = next;
+            }
+            const std::string word = "xqtsolved" + std::to_string(c);
+            given[word] = with;
+            out += s.substr(from, calls[c].first - from) + word;
+            from = calls[c].second;
+        }
+        return out + s.substr(from);
+    }
+    /// The formula of integrate(…), diff(…) or dsolve(…), written for the engine
+    std::string solved(const std::string& call, const std::map<std::string, std::string>& parameters, std::string& wrong) {
+        if (!wrong.empty()) {
+            return "";
+        }
+        EvaluationOptions eval;
+        eval.approximation = APPROXIMATION_EXACT;
+        eval.keep_zero_units = false;  // (0 kN is nothing left)
+        eval.parse_options.unknowns_enabled = true;
+        eval.parse_options.angle_unit = ANGLE_UNIT_RADIANS;
+        CALCULATOR->clearMessages();
+        CALCULATOR->startControl(LIMIT_MS);
+        const auto end = [&](const std::string& why) {
+            const bool late = CALCULATOR->aborted();
+            CALCULATOR->stopControl();
+            CALCULATOR->clearMessages();
+            wrong = late ? "long" : why;
+            return std::string();
+        };
+        MathStructure found = CALCULATOR->calculate(call, eval);
+        if (const std::string said = messages(); !said.empty()) {
+            return end("engine:" + said);
+        }
+        if (CALCULATOR->aborted() || found.isUndefined() || leftOver(found) || found.isComparison() || found.isLogicalOr() || found.isLogicalAnd() || found.isVector()) {
+            return end("unsolved");
+        }
+        for (const auto& [name, id]: {std::pair("x", VARIABLE_ID_X), std::pair("y", VARIABLE_ID_Y), std::pair("z", VARIABLE_ID_Z)}) {
+            if (!parameters.contains(name) && found.contains(MathStructure(CALCULATOR->getVariableById(id)), true) > 0) {
+                return end("unsolved");
+            }
+        }
+        if (hasConstantOfIntegration(found)) {
+            const MathStructure constant(CALCULATOR->getVariableById(VARIABLE_ID_C));
+            MathStructure without(found);
+            without.replace(constant, MathStructure(0, 1, 0));
+            without.eval(eval);
+            // (y' = -2y: with 0 there would be nothing left of it)
+            MathStructure rest(found);
+            rest.subtract(without);
+            rest.subtract(constant);
+            rest.eval(eval);
+            if (call.starts_with("dsolve") && !rest.isZero()) {
+                return end("constant");
+            }
+            found = without;
+            constantLeftOut = true;
+        }
+        PrintOptions print;
+        print.number_fraction_format = FRACTION_FRACTIONAL;
+        print.use_unicode_signs = UNICODE_SIGNS_OFF;
+        print.multiplication_sign = MULTIPLICATION_SIGN_ASTERISK;
+        print.division_sign = DIVISION_SIGN_SLASH;
+        print.short_multiplication = false;
+        print.limit_implicit_multiplication = true;
+        print.min_exp = EXP_NONE;
+        print.use_unit_prefixes = false;
+        MathStructure shown(found);
+        format(shown, print);
+        // (the parameters in brackets, as their values will be)
+        const std::string bare = shown.print(print);
+        std::string text;
+        for (size_t i = 0; i < bare.size();) {
+            const size_t next = std::max(wordEnd(bare, i), i + 1);
+            const std::string word = bare.substr(i, next - i);
+            const bool parameter = std::any_of(parameters.begin(), parameters.end(), [&](const auto& one) { return one.second == word; });
+            text += parameter ? "(" + word + ")" : word;
+            i = next;
+        }
+        // It is read again: it has to be the same
+        MathStructure same = CALCULATOR->calculate(text, eval);
+        same.subtract(found);
+        same.eval(eval);
+        if (!same.isZero() || !messages().empty() || CALCULATOR->aborted()) {
+            return end("unsolved");
+        }
+        CALCULATOR->stopControl();
+        return text;
+    }
+
     /// f(x; y) := body. "" or what is wrong
-    std::string define(const std::string& left, const std::string& body, const std::string& decimal, Result& out, bool cell = false) {
+    std::string define(const std::string& left, const std::string& body, const std::string& decimal, Result& out, bool cell = false, int decimals = -1) {
         const size_t bracket = left.find('(');
         const std::string name = withGreekName(trimmed(left.substr(0, bracket)));
         if (closing(left, bracket) != left.size() || body.empty()) {
@@ -2394,8 +2585,8 @@ struct Engine::Private: Scope {
             if (!isWord(p) || p == "e" || p == "i" || lower(p) == "ans" || parameters.contains(p)) {
                 return "assign";
             }
-            if (p == "x") {
-                parameters[p] = "x";
+            if (p == "x" || p == "y" || p == "z") {
+                parameters[p] = p;
                 continue;
             }
             const size_t at = parameterNames.size();
@@ -2463,6 +2654,54 @@ struct Engine::Private: Scope {
         CALCULATOR->clearMessages();
         forgetValue(name);  // (one name, one meaning)
         out.understood = f.shown;
+        if (const auto calls = openCalls(f); !calls.empty()) {
+            std::map<std::string, std::string> same = parameters;
+            constantLeftOut = false;
+            const std::string with = solvedBody(f, same, wrong, 0);
+            const std::string whole = proExpression(with, decimal, wrong, {.values = &same, .of = &f, .depth = 1});
+            if (!wrong.empty()) {
+                return wrong;
+            }
+            eval.approximation = APPROXIMATION_EXACT;
+            CALCULATOR->startControl(LIMIT_MS);
+            MathStructure formula = CALCULATOR->calculate(whole, eval);
+            const bool slow = CALCULATOR->aborted();
+            if (const std::string trouble = messages(); slow || !trouble.empty()) {
+                CALCULATOR->stopControl();
+                return slow ? "long" : "engine:" + trouble;
+            }
+            CALCULATOR->setPrecision(SHOWN_DIGITS);
+            Style found = proStyle(names, decimal, false);
+            found.print.number_fraction_format = FRACTION_FRACTIONAL;
+            found.print.place_units_separately = true;
+            found.decimals = decimals;
+            format(formula, found.print);
+            out.exact.tex = texOf(formula, found);
+            found.typst = true;
+            out.exact.typst = texOf(formula, found);
+            PrintOptions plain = found.print;
+            plain.decimalpoint_sign = decimal;
+            plain.use_unicode_signs = UNICODE_SIGNS_OFF;
+            out.exact.text = withoutPadding(formula.print(plain), decimal);
+            CALCULATOR->setPrecision(WORKING_DIGITS);
+            CALCULATOR->stopControl();
+            CALCULATOR->clearMessages();
+            if (isDsolve(parsed)) {  // A(x) = y, y' = x, y(2) = 5 ⇒ A(x) = …
+                out.statement = true;
+                const size_t sign = out.understood.tex.find('='), typstSign = out.understood.typst.find(" = ");
+                const auto [y, yTypst] = unknownOfDsolve(parsed, style);
+                out.exact.tex.insert(0, out.understood.tex.substr(0, sign) + "=");
+                out.exact.typst.insert(0, out.understood.typst.substr(0, typstSign) + " = ");
+                out.understood.tex.insert(sign + 1, y + ",\\quad ");
+                out.understood.typst.insert(typstSign + 3, yTypst + ", quad ");
+            }
+            if (constantLeftOut) {
+                out.constantIsZero = true;
+                out.exact.tex += "\\quad\\left(C=0\\right)";
+                out.exact.typst += " quad (C = 0)";
+                out.exact.text += " (C = 0)";
+            }
+        }
         own[name] = std::move(f);
         return {};
     }
@@ -2676,7 +2915,8 @@ struct Engine::Private: Scope {
                     if (in.draw) {
                         out += drawn(word, values.size())->referenceName() + "(" + list + ")";
                     } else if (wrong.empty()) {
-                        out += "(" + proExpression(f.marked.empty() ? f.body : f.marked, f.decimal, wrong, {.values = &given, .of = &f, .depth = in.depth + 1}) + ")";
+                        const std::string body = solvedBody(f, given, wrong, in.depth + 1);
+                        out += "(" + proExpression(body, f.decimal, wrong, {.values = &given, .of = &f, .depth = in.depth + 1}) + ")";
                     }
                     end = behind;
                 } else if (!call && assigned.contains(word)) {
@@ -3209,7 +3449,7 @@ struct Engine::Private: Scope {
                 return fail(Result::Problem::NoResult, "onelimit");
             }
             if (name.find('(') != std::string::npos) {
-                if (const std::string why = define(name, typed, r.decimal, out, r.cell); !why.empty()) {
+                if (const std::string why = define(name, typed, r.decimal, out, r.cell, r.decimals); !why.empty()) {
                     return fail(why == "long" ? Result::Problem::Timeout : Result::Problem::NoResult, why);
                 }
                 const DrawnNames names = drawnNames();
@@ -3386,6 +3626,11 @@ struct Engine::Private: Scope {
         CALCULATOR->stopControl();
         CALCULATOR->clearMessages();
         if (!name.empty() && (!finished(decimal) || decimal.containsUnknowns())) {
+            for (const auto& [n, id]: {std::pair("x", VARIABLE_ID_X), std::pair("y", VARIABLE_ID_Y), std::pair("z", VARIABLE_ID_Z)}) {
+                if (decimal.contains(MathStructure(CALCULATOR->getVariableById(id)), true) > 0) {
+                    return fail(Result::Problem::NoResult, std::string("notValue:") + n + ":" + name);
+                }
+            }
             return fail(Result::Problem::NoResult, "notValue");
         }
 
@@ -3441,6 +3686,7 @@ struct Engine::Private: Scope {
         const bool numbers = r.cell && typed.find_first_not_of("0123456789.;[]- ") == std::string::npos && isNumbers(parsed);
         out.given = numbers || (typed.find(" to ") == std::string::npos && isQuantity(parsed));
         out.statement = exact.isComparison() || exact.isLogicalOr() || exact.isLogicalAnd();
+        const bool equation = name.empty() && isDsolve(parsed) && !out.statement;
         if (!name.empty()) {
             const auto letter = letterNode(name);
             out.understood.tex.insert(0, cellNameTex(name) + "=");
@@ -3484,6 +3730,16 @@ struct Engine::Private: Scope {
             out.decimal.rounded = byNumbers || (!plusMinus && (decimal.isApproximate() || losesDigits(decimal, style.print, style.decimals)));
             if (out.exact.tex == out.decimal.tex) {
                 out.exact = {};
+            }
+        }
+        if (equation) {  // y' = x, y(2) = 5 ⇒ y = …
+            out.statement = true;
+            const auto [y, yTypst] = unknownOfDsolve(parsed, style);
+            for (Form* f: {&out.exact, &out.decimal}) {
+                if (!f->empty()) {
+                    f->tex.insert(0, y + "=");
+                    f->typst.insert(0, yTypst + " = ");
+                }
             }
         }
         const bool slow = CALCULATOR->aborted();

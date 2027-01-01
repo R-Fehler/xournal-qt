@@ -2110,3 +2110,19 @@ TEST_F(StaleSaveUiTest, withoutJsCellsNothingIsAsked) {
     ASSERT_TRUE(written());
     EXPECT_FALSE(asked());
 }
+
+/// What was assumed for the constant of an integral is said at the cell, and in the row
+TEST_F(CalcCellsUiTest, theConstantTakenAsZeroIsSaid) {
+    ASSERT_NO_FATAL_FAILURE(open("```calc\nA(x) = integrate(x)\nA(3)\n\n```\n", {1300, 860}));
+    ASSERT_NO_FATAL_FAILURE(writeAt("A(x) = integrate(x)"));
+    write(" ");
+    QQuickItem* pill = nullptr;
+    const auto said = [&] {
+        pill = findItem("cellPill", true);
+        const auto labels = pill ? pill->findChildren<QQuickItem*>() : QList<QQuickItem*>();
+        return std::any_of(labels.begin(), labels.end(), [](QQuickItem* i) { return i->isVisible() && i->property("text").toString().contains("constant of integration"); });
+    };
+    EXPECT_TRUE(until(said, 20000));
+    nextFrame();
+    shot("constant");
+}

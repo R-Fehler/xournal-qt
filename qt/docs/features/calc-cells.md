@@ -131,6 +131,13 @@ away from what a fast one found.
 `integrate(f)` is the antiderivative, `integrate(f; from; to)` the integral. The variable is `x` if it is not said: `integrate(y^2; y)`,
 `integrate(y^2; 0; 3; y)`. What is left empty is left out (`integrate(f; )`), one limit without the other is an error.
 
+**A function of an integral or a derivative**: `A(x) = integrate(x)`, `A(x) = diff(x^2)`. Its formula is found before a value is put in, with the
+values the document has at the call, and the row shows it. The constant `C` is taken as 0 then, which the row (`(C = 0)`) and a note at the cell say.
+One condition gives it: `A(x) = dsolve(diff(y; x) = x; 5; 2)` is the function with y' = x and y(2) = 5 (the value first, then where). When the
+constant is not only added (`y' = -2y`) a condition is needed. `A = integrate(x)` is an error that says to write `A(x)`. All of the mathematics
+is Qalculate's; each formula is read again and compared before it is used. Code: `openCalls`, `solvedBody`, `solved` in `CalcEngine.cpp`.
+Tests: `CalcSheetTest.aFunctionOfAnIntegral`, `aDifferentialEquation`, `aFormulaIsNoValue`.
+
 A line that is only `plot(…)` draws a picture between the results, and draws it again when a value changes:
 
 ````md

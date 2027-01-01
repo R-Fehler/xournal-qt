@@ -516,9 +516,9 @@ TEST_F(CalcSheetTest, roundedIsNotEqual) {
 }
 /// The x of an integral is not the x given to a function
 TEST_F(CalcSheetTest, aParameterIsNoUnknown) {
-    EXPECT_EQ(trouble("d(x) = diff(x^2)\nd(3)"), "1 unknown:x");                  // (0, the derivative of 9)
+    EXPECT_EQ(trouble("d(x) = diff(x^2)\nd(3)"), "");                  // (0, the derivative of 9)
     EXPECT_EQ(trouble("J(x) = integrate(x^2; 0; x)\nJ(3)"), "1 unknown:x");       // (27)
-    EXPECT_EQ(trouble("g(x) = x^2\nd(x) = diff(g(x))\nd(3)"), "2 unknown:x");
+    EXPECT_EQ(trouble("g(x) = x^2\nd(x) = diff(g(x))\nd(3)"), "");
     EXPECT_EQ(trouble("h(a) = integrate(a * x; 0; 1)\nintegrate(h(x); 0; 2)"), "1 unknown:x");  // (2/3)
     check({{"J(x) = integrate(y^2; 0; x; y)\nJ(3)", "J\\left(3\\right) &= 9"},
            {"K(y) = integrate(x * y; 0; 1)\nK(4)", "K\\left(4\\right) &= 2"},
@@ -1008,4 +1008,62 @@ TEST_F(CalcSheetTest, anIntegralWithoutLimits) {
     EXPECT_EQ(trouble("integrate(x^2; 0)"), "0 onelimit");
     EXPECT_EQ(trouble("integrate(x^2; 0; )"), "0 onelimit");
     EXPECT_NE(trouble("integrate( ; 0; 3)"), "");
+}
+
+/// A(x) = integrate(x): the formula is found before a value is put in
+TEST_F(CalcSheetTest, aFunctionOfAnIntegral) {
+    EXPECT_EQ(rows("A(x) = integrate(x)\nA(3)"),
+              "A\\left(x\\right) &= \\int x\\,dx = \\frac{{x}^{2}}{2}\\quad\\left(C=0\\right) \\\\\nA\\left(3\\right) &= \\frac{9}{2} = 4.5");
+    EXPECT_EQ(trouble("A(x) = integrate(x)\nA(3)"), "");
+    ASSERT_EQ(sheet.cells()[0].notes.size(), 1U) << "what was taken for C is said";
+    EXPECT_EQ(sheet.cells()[0].notes[0].code, "constant");
+    EXPECT_EQ(rows("A(x) = diff(x^2)\nA(3)"), "A\\left(x\\right) &= \\frac{d}{dx}\\left({x}^{2}\\right) = 2x \\\\\nA\\left(3\\right) &= 6");
+    EXPECT_TRUE(sheet.cells()[0].notes.empty()) << "a derivative has no constant";
+    EXPECT_TRUE(rows("A(x) = integrate(y; 0; x; y)\nA(3)").ends_with("= 4.5"));
+    EXPECT_TRUE(sheet.cells()[0].notes.empty()) << "nor has an integral with limits";
+
+    const auto last = [&](const std::string& code) {
+        const std::string all = rows(code);
+        return trouble(code) + all.substr(all.rfind("= ") + 2);
+    };
+    EXPECT_EQ(last("A(x) = 1 + 2 * integrate(x)\nA(3)"), "10");
+    EXPECT_EQ(last("A(x) = integrate(x^2) - diff(x^3)\nA(3)"), "-18");
+    EXPECT_EQ(last("A(y) = integrate(y^2; y)\nA(3)"), "9") << "another name";
+    EXPECT_EQ(last("A(x; k) = integrate(k * x)\nA(2; 5)"), "10");
+    EXPECT_EQ(last("A(x; k) = integrate(k * x)\nB(k) = A(k; k + 1)\nB(2)"), "6") << "in another function";
+    EXPECT_EQ(last("f(x) = x^2\nF(x) = integrate(f(x))\nF(3) - F(0)"), "9");
+    EXPECT_EQ(last("F(x) = integrate(x)\nG(x) = integrate(F(x))\nG(6)"), "36");
+    EXPECT_EQ(last("F(x) = integrate(x^2)\nG(x) = diff(F(x))\nG(5)"), "25") << "and back";
+    EXPECT_EQ(last("F(x) = integrate(x)\nintegrate(F(x); 0; 6)"), "36");
+    EXPECT_EQ(last("F(x) = integrate(cos(x))\nF(pi/2)"), "1") << "radians";
+    EXPECT_EQ(last("F(x) = integrate(1/x)\nF(e)"), "1");
+    EXPECT_EQ(last("q = 5 kN/m\nV(x) = integrate(q; x)\nV(2 m)"), "10\\,\\mathrm{kN}");
+    EXPECT_EQ(last("q = 5 kN/m\nV(x) = integrate(q; x)\nq = 7 kN/m\nV(2 m)"), "14\\,\\mathrm{kN}") << "the value there is now";
+    EXPECT_EQ(last("a = 0.1\nF(x) = integrate(a * x)\nF(2)"), "0.2");
+    EXPECT_EQ(last("c = 6 N*m\nF(x) = diff(c / x; x)\nF(2 m)"), "-1.5\\,\\frac{\\mathrm{N}}{\\mathrm{m}}");
+    EXPECT_EQ(last("q = 2 kN/m\nM(x) = dsolve(diff(y; x) = q * x; 3 kN m; 0 m)\nM(2 m) to kN*m"), "7\\,\\mathrm{kN}\\,\\mathrm{m}");
+    EXPECT_EQ(last("x = 3\nA(x) = integrate(x)\nA(4)"), "8") << "its x is its own";
+    EXPECT_NE(trouble("A(x) = integrate(x^x)\nA(3)").find("0 unsolved"), std::string::npos) << trouble("A(x) = integrate(x^x)\nA(3)");
+    // What a value would be put into the unknown of: still none
+    EXPECT_EQ(trouble("J(x) = integrate(x^2; 0; x)\nJ(3)"), "1 unknown:x");
+}
+
+/// The constant from a condition
+TEST_F(CalcSheetTest, aDifferentialEquation) {
+    EXPECT_EQ(rows("dsolve(diff(y; x) = x; 5; 2)"), "y'=x,\\quad y\\left(2\\right)=5 &\\Rightarrow y=\\frac{{x}^{2}}{2}+3");
+    EXPECT_EQ(rows("dsolve(diff(y; x) = x)"), "y'=x &\\Rightarrow y=\\frac{{x}^{2}}{2}+C") << "not known, and said so";
+    EXPECT_EQ(rows("A(x) = dsolve(diff(y; x) = x; 5; 2)\nA(4)"),
+              "A\\left(x\\right) &= y,\\quad y'=x,\\quad y\\left(2\\right)=5 \\Rightarrow A\\left(x\\right)=\\frac{{x}^{2}}{2}+3 \\\\\nA\\left(4\\right) &= 11");
+    EXPECT_TRUE(sheet.cells()[0].notes.empty()) << "nothing was assumed";
+    EXPECT_TRUE(rows("A(x) = dsolve(diff(y; x) = -2 y; 3; 0)\nA(0)").ends_with("&= 3")) << rowsOf(0);
+    EXPECT_TRUE(rows("A(x) = dsolve(diff(y; x) = x)\nA(4)").ends_with("&= 8")) << rowsOf(0);
+    ASSERT_EQ(sheet.cells()[0].notes.size(), 1U);
+    EXPECT_EQ(trouble("A(x) = dsolve(diff(y; x) = -2 y)"), "0 constant") << "with 0 it would be 0 everywhere";
+}
+
+TEST_F(CalcSheetTest, aFormulaIsNoValue) {
+    EXPECT_EQ(rows("A = integrate(x)"), "A &= \\textcolor{red}{A\\left(x\\right)\\,?}");
+    ASSERT_EQ(sheet.cells()[0].troubles.size(), 1U);
+    EXPECT_TRUE(sheet.cells()[0].troubles[0].words.contains("A(x) =")) << sheet.cells()[0].troubles[0].words.toStdString();
+    EXPECT_EQ(trouble("A = diff(x^2)"), "0 notValue:x:A");
 }

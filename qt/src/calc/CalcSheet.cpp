@@ -144,6 +144,10 @@ void Sheet::take(const Result& result) {
                                                   tr("%1 are read as units here. For your value write 3 * %2").arg(names.join(QStringLiteral(", ")), names.front());
         now.notes.push_back({l.line, l.lines, "unit:" + result.unitsNotValues.front(), words});
     }
+    if (shown.ok && result.constantIsZero) {
+        now.notes.push_back({l.line, l.lines, "constant",
+                             tr("The constant of integration C is not known: it is taken as 0 here. If a value is known: dsolve(diff(y; x) = …; 5; 2) is the one with y = 5 at x = 2")});
+    }
     if (result.told) {
         now.values = result.memories;
         now.functions = result.functions;
@@ -209,6 +213,9 @@ QString Sheet::problemOf(const std::string& error, bool late) {
     const QString what = e.mid(e.indexOf(u':') + 1).trimmed();
     if (error.starts_with("missing:")) {
         return tr("%1 has no value in this document. A value: %1 = 12 kN. A unit stands behind a number.").arg(what);
+    }
+    if (error.starts_with("notValue:")) {
+        return tr("The result still contains %1, so it is no single value. Write it as a function: %2(%1) = …").arg(e.section(u':', 1, 1), e.section(u':', 2));
     }
     if (error.starts_with("unknown:")) {
         return tr("%1 is the unknown here, but has a value in this document. Give the value another name").arg(what);

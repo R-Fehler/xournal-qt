@@ -566,7 +566,9 @@ std::string cellRow(const CellLine& line, const Result& result) {
     }
     if (!result.ok) {
         const std::string& e = result.error;
-        const std::string why = e.starts_with("missing:")                         ? cellNameTex(e.substr(8)) + "=\\,?" :
+        const size_t unknown = e.starts_with("notValue:") ? e.find(':', 9) : std::string::npos;
+        const std::string why = unknown != std::string::npos ? cellNameTex(e.substr(unknown + 1)) + "\\left(" + e.substr(9, unknown - 9) + "\\right)\\,?" :
+                                e.starts_with("missing:")                         ? cellNameTex(e.substr(8)) + "=\\,?" :
                                 result.problem == Result::Problem::Timeout ? "\\ldots" :
                                                                              "?";
         return left + (left.empty() ? "&" : " &= ") + red(why);
