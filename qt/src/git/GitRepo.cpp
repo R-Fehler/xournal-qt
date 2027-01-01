@@ -20,6 +20,7 @@ namespace xqt::git {
 
 namespace {
 constexpr const char* CHOICES = "xournal-qt-merge.json";
+constexpr qint64 PIECE = 256 * 1024;   ///< of a file that is copied (bytes)
 constexpr unsigned short MARKER = 60;  ///< letters of a conflict's marks: no text has such lines by itself
 
 QString tr(const char* text) { return QCoreApplication::translate("Git", text); }
@@ -590,18 +591,22 @@ QString Repo::nameBefore(const QString& commit, const QString& path) const {
     return path;
 }
 
-std::optional<QByteArray> Repo::contentOf(const git_oid& id, const QString& path) const {
-    if (const auto p = pointerOf(repo, id)) {
-        if (!lfs::has(repo, *p)) {
-            Network* n = Network::current();
-            if (!n) {
-                throw Failure(Failure::Kind::Network, tr("This version of the file is only on the server."));
-            }
-            if (lfs::download(repo, *n, lfs::serverOf(repo, remoteUrl()), {*p}) > 0) {
-                throw Failure(tr("The server does not have this version of the file any more."));
-            }
+QString Repo::bigFile(const lfs::Pointer& pointer) const {
+    if (!lfs::has(repo, pointer)) {
+        Network* n = Network::current();
+        if (!n) {
+            throw Failure(Failure::Kind::Network, tr("This version of the file is only on the server."));
         }
-        QFile file(lfs::fileOf(repo, *p));
+        if (lfs::download(repo, *n, lfs::serverOf(repo, remoteUrl()), {pointer}) > 0) {
+            throw Failure(tr("The server does not have this version of the file any more."));
+        }
+    }
+    return lfs::fileOf(repo, pointer);
+}
+
+QByteArray Repo::contentOf(const git_oid& id, const QString& path) const {
+    if (const auto p = pointerOf(repo, id)) {
+        QFile file(bigFile(*p));
         if (!file.open(QIODevice::ReadOnly)) {
             throw Failure(tr("The file could not be read: %1").arg(file.errorString()));
         }
@@ -617,7 +622,29 @@ std::optional<QByteArray> Repo::contentOf(const git_oid& id, const QString& path
     return bytes;
 }
 
-std::optional<QByteArray> Repo::fileAt(const QString& id, const QString& path) const {
+void Repo::save(const git_oid& id, const QString& path, const QString& file) const {
+    const auto pointer = pointerOf(repo, id);
+    QFile from(pointer ? bigFile(*pointer) : QString());
+    if (pointer && !from.open(QIODevice::ReadOnly)) {
+        throw Failure(tr("The file could not be read: %1").arg(from.errorString()));
+    }
+    QByteArray piece = pointer ? from.read(PIECE) : contentOf(id, path);
+    QDir().mkpath(QFileInfo(file).path());
+    QSaveFile to(file);
+    bool good = to.open(QIODevice::WriteOnly);
+    while (good && !piece.isEmpty()) {
+        good = to.write(piece) == piece.size();
+        piece = pointer ? from.read(PIECE) : QByteArray();
+    }
+    if (pointer && from.error() != QFileDevice::NoError) {
+        throw Failure(tr("The file could not be read: %1").arg(from.errorString()));
+    }
+    if (!good || !to.commit()) {
+        throw Failure(tr("The file could not be written: %1").arg(to.errorString()));
+    }
+}
+
+std::optional<git_oid> Repo::blobAt(const QString& id, const QString& path) const {
     git_object* o = nullptr;
     const int code = git_revparse_single(&o, repo, id.toUtf8().constData());
     if (code == GIT_ENOTFOUND) {
@@ -627,10 +654,35 @@ std::optional<QByteArray> Repo::fileAt(const QString& id, const QString& path) c
     git_object_free(o);
     const auto tree = treeOf(commitAt(repo, id).get());
     const auto e = maybe<EntryPtr>([&](auto** out) { return git_tree_entry_bypath(out, tree.get(), path.toUtf8().constData()); });
-    if (!e || git_tree_entry_type(e.get()) != GIT_OBJECT_BLOB) {
+    return e && git_tree_entry_type(e.get()) == GIT_OBJECT_BLOB ? std::optional(*git_tree_entry_id(e.get())) : std::nullopt;
+}
+
+std::optional<QByteArray> Repo::fileAt(const QString& id, const QString& path) const {
+    const auto blob = blobAt(id, path);
+    return blob ? std::optional(contentOf(*blob, path)) : std::nullopt;
+}
+
+std::optional<qint64> Repo::sizeAt(const QString& id, const QString& path) const {
+    const auto blob = blobAt(id, path);
+    if (!blob) {
         return std::nullopt;
     }
-    return contentOf(*git_tree_entry_id(e.get()), path);
+    if (const auto p = pointerOf(repo, *blob)) {
+        return p->size;
+    }
+    size_t size = 0;
+    git_object_t type = GIT_OBJECT_INVALID;
+    const auto odb = made<Ptr<git_odb, git_odb_free>>([&](auto** out) { return git_repository_odb(out, repo); });
+    check(git_odb_read_header(&size, &type, odb.get(), &*blob));
+    return static_cast<qint64>(size);
+}
+
+bool Repo::saveAt(const QString& id, const QString& path, const QString& file) const {
+    const auto blob = blobAt(id, path);
+    if (blob) {
+        save(*blob, path, file);
+    }
+    return blob.has_value();
 }
 
 // --- Commits ------------------------------------------------------------------------------------------------------------------
@@ -693,16 +745,9 @@ QString Repo::commit(const QStringList& paths, const QString& message, const Per
 
 void Repo::restore(const QString& commit, const QString& path, const QString& to) {
     mustBeIdle();
-    const auto bytes = fileAt(commit, path);
     const QString file = root() + u'/' + (to.isEmpty() ? path : to);
-    if (!bytes) {
+    if (!saveAt(commit, path, file)) {
         QFile::remove(file);
-        return;
-    }
-    QDir().mkpath(QFileInfo(file).path());
-    QSaveFile out(file);
-    if (!out.open(QIODevice::WriteOnly) || out.write(*bytes) != bytes->size() || !out.commit()) {
-        throw Failure(tr("The file could not be written: %1").arg(out.errorString()));
     }
 }
 
@@ -1143,7 +1188,17 @@ std::optional<QByteArray> Repo::sideOf(const QString& path, bool theirs) const {
     }
     const auto sides = m->sidesOf(path);
     const git_index_entry* e = theirs ? sides.theirs : sides.mine;
-    return e ? contentOf(e->id, path) : std::nullopt;
+    return e ? std::optional(contentOf(e->id, path)) : std::nullopt;
+}
+
+bool Repo::saveSide(const QString& path, bool theirs, const QString& file) const {
+    const auto m = mergeWithServer();
+    const auto sides = m ? m->sidesOf(path) : Merge::Sides{};
+    const git_index_entry* e = theirs ? sides.theirs : sides.mine;
+    if (e) {
+        save(e->id, path, file);
+    }
+    return e != nullptr;
 }
 
 namespace {

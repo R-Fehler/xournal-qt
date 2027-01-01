@@ -11,10 +11,12 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 #include <QSaveFile>
+#include <QUuid>
 #include <algorithm>
 #include <git2.h>
 #include <git2/sys/errors.h>
 #include <git2/sys/filter.h>
+#include <memory>
 
 #include "GitHttp.h"
 
@@ -23,7 +25,8 @@ namespace xqt::git::lfs {
 namespace {
 constexpr QByteArrayView VERSION("version https://git-lfs.github.com/spec/v1\n");
 constexpr const char* JSON = "application/vnd.git-lfs+json";
-constexpr size_t AT_ONCE = 100;  ///< files in one question
+constexpr size_t AT_ONCE = 100;       ///< files in one question
+constexpr qsizetype PIECE = 256 * 1024;  ///< of a file that is read (bytes)
 
 QString tr(const char* text) { return QCoreApplication::translate("Git", text); }
 
@@ -45,40 +48,131 @@ private:
     QCryptographicHash sum{QCryptographicHash::Sha256};
 };
 
-bool keep(const QString& file, const char* data, size_t size) {
-    if (QFileInfo(file).size() == static_cast<qint64>(size) && QFileInfo::exists(file)) {
-        return true;
-    }
-    QDir().mkpath(QFileInfo(file).path());
-    QSaveFile out(file);
-    return out.open(QIODevice::WriteOnly) && out.write(data, static_cast<qint64>(size)) == static_cast<qint64>(size) && out.commit();
-}
+/// A file on its way through the filter, piece by piece: the big ones are never in memory as a whole. Into git its pointer
+/// comes out, and the file itself goes into .git/lfs; out of git the other way round. What is not meant for it (a file that
+/// is a pointer already, a pointer whose file is not here) comes out as it went in.
+struct Stream {
+    git_writestream base;
+    git_writestream* next;
+    git_repository* repository;
+    bool intoGit;
+    bool keeps;  ///< (not when libgit2 only wants to know whether a file was changed)
+    bool bad = false;
+    QByteArray start = {};  ///< until it is too long for a pointer
+    bool big = false;
+    qint64 size = 0;
+    QCryptographicHash sum{QCryptographicHash::Sha256};
+    std::unique_ptr<QSaveFile> copy = nullptr;
 
-int apply(git_filter*, void**, git_buf* to, const git_buf* from, const git_filter_source* source) {
-    const QByteArrayView bytes(from->ptr, static_cast<qsizetype>(from->size));
-    const auto pointer = read(bytes);
-    git_repository* repository = git_filter_source_repo(source);
-    if (git_filter_source_mode(source) == GIT_FILTER_CLEAN) {
-        if (pointer || from->size == 0) {
-            return GIT_PASSTHROUGH;  // (one whose file is not here; an empty file is no pointer in git-lfs either)
+    static Stream& of(git_writestream* s) { return *reinterpret_cast<Stream*>(s); }
+
+    bool give(const char* data, qint64 bytes) { return next->write(next, data, static_cast<size_t>(bytes)) >= 0; }
+
+    /// A piece of a file that is no pointer
+    bool take(QByteArrayView piece) {
+        if (!intoGit) {
+            return give(piece.data(), piece.size());
         }
-        const Pointer made{QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex(), static_cast<qint64>(from->size)};
-        if (!keep(fileOf(repository, made), from->ptr, from->size)) {
-            git_error_set_str(GIT_ERROR_OS, "cannot write into .git/lfs");
-            return -1;
+        if (keeps && !copy) {
+            // (what it will be called is known at its end only)
+            const QString folder = QString::fromUtf8(git_repository_commondir(repository)) + QStringLiteral("lfs/tmp");
+            QDir().mkpath(folder);
+            copy = std::make_unique<QSaveFile>(folder + u'/' + QUuid::createUuid().toString(QUuid::WithoutBraces));
+            if (!copy->open(QIODevice::WriteOnly)) {
+                return cannotWrite();
+            }
         }
-        const QByteArray text = write(made);
-        return git_buf_set(to, text.constData(), static_cast<size_t>(text.size()));
+        sum.addData(piece);
+        size += piece.size();
+        return !copy || copy->write(piece.data(), piece.size()) == piece.size() || cannotWrite();
     }
-    if (!pointer) {
-        return GIT_PASSTHROUGH;
+    static bool cannotWrite() {
+        git_error_set_str(GIT_ERROR_OS, "cannot write into .git/lfs");
+        return false;
     }
-    QFile file(fileOf(repository, *pointer));
-    if (!file.open(QIODevice::ReadOnly)) {
-        return GIT_PASSTHROUGH;
+
+    bool write(QByteArrayView piece) {
+        if (!big && start.size() + piece.size() <= LONGEST) {
+            start += piece;
+            return true;
+        }
+        if (!big) {
+            big = true;
+            if (!start.isEmpty() && !take(start)) {
+                return false;
+            }
+        }
+        return take(piece);
     }
-    const QByteArray all = file.readAll();
-    return git_buf_set(to, all.constData(), static_cast<size_t>(all.size()));
+
+    bool end() {
+        if (!big) {
+            const auto pointer = read(start);
+            if (!intoGit) {
+                return pointer && has(repository, *pointer) ? giveFile(fileOf(repository, *pointer)) : give(start.constData(), start.size());
+            }
+            if (pointer || start.isEmpty()) {  // (an empty file is no pointer in git-lfs either)
+                return give(start.constData(), start.size());
+            }
+            if (!take(start)) {
+                return false;
+            }
+        }
+        if (!intoGit) {
+            return true;
+        }
+        const Pointer made{sum.result().toHex(), size};
+        if (copy && !has(repository, made)) {
+            const QString file = fileOf(repository, made), now = copy->fileName();
+            QDir().mkpath(QFileInfo(file).path());
+            QFile::remove(file);  // (one that was not written to its end)
+            if (!copy->commit() || !QFile::rename(now, file)) {
+                QFile::remove(now);
+                return cannotWrite();
+            }
+        }
+        const QByteArray text = lfs::write(made);
+        return give(text.constData(), text.size());
+    }
+
+    bool giveFile(const QString& name) {
+        QFile file(name);
+        if (!file.open(QIODevice::ReadOnly)) {
+            git_error_set_str(GIT_ERROR_OS, "cannot read from .git/lfs");
+            return false;
+        }
+        QByteArray piece(PIECE, Qt::Uninitialized);
+        qint64 n = 0;
+        while ((n = file.read(piece.data(), piece.size())) > 0) {
+            if (!give(piece.constData(), n)) {
+                return false;
+            }
+        }
+        return n == 0;
+    }
+};
+
+int makeStream(git_writestream** out, git_filter*, void**, const git_filter_source* source, git_writestream* next) {
+    const auto write = [](git_writestream* s, const char* data, size_t size) {
+        Stream& stream = Stream::of(s);
+        stream.bad = stream.bad || !stream.write(QByteArrayView(data, static_cast<qsizetype>(size)));
+        return stream.bad ? -1 : 0;
+    };
+    const auto close = [](git_writestream* s) {
+        Stream& stream = Stream::of(s);
+        const bool good = !stream.bad && stream.end();
+        // (the next one is closed in any case)
+        const int closed = stream.next->close(stream.next);
+        return good ? closed : -1;
+    };
+    const auto free = [](git_writestream* s) { delete &Stream::of(s); };
+    auto* s = new Stream{.base = {write, close, free},
+                         .next = next,
+                         .repository = git_filter_source_repo(source),
+                         .intoGit = git_filter_source_mode(source) == GIT_FILTER_CLEAN,
+                         .keeps = !(git_filter_source_flags(source) & GIT_FILTER_ALLOW_UNSAFE)};
+    *out = &s->base;
+    return 0;
 }
 
 QJsonObject objectOf(const Pointer& p) { return {{"oid", QString::fromLatin1(p.oid)}, {"size", p.size}}; }
@@ -181,7 +275,7 @@ void registerFilter() {
     static git_filter filter = [] {
         git_filter f = GIT_FILTER_INIT;
         f.attributes = "filter=lfs";
-        f.apply = apply;
+        f.stream = makeStream;
         return f;
     }();
     git_filter_register("lfs", &filter, GIT_FILTER_DRIVER_PRIORITY);

@@ -65,16 +65,37 @@ QVariantMap commitRow(const git::Commit& c) {
     return {{"id", c.id}, {"short", c.id.left(7)}, {"title", c.title}, {"text", c.text}, {"author", c.author.name},
             {"when", c.when}, {"pushed", c.pushed}, {"merge", c.merge}, {"path", c.path}};
 }
-/// What is in the folder now (nothing: no such file)
-std::optional<QByteArray> onDisk(const QString& file) {
-    QFile f(file);
-    return f.open(QIODevice::ReadOnly) ? std::optional(f.readAll()) : std::nullopt;
+/// A version of a file to compare: not there, or its bytes, if they can be a text (big ones are not read for it)
+struct Side {
+    bool there = false;
+    std::optional<QByteArray> bytes = {};
+    bool isText() const { return !there || (bytes && xqt::isText(*bytes)); }
+};
+Side sideAt(const Repo& repo, const QString& commit, const QString& path) {
+    const auto size = repo.sizeAt(commit, path);
+    if (!size || *size > LONGEST) {
+        return {size.has_value()};
+    }
+    try {
+        return {true, repo.fileAt(commit, path)};
+    } catch (const Failure& f) {
+        if (f.kind != Failure::Kind::Network) {
+            throw;
+        }
+        return {true};  // (one of Git LFS that is on the server only)
+    }
 }
-QVariantMap comparison(const QString& path, const QString& commit, const std::optional<QByteArray>& before, const std::optional<QByteArray>& after) {
+/// What is in the folder now
+Side sideOnDisk(const QString& file) {
+    QFile f(file);
+    return !f.open(QIODevice::ReadOnly) ? Side{} : f.size() > LONGEST ? Side{true} : Side{true, f.readAll()};
+}
+QVariantMap comparison(const QString& path, const QString& commit, const Side& before, const Side& after) {
     QVariantMap row = nameParts(path);
-    const bool text = isText(before.value_or(QByteArray())) && isText(after.value_or(QByteArray()));
-    row.insert({{"commit", commit}, {"text", text}, {"hadBefore", before.has_value()}, {"hasAfter", after.has_value()},
-                {"before", text && before ? QString::fromUtf8(*before) : QString()}, {"after", text && after ? QString::fromUtf8(*after) : QString()}});
+    const bool text = before.isText() && after.isText();
+    const auto wordsOf = [text](const Side& s) { return text && s.there ? QString::fromUtf8(*s.bytes) : QString(); };
+    row.insert({{"commit", commit}, {"text", text}, {"hadBefore", before.there}, {"hasAfter", after.there},
+                {"before", wordsOf(before)}, {"after", wordsOf(after)}});
     return row;
 }
 }  // namespace
@@ -638,7 +659,7 @@ void GitControl::showChange(const QString& commit, const QString& path) {
     run({}, [this, root = root, commit, path](Work&) -> Then {
         const Repo repo(root);
         const QString from = repo.nameBefore(commit, path);
-        QVariantMap row = comparison(path, commit, repo.fileAt(commit + "^", from), repo.fileAt(commit, path));
+        QVariantMap row = comparison(path, commit, sideAt(repo, commit + "^", from), sideAt(repo, commit, path));
         row["from"] = from == path ? QString() : from;
         return [this, row] {
             two = row;
@@ -655,7 +676,7 @@ void GitControl::showUncommitted(const QString& path) {
             return;
         }
         run({}, [this, root = root, path](Work&) -> Then {
-            return [this, row = comparison(path, {}, Repo(root).fileAt("HEAD", path), onDisk(root + u'/' + path))] {
+            return [this, row = comparison(path, {}, sideAt(Repo(root), "HEAD", path), sideOnDisk(root + u'/' + path))] {
                 two = row;
                 Q_EMIT comparedChanged();
             };
@@ -663,18 +684,13 @@ void GitControl::showUncommitted(const QString& path) {
     });
 }
 
-QString GitControl::versionFile(const QString& version, const QString& path, const QByteArray& bytes) const {
+QString GitControl::versionFile(const QString& version, const QString& path) const {
     // Among the versions cut out of PDFs: to read only, not in "Recent", gone when the app quits
     const QFileInfo info(path);
     const QByteArray key = QCryptographicHash::hash((root + version + path).toUtf8(), QCryptographicHash::Sha1).toHex().left(16);
     const QString folder = QString::fromStdString((VersionCache::instance().folder() / ("git-" + key.toStdString())).string());
     const QString dot = info.suffix().isEmpty() ? QString() : u'.' + info.suffix();
-    const QString file = folder + u'/' + info.completeBaseName() + QStringLiteral(" (%1)").arg(version) + dot;
-    QFile f(file);
-    if (!QDir().mkpath(folder) || !f.open(QIODevice::WriteOnly) || f.write(bytes) != bytes.size()) {
-        throw Failure(tr("The version cannot be written into the cache folder."));
-    }
-    return file;
+    return folder + u'/' + info.completeBaseName() + QStringLiteral(" (%1)").arg(version) + dot;
 }
 
 void GitControl::openVersion(const QString& commit, const QString& path, bool before) {
@@ -687,18 +703,11 @@ void GitControl::openVersion(const QString& commit, const QString& path, bool be
             network.emplace(url, login, work.stopped, work.progress);  // (a big file may be on the server only)
         }
         const QString at = before ? commit + "^" : commit, name = before ? repo.nameBefore(commit, path) : path;
-        const auto bytes = repo.fileAt(at, name);
-        if (!bytes) {
+        const QString file = versionFile(before ? tr("before %1").arg(commit.left(7)) : commit.left(7), name);
+        if (!repo.saveAt(at, name, file)) {
             throw Failure(tr("%1 was not there then.").arg(name));
         }
-        const QString file = versionFile(before ? tr("before %1").arg(commit.left(7)) : commit.left(7), name, *bytes);
-        // (the PDF that belongs to notes: "x.xopp.bg.pdf")
-        if (const auto pdf = repo.fileAt(at, name + ".bg.pdf"); pdf) {
-            QFile f(file + ".bg.pdf");
-            if (f.open(QIODevice::WriteOnly)) {
-                f.write(*pdf);
-            }
-        }
+        repo.saveAt(at, name + ".bg.pdf", file + ".bg.pdf");  // (the PDF that belongs to notes: "x.xopp.bg.pdf")
         return [this, file, url] {
             loginWorked(url);
             window.open(file);
@@ -708,10 +717,19 @@ void GitControl::openVersion(const QString& commit, const QString& path, bool be
 
 void GitControl::restore(const QString& commit, const QString& path, const QString& now) {
     const QString to = now.isEmpty() ? path : now;
-    runOnFiles(tr("Restoring"), [this, root = root, commit, path, to](Work&) -> Then {
+    const QUrl url = withoutLogin(shown.value("server").toString());
+    asking = url;
+    runOnFiles(tr("Restoring"), [this, root = root, commit, path, to, url, login = loginFor(url)](Work& work) -> Then {
+        std::optional<git::Network> network;
+        if (!url.isEmpty()) {
+            network.emplace(url, login, work.stopped, work.progress);  // (a big file may be on the server only)
+        }
         Repo(root).restore(commit, path, to);
-        return [this, to] { Q_EMIT done(tr("%1 is as it was then (not committed yet)").arg(to)); };
-    });
+        return [this, to, url] {
+            loginWorked(url);
+            Q_EMIT done(tr("%1 is as it was then (not committed yet)").arg(to));
+        };
+    }, [this, commit, path, now] { restore(commit, path, now); });
 }
 
 void GitControl::compareWithCommit(SourceDocument* document) {
@@ -722,10 +740,10 @@ void GitControl::compareWithCommit(SourceDocument* document) {
     }
     texts[path] = document;
     run({}, [this, root = root, path, document = QPointer(document)](Work&) -> Then {
-        const auto text = Repo(root).fileAt("HEAD", path);
+        const Side text = sideAt(Repo(root), "HEAD", path);
         return [document, text] {
             if (document) {
-                document->changes()->setCommitted(text && isText(*text) ? std::optional(QString::fromUtf8(*text)) : std::nullopt);
+                document->changes()->setCommitted(text.there && text.isText() ? std::optional(QString::fromUtf8(*text.bytes)) : std::nullopt);
             }
         };
     });
@@ -799,11 +817,11 @@ void GitControl::openConflict(const QString& path) {
     asking = url;
     run(tr("Opening"), [this, root = root, path, url, login = loginFor(url)](Work& work) -> Then {
         git::Network network(url, login, work.stopped, work.progress);
-        const auto theirs = Repo(root).sideOf(path, true);
-        if (!theirs) {
+        const QString file = versionFile(tr("server"), path);
+        if (!Repo(root).saveSide(path, true, file)) {
             throw Failure(tr("%1 was deleted on the server.").arg(path));
         }
-        return [this, mine = root + u'/' + path, file = versionFile(tr("server"), path, *theirs)] {
+        return [this, mine = root + u'/' + path, file] {
             if (QFileInfo::exists(mine)) {
                 window.openBeside(mine, file);
             } else {

@@ -1,4 +1,6 @@
 // A repository on this computer (qt/docs/features/git.md): commits, history, old versions, taking back, branches.
+#include <QDirIterator>
+
 #include "GitServer.h"
 
 using namespace xqt;
@@ -270,10 +272,28 @@ TEST_F(GitRepoTest, bigFilesArePointersAsGitLfsMakesThem) {
     const QByteArray one = QByteArray("%PDF-1 \0\1", 9) + QByteArray(300'000, 'x'), two = one + "more";
     write(at("lib/a.pdf"), one);
     write(at("lib/empty.pdf"), "");
-    const QString first = repo.commit({".gitattributes", "a.pdf", "empty.pdf"}, "1", ann);
+    write(at("lib/short.pdf"), "%PDF");  // (shorter than a pointer)
+    const auto kept = [&] {
+        int files = 0;
+        for (QDirIterator it(at("lib/.git/lfs"), QDir::Files, QDirIterator::Subdirectories); it.hasNext(); ++files) {
+            it.next();
+        }
+        return files;
+    };
+    const QString first = repo.commit({".gitattributes", "a.pdf", "empty.pdf", "short.pdf"}, "1", ann);
     EXPECT_EQ(changed(repo), QStringList{});
+    EXPECT_EQ(kept(), 2) << "nothing is left over";
+    QByteArray other = one;
+    other[5] = '2';
+    write(at("lib/a.pdf"), other);  // (as long as before)
+    EXPECT_EQ(changed(repo), QStringList{"M a.pdf"});
     write(at("lib/a.pdf"), two);
     EXPECT_EQ(changed(repo), QStringList{"M a.pdf"});
+    EXPECT_EQ(kept(), 2) << "looking keeps nothing";
+    EXPECT_EQ(repo.fileAt(first, "short.pdf"), "%PDF");
+    EXPECT_EQ(repo.sizeAt(first, "a.pdf"), one.size());
+    EXPECT_EQ(repo.sizeAt(first, "none.pdf"), std::nullopt);
+    EXPECT_FALSE(repo.saveAt(first, "none.pdf", at("none.pdf")));
     repo.commit({"a.pdf"}, "2", ann);
     EXPECT_EQ(repo.fileAt(first, "a.pdf"), one);
     repo.restore(first, "a.pdf");

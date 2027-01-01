@@ -63,6 +63,34 @@ function(_xqt_add_libgit2)  # (its options stay in here)
 endfunction()
 _xqt_add_libgit2()
 
+# Whether a file was changed is told by its hash, for which libgit2 reads a file that goes through a filter (Git LFS: the
+# big ones) into memory as a whole. Here it goes through the filter piece by piece instead, as when it is committed. (A
+# changed copy of its file in the build folder: the sources stay as they are.)
+function(_xqt_hash_by_pieces)
+    file(READ "${_git2_src}/src/libgit2/diff_generate.c" text)
+    set(was "\t\tint fd = git_futils_open_ro(full_path.ptr);\n\t\tif (fd < 0)\n\t\t\terror = fd;\n")
+    string(CONCAT now
+        "\t\tgit_str filtered = GIT_STR_INIT;\n"
+        "\t\tint fd = fl ? -1 : git_futils_open_ro(full_path.ptr);\n"
+        "\t\tif (fl) {\n"
+        "\t\t\tif ((error = git_filter_list__apply_to_file(&filtered, fl, diff->base.repo, full_path.ptr)) == 0)\n"
+        "\t\t\t\terror = git_odb__hash(out, filtered.ptr, filtered.size, GIT_OBJECT_BLOB, diff->base.opts.oid_type);\n"
+        "\t\t\tgit_str_dispose(&filtered);\n"
+        "\t\t\tdiff->base.perf.oid_calculations++;\n"
+        "\t\t} else if (fd < 0)\n\t\t\terror = fd;\n")
+    string(FIND "${text}" "${was}" at)
+    if(at EQUAL -1)
+        message(FATAL_ERROR "libgit2's diff_generate.c is not as it was in ${XQT_LIBGIT2_VERSION}: look at _xqt_hash_by_pieces again.")
+    endif()
+    string(REPLACE "${was}" "${now}" text "${text}")
+    set(copy "${CMAKE_BINARY_DIR}/_libgit2/xqt_diff_generate.c")
+    file(CONFIGURE OUTPUT "${copy}" CONTENT "${text}" @ONLY)  # (written only when it is another)
+    get_target_property(files libgit2 SOURCES)
+    list(FILTER files EXCLUDE REGEX "/diff_generate\\.c$")
+    set_property(TARGET libgit2 PROPERTY SOURCES ${files} "${copy}")
+endfunction()
+_xqt_hash_by_pieces()
+
 add_library(xqt-libgit2 INTERFACE)
 target_link_libraries(xqt-libgit2 INTERFACE libgit2package)
 target_include_directories(xqt-libgit2 SYSTEM INTERFACE "${_git2_src}/include")

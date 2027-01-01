@@ -17,7 +17,6 @@ Open work only. The goals behind it are in [VISION.md](VISION.md); how the app w
 
 - [?] Does it stay, and as it is? [git.md](qt/docs/features/git.md), [ADR 0011](qt/docs/decisions/0011-git-by-libgit2.md) (proposed).
 - [ ] Try it on the devices and with real servers ([git.md](qt/docs/features/git.md), "On the device").
-- [ ] Git LFS: big files piece by piece instead of whole in memory.
 - [?] Get what is new when the library is opened; syncing by itself; SSH; a certificate the system does not know.
 
 ## P1 of 2026-12 (`qt/toolbar-p1`; the author's notes sorted into clusters on 2026-12-16)

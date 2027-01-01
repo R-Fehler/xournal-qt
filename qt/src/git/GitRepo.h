@@ -130,6 +130,10 @@ public:
     /// A file as it was in a commit ("HEAD", an id, "<id>^"); nothing: it was not there. A big file that is not here is
     /// fetched if there is a network.
     std::optional<QByteArray> fileAt(const QString& commit, const QString& path) const;
+    /// How long it was (also if it is not here)
+    std::optional<qint64> sizeAt(const QString& commit, const QString& path) const;
+    /// … written into a file of this name, without having it in memory if it is a big one; false: it was not there
+    bool saveAt(const QString& commit, const QString& path, const QString& file) const;
     /// The folder's file as it was then (or gone, if it was not there); to be committed
     /// `to`: what it is called now, if that is another name.
     void restore(const QString& commit, const QString& path, const QString& to = {});
@@ -157,6 +161,8 @@ public:
     std::vector<Piece> piecesOf(const QString& path) const;
     /// One side of a file with a conflict (nothing: it is deleted there)
     std::optional<QByteArray> sideOf(const QString& path, bool theirs) const;
+    /// … written into a file of this name; false: it was deleted there
+    bool saveSide(const QString& path, bool theirs, const QString& file) const;
     void choose(const QString& path, bool theirs);
     void choose(const QString& path, const QByteArray& text);
     void forgetChoices();
@@ -174,7 +180,11 @@ private:
     Exchange merge(const Person& person);
     void checkOut(const git_tree* tree);
     int fetchBigFiles(const git_tree* from, const git_tree* to) const;
-    std::optional<QByteArray> contentOf(const git_oid& blob, const QString& path) const;
+    std::optional<git_oid> blobAt(const QString& commit, const QString& path) const;
+    QByteArray contentOf(const git_oid& blob, const QString& path) const;
+    void save(const git_oid& blob, const QString& path, const QString& file) const;
+    /// The file of a pointer, fetched if it is not here
+    QString bigFile(const lfs::Pointer& pointer) const;
 
     git_repository* repo = nullptr;
 };

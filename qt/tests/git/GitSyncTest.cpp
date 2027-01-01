@@ -297,6 +297,59 @@ TEST_F(GitSyncTest, bigFilesGoToTheirStoreAndComeFromIt) {
     EXPECT_EQ(changed(Repo(at("eve"))), QStringList{});
 }
 
+#ifdef Q_OS_LINUX
+namespace {
+/// How many megabytes more than before it `f` needed at its worst
+template <typename F>
+int megabytesOf(F&& f) {
+    const auto of = [](const QByteArray& name) {
+        QFile status("/proc/self/status");
+        const QByteArray all = status.open(QIODevice::ReadOnly) ? status.readAll() : QByteArray();
+        return all.mid(all.indexOf(name) + name.size()).trimmed().split(' ').front().toInt() / 1024;
+    };
+    QFile forget("/proc/self/clear_refs");
+    if (!forget.open(QIODevice::WriteOnly) || forget.write("5") != 1) {
+        return -1;
+    }
+    forget.close();
+    const int before = of("VmRSS:");
+    f();
+    return of("VmHWM:") - before;
+}
+}  // namespace
+
+TEST_F(GitSyncTest, bigFilesAreNeverInMemoryAsAWhole) {
+    constexpr int SIZE = 96, LITTLE = 24;  // megabytes
+    const auto big = [](const QString& file, char first) {
+        write(file, QByteArray(1, first));
+        ASSERT_TRUE(QFile::resize(file, SIZE * 1024LL * 1024));
+    };
+    if (megabytesOf([] {}) < 0) {
+        GTEST_SKIP() << "the system does not say how much memory was needed";
+    }
+    Repo repo = Repo::init(at("ann"));
+    repo.useLfs();
+    repo.setRemote(url());
+    big(at("ann/a.pdf"), '1');
+    QString first;
+    EXPECT_LT(megabytesOf([&] { first = repo.commit({".gitattributes", "a.pdf"}, "1", ann); }), LITTLE) << "a commit";
+    EXPECT_LT(megabytesOf([&] { sync("ann", ann); }), LITTLE) << "sent";
+    EXPECT_LT(megabytesOf([&] { clone("bob"); }), LITTLE) << "received";
+    EXPECT_EQ(QFileInfo(at("bob/a.pdf")).size(), SIZE * 1024LL * 1024);
+    // Of the same length, so only what is in it can tell
+    big(at("ann/a.pdf"), '2');
+    EXPECT_LT(megabytesOf([&] { EXPECT_EQ(changed(repo), QStringList{"M a.pdf"}); }), LITTLE) << "looked at";
+    repo.commit({"a.pdf"}, "2", ann);
+    EXPECT_LT(megabytesOf([&] { repo.restore(first, "a.pdf"); }), LITTLE) << "an old version";
+    QFile file(at("ann/a.pdf"));
+    ASSERT_TRUE(file.open(QIODevice::ReadOnly));
+    EXPECT_EQ(file.read(1), "1");
+    file.close();
+    EXPECT_LT(megabytesOf([&] { repo.discard({"a.pdf"}); }), LITTLE) << "discarded";
+    EXPECT_EQ(changed(repo), QStringList{});
+}
+#endif
+
 TEST_F(GitSyncTest, anotherStoreForBigFilesDoesNotGetTheLogin) {
     write(at("ann/a.pdf"), "%PDF");
     write(at("ann/.lfsconfig"), "[lfs]\n\turl = http://localhost:" + QByteArray::number(server.port) + "/r.git/info/lfs\n");

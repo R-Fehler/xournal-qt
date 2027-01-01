@@ -82,14 +82,14 @@ Commits need a name and an e-mail: git's own settings, or what was entered once.
 Files that `.gitattributes` gives to Git LFS are kept as `git-lfs` does: a pointer in git, the file in `.git/lfs/objects` and in the
 server's store. So both programs can be used. "Git LFS for PDFs and pictures", when a repository is begun or in the menu, writes
 the `.gitattributes`; files committed before stay in git. Each version of a file is stored whole. A file that the server does not have
-is a small text in the folder, and the app says so.
+is a small text in the folder, and the app says so. Files of LFS go through the app piece by piece, whatever their size.
 
 ## What it does not do
 - SSH, rebase, stash, tags, submodules, commits of single lines, syncing by itself.
 - Accept a certificate the system does not know.
 - Commit in a repository where another program has begun a merge or rebase: it says so and leaves it alone.
 - Encrypted repositories (git-crypt): files of a filter it does not know are not committed.
-- Use little memory for LFS: a file is in memory as a whole while it is stored.
+- Go easy on memory with big files that are not in LFS: git itself has each of them in memory as a whole.
 
 The cache in `.xournal_library/` is left out by a `.gitignore` of its own ([library.md](library.md)).
 

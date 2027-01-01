@@ -205,7 +205,8 @@ private:
     /// It did what was asked: kept, if it is to be
     void loginWorked(const QUrl& url);
     QUrl withoutLogin(const QString& address);
-    QString versionFile(const QString& version, const QString& path, const QByteArray& bytes) const;
+    /// Where a version of a file is put to be read
+    QString versionFile(const QString& version, const QString& path) const;
     void readCommits(int from);
 
     const Window window;
