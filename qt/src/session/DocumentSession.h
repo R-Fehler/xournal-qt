@@ -328,6 +328,8 @@ public:
     /// read-only (isReadOnly). The session takes ownership; the file becomes the shown file.
     void setTextFile(std::unique_ptr<TextFile> file, bool readOnly);
     TextFile* textFile() const { return text.get(); }
+    /// The text of the file when it was opened here
+    const std::string& textAsOpened() const { return openedText; }
     /// It is a text file that is edited (not read-only).
     bool isEditableText() const;
     /// Its text is written on its pages (a .md, a .txt; not a .typ, whose pages are what it makes).
@@ -606,6 +608,8 @@ Q_SIGNALS:
     void filePathChanged();
     /// The source of a Typst file changed (setSourceText)
     void sourceTextChanged();
+    /// The text file holds another text now: it was saved, or read again after another program wrote it (TextFile::text)
+    void fileTextChanged();
     /// A Markdown file is shown as its source from now on, or formatted again (isTextSource)
     void textSourceChanged();
     void currentPageChanged(qulonglong page);
@@ -738,6 +742,7 @@ private:
     std::string untitled;     ///< setUntitledName
     bool madeUnsaved = false;  ///< something in it changed that is no undo step (setMadeFrom, setUnsaved)
     std::string lastAutosavedText;
+    std::string openedText;  ///< (textAsOpened)
     /// filesOnDisk() as read or written last (size, time, a sample of the content)
     struct DiskStamp {
         fileio::FileStamp file;

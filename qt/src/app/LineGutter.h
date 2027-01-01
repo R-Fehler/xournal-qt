@@ -1,6 +1,7 @@
 /*
  * xournal-qt: the line numbers beside a source (qt/docs/features/typst.md, "Writing"): those of the lines in view, a
  * long line that is wrapped has one. A line with an error or a warning has a mark; the line of the cursor is darker.
+ * At the right edge a bar for lines that were changed (qt/docs/features/text-changes.md), a wedge where lines went.
  *
  * It is as high as the view and draws itself for a scroll position, so a long source needs no big picture.
  *
@@ -30,7 +31,12 @@ class LineGutter: public QQuickPaintedItem {
     /// The cursor's position in the source
     Q_PROPERTY(int cursor READ cursor WRITE setCursor NOTIFY changed)
     Q_PROPERTY(QFont font READ font WRITE setFont NOTIFY changed)
-    /// The width the numbers need
+    /// The numbers, and the bars of the changes, are shown
+    Q_PROPERTY(bool numbers MEMBER showNumbers WRITE setNumbers NOTIFY changed)
+    Q_PROPERTY(bool changes MEMBER showChanges WRITE setChanges NOTIFY changed)
+    /// The height the mouse is at, on the bars (-1: elsewhere): the one there is wider
+    Q_PROPERTY(qreal pointed MEMBER mouse WRITE setPointed NOTIFY changed)
+    /// The width they need
     Q_PROPERTY(qreal needed READ needed NOTIFY neededChanged)
 
 public:
@@ -54,6 +60,12 @@ public:
     /// The line (from 0) at a height of this item, and where it begins in the text; -1: none
     Q_INVOKABLE int lineAt(qreal y) const;
     Q_INVOKABLE int startOf(int line) const;
+    Q_INVOKABLE int lineOf(int position) const;
+    /// The change there (SourceChanges::at); {}: none
+    Q_INVOKABLE QVariantMap changeAt(qreal y) const;
+    void setNumbers(bool on);
+    void setChanges(bool on);
+    void setPointed(qreal y);
 
 Q_SIGNALS:
     void changed();
@@ -62,11 +74,14 @@ Q_SIGNALS:
 private:
     QTextDocument* text() const { return quick ? quick->textDocument() : nullptr; }
     void measure();
+    void paintChanges(QPainter* painter) const;
 
     QPointer<QQuickTextDocument> quick;
     QPointer<SourceDocument> marked;
     qreal offset = 0, top = 0, width = 0;
     int position = 0;
+    bool showNumbers = true, showChanges = true;
+    qreal mouse = -1;
     QFont face;
 };
 

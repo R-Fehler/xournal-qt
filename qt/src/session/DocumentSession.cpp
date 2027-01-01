@@ -1133,10 +1133,12 @@ void DocumentSession::setTextFile(std::unique_ptr<TextFile> file, bool readOnly)
     shownReadOnly = readOnly || !text;
     textModified = false;
     lastAutosavedText = text ? text->text() : std::string();
+    openedText = lastAutosavedText;
     sourceBeside = false;
     sourceText = isTypst() ? text->text() : std::string();
     updateModified();
     Q_EMIT filePathChanged();
+    Q_EMIT fileTextChanged();
 }
 
 bool DocumentSession::isEditableText() const { return text && !hasFilePath() && !shownReadOnly; }
@@ -1218,6 +1220,7 @@ void DocumentSession::textReloaded(std::string bytes) {
     text->setStamp(TextFile::stampOf(text->path()));
     lastAutosavedText = text->text();
     updateModified();
+    Q_EMIT fileTextChanged();
 }
 
 fs::path DocumentSession::textAutosavePath(qint64 pid, quint64 serial) {

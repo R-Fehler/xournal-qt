@@ -51,6 +51,12 @@ std::vector<ShortcutsModel::Action> actionsOf(const QString& map) {
             {"goToLine", EditorSettings::tr("Go to line…"), look, {"Ctrl+G"}},
             {"outline", EditorSettings::tr("Go to a heading…"), look,
              keys(S{"Ctrl+Shift+O"}, S{"Ctrl+F12", "Ctrl+Shift+O"})},
+            {"changes", EditorSettings::tr("Show the changes"), look, {"Ctrl+Alt+D"}},
+            {"nextChange", EditorSettings::tr("Next change"), look, keys(S{"Alt+F5"}, S{"Ctrl+Alt+Shift+Down"})},
+            {"previousChange", EditorSettings::tr("Previous change"), look,
+             keys(S{"Alt+Shift+F5"}, S{"Ctrl+Alt+Shift+Up"})},
+            {"peekChange", EditorSettings::tr("Show the change at the cursor"), look, {"Alt+F3"}},
+            {"undoChange", EditorSettings::tr("Undo the change at the cursor"), look, {}},
             {"suggest", EditorSettings::tr("Suggestions"), look, {"Ctrl+Space"}},
             {"definition", EditorSettings::tr("Where it is defined"), look, keys(S{"F12"}, S{"F4", "F12"})},
             {"zoomIn", EditorSettings::tr("Larger text"), look, {"Ctrl++", "Ctrl+="}},
@@ -68,6 +74,8 @@ EditorSettings::EditorSettings(Settings& settings, QObject* parent): QObject(par
         family = QString::fromStdString(name);
     }
     part.getBool("editorLineNumbers", numbers);
+    part.getBool("editorChangeMarks", marking);
+    part.getBool("editorChangesBeside", sideBySide);
     part.getBool("editorWrap", wrapped);
     part.getInt("editorLineWidth", width);
     width = std::clamp(width, 0, MOST_LETTERS);
@@ -131,6 +139,8 @@ void EditorSettings::store() {
     part.setInt("editorFontSize", size);
     part.setString("editorFont", family.toStdString());
     part.setBool("editorLineNumbers", numbers);
+    part.setBool("editorChangeMarks", marking);
+    part.setBool("editorChangesBeside", sideBySide);
     part.setBool("editorWrap", wrapped);
     part.setInt("editorLineWidth", width);
     part.setInt("editorIndent", step);
@@ -188,6 +198,20 @@ void EditorSettings::setLineNumbers(bool on) {
     }
 }
 
+void EditorSettings::setChangeMarks(bool on) {
+    if (marking != on) {
+        marking = on;
+        store();
+    }
+}
+
+void EditorSettings::setChangesBeside(bool on) {
+    if (sideBySide != on) {
+        sideBySide = on;
+        store();
+    }
+}
+
 void EditorSettings::setWrap(bool on) {
     if (wrapped != on) {
         wrapped = on;
@@ -228,7 +252,7 @@ void EditorSettings::setPairs(bool on) {
 void EditorSettings::reset() {
     size = FONT_SIZE;
     family = QStringLiteral("monospace");
-    numbers = wrapped = suggesting = pairing = true;
+    numbers = marking = sideBySide = wrapped = suggesting = pairing = true;
     width = 0;
     step = 2;
     map = QStringLiteral("standard");

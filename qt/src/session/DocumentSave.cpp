@@ -824,6 +824,9 @@ void DocumentSession::beginTextSave() {
                     deleteAutosaveFile();  // (older than the file now)
                 }
                 updateModified();
+                if (t.result.ok) {
+                    Q_EMIT fileTextChanged();
+                }
                 finishSave(t.result);
             });
 }

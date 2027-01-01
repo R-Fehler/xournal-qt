@@ -27,6 +27,10 @@ class EditorSettings final: public QObject {
     /// The font's family; "monospace", "sans-serif" and "serif" are the system's
     Q_PROPERTY(QString font READ font WRITE setFont NOTIFY changed)
     Q_PROPERTY(bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY changed)
+    /// Changed lines are marked beside the text, and the changes shown old and new side by side where there is room
+    /// (qt/docs/features/text-changes.md)
+    Q_PROPERTY(bool changeMarks READ changeMarks WRITE setChangeMarks NOTIFY changed)
+    Q_PROPERTY(bool changesBeside READ changesBeside WRITE setChangesBeside NOTIFY changed)
     /// Long lines are wrapped (else the text scrolls sideways)
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY changed)
     /// The longest line in letters, the text in the middle of the room; 0: as wide as there is room
@@ -58,6 +62,10 @@ public:
     Q_INVOKABLE QVariantList fonts() const;
     bool lineNumbers() const { return numbers; }
     void setLineNumbers(bool on);
+    bool changeMarks() const { return marking; }
+    void setChangeMarks(bool on);
+    bool changesBeside() const { return sideBySide; }
+    void setChangesBeside(bool on);
     bool wrap() const { return wrapped; }
     void setWrap(bool on);
     int lineWidth() const { return width; }
@@ -87,6 +95,8 @@ private:
     int size = FONT_SIZE;
     QString family = QStringLiteral("monospace");
     bool numbers = true;
+    bool marking = true;
+    bool sideBySide = true;
     bool wrapped = true;
     int width = 0;
     int step = 2;

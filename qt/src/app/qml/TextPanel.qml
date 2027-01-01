@@ -134,7 +134,7 @@ Pane {
     // The pages are covered: the way to them, and to the mode, which are in their pill otherwise
     Row {
         parent: panel
-        visible: panel.covers && !win.layout.phoneChrome
+        visible: panel.covers && !win.layout.phoneChrome && !(panel.editor && panel.editor.changesShown)
         anchors.right: parent.right
         anchors.rightMargin: 20
         anchors.bottom: parent.bottom

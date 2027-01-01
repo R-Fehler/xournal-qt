@@ -229,6 +229,12 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TypstReviews.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceDocument.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceDocument.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceChanges.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceChanges.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/ChangeRows.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/ChangeRows.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/ChangeTicks.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/ChangeTicks.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/MarkdownSource.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/CellsControl.h
@@ -314,6 +320,9 @@ set(XQT_QML_FILES
     src/app/qml/TextPanel.qml
     src/app/qml/PanelEdge.qml
     src/app/qml/SourceEditor.qml
+    src/app/qml/ChangesView.qml
+    src/app/qml/ChangePeek.qml
+    src/app/qml/ChangeLine.qml
     src/app/qml/SourceViewButton.qml
     src/app/qml/SignatureHint.qml
     src/app/qml/CodeSuggestionRow.qml
@@ -632,6 +641,7 @@ if(XQT_BUILD_TESTS)
 
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/AudioUiTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/SourceEditorTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TextChangesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TypstUiTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/TimelineUiTest.cpp
 

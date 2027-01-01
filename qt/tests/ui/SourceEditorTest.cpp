@@ -112,9 +112,12 @@ TEST_F(SourceEditorTest, controlAndTheWheelZoomTheText) {
 
 TEST_F(SourceEditorTest, itsSettingsAreKeptAndShown) {
     ASSERT_NO_FATAL_FAILURE(show("a.typ", "= Title\n" + std::string(400, 'x') + "\n"));
-    EXPECT_TRUE(findItem("typstGutter", true));
+    auto* gutter = findItem("typstGutter", true);
+    ASSERT_TRUE(gutter);
+    const double numbered = gutter->width();
     editor().setLineNumbers(false);
-    EXPECT_FALSE(findItem("typstGutter", true));
+    EXPECT_FALSE(gutter->property("numbers").toBool());
+    EXPECT_LT(gutter->width(), numbered / 2) << "only the bars of changed lines";
     // Lines of at most 40 letters, in the middle of the room
     const double wide = area()->width();
     editor().setLineWidth(40);

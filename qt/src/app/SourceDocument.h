@@ -13,6 +13,7 @@
 #include <QPointer>
 #include <QQuickTextDocument>
 #include <QString>
+#include <QStringList>
 #include <QTextCursor>
 #include <QTextDocument>
 #include <QTimer>
@@ -29,15 +30,19 @@
 namespace xqt {
 
 class DocumentSession;
+class SourceChanges;
 class SourceHighlighter;
 struct SourceMark;
 
 class SourceDocument: public QObject {
     Q_OBJECT
+    Q_MOC_INCLUDE("SourceChanges.h")
     /// The text can be changed (the file can be written, and the window is not read-only)
     Q_PROPERTY(bool editable READ editable NOTIFY editableChanged)
     /// The language's name ("typst", "plain", …)
     Q_PROPERTY(QString language READ language CONSTANT)
+    /// What was changed since the file was saved and opened
+    Q_PROPERTY(xqt::SourceChanges* changes READ changes CONSTANT)
 
 public:
     SourceDocument(DocumentSession& session, std::unique_ptr<SourceLanguage> language, QObject* parent);
@@ -71,6 +76,18 @@ public:
     void changeBeside(const md::EditSet& edits);
     /// A change of a formatting tool, with the selection after it: a step of its own
     void change(const md::format::Edit& edit);
+    SourceChanges* changes() const { return difference.get(); }
+    /// The editor's text (nullptr: it is not in an editor)
+    const QTextDocument* editorText() const { return editor; }
+    /// Other lines in place of `count` ones from `line` on (from 0)
+    struct Lines {
+        int line = 0, count = 0;
+        QStringList with;
+    };
+    /// Lines replaced, in order: one step to undo. The cursor goes to the last of them.
+    void replaceLines(const std::vector<Lines>& changes);
+    /// The colours of its language for another text
+    void colour(QTextDocument& other) const;
     /// The cursor's place in UTF-8
     size_t cursorByte() const;
     /// The cursor goes to the start of a line (from 1).
@@ -192,6 +209,7 @@ private:
     bool stepping = false;
 
     std::unique_ptr<SourceLanguage> speaks;
+    std::unique_ptr<SourceChanges> difference;
     QPointer<QObject> field;  ///< the text field of `editor`
     QPointer<QTextDocument> editor;
     QPointer<SourceHighlighter> highlighter;

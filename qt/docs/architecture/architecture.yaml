@@ -623,6 +623,9 @@ blocks:
       - name: SourceHighlighter
         path: qt/src/editor/SourceHighlighter.h
         what: colours line by line, marks that stay with their text
+      - name: TextDiff
+        path: qt/src/editor/TextDiff.h
+        what: in what two texts differ, by lines and words
     docs: [qt/src/editor/README.md, qt/docs/decisions/0010-one-source-editor.md]
 
   # --- Documents --------------------------------------------------------------------------------------------------
@@ -1170,10 +1173,10 @@ blocks:
     name: Vendored libraries
     layer: around
     kind: tools
-    label: md4c, MicroTeX, Ogg/Vorbis, ORT
+    label: md4c, MicroTeX, xdiff, Ogg/Vorbis, ORT
     paths: [qt/3rdparty/]
     responsibility: >-
-      Libraries compiled in: md4c and MicroTeX (Markdown), libogg and libvorbis (audio), ONNX Runtime's C headers
+      Libraries compiled in: md4c and MicroTeX (Markdown), xdiff (comparing texts), libogg and libvorbis (audio), ONNX Runtime's C headers
       (hwr), gemoji.
     key:
       - name: md4c/
@@ -1188,6 +1191,9 @@ blocks:
       - name: microtex/
         path: qt/3rdparty/microtex/
         what: formulas
+      - name: xdiff/
+        path: qt/3rdparty/xdiff/
+        what: git's comparison of texts (the source editor's changes)
       - name: onnxruntime/
         path: qt/3rdparty/onnxruntime/
         what: ONNX Runtime's C API headers
@@ -1533,6 +1539,11 @@ edges:
     to: markdown
     kind: links
     what: "xqt-editor links xqt-markdown: the colours of code (MdHighlight)"
+  - from: editor
+    to: thirdparty
+    kind: links
+    what: xdiff
+    hide: true
   - from: typst
     to: editor
     kind: links

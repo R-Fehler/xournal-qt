@@ -55,14 +55,47 @@ FocusScope {
         case "goToLine": lineBox.open(); return
         case "outline": if (outlined) app.askHeadings(document); return  // (the window's list: HeadingsBox.qml)
         case "definition": document.goToDefinition(area.cursorPosition); return
+        case "changes": showChanges(); return
+        case "nextChange": toChange(false); return
+        case "previousChange": toChange(true); return
+        case "peekChange": if (!changePeek.visible) changePeek.show(document.changes.at(lineOfCursor())); else changePeek.close(); return
         case "suggest":
             if (!area.readOnly) { asked = true; document.composing = area.preeditText; document.suggest(area.cursorPosition, true) }
             return
         }
         if (area.readOnly && action !== "selectLine") return
         Qt.inputMethod.commit()
+        if (action === "undoChange") {
+            const c = document.changes.at(lineOfCursor())
+            if (c.hunk !== undefined) document.changes.undo(c.base, c.hunk)
+            return
+        }
         if (editor.ownCommand(action)) return
         select(editor.document.edit(anchorPosition(), area.cursorPosition, action))
+    }
+
+    // --- what was changed (SourceChanges; qt/docs/features/text-changes.md) ---
+    /// Its text is a file's, which it is compared with
+    readonly property bool compares: document !== null && document.changes.available
+    /// All changes are shown over the text
+    readonly property bool changesShown: changesView.active
+    function lineOfCursor() { return gutter.lineOf(area.cursorPosition) }
+    function toChange(backward) {
+        const to = document.changes.next(area.cursorPosition, backward)
+        if (to.hunk === undefined) return
+        goTo(to.position)
+        if (changePeek.visible) changePeek.show(to)
+    }
+    function showChanges() {
+        if (!compares) return
+        changePeek.close()
+        Qt.inputMethod.commit()
+        changesView.active = true
+        changesView.item.begin(area.cursorPosition)
+    }
+    function hideChanges() {
+        changesView.active = false
+        area.forceActiveFocus()
     }
 
     /// A sign that is written in pairs, or Backspace between the two: true if it is done
@@ -251,8 +284,10 @@ FocusScope {
     LineGutter {
         id: gutter
         objectName: editor.namePrefix + "Gutter"
-        visible: app.editor.lineNumbers
-        width: visible ? needed : 0
+        numbers: app.editor.lineNumbers
+        changes: app.editor.changeMarks && editor.compares
+        visible: needed > 0
+        width: needed
         x: scroll.x - width
         height: scroll.height
         source: area.textDocument
@@ -261,8 +296,33 @@ FocusScope {
         scrolled: scroll.contentItem.contentY
         topPadding: area.topPadding
         cursor: area.cursorPosition
-        // A tap on a number: the cursor to the line
-        TapHandler { onTapped: function(point) { editor.goTo(gutter.startOf(gutter.lineAt(point.position.y))) } }
+        /// How far from the right edge the bars of the changes take the mouse; a finger: everywhere
+        readonly property real reach: win.adaptive.touchProfile || !numbers ? width : 14
+        HoverHandler {
+            id: gutterHover
+            readonly property bool onBars: hovered && point.position.x >= gutter.width - gutter.reach
+            readonly property bool onChange: onBars && gutter.changeAt(point.position.y).hunk !== undefined
+            cursorShape: onChange ? Qt.PointingHandCursor : Qt.ArrowCursor
+        }
+        pointed: gutterHover.onChange ? gutterHover.point.position.y : -1
+        // A tap on a number: the cursor to the line; on a bar: what was changed there
+        TapHandler {
+            /// The press closed the change shown: a second tap on its bar only does that
+            property bool closes: false
+            onPressedChanged: {
+                if (!pressed) return
+                closes = changePeek.visible || Date.now() - changePeek.closedAt < 50
+                changePeek.closedAt = 0
+            }
+            onTapped: function(point) {
+                const line = gutter.lineAt(point.position.y)
+                const change = point.position.x >= gutter.width - gutter.reach ? gutter.changeAt(point.position.y) : ({})
+                editor.goTo(gutter.startOf(line))
+                if (change.hunk === undefined) return
+                if (closes && changePeek.shownBase === change.base && changePeek.shownHunk === change.hunk) changePeek.close()
+                else changePeek.show(change)
+            }
+        }
     }
     Rectangle { anchors.fill: parent; z: -1; color: "#ffffff" }  // (beside a text of limited width)
     TextMetrics { id: letter; font: area.font; text: "0" }
@@ -558,6 +618,13 @@ FocusScope {
                 }
             }
 
+            ChangePeek {
+                id: changePeek
+                host: editor
+                viewHeight: scroll.height
+                onListWanted: editor.showChanges()
+            }
+
             property double leftAt: 0
             onActiveFocusChanged: {
                 if (!activeFocus) { leftAt = Date.now(); editor.closeSuggestions() }
@@ -576,6 +643,7 @@ FocusScope {
                 const others = event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
                 if (suggestionList.visible && !others && [Qt.Key_Escape, Qt.Key_Up, Qt.Key_Down, Qt.Key_Return,
                         Qt.Key_Enter, Qt.Key_Tab, Qt.Key_PageUp, Qt.Key_PageDown].indexOf(event.key) >= 0) return true
+                if (changePeek.visible && !others && event.key === Qt.Key_Escape) return true
                 if (!others) return plainKeys && event.key !== Qt.Key_Escape && !(event.key >= Qt.Key_F1 && event.key <= Qt.Key_F35)
                 if (event.matches(StandardKey.Copy) || event.matches(StandardKey.SelectAll)) return true
                 if (!plainKeys) return false
@@ -591,7 +659,8 @@ FocusScope {
             /// changes a text that is only read
             function commandOf(event) {
                 const command = app.editor.commandOn(event.key, event.modifiers)
-                return plainKeys || ["zoomIn", "zoomOut", "zoomReset", "definition", "selectLine", "goToLine", "outline"].indexOf(command) >= 0 ? command : ""
+                return plainKeys || ["zoomIn", "zoomOut", "zoomReset", "definition", "selectLine", "goToLine", "outline",
+                                     "changes", "nextChange", "previousChange", "peekChange"].indexOf(command) >= 0 ? command : ""
             }
             Keys.onShortcutOverride: function(event) { event.accepted = typing(event) || commandOf(event) !== ""
                                                      || (editor.takesEscape && event.key === Qt.Key_Escape) }
@@ -615,6 +684,7 @@ FocusScope {
                         editor.dismissedAt = editor.suggestFrom; editor.closeSuggestions(); event.accepted = true; return
                     }
                 }
+                if (changePeek.visible && event.key === Qt.Key_Escape) { changePeek.close(); event.accepted = true; return }
                 if (editor.takesEscape && event.key === Qt.Key_Escape) { editor.escaped(); event.accepted = true; return }
                 const command = commandOf(event)
                 if (command !== "") { editor.act(command); event.accepted = true; return }
@@ -647,6 +717,29 @@ FocusScope {
                     editor.act("unindent"); event.accepted = true
                 }
             }
+        }
+    }
+
+    // Where in the whole text it was changed, over the scroll bar
+    ChangeTicks {
+        objectName: editor.namePrefix + "ChangeTicks"
+        visible: app.editor.changeMarks && editor.compares && scroll.contentItem.contentHeight > scroll.height
+        anchors { right: parent.right; top: parent.top }
+        width: 4
+        height: scroll.height
+        source: area.textDocument
+        document: editor.document
+    }
+    Loader {
+        id: changesView
+        anchors.fill: parent
+        z: 5
+        active: false
+        sourceComponent: ChangesView {
+            objectName: editor.namePrefix + "Changes"
+            host: editor
+            onClosed: editor.hideChanges()
+            onWanted: function(position) { editor.hideChanges(); editor.goTo(position) }
         }
     }
 
@@ -693,12 +786,30 @@ FocusScope {
         Component.onCompleted: Qt.callLater(update)
         Rectangle { anchors.fill: parent; color: "#f8f9fa" }
         Label {
+            id: statusPlace
             objectName: editor.namePrefix + "StatusPlace"
             anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
             font.pixelSize: 11
             color: "#5f6368"
             text: status.now.line === undefined ? "" : qsTr("Line %1, column %2").arg(status.now.line).arg(status.now.column)
             TapHandler { onTapped: lineBox.open() }
+        }
+        // What was changed: lines added and removed since it was saved, else since it was opened
+        Label {
+            objectName: editor.namePrefix + "StatusChanges"
+            anchors { left: statusPlace.right; leftMargin: 14; verticalCenter: parent.verticalCenter }
+            readonly property var sum: editor.compares ? editor.document.changes.latest : ({})
+            visible: sum.count > 0
+            font.pixelSize: 11
+            textFormat: Text.StyledText
+            color: "#5f6368"
+            text: "<font color='" + (sum.base === 1 ? "#34a853" : "#f29900") + "'>●</font> <font color='#0b6b2c'>+" + sum.added
+                  + "</font> <font color='#b3261e'>−" + sum.removed + "</font>"
+            ToolTip.text: sum.base === 1 ? qsTr("Changed since the file was opened, and saved") : qsTr("Not saved yet")
+            ToolTip.visible: changesHover.hovered
+            ToolTip.delay: 600
+            HoverHandler { id: changesHover; cursorShape: Qt.PointingHandCursor }
+            TapHandler { onTapped: editor.showChanges() }
         }
         Label {
             objectName: editor.namePrefix + "StatusOutline"

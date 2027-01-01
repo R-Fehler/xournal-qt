@@ -27,7 +27,7 @@ file), handwriting search, audio recordings and a replay of how a page was writt
 | `qt/cmake/` | The build: `XojCore.cmake` and `XojSources.cmake` (upstream's core as `xoj-util`, `xoj-core`, `xoj-tools`, plus `xoj-render`), `XqtMarkdown`, `XqtAudio`, `XqtSession` (session and canvas), `XqtHwr`, `XqtApp` (quick, shell, the UI and the app), `XojTests`, packaging. |
 | `qt/tests/` | The tests, one folder per test binary and label, shared helpers in `support/` ([testing/README.md](testing/README.md)). |
 | `qt/cli/`, `qt/tools/` | `xournal-qt-cli` (headless export with upstream's flags; the golden tests' driver) and developer tools (`imgdiff`, `merge-upstream.sh`, the TSan suppressions). |
-| `qt/3rdparty/` | Vendored libraries (md4c, MicroTeX, libogg, libvorbis, ONNX Runtime's headers, a part of Boost.Math, some of D3, gemoji). |
+| `qt/3rdparty/` | Vendored libraries (md4c, MicroTeX, xdiff, libogg, libvorbis, ONNX Runtime's headers, a part of Boost.Math, some of D3, gemoji). |
 | `qt/packaging/`, `qt/scripts/` | Desktop files, Android and macOS packaging; build, deploy, environment and CI scripts. |
 | `qt/research/` | Research code that is not part of the app (the handwriting models' trials and training). |
 | `qt/resources/` | Icons, fonts, palettes, the tutorial. |

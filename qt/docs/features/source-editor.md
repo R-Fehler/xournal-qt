@@ -15,6 +15,8 @@ boxes written on the page are not source: [markdown-boxes.md](markdown-boxes.md)
 - The bracket at the cursor and its other half are marked. While the search is open **all its hits** are, as the text is now.
 - **Code** between lines of ` ``` ` with a language's name has that language's colours (where the app is built with
   KSyntaxHighlighting; a text of over a million letters has none).
+- **Changed lines** have a bar at the numbers, orange until they are saved, then green; what was there before is shown at a click, or all
+  changes side by side: [text-changes.md](text-changes.md).
 - Below the text: the line and column of the cursor, and the words and characters of the text, or of what is selected.
 
 ## Writing
@@ -58,15 +60,16 @@ changes stay when it is changed, and win where both want the same keys.
 | New line below, above | Ctrl+Enter, Ctrl+Shift+Enter | Shift+Enter, Ctrl+Alt+Enter |
 | Go to line | Ctrl+G | the same |
 | Go to a heading | Ctrl+Shift+O | Ctrl+F12 or Ctrl+Shift+O |
+| Next, previous change; the one here; all | Alt+F5, Alt+Shift+F5; Alt+F3; Ctrl+Alt+D | Ctrl+Alt+Shift+Down, Up; the same |
 | Suggestions; where it is defined | Ctrl+Space; F12 | Ctrl+Space; F4 or F12 |
 | Larger, smaller text | Ctrl + `+`, Ctrl + `-` | the same |
 
-The commands on lines work on all lines the selection touches, each is one step of undo. Formula, lists and "the usual text
-size" have no keys at first. Vim's modes are undecided ([TODO.md](../../../TODO.md)); they would come before this table.
+The commands on lines work on all lines the selection touches, each is one step of undo. Formula, lists, "undo the change at the
+cursor" and "the usual text size" have no keys at first. Vim's modes are undecided ([TODO.md](../../../TODO.md)); they would come before this table.
 
 ## Settings → Source editor
 Applied at once in every open editor: font (the system's monospaced, sans serif or serif one, or an installed monospaced
-font), size, line numbers, wrapping (off: the text scrolls sideways), a longest line (in letters; the text then stands in the
+font), size, line numbers, marks at changed lines, wrapping (off: the text scrolls sideways), a longest line (in letters; the text then stands in the
 middle of a wide window), the spaces of an indentation (a file of code goes on with those it has, or with its tabs), pairs, suggestions while typing (off: only with their key).
 
 ## Source and pages

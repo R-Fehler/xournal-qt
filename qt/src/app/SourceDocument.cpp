@@ -18,6 +18,8 @@
 #include "session/DocumentSession.h"
 #include "session/TextReplace.h"
 
+#include "SourceChanges.h"
+
 namespace xqt {
 
 namespace {
@@ -37,12 +39,14 @@ SourceDocument::SourceDocument(DocumentSession& session, std::unique_ptr<SourceL
     connect(&session, &DocumentSession::filePathChanged, this, &SourceDocument::editableChanged);
     findAgain.setSingleShot(true);
     connect(&findAgain, &QTimer::timeout, this, &SourceDocument::findHits);
+    difference = std::make_unique<SourceChanges>(*this);
 }
 
 SourceDocument::SourceDocument(std::unique_ptr<SourceLanguage> language, QObject* parent):
         QObject(parent), speaks(std::move(language)), own(true) {
     findAgain.setSingleShot(true);
     connect(&findAgain, &QTimer::timeout, this, &SourceDocument::findHits);
+    difference = std::make_unique<SourceChanges>(*this);
 }
 
 SourceDocument::~SourceDocument() = default;
@@ -281,6 +285,50 @@ void SourceDocument::change(const md::format::Edit& e) {
         QMetaObject::invokeMethod(field, "select", Q_ARG(int, placeOf(e.anchor)), Q_ARG(int, placeOf(e.caret)));
     }
 }
+
+void SourceDocument::replaceLines(const std::vector<Lines>& changes) {
+    if (!editor || !editable() || changes.empty()) {
+        return;
+    }
+    QTextCursor c(editor);
+    int to = 0;  ///< where the cursor goes: from the end of the text
+    c.beginEditBlock();
+    // (from the end, so that the lines before stay where they are)
+    for (auto l = changes.rbegin(); l != changes.rend(); ++l) {
+        const int lines = editor->blockCount(), end = l->line + l->count;
+        if (l->line > lines || end > lines) {
+            continue;
+        }
+        QString with = l->with.join(u'\n');
+        if (l->line == lines) {  // after the last one
+            c.movePosition(QTextCursor::End);
+            with.prepend(u'\n');
+        } else if (l->count == 0) {
+            c.setPosition(editor->findBlockByNumber(l->line).position());
+            with.append(u'\n');
+        } else {
+            const QTextBlock last = editor->findBlockByNumber(end - 1);
+            int from = editor->findBlockByNumber(l->line).position(), until = last.position() + last.length() - 1;
+            if (l->with.isEmpty()) {  // gone with one of the breaks beside them
+                if (end < lines) {
+                    ++until;
+                } else if (from > 0) {
+                    --from;
+                }
+            }
+            c.setPosition(from);
+            c.setPosition(until, QTextCursor::KeepAnchor);
+        }
+        c.insertText(with);
+        if (l == changes.rbegin()) {
+            to = editor->characterCount() - c.position();
+        }
+    }
+    c.endEditBlock();
+    Q_EMIT cursorRequested(std::max(0, editor->characterCount() - to));
+}
+
+void SourceDocument::colour(QTextDocument& other) const { speaks->highlight(&other); }
 
 void SourceDocument::setMarks(const std::vector<SourceMark>& marks) {
     if (highlighter) {

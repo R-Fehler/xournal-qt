@@ -12,6 +12,8 @@
 #include "shell/AnnotationsModel.h"
 #include "shell/HitPages.h"
 #include "shell/LibraryCounts.h"
+#include "ChangeRows.h"
+#include "ChangeTicks.h"
 #include "LineGutter.h"
 #include "SourceBackdrop.h"
 #include "shell/LibraryTree.h"
@@ -28,6 +30,8 @@ void setUpEngine(QQmlEngine& engine, QObject* app) {
     qmlRegisterType<LibraryCounts>("XournalQt.Shell", 1, 0, "LibraryCounts");
     qmlRegisterType<SourceBackdrop>("XournalQt.Shell", 1, 0, "SourceBackdrop");
     qmlRegisterType<LineGutter>("XournalQt.Shell", 1, 0, "LineGutter");  // (the numbers beside a source)
+    qmlRegisterType<ChangeRows>("XournalQt.Shell", 1, 0, "ChangeRows");      // (what changed in a source)
+    qmlRegisterType<ChangeTicks>("XournalQt.Shell", 1, 0, "ChangeTicks");
     engine.addImageProvider("thumbnail", new ThumbnailProvider);  // the engine takes ownership
     engine.addImageProvider("sketch", new SketchProvider);
     engine.addImageProvider("cover", new CoverProvider);

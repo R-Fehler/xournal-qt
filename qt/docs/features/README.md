@@ -58,6 +58,7 @@ certain way is in [decisions/](../decisions/README.md); what changed in a releas
 | [md-images.md](md-images.md) | images in Markdown |
 | [md-pdf.md](md-pdf.md) | text documents kept as PDF |
 | [source-editor.md](source-editor.md) | The one editor for texts shown as their source: text size, settings |
+| [text-changes.md](text-changes.md) | What was changed in a text since it was saved and opened: marks, undo, all changes side by side |
 | [typst.md](typst.md) | Typst files (`.typ`): the source beside its pages (Linux, needs the Rust library) |
 
 ## The window
