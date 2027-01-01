@@ -71,6 +71,10 @@ Vault::Vault(fs::path root): folder(std::move(root)) {
     if (settings.open(QIODevice::ReadOnly) && settings.size() < (1 << 20)) {
         const QJsonObject o = QJsonDocument::fromJson(settings.readAll()).object();
         attachments = o.value(QLatin1String("attachmentFolderPath")).toString().toStdString();
+        const QString where = o.value(QLatin1String("newFileLocation")).toString();
+        notes = where == QLatin1String("current")  ? std::string("./")
+                : where == QLatin1String("folder") ? o.value(QLatin1String("newFileFolderPath")).toString().toStdString()
+                                                   : std::string();
         standardLinks = o.value(QLatin1String("useMarkdownLinks")).toBool();
     }
     static std::mutex mutex;
@@ -102,8 +106,10 @@ std::optional<Vault> Vault::of(const fs::path& file) {
     return std::nullopt;
 }
 
-fs::path Vault::attachmentFolder(const fs::path& note) const {
-    std::string path = attachments;
+fs::path Vault::attachmentFolder(const fs::path& note) const { return inVault(note, attachments); }
+fs::path Vault::noteFolder(const fs::path& note) const { return inVault(note, notes); }
+
+fs::path Vault::inVault(const fs::path& note, std::string path) const {
     const bool beside = path.rfind("./", 0) == 0 || path == ".";
     while (!path.empty() && (path.front() == '/' || (beside && path.front() == '.'))) {
         path.erase(0, 1);

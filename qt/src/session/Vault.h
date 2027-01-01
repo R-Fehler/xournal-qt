@@ -24,6 +24,8 @@ public:
     /// Where a new attachment of `note` goes ("Default location for new attachments" in Obsidian's settings): the
     /// vault's folder, one of its folders, the note's folder or one below it.
     fs::path attachmentFolder(const fs::path& note) const;
+    /// Where a new note goes that a link in `note` names ("Default location for new notes"), likewise.
+    fs::path noteFolder(const fs::path& note) const;
     /// Links are written as [text](path) instead of [[path]] (Obsidian's setting).
     bool markdownLinks() const { return standardLinks; }
     /// How a link names a file of the vault: its name; its path from the vault's folder if another file has the name.
@@ -42,7 +44,10 @@ private:
     explicit Vault(fs::path root);
 
     fs::path folder;
+    fs::path inVault(const fs::path& note, std::string path) const;
+
     std::string attachments;  ///< "attachmentFolderPath" as written
+    std::string notes;        ///< the folder of new notes, written so
     bool standardLinks = false;
     std::shared_ptr<Files> files;
 };

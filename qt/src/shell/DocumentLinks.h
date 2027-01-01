@@ -61,6 +61,11 @@ std::vector<fs::path> backlinks(const std::vector<LinkRewrite::Source>& sources,
 /// Empty when there is none.
 fs::path findMoved(const links::Link& link, const fs::path& from, const LibraryIndex& index);
 
+/// The note to make for a link in `from` that leads nowhere ([[Plan]], [x](Plan.md)): where the link says; for a wiki
+/// link's bare name beside `from`, in an Obsidian vault where its settings want new notes. Empty: the link is not to a
+/// note, or it leads out of the folders `from` is in (the library, the vault).
+fs::path newNoteFor(const links::Link& link, const fs::path& from, const fs::path& libraryRoot);
+
 /// The Markdown text of a link to `target` as the document at `from` writes it: its path relative to `from`
 /// (encoded), with the fragment of `written` (the link as it was).
 QString relinked(const QString& written, const fs::path& from, const fs::path& target);

@@ -100,3 +100,18 @@ TEST(VaultTest, anEmbeddedPictureIsUsed) {
     EXPECT_EQ(DocumentImages::unusedPictures(note, "![[used.png|100]] ![[a.assets/also.png]]\n"),
               std::vector<fs::path>{note.parent_path() / "a.assets" / "unused.png"});
 }
+
+TEST(VaultTest, newNotesGoWhereObsidianPutsThem) {
+    const std::pair<const char*, const char*> cases[] = {
+            {R"({})", ""},
+            {R"({"newFileLocation": "root", "newFileFolderPath": "Inbox"})", ""},
+            {R"({"newFileLocation": "current"})", "Notes/Sub"},
+            {R"({"newFileLocation": "folder", "newFileFolderPath": "Inbox"})", "Inbox"},
+    };
+    for (const auto& [settings, folder]: cases) {
+        QTemporaryDir tmp;
+        const fs::path root = made(tmp, settings);
+        const fs::path note = root / "Notes" / "Sub" / "a.md";
+        EXPECT_EQ(Vault::of(note)->noteFolder(note), *folder ? root / folder : root) << settings;
+    }
+}

@@ -21,6 +21,7 @@
 #include "session/DocumentSession.h"
 #include "session/TextDocument.h"
 #include "session/TextFile.h"
+#include "session/Vault.h"
 #include "session/PageBookmarks.h"
 #include "MdReferences.h"
 #include "Paths.h"
@@ -280,6 +281,30 @@ fs::path findMoved(const links::Link& link, const fs::path& from, const LibraryI
         }
     }
     return {};
+}
+
+fs::path newNoteFor(const links::Link& link, const fs::path& from, const fs::path& libraryRoot) {
+    if (from.empty() || link.path.isEmpty()) {
+        return {};
+    }
+    const auto vault = Vault::of(from);
+    const fs::path named = toPath(link.path);
+    fs::path file;
+    if (!link.wiki) {
+        file = links::resolvePath(from.parent_path(), link.path);
+    } else if (named.has_parent_path()) {
+        file = (vault ? vault->root() : from.parent_path()) / named;
+    } else {
+        file = (vault ? vault->noteFolder(from) : from.parent_path()) / named;
+    }
+    if (link.wiki && !DocumentFiles::isMarkdownFile(file) && !DocumentFiles::isDocumentFile(file) &&
+        !DocumentFiles::isImageFile(file) && !DocumentFiles::isTextFile(file)) {
+        file += ".md";
+    }
+    std::error_code ec;
+    const bool inside = isWithin(file, from.parent_path()) || (vault && isWithin(file, vault->root())) ||
+                        (!libraryRoot.empty() && isWithin(file, libraryRoot));
+    return DocumentFiles::isMarkdownFile(file) && inside && !fs::exists(file, ec) ? file.lexically_normal() : fs::path();
 }
 
 QString relinked(const QString& written, const fs::path& from, const fs::path& target) {

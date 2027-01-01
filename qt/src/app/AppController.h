@@ -1661,6 +1661,8 @@ public:
     Q_INVOKABLE bool updateFoundLink();
     /// After linkTargetMissing: the file the link means, chosen by the reader. The link is written anew, then followed.
     Q_INVOKABLE bool relinkTo(const QUrl& file);
+    /// After linkTargetMissing with `note`: the note the link names is made (empty), then the link is followed.
+    Q_INVOKABLE bool createLinkedNote();
     /// Call before quitting: writes settings.
     void shutdown();
 
@@ -1798,8 +1800,9 @@ Q_SIGNALS:
     /// A followed link's file was gone; a document of that name (or with that page's text) was found elsewhere in the
     /// library and opened: the window offers to update the link (updateFoundLink).
     void linkTargetFound(const QString& name, const QString& folder);
-    /// A followed link's file is gone and nothing like it is in the library: the window offers to locate it (relinkTo).
-    void linkTargetMissing(const QString& name);
+    /// A followed link's file is gone and nothing like it is in the library: the window offers to locate it (relinkTo)
+    /// or, of a link to a note, to make it (createLinkedNote).
+    void linkTargetMissing(const QString& name, bool note);
     void copiedPagesChanged();
     void colorPaletteChanged();
     void insertPagesRequested(int position);
@@ -2220,6 +2223,7 @@ private:
         QString written;
         QString how;
         fs::path target;
+        fs::path note = {};  ///< to make, if the link is to a note that is not there
     } relink;
     /// Write links anew in an open document (through it, with undo; saved when it had no unsaved changes). Returns
     /// how many were changed.
