@@ -63,7 +63,7 @@ TEST_F(LibraryTest, eachFolderKeepsTheIndexOfItsOwnDocuments) {
     for (const fs::path& f: {root, root / "Physics", root / "Physics" / "Mechanics"}) {
         for (const auto& e: fs::directory_iterator(f / DocumentFiles::META_DIR)) {
             const std::string name = e.path().filename().string();
-            EXPECT_TRUE(name == "notes.pack" || name == "pdf-text.pack") << name;
+            EXPECT_TRUE(name == "notes.pack" || name == "pdf-text.pack" || name == ".gitignore") << name;
         }
     }
 
@@ -347,7 +347,7 @@ TEST_F(LibraryTest, removingTheCacheLeavesOtherFilesAndTheReadingPositions) {
     model.measureCache();
     waitFor([&] { return model.cacheBytes() >= 0; });
     EXPECT_GT(model.cacheBytes(), 200);
-    EXPECT_EQ(model.cacheFiles(), 6) << "notes and PDF text of three folders (not mine.txt)";
+    EXPECT_EQ(model.cacheFiles(), 9) << "notes, PDF text and .gitignore of three folders (not mine.txt)";
 
     EXPECT_EQ(model.removeCaches(), static_cast<qint64>(model.cacheBytes()));
     EXPECT_TRUE(model.cacheRemoved());

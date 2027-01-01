@@ -88,7 +88,7 @@ bool write(const fs::path& dir, const QString& pack, int contentFormat, const QC
 /// Remove a pack and the files of its entries.
 void remove(const fs::path& dir, const QString& pack);
 
-/// A pack file of a cache folder (also the files of big entries, and QSaveFile's temporary files).
+/// A pack file of a cache folder (also the files of big entries, and QSaveFile's temporary files), or its .gitignore.
 bool isOurs(const QString& fileName);
 /// Remove the cache folder if nothing but packs are in it (e.g. its last document is gone). Returns whether it is
 /// gone.

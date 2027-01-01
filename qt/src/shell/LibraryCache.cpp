@@ -77,6 +77,15 @@ bool isOwnFileOf(const QString& name, const QString& pack) {
 }
 
 const QString OWN_FILE_KEY = QStringLiteral("$file");
+
+/// Git leaves a cache folder out, also this file itself, so the cache is in no commit
+constexpr const char* IGNORE_FILE = ".gitignore";
+void keepOutOfGit(const fs::path& dir) {
+    std::error_code ec;
+    if (dir.filename() == DocumentFiles::META_DIR && !fs::exists(dir / IGNORE_FILE, ec)) {
+        writeFile(dir / IGNORE_FILE, "*\n");
+    }
+}
 }  // namespace
 
 // --- CacheLocation --------------------------------------------------------------------------------------------
@@ -162,6 +171,7 @@ bool write(const fs::path& dir, const QString& pack, int contentFormat, const QC
     }
     std::error_code ec;
     fs::create_directories(dir, ec);
+    keepOutOfGit(dir);
     bool ok = true;
     QCborMap main;
     std::set<std::string> ownFiles;
@@ -210,7 +220,7 @@ bool isOurs(const QString& name) {
     // Packs, the files of big entries, and what is written before it is renamed (fileio::AtomicFile:
     // ".notes.pack.<pid>-<n>.part")
     static const QRegularExpression pack(QStringLiteral("^\\.?[a-z][a-z-]*(-[0-9a-f]{16})?\\.pack(\\..+)?$"));
-    return pack.match(name).hasMatch();
+    return name == QLatin1String(IGNORE_FILE) || pack.match(name).hasMatch();
 }
 
 namespace {

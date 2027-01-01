@@ -54,6 +54,18 @@ protected:
 };
 }  // namespace
 
+TEST_F(LibraryCacheTest, gitLeavesTheCacheOut) {
+    ASSERT_TRUE(Packs::write(dir, "notes", 1, {{QStringLiteral("a.xopp"), 1}}, true));
+    EXPECT_EQ(bytesOf(dir / ".gitignore"), "*\n");
+    // It does not keep the folder when the cache goes
+    Packs::remove(dir, "notes");
+    EXPECT_TRUE(Packs::removeIfOnlyOurs(dir));
+    EXPECT_FALSE(fs::exists(dir));
+    ASSERT_TRUE(Packs::write(dir, "notes", 1, {{QStringLiteral("a.xopp"), 1}}, true));
+    Packs::removeOurs(dir);
+    EXPECT_FALSE(fs::exists(dir));
+}
+
 TEST_F(LibraryCacheTest, aPackIsReadBackOnlyWithItsNameAndFormat) {
     const QCborMap entries{{QStringLiteral("lecture.xopp"), QCborMap{{QStringLiteral("text"), text(5000)}}},
                            {QStringLiteral("paper.pdf"), QCborMap{{QStringLiteral("pages"), 3}}}};

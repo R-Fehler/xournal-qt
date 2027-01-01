@@ -277,7 +277,8 @@ The cache only speeds things up and can be deleted at any time. Each folder with
 folder without documents gets none, and when its last document goes, the folder goes too (unless something other
 than the app's files is in it). Opening a library reads the caches of all its folders and merges them; a subfolder
 opened as a library of its own finds its caches already there. Entries are keyed by file name, so a folder moved or
-renamed by any program keeps its cache.
+renamed by any program keeps its cache. A `.gitignore` in it (`*`) keeps it out of git, whatever git program is used; only
+a cache folder that was committed before needs a `git rm -r --cached`.
 
 **Where the cache is kept** is a setting of each library (Settings → Storage), stored next to the library's other
 state in `~/.config/xournal-qt/libraries/<key of the library>/library.json`:
