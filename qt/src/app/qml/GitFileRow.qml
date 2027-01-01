@@ -1,4 +1,4 @@
-// A file in git's lists: what happened to it ("new", "changed", "deleted", "conflict"), its name and its folder.
+// A file in git's lists: what happened to it ("new", "changed", "deleted", "renamed" from, "conflict"), its name and folder.
 // Buttons and a tick go into it.
 import QtQuick
 import QtQuick.Controls
@@ -10,10 +10,11 @@ AbstractButton {
     property string kind
     property string name
     property string folder
+    property string from
     property alias before: beforeSlot.data
     property alias after: afterSlot.data
     readonly property var look: ({ "new": ["N", "#1e7e34", qsTr("New")], "changed": ["M", "#1a5fb4", qsTr("Changed")],
-                                   "deleted": ["D", "#b3261e", qsTr("Deleted")], "conflict": ["!", "#e65100", qsTr("Changed here and on the server")] })[kind]
+                                   "deleted": ["D", "#b3261e", qsTr("Deleted")], "renamed": ["R", "#6f42c1", qsTr("Renamed")], "conflict": ["!", "#e65100", qsTr("Changed here and on the server")] })[kind]
                                  || ["", "#5f6368", ""]
     implicitHeight: Math.max(win.adaptive.minTarget, 44)
     implicitWidth: 300
@@ -46,9 +47,9 @@ AbstractButton {
             }
             Label {
                 Layout.fillWidth: true
-                visible: row.folder !== ""
+                visible: text !== ""
                 elide: Text.ElideMiddle
-                text: row.folder
+                text: row.from !== "" ? qsTr("was %1").arg(row.from) : row.folder
                 font.pixelSize: 11
                 color: "#6b6f75"
             }

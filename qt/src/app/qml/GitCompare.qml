@@ -30,11 +30,13 @@ ColumnLayout {
             spacing: 0
             Label { objectName: "gitCompareName"; Layout.fillWidth: true; elide: Text.ElideMiddle; font.pixelSize: 16; font.weight: Font.DemiBold; text: view.page.title || "" }
             Label {
+                objectName: "gitCompareAbout"
                 Layout.fillWidth: true
                 elide: Text.ElideRight
                 font.pixelSize: 12
                 color: "#6b6f75"
                 text: view.commit === "" ? qsTr("Since the last commit") : (view.page.about || "") + " · " + view.host.ago(view.page.when)
+                                          + (view.ready && view.two.from ? " · " + qsTr("renamed from %1").arg(view.two.from) : "")
             }
         }
         Label {
@@ -77,7 +79,7 @@ ColumnLayout {
             enabled: !view.host.working
             flat: true
             text: qsTr("Restore this version…")
-            onClicked: view.asks.askRestore(view.commit, view.page.path, view.page.title)
+            onClicked: view.asks.askRestore(view.commit, view.page.path, view.page.title, view.page.now || "")
         }
         Button {
             objectName: "gitDiscardOne"

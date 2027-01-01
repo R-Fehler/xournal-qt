@@ -11,6 +11,7 @@
 #include <QSaveFile>
 #include <algorithm>
 #include <git2.h>
+#include <map>
 #include <mutex>
 #include <set>
 #include <utility>
@@ -188,6 +189,24 @@ DiffPtr diffOf(git_repository* repo, const git_tree* from, const git_tree* to) {
     return made<DiffPtr>([&](auto** out) {
         return git_diff_tree_to_tree(out, repo, const_cast<git_tree*>(from), const_cast<git_tree*>(to), &options);
     });
+}
+
+/// Files that are gone and files that are new in a diff become renamed ones where they are alike by half or more. (A file
+/// packed as a whole, such as a .xopp, is alike only if it was not changed.)
+void findRenames(git_diff* diff, unsigned more = 0) {
+    git_diff_find_options options = GIT_DIFF_FIND_OPTIONS_INIT;
+    options.flags = GIT_DIFF_FIND_RENAMES | more;
+    check(git_diff_find_similar(diff, &options));
+}
+/// What `file` was called on the other side of a diff with its renames found ("": it was not renamed)
+QByteArray oldNameIn(const git_diff* diff, const QByteArray& file) {
+    for (size_t i = 0; i < git_diff_num_deltas(diff); ++i) {
+        const git_diff_delta* d = git_diff_get_delta(diff, i);
+        if (d->status == GIT_DELTA_RENAMED && file == d->new_file.path) {
+            return d->old_file.path;
+        }
+    }
+    return {};
 }
 
 /// The pointer of Git LFS that a blob is
@@ -465,13 +484,34 @@ std::vector<Commit> Repo::log(const QString& path, int most, int skip) const {
             own.insert(hex(id));
         }
     }
-    const QByteArray file = path.toUtf8();
-    const auto entryIn = [&](const git_commit* c) -> std::optional<git_oid> {
-        const auto tree = treeOf(c);
-        const auto e = maybe<EntryPtr>([&](auto** out) { return git_tree_entry_bypath(out, tree.get(), file.constData()); });
-        return e ? std::optional(*git_tree_entry_id(e.get())) : std::nullopt;
+    struct Entry {
+        git_oid id;
+        bool isFile;
     };
-    const auto same = [](const std::optional<git_oid>& a, const std::optional<git_oid>& b) { return a && b ? git_oid_equal(&*a, &*b) == 1 : !a && !b; };
+    const auto entryIn = [&](const git_commit* c, const QByteArray& name) -> std::optional<Entry> {
+        const auto tree = treeOf(c);
+        const auto e = maybe<EntryPtr>([&](auto** out) { return git_tree_entry_bypath(out, tree.get(), name.constData()); });
+        return e ? std::optional(Entry{*git_tree_entry_id(e.get()), git_tree_entry_type(e.get()) == GIT_OBJECT_BLOB}) : std::nullopt;
+    };
+    const auto same = [](const std::optional<Entry>& a, const std::optional<Entry>& b) { return a && b ? git_oid_equal(&a->id, &b->id) == 1 : !a && !b; };
+    // What the file is called in each commit that is still to come: its name in the commit after it, or what it was renamed
+    // from there. (Each commit comes before its parents, so this is right beside merges, too.)
+    std::map<QString, QByteArray> names;
+    if (!path.isEmpty()) {
+        QByteArray name = path.toUtf8();
+        if (!entryIn(head.get(), name) && QFileInfo(root() + u'/' + path).isFile()) {
+            // Renamed, and that is not committed yet
+            git_diff_options options = GIT_DIFF_OPTIONS_INIT;
+            options.flags = GIT_DIFF_IGNORE_SUBMODULES | GIT_DIFF_INCLUDE_UNTRACKED | GIT_DIFF_RECURSE_UNTRACKED_DIRS;
+            const auto tree = treeOf(head.get());
+            const auto diff = made<DiffPtr>([&](auto** out) { return git_diff_tree_to_workdir_with_index(out, repo, tree.get(), &options); });
+            findRenames(diff.get(), GIT_DIFF_FIND_FOR_UNTRACKED);
+            if (const QByteArray old = oldNameIn(diff.get(), name); !old.isEmpty()) {
+                name = old;
+            }
+        }
+        names.emplace(hex(*git_commit_id(head.get())), name);
+    }
     const auto walk = made<WalkPtr>([&](auto** out) { return git_revwalk_new(out, repo); });
     check(git_revwalk_sorting(walk.get(), GIT_SORT_TOPOLOGICAL | GIT_SORT_TIME));
     check(git_revwalk_push_head(walk.get()));
@@ -479,13 +519,25 @@ std::vector<Commit> Repo::log(const QString& path, int most, int skip) const {
     while (static_cast<int>(list.size()) < most && git_revwalk_next(&id, walk.get()) == 0) {
         const auto c = made<CommitPtr>([&](auto** out) { return git_commit_lookup(out, repo, &id); });
         const unsigned parents = git_commit_parentcount(c.get());
+        QByteArray name;
         if (!path.isEmpty()) {
+            const auto known = names.extract(hex(id));
+            name = known ? known.mapped() : path.toUtf8();
             // (a merge that took one side's file as it is did not change it)
-            const auto now = entryIn(c.get());
+            const auto now = entryIn(c.get(), name);
             bool changed = parents > 0 || now;
-            for (unsigned i = 0; i < parents && changed; ++i) {
+            for (unsigned i = 0; i < parents; ++i) {
                 const auto parent = made<CommitPtr>([&](auto** out) { return git_commit_parent(out, c.get(), i); });
-                changed = !same(now, entryIn(parent.get()));
+                const auto before = entryIn(parent.get(), name);
+                QByteArray old;
+                if (now && now->isFile && !before) {
+                    const auto from = treeOf(parent.get()), to = treeOf(c.get());
+                    const auto diff = diffOf(repo, from.get(), to.get());
+                    findRenames(diff.get());
+                    old = oldNameIn(diff.get(), name);
+                }
+                names.emplace(hex(*git_commit_id(parent.get())), old.isEmpty() ? name : old);
+                changed = changed && !same(now, before);
             }
             if (!changed) {
                 continue;
@@ -504,6 +556,7 @@ std::vector<Commit> Repo::log(const QString& path, int most, int skip) const {
         entry.when = QDateTime::fromSecsSinceEpoch(who->when.time);
         entry.pushed = served && !own.count(entry.id);
         entry.merge = parents > 1;
+        entry.path = QString::fromUtf8(name);
         list.push_back(std::move(entry));
     }
     return list;
@@ -514,15 +567,27 @@ std::vector<FileChange> Repo::changesOf(const QString& id) const {
     const auto parent = git_commit_parentcount(c.get()) ? made<CommitPtr>([&](auto** out) { return git_commit_parent(out, c.get(), 0); }) : nullptr;
     const auto before = treeOf(parent.get()), after = treeOf(c.get());
     const auto diff = diffOf(repo, before.get(), after.get());
+    findRenames(diff.get());
     std::vector<FileChange> list;
     for (size_t i = 0; i < git_diff_num_deltas(diff.get()); ++i) {
         const git_diff_delta* d = git_diff_get_delta(diff.get(), i);
         list.push_back({QString::fromUtf8(d->new_file.path ? d->new_file.path : d->old_file.path),
                         d->status == GIT_DELTA_ADDED     ? FileChange::Kind::New
                         : d->status == GIT_DELTA_DELETED ? FileChange::Kind::Deleted
-                                                         : FileChange::Kind::Changed});
+                        : d->status == GIT_DELTA_RENAMED ? FileChange::Kind::Renamed
+                                                         : FileChange::Kind::Changed,
+                        d->status == GIT_DELTA_RENAMED ? QString::fromUtf8(d->old_file.path) : QString()});
     }
     return list;
+}
+
+QString Repo::nameBefore(const QString& commit, const QString& path) const {
+    for (const FileChange& f: changesOf(commit)) {
+        if (f.path == path && f.kind == FileChange::Kind::Renamed) {
+            return f.from;
+        }
+    }
+    return path;
 }
 
 std::optional<QByteArray> Repo::contentOf(const git_oid& id, const QString& path) const {
@@ -626,10 +691,10 @@ QString Repo::commit(const QStringList& paths, const QString& message, const Per
     return hex(id);
 }
 
-void Repo::restore(const QString& commit, const QString& path) {
+void Repo::restore(const QString& commit, const QString& path, const QString& to) {
     mustBeIdle();
     const auto bytes = fileAt(commit, path);
-    const QString file = root() + u'/' + path;
+    const QString file = root() + u'/' + (to.isEmpty() ? path : to);
     if (!bytes) {
         QFile::remove(file);
         return;

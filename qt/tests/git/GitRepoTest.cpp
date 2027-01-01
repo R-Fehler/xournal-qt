@@ -86,6 +86,80 @@ TEST_F(GitRepoTest, oldVersionsAreReadAndPutBack) {
     EXPECT_EQ(changed(repo), (QStringList{"M a.md", "+ b.md"})) << "to be committed";
 }
 
+TEST_F(GitRepoTest, aFileIsFollowedToItsEarlierNames) {
+    Repo repo = Repo::init(at("lib"));
+    QByteArray text;
+    for (int i = 0; i < 30; ++i) {
+        text += "line " + QByteArray::number(i) + " of the lecture\n";
+    }
+    write(at("lib/old.typ"), text);
+    write(at("lib/other.md"), "something else\n");
+    repo.commit({"old.typ", "other.md"}, "written", ann);
+    write(at("lib/old.typ"), text + "more\n");
+    const QString more = repo.commit({"old.typ"}, "more", ann);
+    // Renamed and changed in one commit, with no help of "git mv"
+    QFile::remove(at("lib/old.typ"));
+    write(at("lib/sub/new.typ"), "a new beginning\n" + text + "more\n");
+    const QString renamed = repo.commit({"old.typ", "sub/new.typ"}, "renamed", ann);
+    write(at("lib/other.md"), "x\n");
+    repo.commit({"other.md"}, "not this one", ann);
+    write(at("lib/sub/new.typ"), text);
+    repo.commit({"sub/new.typ"}, "shorter", ann);
+
+    const auto names = [&](const QString& path, int most = 10, int skip = 0) {
+        QStringList list;
+        for (const auto& c: repo.log(path, most, skip)) {
+            list << c.title + ": " + c.path;
+        }
+        return list;
+    };
+    const QStringList all{"shorter: sub/new.typ", "renamed: sub/new.typ", "more: old.typ", "written: old.typ"};
+    EXPECT_EQ(names("sub/new.typ"), all);
+    EXPECT_EQ(names("sub/new.typ", 2, 2), all.mid(2)) << "page by page";
+    EXPECT_EQ(names("sub"), (QStringList{"shorter: sub", "renamed: sub"})) << "a folder is not followed";
+    EXPECT_EQ(repo.changesOf(renamed), (std::vector<git::FileChange>{{"sub/new.typ", Kind::Renamed, "old.typ"}}));
+    EXPECT_EQ(repo.nameBefore(renamed, "sub/new.typ"), "old.typ");
+    EXPECT_EQ(repo.nameBefore(more, "old.typ"), "old.typ");
+    if (hasGit()) {
+        EXPECT_EQ(git(at("lib"), {"log", "--follow", "--format=%s", "--", "sub/new.typ"}), "shorter\nrenamed\nmore\nwritten") << "as git finds them";
+    }
+
+    // An old version under the name of today
+    repo.restore(more, "old.typ", "sub/new.typ");
+    EXPECT_EQ(read(at("lib/sub/new.typ")), text + "more\n");
+    EXPECT_FALSE(QFile::exists(at("lib/old.typ")));
+
+    // Renamed again, and not committed yet
+    ASSERT_TRUE(QFile::rename(at("lib/sub/new.typ"), at("lib/newer.typ")));
+    EXPECT_EQ(names("newer.typ"), all);
+    write(at("lib/unlike.typ"), "nothing of it\n");
+    EXPECT_EQ(names("unlike.typ"), QStringList());
+}
+
+TEST_F(GitRepoTest, aFileIsFollowedBesideAMerge) {
+    if (!hasGit()) {
+        GTEST_SKIP() << "needs the program git";
+    }
+    Repo repo = Repo::init(at("lib"));
+    const QByteArray text = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n";
+    write(at("lib/old.md"), text);
+    repo.commit({"old.md"}, "begun", ann);
+    git(at("lib"), {"branch", "-M", "main"});
+    git(at("lib"), {"checkout", "-q", "-b", "side"});
+    write(at("lib/old.md"), text + "nine\n");
+    git(at("lib"), {"commit", "-qam", "on the side, by its old name"});
+    git(at("lib"), {"checkout", "-q", "main"});
+    git(at("lib"), {"mv", "old.md", "new.md"});
+    git(at("lib"), {"commit", "-qm", "renamed"});
+    git(at("lib"), {"merge", "-q", "-m", "both", "side"});
+    ASSERT_EQ(read(at("lib/new.md")), text + "nine\n");
+    QSet<QString> titles;
+    for (const auto& c: repo.log("new.md", 10)) {
+        titles << c.title + ": " + c.path;
+    }
+    EXPECT_EQ(titles, (QSet<QString>{"renamed: new.md", "on the side, by its old name: old.md", "begun: old.md"}) + (titles & QSet<QString>{"both: new.md"}));
+}
+
 TEST_F(GitRepoTest, changesAreDiscarded) {
     Repo repo = Repo::init(at("lib"));
     write(at("lib/a.md"), "one\n");

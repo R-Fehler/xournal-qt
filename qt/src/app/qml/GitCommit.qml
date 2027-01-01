@@ -60,6 +60,7 @@ ColumnLayout {
             kind: modelData.kind
             name: modelData.name
             folder: modelData.folder
+            from: modelData.from
             onClicked: {
                 view.git.showChange(view.commit.id, modelData.path)
                 view.host.push("compare", { path: modelData.path, commit: view.commit.id, title: modelData.name, when: view.commit.when, about: view.commit.title })

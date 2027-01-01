@@ -27,8 +27,13 @@ may also be a folder inside a repository. Without a repository nothing of this i
 
 ## History
 - All commits, or those of one file (menu of its card → "History"). A filled dot is on the server, a ring is not.
+- **A renamed file keeps its history**, and its older commits say what it was called ("as old.typ"). Git itself stores no renames,
+  not with `git mv` either: they are found by the two files being alike (half of it or more), as `git log --follow` does. So
+  a text may be renamed and changed in one commit. A `.xopp` or a PDF that was changed in the same commit looks like another file,
+  since it is packed as a whole: commit the new name first, then go on writing. Folders are not followed.
 - A commit shows its files, and each file what was changed. From there: **open** the file as it was, in a tab of its own, to read
-  only; or **restore** it: it becomes a change that can be looked at, committed or discarded.
+  only; or **restore** it: it becomes a change that can be looked at, committed or discarded (from a renamed file's history: under the name
+  it has now).
 - **Revert**: a new commit that takes an old one back. **Undo the last commit** (menu): only one that was not sent; its changes stay
   in the files.
 - **Branches**: switch, begin one. Merging two branches of one's own is left to other programs.

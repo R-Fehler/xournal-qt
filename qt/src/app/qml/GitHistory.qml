@@ -44,8 +44,10 @@ ColumnLayout {
             background: Rectangle { radius: 6; color: row.hovered || row.visualFocus ? "#f1f3f4" : "transparent" }
             onClicked: {
                 if (view.ofFile) {
-                    view.git.showChange(modelData.id, view.path)
-                    view.host.push("compare", { path: view.path, commit: modelData.id, title: view.path.substring(view.path.lastIndexOf("/") + 1), when: modelData.when, about: modelData.title })
+                    // (by the name it had then; restored under the one it has now)
+                    view.git.showChange(modelData.id, modelData.path)
+                    view.host.push("compare", { path: modelData.path, now: view.path, commit: modelData.id, title: view.path.substring(view.path.lastIndexOf("/") + 1),
+                                                when: modelData.when, about: modelData.title })
                 } else {
                     view.git.showCommit(modelData.id)
                     view.host.push("commit", { commit: modelData })
@@ -65,12 +67,14 @@ ColumnLayout {
                     spacing: 1
                     Label { Layout.fillWidth: true; elide: Text.ElideRight; font.pixelSize: 14; text: row.modelData.title }
                     Label {
+                        objectName: "gitCommitLine"
                         Layout.fillWidth: true
                         elide: Text.ElideRight
                         font.pixelSize: 12
                         color: "#6b6f75"
                         text: [row.modelData.author, view.host.ago(row.modelData.when), row.modelData.short].join(" · ")
                               + (!row.modelData.pushed && view.host.repo.server !== "" ? " · " + qsTr("not sent yet") : "")
+                              + (view.ofFile && row.modelData.path !== view.path ? " · " + qsTr("as %1").arg(row.modelData.path) : "")
                     }
                 }
             }

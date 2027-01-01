@@ -48,11 +48,11 @@ Item {
         confirm.ask(qsTr("Revert this commit?"), qsTr("A new commit takes the changes of “%1” back. The commit itself stays in the history.").arg(commit.title),
                     qsTr("Revert"), function() { git.revert(commit.id) })
     }
-    function askRestore(commit, path, name) {
+    function askRestore(commit, path, name, now) {
         confirm.ask(qsTr("Restore this version?"),
                     qsTr("%1 becomes what it was then. That is a change like any other: you can look at it, and commit or discard it. "
                          + "Changes of it that are not committed yet are lost.").arg(name),
-                    qsTr("Restore"), function() { git.restore(commit, path) })
+                    qsTr("Restore"), function() { git.restore(commit, path, now) })
     }
 
     component Hint: Label {

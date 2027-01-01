@@ -45,12 +45,14 @@ QVariantMap nameParts(const QString& path) {
 }
 QVariantMap fileRow(const FileChange& f) {
     QVariantMap row = nameParts(f.path);
-    row["kind"] = f.kind == FileChange::Kind::New ? "new" : f.kind == FileChange::Kind::Deleted ? "deleted" : "changed";
+    row["kind"] = f.kind == FileChange::Kind::New ? "new" : f.kind == FileChange::Kind::Deleted ? "deleted"
+                : f.kind == FileChange::Kind::Renamed ? "renamed" : "changed";
+    row["from"] = f.from;
     return row;
 }
 QVariantMap commitRow(const git::Commit& c) {
     return {{"id", c.id}, {"short", c.id.left(7)}, {"title", c.title}, {"text", c.text}, {"author", c.author.name},
-            {"when", c.when}, {"pushed", c.pushed}, {"merge", c.merge}};
+            {"when", c.when}, {"pushed", c.pushed}, {"merge", c.merge}, {"path", c.path}};
 }
 /// What is in the folder now (nothing: no such file)
 std::optional<QByteArray> onDisk(const QString& file) {
@@ -617,7 +619,10 @@ void GitControl::showChange(const QString& commit, const QString& path) {
     Q_EMIT comparedChanged();
     run({}, [this, root = root, commit, path](Work&) -> Then {
         const Repo repo(root);
-        return [this, row = comparison(path, commit, repo.fileAt(commit + "^", path), repo.fileAt(commit, path))] {
+        const QString from = repo.nameBefore(commit, path);
+        QVariantMap row = comparison(path, commit, repo.fileAt(commit + "^", from), repo.fileAt(commit, path));
+        row["from"] = from == path ? QString() : from;
+        return [this, row] {
             two = row;
             Q_EMIT comparedChanged();
         };
@@ -663,13 +668,14 @@ void GitControl::openVersion(const QString& commit, const QString& path, bool be
         if (!url.isEmpty()) {
             network.emplace(url, login, work.stopped, work.progress);  // (a big file may be on the server only)
         }
-        const auto bytes = repo.fileAt(before ? commit + "^" : commit, path);
+        const QString at = before ? commit + "^" : commit, name = before ? repo.nameBefore(commit, path) : path;
+        const auto bytes = repo.fileAt(at, name);
         if (!bytes) {
             throw Failure(tr("%1 was not there then.").arg(path));
         }
         const QString file = versionFile(before ? tr("before %1").arg(commit.left(7)) : commit.left(7), path, *bytes);
         // (the PDF that belongs to notes: "x.xopp.bg.pdf")
-        if (const auto pdf = repo.fileAt(before ? commit + "^" : commit, path + ".bg.pdf"); pdf) {
+        if (const auto pdf = repo.fileAt(at, name + ".bg.pdf"); pdf) {
             QFile f(file + ".bg.pdf");
             if (f.open(QIODevice::WriteOnly)) {
                 f.write(*pdf);
@@ -679,10 +685,11 @@ void GitControl::openVersion(const QString& commit, const QString& path, bool be
     }, [this, commit, path, before] { openVersion(commit, path, before); });
 }
 
-void GitControl::restore(const QString& commit, const QString& path) {
-    runOnFiles(tr("Restoring"), [this, root = root, commit, path](Work&) -> Then {
-        Repo(root).restore(commit, path);
-        return [this, path] { Q_EMIT done(tr("%1 is as it was then (not committed yet)").arg(path)); };
+void GitControl::restore(const QString& commit, const QString& path, const QString& now) {
+    const QString to = now.isEmpty() ? path : now;
+    runOnFiles(tr("Restoring"), [this, root = root, commit, path, to](Work&) -> Then {
+        Repo(root).restore(commit, path, to);
+        return [this, to] { Q_EMIT done(tr("%1 is as it was then (not committed yet)").arg(to)); };
     });
 }
 

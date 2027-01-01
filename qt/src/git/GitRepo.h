@@ -42,9 +42,10 @@ struct Person {
 };
 
 struct FileChange {
-    enum class Kind { New, Changed, Deleted };
+    enum class Kind { New, Changed, Deleted, Renamed };
     QString path;  ///< in the repository, with "/"
     Kind kind = Kind::Changed;
+    QString from = {};  ///< Renamed: what it was called before (it may be changed, too)
     bool operator==(const FileChange&) const = default;
 };
 
@@ -55,6 +56,7 @@ struct Commit {
     QDateTime when;
     bool pushed = false;
     bool merge = false;
+    QString path = {};  ///< in the log of a file: what it was called in this commit
 };
 
 /// A file changed here and on the server so that git cannot put both together
@@ -119,14 +121,18 @@ public:
 
     /// Commits these files as they are now, and only them. Returns the commit.
     QString commit(const QStringList& paths, const QString& message, const Person& person);
-    /// The newest commits of this branch, those that changed `path` if it is given (a file or a folder)
+    /// The newest commits of this branch, those that changed `path` if it is given (a file or a folder). A file is followed
+    /// to its earlier names: git keeps no renames, they are found by the files being alike, as "git log --follow" does.
     std::vector<Commit> log(const QString& path, int most, int skip = 0) const;
     std::vector<FileChange> changesOf(const QString& commit) const;
+    /// What the file that is called `path` in a commit was called before it (mostly the same)
+    QString nameBefore(const QString& commit, const QString& path) const;
     /// A file as it was in a commit ("HEAD", an id, "<id>^"); nothing: it was not there. A big file that is not here is
     /// fetched if there is a network.
     std::optional<QByteArray> fileAt(const QString& commit, const QString& path) const;
     /// The folder's file as it was then (or gone, if it was not there); to be committed
-    void restore(const QString& commit, const QString& path);
+    /// `to`: what it is called now, if that is another name.
+    void restore(const QString& commit, const QString& path, const QString& to = {});
     /// The folder's files as in the last commit. Those that are not in it stay: they are returned.
     QStringList discard(const QStringList& paths);
     /// A new commit that takes the changes of one back

@@ -47,14 +47,15 @@ class GitControl final: public QObject {
     Q_PROPERTY(QDateTime lastSynced READ lastSynced NOTIFY changed)
     /// [{name, current, onlyThere}]
     Q_PROPERTY(QVariantList branches READ branches NOTIFY branchesChanged)
-    /// Commits, the newest first: [{id, short, title, text, author, when, pushed, merge}]; those of a file or folder (historyOf)
+    /// Commits, the newest first: [{id, short, title, text, author, when, pushed, merge, path (what the file
+    /// was called then)}]; those of a file or folder (historyOf)
     Q_PROPERTY(QVariantList commits READ commits NOTIFY historyChanged)
     Q_PROPERTY(bool moreCommits READ moreCommits NOTIFY historyChanged)
     Q_PROPERTY(QString historyOf READ historyOf NOTIFY historyChanged)
     /// The files of the commit that was asked for (showCommit)
     Q_PROPERTY(QVariantList commitFiles READ commitFiles NOTIFY commitFilesChanged)
     /// Two versions of a file (showChange, showUncommitted): {path, name, commit ("": not committed yet), text (both can be
-    /// compared line by line), before, after, hadBefore, hasAfter}; {}: being read
+    /// compared line by line), before, after, hadBefore, hasAfter, from (the commit renamed it from this)}; {}: being read
     Q_PROPERTY(QVariantMap compared READ compared NOTIFY comparedChanged)
     /// A text with conflicts (showConflict), from the top: [{conflict, same, mine, theirs}]
     Q_PROPERTY(QVariantList pieces READ pieces NOTIFY piecesChanged)
@@ -128,7 +129,8 @@ public:
     Q_INVOKABLE void showUncommitted(const QString& path);
     /// A file as it was after a commit (`before`: before it), in a tab of its own, to read
     Q_INVOKABLE void openVersion(const QString& commit, const QString& path, bool before = false);
-    Q_INVOKABLE void restore(const QString& commit, const QString& path);
+    /// `now`: what it is called today, if it was renamed since ("": the same)
+    Q_INVOKABLE void restore(const QString& commit, const QString& path, const QString& now = {});
     /// The text of its last commit, for its list of changes (SourceChanges::Committed)
     Q_INVOKABLE void compareWithCommit(xqt::SourceDocument* document);
 
