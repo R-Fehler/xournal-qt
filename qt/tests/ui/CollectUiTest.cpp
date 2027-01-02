@@ -245,6 +245,7 @@ TEST_F(CollectUiTest, selectedTextGoesToANewCollection) {
     EXPECT_TRUE(footerOf(cards()[0]).startsWith(QString::fromUtf8("[An Introduction to the Kalman Filter · p. 1](../Lectures/kalman.pdf#page=1")))
             << footerOf(cards()[0]).toStdString();
     EXPECT_TRUE(footerOf(cards()[0]).contains("rect="));
+    EXPECT_EQ(xqt::sticky::textOf(*cards()[0])->getFontSize(), 9);
     // Still reading; the source is highlighted, and the message offers Undo and Show
     EXPECT_EQ(current()->documentFile(), a);
     EXPECT_GT(marks(current()), 0u);

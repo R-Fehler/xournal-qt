@@ -40,7 +40,7 @@ namespace xqt {
 namespace {
 /// Collections are kept in this folder of the library (a fixed name, like Inbox/ and Stickers/)
 constexpr const char* FOLDER = "Collections";
-constexpr int QUOTE_SIZE = 11;
+constexpr int QUOTE_SIZE = 9;  ///< points (the footer below it has 7)
 constexpr int PICTURE_DPI = 200;
 constexpr double MAX_PICTURE_PIXELS = 12e6;
 
