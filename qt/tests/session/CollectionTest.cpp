@@ -302,13 +302,14 @@ TEST_F(CollectionTest, tidyUpBringsCardsBackFromLaterPagesAndDropsTheEmptyOnes) 
 
 TEST_F(CollectionTest, tidyUpNeedsMorePagesWhereCardsGrew) {
     for (int i = 0; i < 4; ++i) {
-        collected::append(*session, quote(words(60)));
+        collected::append(*session, quote(words(25)));
     }
     ASSERT_EQ(doc->getPageCount(), 1u);
     Layer* first = cards(0)[0];
     const auto from = *sticky::lookOf(*first);
     auto to = from;
-    to.rect.height += 420;
+    // (just too much for the page, whatever the font)
+    to.rect.height += 841.89 - collected::PAGE_MARGIN - rectOf(cards(0)[3]).bottom() + 20;
     sticky::changeLook(*doc, doc->getPage(0), *first, from, to);
     ASSERT_TRUE(collected::tidyUp(*session));
     EXPECT_EQ(doc->getPageCount(), 2u);
