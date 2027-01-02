@@ -308,6 +308,9 @@ blocks:
       - name: PluginControl
         path: qt/src/app/PluginControl.h
         what: "plugins in the window (app.plugins): commands, the window's operations, dialogs, the live preview"
+      - name: CollectControl
+        path: qt/src/app/CollectControl.h
+        what: what is sent to a collection, and the active one (app.collect)
       - name: WindowContext
         path: qt/src/app/WindowContext.h
         what: what a window's feature objects get from it (services, tabs, current document)
@@ -739,7 +742,7 @@ blocks:
       - name: PageOrderUndoAction
         path: qt/src/session/PageOrderUndoAction.h
         what: an upstream-style undo action of the fork (several pages in one step)
-      - name: StickyNote, Comments, CollectedCard, ElementGroups, ElementTimes, PageMargins
+      - name: StickyNote, Comments, CollectedCard, Collection, TiedUndo, ElementGroups, ElementTimes, PageMargins
         path: qt/src/session/StickyNote.h
         what: the fork's features in the document model (several through seams)
     docs: [qt/src/session/README.md, qt/docs/features/hybrid-pdf.md]

@@ -45,6 +45,8 @@ ask the user whether they also want to paste a link to the source document and p
   is also set as it is), and `application/x-xournal-qt-snip` (JSON: `title` "name, page N", `link` with the
   document's absolute path as "Copy link" writes it, `page`, `area` in points). No text: a text editor gets nothing to
   paste but the picture.
+- **To a collection:** the message "Copied picture …" offers "Send to …": the picture becomes a card with a link to its
+  place ([collections.md](collections.md)). It never goes there by itself.
 
 ## Pasting it
 

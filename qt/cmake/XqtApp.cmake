@@ -255,6 +255,12 @@ add_library(xqt-shell STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/SourceBackdrop.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TimelineControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/TimelineControl.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/ActiveCollection.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/ActiveCollection.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/CollectControl.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/CollectControl.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/PagePictures.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/app/PagePictures.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/PluginControl.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/app/PluginControl.cpp
 
@@ -499,6 +505,9 @@ set(XQT_QML_FILES
     src/app/qml/BackgroundDialog.qml
     src/app/qml/ChapterDialog.qml
     src/app/qml/CommentPill.qml
+    src/app/qml/SendButton.qml
+    src/app/qml/SendMenu.qml
+    src/app/qml/CollectionTab.qml
     src/app/qml/ContextPill.qml
     src/app/qml/PdfTextHandles.qml
     src/app/qml/PictureEditDialog.qml
@@ -650,6 +659,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/UiFixture.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/QmlApiTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/SidebarTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/CollectUiTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/QuickSwitcherTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/MainWindowTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/ui/EscapeKeysTest.cpp

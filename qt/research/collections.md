@@ -1,10 +1,9 @@
 # Collections: marked passages and pictures sent to one place (design, 2027-01)
 
-> **Steps 1 and 2 are built** (links to a place: [links.md](../docs/features/links.md); the card:
-> [collections.md](../docs/features/collections.md)); the rest is not. This is the design
-> worked out with the author on 2027-01-01. "Agreed" is what the author decided or said yes to; "New here" (at the end) lists what was filled in while
-> writing this down and was not talked about yet. Once it is built, how it works goes into
-> a feature doc of its own, and this file goes.
+> **Built** (steps 1 to 7): how it works now is in [collections.md](../docs/features/collections.md) and
+> [links.md](../docs/features/links.md). This is the design worked out with the author on 2027-01-01, kept for the reasons
+> and for what may come later (the end of "Order of building"). "Agreed" is what the author decided or said yes to; "New
+> here" (at the end) lists what was filled in while writing this down.
 
 Reading several documents, one marks passages, figures and handwriting in each. A **collection** is a PDF that gathers
 them as movable cards, each with a link to the exact place it came from, for writing something of one's own later.
@@ -203,10 +202,10 @@ Filled in while writing; each can be changed without touching the rest.
 4. **New pages are plain A4**, upright, also after a PDF of slides.
 5. **Tidy up** moves only cards and the headings Send made. Sticky notes and texts of one's own stay, like loose ink.
    Pages left empty at the end go.
-6. **Send has no key yet.** A free one is chosen when it is built, changeable like the others.
+6. **Send's key** is Ctrl+Alt+K, changeable like the others.
 7. **The active collection is remembered** and its tab is there again at the next start.
 
-## On the device (once built)
+## On the device (now in the feature doc)
 
 - Is Send easy to hit in the pill on a phone, and is the long press found?
 - Are two thirds for the text and one for the pen right on a tablet held upright?

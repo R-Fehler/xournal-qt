@@ -11,11 +11,16 @@ Rectangle {
     /// Another action instead of Undo (e.g. "Copy"), and what it does
     property string actionText: ""
     property var action: null
-    function show(message, canUndo, actionName, actionCall) {
+    /// A second action beside it ("Undo" and "Show")
+    property string action2Text: ""
+    property var action2: null
+    function show(message, canUndo, actionName, actionCall, action2Name, action2Call) {
         text = message
         undoable = canUndo
         actionText = actionName || ""
         action = actionCall || null
+        action2Text = action2Name || ""
+        action2 = action2Call || null
         visible = true
         hideTimer.restart()
     }
@@ -54,8 +59,21 @@ Rectangle {
             flat: true
             Material.foreground: "#8ab4f8"
             onClicked: {
-                if (bar.action) bar.action()
+                const run = bar.action
+                bar.visible = false  // (first: the action may have a message of its own)
+                if (run) run()
+            }
+        }
+        Button {
+            objectName: "snackbarAction2"
+            visible: bar.action2Text !== "" && !bar.undoable
+            text: bar.action2Text
+            flat: true
+            Material.foreground: "#8ab4f8"
+            onClicked: {
+                const run = bar.action2
                 bar.visible = false
+                if (run) run()
             }
         }
     }

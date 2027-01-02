@@ -73,6 +73,12 @@ Pane {
             tip: qsTr("Copy as text (the handwriting's words, as the handwriting search read them)")
             onClicked: app.copySelectionAsText()
         }
+        // A picture of it to a collection (qt/docs/features/collections.md)
+        SendButton {
+            objectName: pill.named("selectionSend")
+            what: "selection"
+            reference: pill.target !== app.edit
+        }
         IconButton { objectName: pill.named("selectionCut"); visible: !pill.readingOnly; iconName: "xopp-edit-cut"; tip: qsTr("Cut") + win.keyNote("cut"); onClicked: pill.target.cutSelection() }
         IconButton { objectName: pill.named("selectionPaste"); visible: !pill.readingOnly; iconName: "xopp-edit-paste"; tip: qsTr("Paste") + win.keyNote("paste"); onClicked: pill.target.pasteElements() }
         IconButton {

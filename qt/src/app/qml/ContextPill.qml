@@ -69,6 +69,13 @@ Popup {
             visible: pill.onMark && !pill.reading
             onClicked: { pill.close(); pill.target.commentOnMark() }
         }
+        SendButton {
+            objectName: pill.named("contextSendMark")
+            visible: pill.onMark && !pill.reading
+            what: "mark"
+            reference: pill.target !== app.edit
+            onDone: pill.close()
+        }
         ToolButton {
             objectName: pill.named("contextPaste")
             text: qsTr("Paste")

@@ -23,6 +23,7 @@
 #include "shell/ReferenceMode.h"
 
 #include "AppController.h"
+#include "CollectControl.h"
 #include "CanvasView.h"
 #include "Snip.h"
 
@@ -152,13 +153,14 @@ void AppController::snipped(DocumentSession& s, const QImage& image, int page, c
     QGuiApplication::clipboard()->setMimeData(mime);
     // Its size (and when it was made smaller than the resolution asked for: the limit of a picture's pixels)
     const int dpi = area.width() > 0 ? static_cast<int>(std::lround(image.width() * 72.0 / area.width())) : 0;
-    Q_EMIT pageActionDone(
+    const QString text =
             capped ? tr("Copied picture (%1×%2 pixels, %3 dpi: the area is too large for more)")
                              .arg(image.width())
                              .arg(image.height())
                              .arg(dpi)
-                   : tr("Copied picture (%1×%2 pixels, %3 dpi)").arg(image.width()).arg(image.height()).arg(dpi),
-            false);
+                   : tr("Copied picture (%1×%2 pixels, %3 dpi)").arg(image.width()).arg(image.height()).arg(dpi);
+    Q_EMIT pageActionDone(text, false);
+    collecting->offerPicture(s, png, page, area, text);
 }
 
 bool AppController::addSnipLink() {

@@ -29,6 +29,7 @@ class PluginHost;
 
 namespace xqt {
 
+class ActiveCollection;
 class AppContext;
 class EditorSettings;
 class HandwritingSettings;
@@ -70,6 +71,8 @@ public:
     /// Reads the handwriting of the rest of the library
     LibraryInkJob& libraryInk() const { return *libraryInkJob; }
     HandwritingSettings& handwritingView() const { return *inkSettings; }
+    /// What marked passages are sent to (qt/docs/features/collections.md)
+    ActiveCollection& collection() const { return *activeCollection; }
     OpenDocuments& openDocuments() { return documents; }
     const OpenDocuments& openDocuments() const { return documents; }
     BackgroundJobs& jobs() { return background; }
@@ -100,6 +103,7 @@ private:
     std::unique_ptr<LibraryInkJob> libraryInkJob;
     std::unique_ptr<HandwritingSettings> inkSettings;
     std::unique_ptr<RecentFiles> recentFiles;
+    std::unique_ptr<ActiveCollection> activeCollection;
     std::unique_ptr<plugins::PluginHost> pluginHost;
     OpenDocuments documents;
     std::function<void(AppController*)> windowFactory;
