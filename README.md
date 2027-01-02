@@ -16,7 +16,7 @@ your notes stay in ordinary PDF files, and nothing needs an account or a cloud. 
 
 <img src="qt/docs/screenshots/slides.png" width="100%" alt="Lecture slides about Fourier series, open as a PDF, with handwritten notes in red and blue, highlighted lines and a circled overshoot; the pages of the lecture beside them and the user's pens on the rail at the right">
 
-> **Status:** alpha (0.13). Every release runs the full test suite on Linux and smoke tests of its packages on every
+> **Status:** alpha (0.15). Every release runs the full test suite on Linux and smoke tests of its packages on every
 > platform, but a lot has only been tried on a few devices so far: expect rough edges, and see the "Known limits" of
 > the [latest release](https://github.com/R-Fehler/xournal-qt/releases).
 
