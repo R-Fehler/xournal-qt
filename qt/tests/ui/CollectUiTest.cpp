@@ -254,6 +254,7 @@ TEST_F(CollectUiTest, selectedTextGoesToANewCollection) {
     shot("2-sent");
 
     // A second one: a tap is enough now
+    ASSERT_TRUE(until([&] { return !menu->property("visible").toBool(); }));  // (faded out: it takes the press till then)
     QTest::mouseMove(window, QPoint(5, 5));
     selectText({LEFT + 1, LINE3 - 4}, {LEFT + 300, LINE3 - 4});
     click(findItem("pdfSendButton", true));

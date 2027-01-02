@@ -75,7 +75,7 @@ ShortcutsModel::ShortcutsModel(Settings& settings, QObject* parent): QAbstractLi
             // (before the search: Qt has Ctrl+G and Ctrl+Shift+G for the next and previous hit on some systems, which
             // keep F3 and Shift+F3)
             {"group", tr("Group what is selected"), edit, {"Ctrl+G"}},
-            {"collect", tr("Send what is selected to the collection"), edit, {"Ctrl+Alt+K"}},
+            {"collect", tr("Send what is selected to the collection"), edit, {"Ctrl+Alt+J"}},
             {"ungroup", tr("Ungroup what is selected"), edit, {"Ctrl+Shift+G"}},
             {"markdownMode", tr("Markdown box"), edit, {"Ctrl+Alt+M"}},
 

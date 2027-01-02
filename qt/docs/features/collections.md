@@ -7,7 +7,7 @@ come later are in [research/collections.md](../../research/collections.md).
 ## Sending
 
 **Send** is in the pill of whatever is selected or marked, in the page menu and in the message after a copied picture. The
-key is Ctrl+Alt+K (Settings → Shortcuts) for what is selected.
+key is Ctrl+Alt+J (Settings → Shortcuts) for what is selected.
 
 | From | On the card |
 | --- | --- |

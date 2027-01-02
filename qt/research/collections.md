@@ -202,7 +202,7 @@ Filled in while writing; each can be changed without touching the rest.
 4. **New pages are plain A4**, upright, also after a PDF of slides.
 5. **Tidy up** moves only cards and the headings Send made. Sticky notes and texts of one's own stay, like loose ink.
    Pages left empty at the end go.
-6. **Send's key** is Ctrl+Alt+K, changeable like the others.
+6. **Send's key** is Ctrl+Alt+J, changeable like the others.
 7. **The active collection is remembered** and its tab is there again at the next start.
 
 ## On the device (now in the feature doc)
