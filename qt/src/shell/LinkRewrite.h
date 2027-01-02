@@ -19,6 +19,7 @@
 #include <QStringList>
 
 #include "filesystem.h"
+#include "session/MarkdownLinks.h"
 
 class Document;
 
@@ -30,12 +31,8 @@ struct Source {
     QStringList links;      ///< Markdown link targets as written
     QStringList wikiLinks;  ///< [[wiki link]] targets
 };
-/// One link target to write anew.
-struct Change {
-    QString from;  ///< as written
-    QString to;
-    bool wiki = false;
-};
+using links::Change;
+using links::rewriteMarkdown;
 struct Plan {
     fs::path file;  ///< the document holding the links, at its new place
     std::vector<Change> changes;
@@ -47,11 +44,7 @@ using Moves = std::vector<std::pair<fs::path, fs::path>>;
 /// another document of the same name stays as it is.
 std::vector<Plan> plan(const std::vector<Source>& sources, const Moves& moves, const std::vector<fs::path>& files = {});
 
-/// Change the link targets in a Markdown text: `[t](from…)`, `[t](<from>)`, `[id]: from`, `[[from#…|…]]` (in a table
-/// `[[from\|…]]`). Returns how many were changed.
-int rewriteMarkdown(std::string& text, const std::vector<Change>& changes);
-
-/// The same in the Markdown boxes and link markers of a document (the caller locks it; not undoable: for a document
+/// Change the link targets (links::rewriteMarkdown) in the Markdown boxes and link markers of a document (the caller locks it; not undoable: for a document
 /// that is not open). Returns how many links were changed.
 int rewriteDocument(Document& doc, const std::vector<Change>& changes);
 

@@ -23,7 +23,9 @@
 #include "CanvasPage.h"
 #include "CanvasView.h"
 #include "TextEditor.h"
+#include "session/CollectedCard.h"
 #include "session/DocumentSession.h"
+#include "session/MarkdownLinks.h"
 #include "session/ElementTimes.h"
 
 using xoj::util::Rectangle;
@@ -68,7 +70,8 @@ QImage pictureOf(const Layer& layer) {
 /// only when one asks for it (drawing it at every copy took most of a copy's time: 35 ms for a note with 300 strokes)
 class NoteMimeData final: public QMimeData {
 public:
-    explicit NoteMimeData(const std::string& note) {
+    NoteMimeData(const std::string& note, const fs::path& holder) {
+        links::setHolder(*this, holder);
         setData(sticky::CLIPBOARD_MIME, QByteArray(note.data(), static_cast<qsizetype>(note.size())));
     }
     QStringList formats() const override { return QMimeData::formats() << IMAGE; }
@@ -157,6 +160,14 @@ std::optional<sticky::Look> StickyNotes::lookOf(const Layer* layer) const {
 }
 
 std::optional<sticky::Look> StickyNotes::selectedLook() const { return lookOf(selected); }
+
+bool StickyNotes::selectedCard() const {
+    if (!selected) {
+        return false;
+    }
+    std::shared_lock lock(*view.getSession().getDocument());
+    return collected::isCard(*selected);
+}
 
 QRectF StickyNotes::selectedMark() const {
     if (!selected || !selectedPageRef) {
@@ -255,7 +266,7 @@ bool StickyNotes::copySelected() {
         return false;
     }
     // (pasted into another app: a picture of the note, drawn when that app asks for it)
-    QGuiApplication::clipboard()->setMimeData(new NoteMimeData(bytes));
+    QGuiApplication::clipboard()->setMimeData(new NoteMimeData(bytes, view.getSession().documentFile()));
     return true;
 }
 
@@ -277,11 +288,13 @@ bool StickyNotes::paste(size_t pNr) {
     if (pNr >= view.pageCount() || session.isReadOnly() || view.isReadingOnly() || !clipboardHasNote()) {
         return false;
     }
-    const QByteArray bytes = QGuiApplication::clipboard()->mimeData()->data(sticky::CLIPBOARD_MIME);
+    const QMimeData* mime = QGuiApplication::clipboard()->mimeData();
+    const QByteArray bytes = mime->data(sticky::CLIPBOARD_MIME);
     std::unique_ptr<Layer> layer = sticky::deserialize(bytes.constData(), static_cast<size_t>(bytes.size()));
     if (!layer) {
         return false;
     }
+    links::carry(*layer, links::holderOf(mime), session.documentFile());  // (its links lead on from here too)
     view.endTextEditing();
     view.clearSelection();
     CanvasPage* page = view.getPage(pNr);
@@ -302,9 +315,16 @@ bool StickyNotes::paste(size_t pNr) {
     }
     const sticky::Look copied = *sticky::lookOf(*layer);
     sticky::Look look = copied;
-    look.rect = sticky::pastePlace(copied.rect, width, height, taken);
+    const bool card = collected::isCard(*layer);
+    if (card && look.rect.width > width) {
+        look.rect.width = width;  // (a smaller page: the card is narrower, and higher)
+        look.rect.height = std::max(look.rect.height, collected::heightFor(*layer, width));
+    }
+    look.rect = sticky::pastePlace(look.rect, width, height, taken);
     sticky::applyLook(*layer, copied, look);  // (not on a page yet)
-    lastColor = look.color;
+    if (!card) {
+        lastColor = look.color;
+    }
     place(*page, layer.release(), "Paste sticky note");
     return true;
 }
@@ -321,8 +341,8 @@ void StickyNotes::select(CanvasPage& page, Layer* note) {
     selectedPageRef = page.getPage();
     page.addOverlayView(std::make_unique<NoteSelectionView>(
             &page, *this, view.getSession().getSettings()->getSelectionColor()));
-    if (const auto look = selectedLook(); look && selectedMark().isNull() && !view.selectedComment()) {
-        lastColor = look->color;  // (not a comment's paper: the next sticky note is no comment)
+    if (const auto look = selectedLook(); look && selectedMark().isNull() && !view.selectedComment() && !selectedCard()) {
+        lastColor = look->color;  // (not a comment's or a card's paper: the next sticky note is neither)
     }
     repaintSelection(selectedLook());
     Q_EMIT view.noteSelectionChanged();
@@ -371,7 +391,9 @@ void StickyNotes::change(const sticky::Look& to, const char* what) {
 
 void StickyNotes::setColor(Color color) {
     if (auto look = selectedLook()) {
-        lastColor = color;
+        if (!selectedCard()) {
+            lastColor = color;
+        }
         look->color = color;
         change(*look, "Sticky note color");
     }
@@ -531,6 +553,12 @@ void StickyNotes::dragTo(double x, double y) {
                                    std::max(sticky::MIN_SIDE, pageWidth - to.rect.x));
         to.rect.height = std::clamp(dragStart.rect.height + dy, sticky::MIN_SIDE,
                                     std::max(sticky::MIN_SIDE, pageHeight - to.rect.y));
+        std::shared_lock lock(*view.getSession().getDocument());
+        if (collected::isCard(*selected)) {  // (never too small for its quote and its footer)
+            to.rect.width = std::max(to.rect.width, std::min(collected::MIN_WIDTH, pageWidth - to.rect.x));
+            to.rect.height = std::max(to.rect.height, std::min(collected::heightFor(*selected, to.rect.width),
+                                                               pageHeight - to.rect.y));
+        }
     }
     if (to == dragNow) {
         return;

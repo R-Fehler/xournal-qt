@@ -79,6 +79,19 @@ go to the page.
 - Back and forward (Alt+Left/Right, the arrows of the tab strip) work across documents ([navigation.md](navigation.md)).
 - An open document is switched to, not opened twice.
 
+## Copied texts
+
+A link's path is relative to the document that holds it, so a text copied into a document in another folder would lead
+nowhere. A copied sticky note, a selection with notes, and copied elements (Markdown boxes, link markers, texts) therefore
+carry their document's file on the clipboard (`application/x-xournal-qt-document`), and the paste writes their relative
+links as they read from the document pasted into (`links::carried`, `session/MarkdownLinks.h`):
+
+- a link to a place in the copied document itself (`#page=3`) becomes a link to that document;
+- a document that was never saved gets absolute paths;
+- absolute paths, web addresses and wiki links stay; a picture's path changes only when the picture is there (one carried
+  inside the document is found by its name);
+- the clipboard's plain text, for other apps and the Markdown editor, keeps the links as written.
+
 ## Keeping links working
 
 - **Moves and renames inside the app:** the library index already records each document's text, so it also records

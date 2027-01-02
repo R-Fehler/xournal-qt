@@ -679,7 +679,7 @@ One open document without a view: load, new, save in the background, autosave, u
 | [`HybridPdf`](../../src/session/HybridPdf.h) | the PDF with notes (ink as annotations, the .xopp embedded) |
 | [`FileIo`](../../src/session/FileIo.h) | one atomic write with fsync, locks, stamps, hashes |
 | [`PageOrderUndoAction`](../../src/session/PageOrderUndoAction.h) | an upstream-style undo action of the fork (several pages in one step) |
-| [`StickyNote, Comments, ElementGroups, ElementTimes, PageMargins`](../../src/session/StickyNote.h) | the fork's features in the document model (several through seams) |
+| [`StickyNote, Comments, CollectedCard, ElementGroups, ElementTimes, PageMargins`](../../src/session/StickyNote.h) | the fork's features in the document model (several through seams) |
 
 Depends on:
 

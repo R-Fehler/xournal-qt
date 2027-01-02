@@ -84,6 +84,8 @@ public:
     /// `page`, or with `isPage` the page's text from there on. It belongs to this edit's undo step, is done with it, and goes back if
     /// it is cancelled. False: this edit has changed nothing yet, or that text is not there.
     bool changeOther(size_t page, bool isPage, const Text* box, const std::string& source);
+    /// Something that changed along with the text belongs to this edit's undo step (its own one if there is none).
+    void addToStep(UndoActionPtr action);
     /// This edit has changed something (there is an undo step).
     bool changed() const { return undo != nullptr; }
     /// This box is (a page of) the text being edited.

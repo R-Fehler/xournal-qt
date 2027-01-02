@@ -37,7 +37,7 @@ element is in one group or in none) and lie in one layer, like a selection of el
   `Element::serialize`), so a selection copied here pastes into Xournal++ as before. Beside it the fork writes
   `application/x-xournal-qt-groups`: the group number of each element in the same order, as text (`"3 3 0 7"`), only
   when something copied is grouped. The fork's own formats (a sticky note, notes with elements) carry the number after
-  each element (format names `StickyNote3`, `StickyGroup2`; data copied by an older version is not pasted).
+  each element, and its data (format names `StickyNote4`, `StickyGroup3`; data copied by an older version is not pasted).
 - **The plugins' data on elements** (the attribute `xqt-data`, [plugins.md](plugins.md)) goes with them:
   `application/x-xournal-qt-data`, a JSON array with each copied element's data as a string (`""` for none), only when
   some copied element has data (`session/ElementData.h`). So a pasted plot is a plot again: its description and its
@@ -62,8 +62,6 @@ stickers).
 
 ## Not (yet)
 
-- The elements' plugin data in a copied selection of notes with elements (`MixedSelection`'s format): pasted
-  without it (and without the Markdown mark).
 - Nested groups; a group across layers (a sticker with Markdown boxes is two groups); sticky notes in a group (a note
   is a layer of its own: several notes with elements are selected together with Select more, as before).
 - A group drawn differently while not selected (no frame around it); a member edited alone without ungrouping (a text

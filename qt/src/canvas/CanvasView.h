@@ -930,6 +930,15 @@ private:
         std::string step;    ///< what undo said right after it was made
     };
     std::optional<WrittenComment> writtenComment;
+    /// The card of a collection whose quote is being written (session/CollectedCard.h)
+    struct WrittenCard {
+        PageRef page;
+        Layer* card = nullptr;
+        double height = 0;   ///< before the writing
+        bool tight = false;  ///< it was no higher than its content
+    };
+    std::optional<WrittenCard> writtenCard;
+    void cardWritingEnds(MarkdownEditor& editor);
     bool pressOnComment = false;  ///< the press going on is on that card (the pen may write on it)
 
     std::unique_ptr<PdfPictures> pictures;  ///< pdfPictures()

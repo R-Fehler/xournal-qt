@@ -115,8 +115,11 @@ class StickersModel;
 namespace DocumentFiles {
 struct Result;
 }
-namespace LinkRewrite {
+namespace links {
 struct Change;
+}
+namespace LinkRewrite {
+using links::Change;
 }
 }  // namespace xqt
 class Palette;

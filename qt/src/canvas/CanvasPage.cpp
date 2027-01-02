@@ -51,6 +51,7 @@
 #include "TextEditor.h"
 #include "TimelineReplay.h"
 #include "render/RenderService.h"
+#include "session/CollectedCard.h"
 #include "session/ElementGroups.h"
 #include "session/ElementTimes.h"
 #include "session/DocumentSession.h"
@@ -790,12 +791,12 @@ void CanvasPage::selectInNote(Layer* note, bool tapped) {
     (void)this->selector->finalize(this->page, true, doc);  // (the selected layer: the note's)
     InsertionOrderRef elements = this->selector->releaseElements();
     {
-        // Never the paper, never the note's Markdown text: they are the note (its frame)
+        // Never the paper, never the note's Markdown text (or a card's footer): they are the note (its frame)
         std::shared_lock lock(*doc);
         const Element* paper = sticky::paperOf(*note);
         const Element* text = sticky::textOf(*note);
         elements.erase(std::remove_if(elements.begin(), elements.end(),
-                                      [&](const InsertionPositionRef& r) { return r.e == paper || r.e == text; }),
+                                      [&](const InsertionPositionRef& r) { return r.e == paper || r.e == text || collected::isFooter(*r.e); }),
                        elements.end());
     }
     if (tapped || elements.empty()) {

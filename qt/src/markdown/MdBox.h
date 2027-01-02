@@ -30,6 +30,9 @@ namespace xqt::md {
 /// Width of a box whose text has no wrap width (e.g. made in Xournal++).
 constexpr double DEFAULT_WIDTH = 480;
 
+/// In a text's data (Element::getData, a JSON object; true): its links look like its text (Style::quietLinks).
+inline constexpr const char* QUIET_LINKS_KEY = "xqt:quiet-links";
+
 /// The style a box's text element gives (font family and size, color, width).
 Style styleOf(const Text& text);
 

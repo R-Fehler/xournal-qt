@@ -43,6 +43,8 @@ struct Style {
     bool vault = false;
     /// The same for single line breaks that are line breaks, as Obsidian shows them, instead of spaces.
     bool lineBreaks = false;
+    /// Links look like the text around them (they are links all the same): a footer that is one.
+    bool quietLinks = false;
 };
 
 /// A link in the text of an item: its bytes in the Pango layout's text, and the index into Layout::links.

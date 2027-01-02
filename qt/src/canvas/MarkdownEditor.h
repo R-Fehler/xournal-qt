@@ -60,6 +60,8 @@ public:
     ~MarkdownEditor() override;
     /// Back to the text as it was, instead.
     void cancel();
+    /// MarkdownSession::addToStep
+    void addToStep(UndoActionPtr action) { md.addToStep(std::move(action)); }
 
     CanvasPage& getPage() const override;
     bool contains(double x, double y) const override;

@@ -1,6 +1,7 @@
 # Collections: marked passages and pictures sent to one place (design, 2027-01)
 
-> **Step 1 is built** (links to a place: [links.md](../docs/features/links.md)); the rest is not. This is the design
+> **Steps 1 and 2 are built** (links to a place: [links.md](../docs/features/links.md); the card:
+> [collections.md](../docs/features/collections.md)); the rest is not. This is the design
 > worked out with the author on 2027-01-01. "Agreed" is what the author decided or said yes to; "New here" (at the end) lists what was filled in while
 > writing this down and was not talked about yet. Once it is built, how it works goes into
 > a feature doc of its own, and this file goes.
@@ -163,12 +164,12 @@ Checked in the code on 2027-01-01.
 
 | Part | There | New |
 | --- | --- | --- |
-| The card | `sticky::makeNote`, `draw`, moving, `NotePageUndoAction` (to another page); white paper, the bar and growing with the content from `session/Comments` | its data on the paper (key `xqt:collected`: source, place, colour), the text narrower than the note (`textWidth` is the note's width now), the look between note and comment card, white in `presetColors`; the footer (a second Markdown text in the note, marked as in `session/InlineMarkdown.h`) that keeps to the bottom when the card grows |
+| The card | `sticky::makeNote`, `draw`, moving, `NotePageUndoAction` (to another page); white paper, the bar and growing with the content from `session/Comments` | Built ([collections.md](../docs/features/collections.md)): `session/CollectedCard`. The source is only in the footer's link, not in the paper's data too, so there is nothing to go stale. New cards with a picture come with the snips (step 6) |
 | Marking the source | `CanvasView::commentSelectedText` (highlight and card as one step, `UndoGathering`) | the same for Send, across two documents |
 | Marks that are there | `comments::markAt` finds the mark tapped; the Annotations panel reads the text below highlighter strokes | the two together, for one mark |
 | Pictures | snips by rectangle and lasso, `snip::Source` (title, link, page, area); "Copy page as image" | the button in the messages, "Send page" |
 | Links | `links::Place::rect`, `AppController::jumpToPlace` | Built: `rect=` in the link format (`DocumentLinks::linkToPlace` makes it), followed into another document and the reference, marked for a moment |
-| Clipboard | a note, several notes with elements | a copied note **loses its elements' data** (`sticky::serialize` writes no `xqt-data`), so bar, source and link would be lost; links written anew on pasting |
+| Clipboard | a note, several notes with elements | Built: a copied note keeps its elements' data, links are written anew on pasting (`session/MarkdownLinks`). Left for "Copy with source": the quote with its link as text, for a `.md` and other apps |
 | Tab | `TabManager`, the tab's menu, tabs reopened at the next start | the active collection, the narrow coloured tab |
 | Undo over two documents | each has its own history | the tie between the two steps |
 
@@ -181,7 +182,7 @@ One block, `qt/collections`; each step a commit with its tests, usable by itself
 
 1. **Links to a place** (built): `rect=` written, read and followed, also into another document and the reference, the place
    shown for a moment. Useful without the rest.
-2. **The card**: data, look, text width, height; the clipboard keeps the data and writes links anew.
+2. **The card** (built): data, look, text width, height; the clipboard keeps the data and writes links anew.
 3. **Send selected text** to a new or existing collection: the choices, the placing, the headings, the highlight, the message.
 4. **The active collection**: the coloured tab, "Collect here", the phone's button, remembered over a restart.
 5. **Undo over both documents.**

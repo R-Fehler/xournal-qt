@@ -815,10 +815,10 @@ private:
             if (r.flags & Strike) {
                 insert(attrs, pango_attr_strikethrough_new(true), from, to);
             }
-            if ((r.flags & (Underline | Link)) && !(r.flags & Reference) && !shaped[k]) {
+            if ((r.flags & (st.quietLinks ? int(Underline) : Underline | Link)) && !(r.flags & Reference) && !shaped[k]) {
                 insert(attrs, pango_attr_underline_new(PANGO_UNDERLINE_SINGLE), from, to);
             }
-            if (r.flags & Link) {
+            if ((r.flags & Link) && !st.quietLinks) {
                 insert(attrs,
                        pango_attr_foreground_new(u16(LINK_COLOR.red), u16(LINK_COLOR.green), u16(LINK_COLOR.blue)),
                        from, to);

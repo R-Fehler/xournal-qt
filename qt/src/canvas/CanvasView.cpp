@@ -79,6 +79,7 @@
 #include "session/ElementData.h"
 #include "session/ElementTimes.h"
 #include "session/InlineMarkdown.h"
+#include "session/MarkdownLinks.h"
 #include "session/Timeline.h"
 #include "session/StickyNote.h"
 #include "audio/DocumentAudio.h"
@@ -625,6 +626,7 @@ bool CanvasView::copySelection() {
     }
     if (!text.isEmpty()) {
         mime->setText(text);
+        links::setHolder(*mime, session.documentFile());  // (for the links in it: MarkdownLinks.h)
     }
     QGuiApplication::clipboard()->setMimeData(mime);
     return true;
@@ -931,6 +933,7 @@ bool CanvasView::pasteElements(std::optional<QPointF> viewPos) {
         const std::vector<std::string> pastedData = elementdata::fromClipboard(
                 mime->data(elementdata::CLIPBOARD_MIME).toStdString(), static_cast<size_t>(std::max(0, count)));
         const QByteArray inlineMarks = mime->data(md::INLINE_CLIPBOARD_MIME);  // (InlineMarkdown.h)
+        const fs::path copiedFrom = links::holderOf(mime);
         std::vector<Element*> pasted;
         for (int i = 0; i < count; i++) {
             const std::string name = in.getNextObjectName();
@@ -955,6 +958,7 @@ bool CanvasView::pasteElements(std::optional<QPointF> viewPos) {
             } else if (i < inlineMarks.size() && inlineMarks[i] == '1') {
                 element->setData(md::withInlineMark({}));
             }
+            links::carry(*element, copiedFrom, session.documentFile());  // (its links lead on from here too)
             pasted.push_back(element.get());
             undo->addElement(layer, element.get(), layer->indexOf(element.get()));
             sel->addElement(std::move(element), std::numeric_limits<Element::Index>::max());
@@ -2729,7 +2733,8 @@ void CanvasView::endTextEditing() {
     }
     if (markdownEditor) {
         auto editor = std::move(markdownEditor);  // (null while it finishes: finishing may end text editing again)
-        editor.reset();                           // finishes (one undo step)
+        cardWritingEnds(*editor);
+        editor.reset();  // finishes (one undo step)
         commentWritingEnds();
         Q_EMIT textEditingChanged(false);
         Q_EMIT updateRequested();
