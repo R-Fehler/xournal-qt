@@ -8,6 +8,7 @@
 #include <cctype>
 #include <shared_mutex>
 
+#include <QSet>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -23,6 +24,7 @@
 #include "session/FileIo.h"
 #include "MarkdownEditor.h"
 #include "MarkdownFile.h"
+#include "MdObsidian.h"
 #include "session/AppContext.h"
 #include "session/DocumentImages.h"
 #include "session/DocumentMode.h"
@@ -30,8 +32,10 @@
 #include "session/PdfEncryption.h"
 #include "session/TextDocument.h"
 #include "session/TextFile.h"
+#include "session/Vault.h"
 #include "session/VersionCache.h"
 #include "shell/DocumentFiles.h"
+#include "shell/Paths.h"
 #include "shell/LibraryModel.h"
 #include "shell/LocalUrl.h"
 #include "shell/RecentFiles.h"
@@ -121,13 +125,38 @@ std::unique_ptr<DocumentSession> AppController::openTextFile(const fs::path& fil
     if (editable) {
         doc = MarkdownFile::textDocument(*text, continuous);
     } else {
-        doc = MarkdownFile::document(markdown ? MarkdownFile::read(file) : MarkdownFile::readAsPlainText(file));
+        doc = markdown ? MarkdownFile::document(MarkdownFile::read(file), MarkdownFile::styleFor(file))
+                       : MarkdownFile::document(MarkdownFile::readAsPlainText(file));
     }
     auto session = std::make_unique<DocumentSession>(context(), std::move(doc));
     session->setTextContinuous(continuous);
     session->setTextFile(std::move(text), !editable);
     session->setSourceBeside(!markdown);  // (a .txt or code: in the source editor)
     return session;
+}
+
+void AppController::noticeNotShown() {
+    const DocumentSession* s = session();
+    if (!s || !s->textFile() || s->textFile()->kind() != TextFile::Kind::Markdown) {
+        return;
+    }
+    const auto vault = Vault::of(s->textFile()->path());
+    const std::string text = vault ? s->currentText() : std::string();
+    if (text.find("```") == std::string::npos && text.find("~~~") == std::string::npos && text.find("![[") == std::string::npos) {
+        return;  // (not read a second time for nothing)
+    }
+    static QSet<QString> noticed;
+    QStringList kinds;
+    for (const std::string& kind: md::obsidian::notShown(md::parse(text))) {
+        const QString name = QString::fromStdString(kind);
+        if (const QString key = qstr(vault->root()) + u'\n' + name; !noticed.contains(key)) {
+            noticed.insert(key);
+            kinds << name;
+        }
+    }
+    if (!kinds.isEmpty()) {
+        Q_EMIT pageActionDone(tr("Obsidian shows more here than this app: %1. The text stays as it is written.").arg(kinds.join(QStringLiteral(", "))), false);
+    }
 }
 
 bool AppController::canEditAnyway() const {

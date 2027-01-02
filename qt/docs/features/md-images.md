@@ -4,6 +4,9 @@ Pictures in Markdown text: drawn in boxes, `.md` files and text documents, kept 
 notes and PDFs. Related: [markdown-boxes.md](markdown-boxes.md) (drawing, formulas as inline shapes), [md-editor.md](md-editor.md)
 (the `.md` editor), [md-pdf.md](md-pdf.md) (PDF text documents).
 
+In an Obsidian vault pictures are also found by their name, and new ones go into its attachment folder:
+[obsidian.md](obsidian.md).
+
 ## Drawing
 
 - `![alt](../path "title")` is one run of the parsed text (`md::Run` with `Image`): its text is the alt text, its source

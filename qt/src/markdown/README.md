@@ -8,6 +8,7 @@ in `canvas` (`MarkdownEditor`, `MarkdownSession`, `MarkdownFile`).
 | --- | --- |
 | `MdDocument` | a parsed text (CommonMark + GitHub extensions via md4c) as blocks of formatted runs that know their source range |
 | `MdHtml` | the small set of HTML that is drawn (`<span style>`, `<sub>`, `<figure>`, …); everything else is text |
+| `MdObsidian` | what Obsidian adds to Markdown: `![[embeds]]`, callouts, `==highlights==`; in a vault `%%comments%%` and `^ids` are hidden ([obsidian.md](../../docs/features/obsidian.md)) |
 | `MdReferences` | numbers of headings, figures, formulas and tables, references to them, footnotes; the labels offered after `@` |
 | `MdLayout` | a parsed text laid out for a width (Pango, zoom-independent) and drawn with cairo |
 | `MdPaginate` | a text split into pages, each a Markdown text of its own |

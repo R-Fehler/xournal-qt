@@ -16,6 +16,8 @@
 
 #include "model/OverlayBase.h"
 
+#include "MdObsidian.h"
+
 class QInputMethodEvent;
 class QKeyEvent;
 
@@ -49,6 +51,8 @@ public:
     virtual std::string textBeforeCursor() const = 0;
     /// The whole text, if it is Markdown with labels that can be referred to ("@fig:gear", MdReferences.h).
     virtual std::string referableText() const { return {}; }
+    /// The [[link being typed there, if it is Markdown.
+    virtual std::optional<md::obsidian::TypedLink> typedLink() const { return std::nullopt; }
     // --- code (`calc` and `js` cells) ---------------------------------------------------------------------------
     struct CodeSuggestions {
         struct Item {

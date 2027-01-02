@@ -373,6 +373,24 @@ std::string resolve(std::string_view link) {
             return c;
         }
     }
+    const std::string rel = kindOf(link) == LinkKind::Local ? relativePath(link) : std::string();
+    std::vector<Root> list;
+    if (!rel.empty()) {
+        auto& r = roots();
+        std::lock_guard lock(r.mtx);
+        for (auto it = r.list.rbegin(); it != r.list.rend(); ++it) {
+            if (it->second.find) {
+                list.push_back(it->second);
+            }
+        }
+    }
+    for (const Root& root: list) {
+        for (const std::string& path: {rel, percentDecoded(rel)}) {
+            if (std::string file = root.find(path); !file.empty()) {
+                return file;
+            }
+        }
+    }
     return {};
 }
 

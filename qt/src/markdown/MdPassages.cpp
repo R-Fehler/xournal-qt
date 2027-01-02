@@ -220,9 +220,10 @@ std::vector<LinkTarget> linksOf(const Document& doc) {
         todo.pop_back();
         for (const Run& r: b->runs) {
             const auto link = static_cast<size_t>(r.link);
-            if ((r.flags & Link) && !(r.flags & Image) && r.link >= 0 && link < doc.links.size()) {
+            if ((r.flags & (Link | Image)) && r.link >= 0 && link < doc.links.size()) {
                 LinkTarget t{doc.links[link], link < doc.wikiLinks.size() && doc.wikiLinks[link]};
-                if (!t.target.empty() && std::find(out.begin(), out.end(), t) == out.end()) {
+                // (a picture is no link, but "![[figure.png]]" names a file of the library as a wiki link does)
+                if ((!(r.flags & Image) || t.wiki) && !t.target.empty() && std::find(out.begin(), out.end(), t) == out.end()) {
                     out.push_back(std::move(t));
                 }
             }

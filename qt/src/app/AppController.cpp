@@ -93,6 +93,7 @@
 #include "shell/FileStamps.h"
 #include "shell/Library.h"
 #include "shell/LibraryIndex.h"
+#include "shell/LinkSuggestions.h"
 #include "shell/LibraryArchive.h"
 #include "shell/LibraryShare.h"
 #include "shell/LibraryUnzip.h"
@@ -279,6 +280,10 @@ void AppController::makeTabs() {
     current = std::make_unique<CurrentDocument>();
     connectCurrentDocument();
     tabs = std::make_unique<TabManager>(context());
+    tabs->linkSource = [this](const DocumentSession& s, const md::obsidian::TypedLink& typed) {
+        const LibraryIndex* index = library ? library->searchIndex() : nullptr;
+        return index ? LinkSuggestions::find(*index, typed, s.documentFile()) : std::vector<LinkSuggestion>();
+    };
     connect(tabs.get(), &TabManager::currentTabChanged, this, &AppController::currentTabChanged);
     tabStepSoon.setSingleShot(true);
     tabStepSoon.setInterval(0);
@@ -3102,8 +3107,9 @@ DocumentSession::LoadResult loadShownFile(const fs::path& file) {
                     AppController::tr("\"%1\" cannot be read.").arg(QString::fromStdString(file.string())).toStdString();
             return result;
         }
-        result.document = MarkdownFile::document(DocumentFiles::isTextFile(file) ? MarkdownFile::readAsPlainText(file)
-                                                                                 : MarkdownFile::read(file));
+        result.document = DocumentFiles::isTextFile(file)
+                                  ? MarkdownFile::document(MarkdownFile::readAsPlainText(file))
+                                  : MarkdownFile::document(MarkdownFile::read(file), MarkdownFile::styleFor(file));
         return result;
     }
     if (DocumentFiles::isImageFile(file)) {
@@ -3215,6 +3221,7 @@ bool AppController::openLoaded(const fs::path& file, const QString& path, xqt::D
     }
     // Marks of other apps in its PDF: asked once whether to make them editable (qt/docs/features/adopt-annotations.md)
     scanAdoptable(tabs->currentSession(), true);
+    noticeNotShown();
     return true;
 }
 

@@ -106,6 +106,9 @@ QCborMap LibraryIndex::notesOf(const Entry& e) const {
         }
         notes.insert(QStringLiteral("blocks"), QCborArray::fromStringList(e.blockText));
         notes.insert(QStringLiteral("levels"), levels);
+        if (!e.aliases.isEmpty()) {
+            notes.insert(QStringLiteral("aliases"), QCborArray::fromStringList(e.aliases));
+        }
         notes.insert(QStringLiteral("links"), QCborArray::fromStringList(e.links));
         notes.insert(QStringLiteral("wikiLinks"), QCborArray::fromStringList(e.wikiLinks));
     } else if (e.kind == QLatin1String("text")) {
@@ -204,6 +207,9 @@ std::shared_ptr<LibraryIndex::Entry> LibraryIndex::entryOf(const fs::path& folde
         if (t.page < texts.size()) {
             e->todos.push_back(std::move(t));
         }
+    }
+    for (const auto& v: notes.value(QStringLiteral("aliases")).toArray()) {
+        e->aliases << v.toString();
     }
     // Its tags
     for (const auto& v: notes.value(QStringLiteral("tags")).toArray()) {

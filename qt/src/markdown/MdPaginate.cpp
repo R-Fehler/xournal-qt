@@ -377,7 +377,7 @@ Pagination paginate(const std::string& source, Style style, const std::function<
     const bool incremental = before && beforeSource && !before->parts.empty();
     // The numbers of headings, figures, footnotes, … (MdReferences.h): counted in the whole text; a page's slice has
     // those it needs in its first line
-    refs::Text numbers(source);
+    refs::Text numbers(source, style.vault, style.lineBreaks);
     const auto barePrefix = [&](size_t i) {
         return refs::withoutNumbers(std::string_view(before->slices[i]).substr(0, before->parts[i].prefix));
     };
@@ -532,7 +532,8 @@ Pagination paginate(const std::string& source, Style style, const std::function<
 }
 
 Pagination onePage(const std::string& source, const Style& style) {
-    const std::string prefix = firstMarker(style);
+    const std::string prefix = style.plain ? firstMarker(style)
+                                           : refs::Text(source, style.vault, style.lineBreaks).withNumbers("", 0, source.size());
     Pagination out;
     out.slices.push_back(prefix + source);
     out.parts.push_back({0, source.size(), prefix.size(), 0});

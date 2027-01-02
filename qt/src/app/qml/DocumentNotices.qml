@@ -102,8 +102,9 @@ Item {
             linkFoundDialog.folder = folder
             if (!win.modes.readOnlyOn) linkFoundDialog.open()  // (read only: opened, the link stays)
         }
-        function onLinkTargetMissing(name) {
+        function onLinkTargetMissing(name, note) {
             linkMissingDialog.file = name
+            linkMissingDialog.note = note && !win.modes.readOnlyOn
             linkMissingDialog.open()
         }
         function onEditAnywayWarning(name) {
@@ -192,9 +193,22 @@ Item {
         objectName: "linkMissingDialog"
         kind: "question"
         property string file: ""
+        property bool note: false  // (a link to a note: it can be made)
         preferredWidth: 480
         title: qsTr("Document not found")
-        standardButtons: win.modes.readOnlyOn ? Dialog.Close : Dialog.Open | Dialog.Cancel
+        footer: DialogButtonBox {
+            standardButtons: win.modes.readOnlyOn ? Dialog.Close : Dialog.Open | Dialog.Cancel
+            Button {
+                objectName: "linkCreateNoteButton"
+                visible: linkMissingDialog.note
+                text: qsTr("Create note")
+                DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
+                onClicked: {
+                    linkMissingDialog.close()
+                    app.createLinkedNote()
+                }
+            }
+        }
         Label {
             width: linkMissingDialog.availableWidth
             wrapMode: Text.Wrap

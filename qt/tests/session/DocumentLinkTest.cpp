@@ -96,7 +96,28 @@ TEST(DocumentLinkTest, readsWikiLinks) {
     EXPECT_EQ(b->path, "Lectures/Kalman");
     EXPECT_TRUE(b->heading.isEmpty());
     EXPECT_FALSE(links::parseWiki(""));
-    EXPECT_FALSE(links::parseWiki("#only a heading"));
+    EXPECT_FALSE(links::parseWiki("#"));
+    // A heading of this note; a heading below another one (Obsidian: the last one is the place); a block
+    const auto here = links::parseWiki("#Goals");
+    ASSERT_TRUE(here);
+    EXPECT_TRUE(here->path.isEmpty());
+    EXPECT_EQ(here->heading, "Goals");
+    EXPECT_EQ(links::parseWiki("Plan#Goals#Short term")->heading, "Short term");
+    EXPECT_EQ(links::parseWiki("Plan#^abc123")->heading, "^abc123");
+}
+
+// Obsidian's links to a block: its id at the end of a paragraph, or on a line of its own after a list or a table
+TEST(DocumentLinkTest, aBlockIsFoundByItsId) {
+    const std::string text = "# Plan\n\nSee ^abc in the text.\n\nThe goal. ^abc\n\n- one\n- two\n\n^list-1\n";
+    links::Link link;
+    link.heading = "^abc";
+    links::TextPlace at = links::resolveInText(link, text);
+    EXPECT_EQ(at.offset, text.find("The goal."));
+    EXPECT_TRUE(at.note.isEmpty());
+    link.heading = "^list-1";
+    EXPECT_EQ(links::resolveInText(link, text).offset, text.find("^list-1"));
+    link.heading = "^lis";
+    EXPECT_FALSE(links::resolveInText(link, text).note.isEmpty());
 }
 
 TEST(DocumentLinkTest, writesWhatItReadsAgain) {

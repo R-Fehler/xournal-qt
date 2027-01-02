@@ -36,6 +36,21 @@ void MarkdownSource::suggest(int position, bool asked) {
         return position + static_cast<int>(composed.size() - length) - signs;
     };
     QVariantList items;
+    linkAt = -1;
+    if (links && before.find("[[") != std::string::npos) {
+        if (const auto typed = md::obsidian::typedLink((text.left(position) + composed).toStdString())) {
+            for (const LinkSuggestion& s: links(*typed)) {
+                items.append(QVariantMap{{"label", QString::fromStdString(s.name)},
+                                         {"apply", QString::fromStdString(s.text)},
+                                         {"detail", QString::fromStdString(s.detail)},
+                                         {"kind", "link"},
+                                         {"fits", true}});
+            }
+            linkAt = fromOf(typed->text, 2);
+            Q_EMIT suggested(position, linkAt, items);
+            return;
+        }
+    }
     if (const std::string_view name = emoji::typedShortcode(before); !name.empty()) {
         for (const auto& c: emoji::complete(std::string(name), MOST)) {
             items.append(QVariantMap{
@@ -61,6 +76,13 @@ void MarkdownSource::suggest(int position, bool asked) {
         return;
     }
     Q_EMIT suggested(position, position, items);
+}
+
+QVariantMap MarkdownSource::applySuggestion(int from, int to, const QString& apply) {
+    if (from == linkAt && from >= 0) {  // (with the "]]" that came with the "[[")
+        to += QStringView(text).mid(to).startsWith(u"]]") ? 2 : 0;
+    }
+    return SourceDocument::applySuggestion(from, to, apply);
 }
 
 QVariantMap MarkdownSource::signatureAt(int position) const {

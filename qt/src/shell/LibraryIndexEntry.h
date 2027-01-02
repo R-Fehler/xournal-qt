@@ -43,6 +43,7 @@ struct LibraryIndex::Entry {
     std::vector<int> blockLevel;     ///< per passage: a heading's level (0: not a heading)
     QStringList links;               ///< link targets (for backlinks)
     QStringList wikiLinks;           ///< [[wiki link]] targets
+    QStringList aliases;             ///< other names of a note, of its front matter ("aliases:")
     /// Its bookmarks (qt/docs/features/bookmarks.md): page -> label ("": the automatic one). Stored in "notes" when
     /// there are any.
     std::map<int, QString> bookmarks;

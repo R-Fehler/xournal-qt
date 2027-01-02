@@ -56,6 +56,7 @@ certain way is in [decisions/](../decisions/README.md); what changed in a releas
 | [calc-cells.md](calc-cells.md) | calculating cells: `calc` code blocks with their results below them, and `js` blocks that run on request |
 | [md-references.md](md-references.md) | numbered headings, figures and formulas, references, footnotes |
 | [md-images.md](md-images.md) | images in Markdown |
+| [obsidian.md](obsidian.md) | Obsidian vaults: what is read of Obsidian's Markdown, and what is different in a vault |
 | [md-pdf.md](md-pdf.md) | text documents kept as PDF |
 | [source-editor.md](source-editor.md) | The one editor for texts shown as their source: text size, settings |
 | [text-changes.md](text-changes.md) | What was changed in a text since it was saved and opened: marks, undo, all changes side by side |

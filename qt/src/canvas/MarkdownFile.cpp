@@ -26,6 +26,7 @@
 #include "session/DocumentSession.h"
 #include "session/TextDocument.h"
 #include "session/TextFile.h"
+#include "session/Vault.h"
 
 namespace xqt::MarkdownFile {
 
@@ -105,6 +106,18 @@ md::Style style() {
     return s;
 }
 
+md::Style styleFor(const fs::path& markdownFile) {
+    md::Style s = style();
+    readAsIn(s, markdownFile);
+    return s;
+}
+
+void readAsIn(md::Style& style, const fs::path& markdownFile) {
+    const auto vault = Vault::of(markdownFile);
+    style.vault = vault.has_value();
+    style.lineBreaks = vault && !vault->strictLineBreaks();
+}
+
 md::Style plainStyle() {
     md::Style s = style();
     s.family = "Monospace";  // (like a notepad: columns line up, code and LaTeX read as they are)
@@ -124,7 +137,7 @@ md::Style style(const DocumentSession& session) {
     return !file ? style() : session.isTextSource() ? sourceStyle() : style(*file);
 }
 
-md::Style style(const TextFile& file) { return file.kind() == TextFile::Kind::Plain ? plainStyle() : style(); }
+md::Style style(const TextFile& file) { return file.kind() == TextFile::Kind::Plain ? plainStyle() : styleFor(file.path()); }
 
 namespace {
 std::unique_ptr<Document> continuousDocument(const std::string& source, const md::Style& s);

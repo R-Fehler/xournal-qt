@@ -10,12 +10,15 @@
  */
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <set>
 #include <vector>
 
 #include <QAbstractListModel>
 #include <QTimer>
+
+#include "canvas/LinkSuggestion.h"
 
 #include "filesystem.h"
 
@@ -53,6 +56,8 @@ public:
                  LocationRole };
 
     explicit TabManager(AppContext& app, QObject* parent = nullptr);
+    /// The documents offered after "[[" in a text of a document (LinkSuggestions.h), for its editors
+    std::function<std::vector<LinkSuggestion>(const DocumentSession&, const md::obsidian::TypedLink&)> linkSource;
     ~TabManager() override;
 
     int rowCount(const QModelIndex& parent = QModelIndex()) const override;

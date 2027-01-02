@@ -21,9 +21,11 @@
 #include "session/DocumentSession.h"
 #include "session/TextDocument.h"
 #include "session/TextFile.h"
+#include "session/Vault.h"
 #include "session/PageBookmarks.h"
 #include "MdReferences.h"
 #include "Paths.h"
+#include "WikiFiles.h"
 
 namespace xqt::DocumentLinks {
 
@@ -37,17 +39,6 @@ bool fileExists(const fs::path& p) {
 fs::path opened(const fs::path& file) {
     const DocumentItem item = DocumentFiles::itemOf(file);
     return item.valid() ? item.main() : file;
-}
-
-/// How many folders lie between two paths (to pick the closest of several files of one name).
-size_t distance(const fs::path& a, const fs::path& b) {
-    auto ai = a.begin();
-    auto bi = b.begin();
-    while (ai != a.end() && bi != b.end() && *ai == *bi) {
-        ++ai;
-        ++bi;
-    }
-    return static_cast<size_t>(std::distance(ai, a.end()) + std::distance(bi, b.end()));
 }
 
 /// The text of a text document (a .md edited or shown), as its pages hold it.
@@ -181,43 +172,19 @@ fs::path targetOf(const links::Link& link, const fs::path& from, const fs::path&
         const fs::path file = links::resolvePath(folder, link.path);
         return fileExists(file) ? opened(file) : fs::path();
     }
-    // A wiki link: a name, with or without its extension, next to the document or anywhere in the library
-    const bool hasExtension = !fs::path(link.path.toStdString()).extension().empty();
-    for (const QString& candidate: {link.path, link.path + QStringLiteral(".md")}) {
-        if (const fs::path file = links::resolvePath(folder, candidate); fileExists(file) && fs::is_regular_file(file)) {
-            return opened(file);
-        }
+    if (link.path.isEmpty()) {
+        return from;  // ([[#Heading]])
     }
-    if (!index) {
-        return {};
-    }
-    const QString name = link.path.section(QLatin1Char('/'), -1);
-    std::vector<fs::path> found = index->filesNamed(name, !hasExtension);
-    if (!hasExtension) {
-        // "note" is "note.md" first (Obsidian), then any document of that name
-        std::stable_partition(found.begin(), found.end(),
-                              [](const fs::path& f) { return DocumentFiles::isMarkdownFile(f); });
-    }
-    // A path in the wiki link ("Lectures/Kalman"): the folder must end with it
-    const QString dir = link.path.contains(QLatin1Char('/')) ? link.path.section(QLatin1Char('/'), 0, -2) : QString();
-    found.erase(std::remove_if(found.begin(), found.end(),
-                               [&](const fs::path& f) {
-                                   return !dir.isEmpty() &&
-                                          !qstr(f.parent_path().generic_string()).endsWith(QLatin1Char('/') + dir,
-                                                                                           Qt::CaseInsensitive);
-                               }),
-                found.end());
-    if (found.empty()) {
-        return {};
-    }
-    const bool markdownFirst = !hasExtension && DocumentFiles::isMarkdownFile(found.front());
-    const auto closest = std::min_element(found.begin(), found.end(), [&](const fs::path& a, const fs::path& b) {
-        if (markdownFirst && DocumentFiles::isMarkdownFile(a) != DocumentFiles::isMarkdownFile(b)) {
-            return DocumentFiles::isMarkdownFile(a);
-        }
-        return distance(folder, a.parent_path()) < distance(folder, b.parent_path());
-    });
-    return opened(*closest);
+    const fs::path found = WikiFiles::find(
+            link.path, folder,
+            [](const fs::path& f) {
+                std::error_code ec;
+                return fs::is_regular_file(f, ec);
+            },
+            [&](const QString& name, bool byStem) {
+                return index ? index->filesNamed(name, byStem) : std::vector<fs::path>{};
+            });
+    return found.empty() ? found : opened(found);
 }
 
 links::Link linkToFile(const fs::path& file, const fs::path& from) {
@@ -273,13 +240,16 @@ links::Link linkToPlace(DocumentSession& session, size_t page, const fs::path& f
     return link;
 }
 
-std::vector<fs::path> backlinks(const std::vector<LinkRewrite::Source>& sources, const fs::path& target) {
+std::vector<fs::path> backlinks(const std::vector<LinkRewrite::Source>& sources, const fs::path& target,
+                                const std::vector<fs::path>& files) {
     std::vector<fs::path> found;
     const DocumentItem item = DocumentFiles::itemOf(target);
     const auto isTarget = [&](const fs::path& file) {
         return file == target || (item.valid() && item.has(file));
     };
-    const QString stem = QString::fromStdString(target.stem().string());
+    std::vector<fs::path> known = files;
+    known.push_back(target);
+    const WikiFiles wiki(known);
     for (const LinkRewrite::Source& s: sources) {
         if (isTarget(s.file)) {
             continue;
@@ -296,9 +266,8 @@ std::vector<fs::path> backlinks(const std::vector<LinkRewrite::Source>& sources,
             if (links) {
                 break;
             }
-            const QString name = written.section(QLatin1Char('#'), 0, 0).section(QLatin1Char('/'), -1);
-            links = name.compare(stem, Qt::CaseInsensitive) == 0 ||
-                    name.compare(QString::fromStdString(target.filename().string()), Qt::CaseInsensitive) == 0;
+            const auto link = links::parseWiki(written);
+            links = link && isTarget(wiki.find(link->path, s.file.parent_path()));
         }
         if (links) {
             found.push_back(s.file);
@@ -311,7 +280,7 @@ fs::path findMoved(const links::Link& link, const fs::path& from, const LibraryI
     const fs::path folder = from.parent_path();
     const auto closest = [&](const std::vector<fs::path>& files) {
         return *std::min_element(files.begin(), files.end(), [&](const fs::path& a, const fs::path& b) {
-            return distance(folder, a.parent_path()) < distance(folder, b.parent_path());
+            return WikiFiles::distance(folder, a.parent_path()) < WikiFiles::distance(folder, b.parent_path());
         });
     };
     const QString name = link.path.section(QLatin1Char('/'), -1);
@@ -331,6 +300,30 @@ fs::path findMoved(const links::Link& link, const fs::path& from, const LibraryI
         }
     }
     return {};
+}
+
+fs::path newNoteFor(const links::Link& link, const fs::path& from, const fs::path& libraryRoot) {
+    if (from.empty() || link.path.isEmpty()) {
+        return {};
+    }
+    const auto vault = Vault::of(from);
+    const fs::path named = toPath(link.path);
+    fs::path file;
+    if (!link.wiki) {
+        file = links::resolvePath(from.parent_path(), link.path);
+    } else if (named.has_parent_path()) {
+        file = (vault ? vault->root() : from.parent_path()) / named;
+    } else {
+        file = (vault ? vault->noteFolder(from) : from.parent_path()) / named;
+    }
+    if (link.wiki && !DocumentFiles::isMarkdownFile(file) && !DocumentFiles::isDocumentFile(file) &&
+        !DocumentFiles::isImageFile(file) && !DocumentFiles::isTextFile(file)) {
+        file += ".md";
+    }
+    std::error_code ec;
+    const bool inside = isWithin(file, from.parent_path()) || (vault && isWithin(file, vault->root())) ||
+                        (!libraryRoot.empty() && isWithin(file, libraryRoot));
+    return DocumentFiles::isMarkdownFile(file) && inside && !fs::exists(file, ec) ? file.lexically_normal() : fs::path();
 }
 
 QString relinked(const QString& written, const fs::path& from, const fs::path& target) {

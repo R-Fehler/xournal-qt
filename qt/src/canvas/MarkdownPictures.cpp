@@ -159,6 +159,11 @@ std::optional<std::string> writeChanged(const QString& file, const Change& chang
 
 std::string withFile(std::string_view source, std::string_view link, const std::string& name) {
     const size_t slash = link.rfind('/');
+    if (source.substr(0, 3) == "![[") {  // (Obsidian's "![[figure.png|200]]": the name as it is)
+        const size_t size = std::min(source.find('|'), source.find("]]"));
+        return "![[" + std::string(link.substr(0, slash == std::string_view::npos ? 0 : slash + 1)) + name +
+               std::string(source.substr(std::min(size, source.size())));
+    }
     const std::string folder(slash == std::string_view::npos ? std::string_view() : link.substr(0, slash + 1));
     // (a folder with blanks written as "<my notes/a.png>": it needs no "<" then)
     const std::string address = DocumentImages::linkEncoded(md::images::percentDecoded(folder)) +

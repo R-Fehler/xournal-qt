@@ -63,6 +63,13 @@ go to the page.
 - **Pasting** it into a Markdown box inserts `[title](../link)`. Pasting it on the page with nothing selected creates
   a link marker. Pasting it with a selection ("link this") attaches it to the selection as a marker next to it.
 
+- **Typing a link**: `[[` in a Markdown text, on the page or in its source, lists the documents of the library whose
+  name or alias has what follows (`LinkSuggestions`, [md-editor.md](md-editor.md) for the list's keys): names that begin
+  with it first, then the closest folder. In an Obsidian vault the one chosen is written `[[name]]` (with its path if
+  several have the name, `[[name|alias]]` by an alias), elsewhere `[name](path)`; after `![[` always `![[name]]`. Not in
+  code, and not in a document that has no file yet. An **alias** is another name in a note's front matter (`aliases:`);
+  the library's search finds a note by it too, but `[[alias]]` alone is no link to it, as in Obsidian.
+
 ## Following a link
 
 - A tap on a link (finger, mouse, or the pen with the hand or select tool; the pen keeps writing otherwise, as with
@@ -80,7 +87,8 @@ go to the page.
   that are open, the change goes through the document with undo.
 - **Moves outside the app:** following a link whose path is gone looks for the target in the library index by file
   name, then by the page fingerprint. If found, the link opens and offers "Update the link". If not, it asks to
-  locate the file.
+  locate the file, or, for a link to a note, offers to **create the note**: where the link says; a wiki link's bare
+  name beside the document, in a vault where its settings want new notes. A tap alone makes nothing.
 - **Backlinks** come for free from the same index: a small "Linked from" list for the current document (sidebar or ⋮
   menu), useful for notes that reference each other.
 
@@ -105,7 +113,9 @@ go to the page.
   first five words, normalised, at most 48 characters), written only for a page that shows no PDF page; and
   `rect=x,y,w,h`, a part of the page (four finite numbers and a size, else it is left out). Unknown keys
   (`zoom=`, …) are left out. A plain fragment is a heading of a `.md` (`note.md#blade-design`), else a chapter.
-- `links::parseWiki` reads `[[note#heading]]` (the name is looked up later: it has no extension).
+- `links::parseWiki` reads `[[note#heading]]` (the name is looked up later: it needs no extension), `[[#heading]]` (this
+  text), `[[note#heading#below it]]` (the last one is the place) and `[[note#^id]]` (Obsidian's id of a block, at the end
+  of a paragraph). In a table the `|` before a link's text is written `\|`.
 - `links::write` writes the fragment in the order chapter, heading, page, pdfpage, line, text, rect, and escapes what a
   Markdown link cannot hold (space, `%`, `#`, `?`, parentheses, brackets, `<` `>`; in values also `&`, `=`, `+`).
   Letters beyond ASCII stay as they are (`Übung%203.xopp`). `links::markdown` gives `[title](../link)`.
@@ -133,9 +143,10 @@ go to the page.
   `reference` opens it there at once, any other remembered choice goes there. A PDF link to a page offers "Go to
   page N" and "In the reference" as well. A web address still shows "Open".
 - The file: the path relative to the document holding the link (a new document: relative to the library); a PDF
-  with its `.xopp` opens as the `.xopp`, as in the library. A wiki link's name is looked for next to the document
-  (with `.md` added), then in the library index by file name (`LibraryIndex::filesNamed`; a `.md` first, then the
-  closest folder). A file that is not there: "Document not found" (the search for a moved file is step 4).
+  with its `.xopp` opens as the `.xopp`, as in the library. Which file a wiki link means is one rule (`WikiFiles`), also for the
+  backlinks and the links rewritten after a rename: the path from the document's folder (with `.md` added), then in the
+  library index the file with that whole name, else with that name without its extension (so `[[v1.2 notes]]` is
+  `v1.2 notes.md`; a `.md` first), in a folder that ends as the link's path does (`[[Projects/Plan]]`), the closest one. A file that is not there: "Document not found" (the search for a moved file is step 4).
 - An open document is switched to (its tab), not opened twice. The place is looked up in it
   (`DocumentLinks::placeIn`: the chapters of its contents, its pages; a `.md` by heading and line); a note says what
   was not found.
@@ -183,12 +194,13 @@ go to the page.
 - **Outgoing links in the index**: besides a Markdown file's links, a `.xopp`'s entry in `notes.pack` has the links and wiki links of its Markdown boxes and link markers (`links`, `wikiLinks`).
   `LibraryIndex::linkSources` lists them.
 - **Backlinks**: ⋮ → Document → **Linked from…** lists the documents of the library whose links lead to the current one
-  (a link to any of its files: the PDF of a `.xopp` counts; a wiki link by its name); a tap opens one.
+  (a link to any of its files: the PDF of a `.xopp` counts; a wiki link that means it); a tap opens one.
 - **Rewritten after a rename or move in the app** (the library's Rename, Move to…, dragging onto a folder; also whole
   folders; a rename from a tab, ⋮ → Document → Rename… or the overview of open documents, which is the library's
   rename): `LinkRewrite::plan` finds the links that point elsewhere now - links to what moved, and the relative links of
-  a moved document itself - and writes each anew relative to where it is (the fragment stays; a wiki link to a renamed
-  document gets the new name). Only link targets change: `](../…)`, `](<../…>)`, `[id]: …`, `[[…]]`; the rest of the text
+  a moved document itself - and writes each anew relative to where it is (the fragment stays; a wiki link that
+  means a renamed document gets the new name, one with folders in it follows a moved folder, and one that means another
+  document of the same name stays). Only link targets change: `](../…)`, `](<../…>)`, `[id]: …`, `[[…]]`; the rest of the text
   stays byte for byte.
   - Open documents change through themselves, with undo (a `.xopp`'s texts as text edits, a `.md` as one edit of
     its text), and are saved when they had no unsaved changes (so the file has the new link too); with unsaved

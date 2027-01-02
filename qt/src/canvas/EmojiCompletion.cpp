@@ -38,10 +38,13 @@ bool EmojiCompletion::ask(const CanvasTextInput& input) {
     return true;
 }
 
-bool EmojiCompletion::update(const CanvasTextInput* input) {
+bool EmojiCompletion::update(const CanvasTextInput* input, const LinkSource& links) {
     std::string typed;
+    std::optional<md::obsidian::TypedLink> link;
     if (input && input->inCell()) {
         typed = CELL + input->textBeforeCursor();
+    } else if (links && input && (link = input->typedLink())) {
+        typed = "[[" + link->text;
     } else if (input) {
         const std::string before = input->textBeforeCursor();
         if (const std::string_view name = emoji::typedShortcode(before); !name.empty()) {
@@ -68,6 +71,10 @@ bool EmojiCompletion::update(const CanvasTextInput* input) {
     if (!query.empty() && dismissed.empty()) {
         if (query[0] == CELL) {
             takeCode(*input, false);
+        } else if (link) {
+            for (LinkSuggestion& s: links(*link)) {
+                items.push_back({std::move(s.name), std::move(s.detail), std::move(s.text), true});
+            }
         } else if (query[0] == ':') {
             for (const emoji::Completion& c: emoji::complete(std::string_view(query).substr(1), LIMIT)) {
                 items.push_back({c.emoji->emoji, std::string(c.name), c.emoji->emoji});

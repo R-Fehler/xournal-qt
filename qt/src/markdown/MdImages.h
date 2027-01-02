@@ -45,6 +45,8 @@ struct Root {
     std::string baseDir;     ///< the folder relative links are relative to (a .md's folder); may be empty
     std::string assetsName;  ///< "name.assets": links starting with it are looked for in assetsDir
     std::string assetsDir;   ///< where "name.assets" is (next to the .md, or in the app cache); may be empty
+    /// Looks for a relative link that is none of these files (in an Obsidian vault: by its name). Any thread.
+    std::function<std::string(const std::string& path)> find = {};
 };
 /// A root, registered while it lives (move-only).
 class RootHandle {
@@ -70,7 +72,7 @@ private:
 /// The files a link may be, in order (roots newest first; each also with its %-escapes decoded). A web link: its
 /// copy in the web cache. Unsupported: none.
 std::vector<std::string> candidates(std::string_view link);
-/// The first of them that exists (a file), or "".
+/// The first of them that exists (a file), else what a root finds (Root::find), or "".
 std::string resolve(std::string_view link);
 
 /// Changes whenever what links resolve to may have changed: a root came or went, a picture was written or fetched.

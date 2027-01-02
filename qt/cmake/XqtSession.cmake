@@ -136,6 +136,8 @@ add_library(xqt-session STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TypesetPages.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TextDocument.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/TextDocument.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/Vault.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/Vault.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/DocumentImages.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/DocumentImages.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/PictureSaveHandler.h
@@ -231,6 +233,7 @@ add_library(xqt-canvas STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownBoxResize.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownBoxResize.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/EmojiCompletion.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/LinkSuggestion.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/EmojiCompletion.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownFile.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/MarkdownFile.cpp
@@ -310,6 +313,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/BackgroundSaveTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/TextFileTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/TypesetPagesTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/session/VaultTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/DocumentLinkTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/StickyNoteTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/AdoptAnnotationsTest.cpp

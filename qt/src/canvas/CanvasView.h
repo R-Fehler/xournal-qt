@@ -255,6 +255,9 @@ public:
     /// Pages from `first` to `last` keep their buffers (the window of the last planCache; tests)
     std::pair<size_t, size_t> cacheWindow() const { return window; }
 
+    /// Who knows the documents offered after "[[" in a Markdown text (LinkSuggestion.h)
+    void setLinkSource(LinkSource source) { linkSource = std::move(source); }
+
     /// A small picture of a page drawn in advance (PageSketches), shown until the page is rendered; null: none.
     /// Nothing is rendered for it: a page is rendered sharp straight away.
     void setStandInSource(std::function<QImage(size_t page)> source) { standInSource = std::move(source); }
@@ -850,6 +853,7 @@ private:
     /// Visibility updates so far (tests)
     quint64 visibilityCount = 0;
     std::function<QImage(size_t)> standInSource;
+    LinkSource linkSource;
     /// XQT_PERF: pages in view waiting for their render at the current zoom, since when (ms since the epoch)
     std::unordered_map<const CanvasPage*, qint64> sharpWanted;
     double dpr = 1.0;

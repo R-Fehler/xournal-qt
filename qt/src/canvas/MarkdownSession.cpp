@@ -19,6 +19,7 @@
 #include "session/ElementTimes.h"
 #include "session/PageMargins.h"
 #include "session/StickyNote.h"
+#include "session/TextFile.h"
 #include "undo/GroupUndoAction.h"
 #include "undo/UndoAction.h"
 #include "undo/UndoRedoHandler.h"
@@ -325,6 +326,7 @@ std::string MarkdownSession::start(size_t pageNo, const md::Style& s, bool isPag
     if (chain.front().box) {
         style = md::styleOf(*chain.front().box);
     }
+    MarkdownFile::readAsIn(style, session.textFile() && !style.plain ? session.textFile()->path() : fs::path());
     last = md::join(slices, &ranges);
     return last;
 }

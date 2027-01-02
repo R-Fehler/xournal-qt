@@ -10,6 +10,8 @@
 
 #include "session/DocumentImages.h"
 #include "session/DocumentSession.h"
+#include "session/TextFile.h"
+#include "session/Vault.h"
 
 #include "MdCells.h"
 #include "MdImages.h"
@@ -31,7 +33,20 @@ bool taken(const fs::path& p) {
 }
 }  // namespace
 
+namespace {
+/// The vault a .md is in.
+std::optional<Vault> vaultOf(const DocumentSession& session) {
+    return session.textFile() && !session.hasFilePath() ? Vault::of(session.textFile()->path()) : std::nullopt;
+}
+}  // namespace
+
 std::optional<Place> placeOf(const DocumentSession& session) {
+    if (const auto vault = vaultOf(session)) {
+        const fs::path& note = session.textFile()->path();
+        const fs::path folder = vault->attachmentFolder(note);
+        const std::u8string rel = folder.lexically_relative(note.parent_path()).generic_u8string();
+        return Place{folder, rel == u8"." ? std::string() : std::string(rel.begin(), rel.end()) + "/"};
+    }
     const md::images::Root* root = session.imageRootOf();
     if (!root || root->assetsDir.empty() || root->assetsName.empty()) {
         return std::nullopt;
@@ -87,6 +102,16 @@ std::string markdownFor(const std::string& link, const std::string& alt) {
         escaped += c;
     }
     return "![" + escaped + "](" + link + ")";
+}
+
+std::string markdownIn(const DocumentSession& session, const std::string& link, const std::string& alt) {
+    const auto vault = vaultOf(session);
+    const std::string rel = md::images::percentDecoded(md::images::relativePath(link));
+    if (!vault || vault->markdownLinks() || rel.empty() || md::images::kindOf(link) != md::images::LinkKind::Local) {
+        return markdownFor(link, alt);
+    }
+    const std::string name = vault->linkName((session.textFile()->path().parent_path() / pathOf(QString::fromStdString(rel))).lexically_normal());
+    return name.find_first_of("[]|#^") == std::string::npos ? "![[" + name + "]]" : markdownFor(link, alt);
 }
 
 std::optional<std::string> savePicture(const DocumentSession& session, const QImage& image, QString& error,
@@ -266,7 +291,7 @@ std::optional<std::string> pastedPictures(const DocumentSession& session, const 
             if (!link) {
                 return std::string();
             }
-            out += (out.empty() ? "" : "\n\n") + markdownFor(*link, QFileInfo(url.fileName()).completeBaseName().toStdString());
+            out += (out.empty() ? "" : "\n\n") + markdownIn(session, *link, QFileInfo(url.fileName()).completeBaseName().toStdString());
         }
         return out;
     }
@@ -274,7 +299,7 @@ std::optional<std::string> pastedPictures(const DocumentSession& session, const 
     if (!link) {
         return std::string();
     }
-    return markdownFor(*link);
+    return markdownIn(session, *link);
 }
 
 }  // namespace xqt::MarkdownImages

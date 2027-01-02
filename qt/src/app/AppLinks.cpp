@@ -28,6 +28,7 @@
 #include "model/Document.h"
 #include "session/DocumentLink.h"
 #include "session/DocumentSession.h"
+#include "session/FileIo.h"
 #include "shell/DocumentLinks.h"
 #include "shell/LibraryIndex.h"
 #include "shell/LibraryModel.h"
@@ -35,6 +36,7 @@
 #include "shell/ReferenceMode.h"
 #include "shell/DocumentFiles.h"
 #include "shell/LinkRewrite.h"
+#include "shell/Paths.h"
 #include "MarkdownFile.h"
 #include "MarkdownImages.h"
 #include "MdTexDelimiters.h"
@@ -201,9 +203,9 @@ bool AppController::followDocumentLinkFrom(const QString& uri, const QString& ho
                                        ? DocumentLinks::findMoved(*link, from.empty() ? root / "x" : from,
                                                                   *library->searchIndex())
                                        : fs::path();
-        relink = {source, uri, how, moved};
+        relink = {source, uri, how, moved, moved.empty() ? DocumentLinks::newNoteFor(*link, from, root) : fs::path()};
         if (moved.empty()) {
-            Q_EMIT linkTargetMissing(link->path.section(QLatin1Char('/'), -1));
+            Q_EMIT linkTargetMissing(link->path.section(QLatin1Char('/'), -1), !relink.note.empty());
             return false;
         }
         target = moved;
@@ -529,7 +531,7 @@ QVariantList AppController::backlinks() const {
     if (!s || !index || s->documentFile().empty()) {
         return list;
     }
-    for (const fs::path& file: DocumentLinks::backlinks(index->linkSources(), s->documentFile())) {
+    for (const fs::path& file: DocumentLinks::backlinks(index->linkSources(), s->documentFile(), index->files())) {
         const QString path = QString::fromStdString(file.string());
         list.append(QVariantMap{{"name", QString::fromStdString(file.stem().string())},
                                 {"path", path},
@@ -615,7 +617,7 @@ void AppController::rewriteLinksAfter(const std::vector<std::pair<fs::path, fs::
     if (moves.empty() || !index) {
         return;
     }
-    std::vector<LinkRewrite::Plan> plans = LinkRewrite::plan(index->linkSources(), moves);
+    std::vector<LinkRewrite::Plan> plans = LinkRewrite::plan(index->linkSources(), moves, index->files());
     int updated = 0;
     std::vector<LinkRewrite::Plan> closed;
     for (auto& plan: plans) {
@@ -679,6 +681,30 @@ bool AppController::updateFoundLink() {
         Q_EMIT pageActionDone(tr("Link updated"), false);
     }
     return n > 0;
+}
+
+bool AppController::createLinkedNote() {
+    if (refuseWhileReading()) {
+        return false;
+    }
+    const Relink r = std::exchange(relink, {});
+    if (r.note.empty()) {
+        return false;
+    }
+    std::error_code ec;
+    fs::create_directories(r.note.parent_path(), ec);
+    if (fs::exists(r.note, ec) || !fileio::writeFileAtomically(qstr(r.note), QByteArray())) {
+        Q_EMIT message(tr("Cannot create the file"), tr("\"%1\" cannot be written.").arg(qstr(r.note)), true);
+        return false;
+    }
+    library->refresh();
+    if (r.source && tabs->indexOf(r.source) >= 0) {
+        tabs->setCurrentIndex(tabs->indexOf(r.source));
+    }
+    // (by its path: a wiki link finds it in another folder only once the library has read it)
+    const QString uri = DocumentLinks::relinked(QString(), r.source ? r.source->documentFile() : fs::path(), r.note);
+    return followDocumentLinkFrom(uri, r.how.isEmpty() ? QStringLiteral("tab") : r.how,
+                                  r.source ? r.source->documentFile() : fs::path());
 }
 
 bool AppController::relinkTo(const QUrl& file) {

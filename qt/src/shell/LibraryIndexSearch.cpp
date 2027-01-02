@@ -65,7 +65,7 @@ std::vector<LibraryIndex::Hit> LibraryIndex::search(const QString& query) const 
         }
         Hit h;
         h.file = e->file;
-        h.inName = e->name.contains(q, Qt::CaseInsensitive);
+        h.inName = e->name.contains(q, Qt::CaseInsensitive) || e->aliases.filter(q, Qt::CaseInsensitive).size() > 0;
         // Matches in a text (and the text around the first one), as the search of an open document matches them
         auto count = [&](const QString& text) {
             if (!h.snippet.isEmpty()) {
@@ -205,7 +205,14 @@ std::vector<LibraryIndex::Hit> LibraryIndex::search(const FuzzyQuery& query) con
         h.file = e->file;
         const fs::path dir = e->file.parent_path().lexically_relative(rootDir);
         const QString folder = dir.empty() || dir == "." ? QString() : QString::fromStdString(dir.generic_string());
-        const FuzzyQuery::NameMatch name = query.matchName(e->name, folder);
+        FuzzyQuery::NameMatch name = query.matchName(e->name, folder);
+        for (const QString& alias: e->aliases) {
+            const FuzzyQuery::NameMatch other = query.matchName(alias);
+            for (size_t t = 0; t < terms.size(); ++t) {
+                name.found[t] = name.found[t] || other.found[t];
+            }
+            name.score = std::max(name.score, other.score);
+        }
         std::vector<char> inText(terms.size(), 0);
         std::vector<Unit> units;  // with hits
         const QString* snippetText = nullptr;

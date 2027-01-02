@@ -59,10 +59,16 @@ struct Numbers {
     Counters counters;      ///< before its first block
     /// The numbers of labels ("fig:gear" -> "3") and footnotes ("^1" -> "2") that the part itself cannot tell.
     std::map<std::string, std::string> known;
+    bool vault = false;     ///< the text is in an Obsidian vault and has something only read there (MdObsidian.h)
+    bool lineBreaks = false;  ///< a single line break of the text is one (in a vault, and the text has any)
 };
 
 /// Whether a text uses any of this (cheap: a search for the marks). If not, it is laid out as it always was.
 bool mayUse(std::string_view source);
+
+/// What the first line of a slice says of its text (Numbers::vault, Numbers::lineBreaks).
+bool inVault(std::string_view firstLine);
+bool hasLineBreaks(std::string_view firstLine);
 
 /// Where a front matter ends (the offset after its closing line; 0: the text has none). Its first line is "---", the
 /// next one "key: …" (else the "---" is a rule).
@@ -91,14 +97,16 @@ struct Suggestion {
 };
 std::vector<Suggestion> complete(std::string_view source, std::string_view typed, size_t limit = 8);
 
-/// The first line of the slice of the text's first page when it has to carry numbers (a comment, not shown).
+/// The first line of the slice of the text's first page when it has to carry numbers, or that it is in a vault (a
+/// comment, not shown).
 constexpr std::string_view FIRST = "<!-- xqt:doc ";
 
 /// The numbers of a whole text for the slices of its pages.
 class Text {
 public:
-    /// `source`: the whole text (parsed here only if it uses any of this).
-    explicit Text(const std::string& source);
+    /// `source`: the whole text (parsed here only if it uses any of this). `vault`, `lineBreaks`: as in
+    /// Style.
+    explicit Text(const std::string& source, bool vault = false, bool lineBreaks = false);
     /// Everything a parse of the text from `begin` on needs; null: nothing (it uses none).
     const Numbers* at(size_t begin);
     /// The continuation lines `prefix` (without numbers) with the numbers the slice [begin, end) needs in its first line.
@@ -106,6 +114,7 @@ public:
 
 private:
     bool used = false;
+    const std::string& source;
     size_t size = 0;
     Document doc;
     Numbers numbers;  ///< `known`: all of them

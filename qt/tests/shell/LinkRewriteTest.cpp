@@ -112,6 +112,56 @@ TEST(LinkRewrite, plansTheLinksThatPointElsewhereAfterAMove) {
     EXPECT_TRUE(LinkRewrite::plan(sources, {}).empty());
 }
 
+// Two notes of one name: a link means the closest one, and only the links that mean the renamed one change
+TEST(LinkRewrite, aWikiLinkToAnotherNoteOfTheSameNameStays) {
+    QTemporaryDir tmp;
+    const fs::path root(tmp.path().toStdString());
+    for (const char* name: {"A/note.md", "A/Index.md", "B/note.md", "B/Other.md"}) {
+        writeFile(root / name, "x");
+    }
+    const LinkRewrite::Moves moves{{root / "B" / "Index.md", root / "B" / "Other.md"}};
+    const std::vector<LinkRewrite::Source> sources{{root / "A" / "note.md", {}, {"Index", "B/Index#Goals"}},
+                                                   {root / "B" / "note.md", {}, {"Index", "index.md"}}};
+    // (the index may list the renamed note by its old name or its new one)
+    for (const char* listed: {"B/Index.md", "B/Other.md"}) {
+        const auto plans = LinkRewrite::plan(
+                sources, moves, {root / "A" / "note.md", root / "A" / "Index.md", root / "B" / "note.md", root / listed});
+        ASSERT_EQ(plans.size(), 2u) << listed;
+        ASSERT_EQ(plans[0].changes.size(), 1u) << "[[Index]] in A means A/Index.md";
+        EXPECT_EQ(plans[0].changes[0].from, "B/Index#Goals");
+        EXPECT_EQ(plans[0].changes[0].to, "B/Other#Goals");
+        ASSERT_EQ(plans[1].changes.size(), 2u);
+        EXPECT_EQ(plans[1].changes[0].to, "Other");
+        EXPECT_EQ(plans[1].changes[1].to, "Other.md");
+    }
+}
+
+// A wiki link with folders in it follows the folder; one with only the name still finds the note
+TEST(LinkRewrite, wikiLinksWithAPathFollowAMovedFolder) {
+    QTemporaryDir tmp;
+    const fs::path root(tmp.path().toStdString());
+    for (const char* name: {"note.md", "Archive/Work/Plan.md", "Archive/Work/v1.2 notes.md"}) {
+        writeFile(root / name, "x");
+    }
+    const LinkRewrite::Moves moves{{root / "Projects", root / "Archive" / "Work"}};
+    const std::vector<LinkRewrite::Source> sources{
+            {root / "note.md", {}, {"Projects/Plan", "/Projects/Plan.md#Goals", "Plan", "./Projects/v1.2 notes"}}};
+    const auto plans = LinkRewrite::plan(
+            sources, moves, {root / "note.md", root / "Projects" / "Plan.md", root / "Projects" / "v1.2 notes.md"});
+    ASSERT_EQ(plans.size(), 1u);
+    ASSERT_EQ(plans[0].changes.size(), 3u);
+    EXPECT_EQ(plans[0].changes[0].to, "Archive/Work/Plan");
+    EXPECT_EQ(plans[0].changes[1].to, "/Archive/Work/Plan.md#Goals");
+    EXPECT_EQ(plans[0].changes[2].to, "Archive/Work/v1.2 notes");
+}
+
+// In a table the "|" of a wiki link is written "\\|"
+TEST(LinkRewrite, wikiLinksInATableAreRewritten) {
+    std::string text = "| a | b |\n|---|---|\n| [[Index\\|home]] | ![[Index\\|200]] |\n";
+    EXPECT_EQ(LinkRewrite::rewriteMarkdown(text, {{"Index", "Other", true}}), 2);
+    EXPECT_EQ(text, "| a | b |\n|---|---|\n| [[Other\\|home]] | ![[Other\\|200]] |\n");
+}
+
 TEST(LinkRewrite, rewritesOnlyTheLinkTargetsOfAMarkdownText) {
     std::string text =
             "See [the lecture](../Lectures/kalman.xopp#page=4) and <../Lectures/kalman.xopp> as text,\n"
@@ -194,6 +244,23 @@ TEST(LinkRewrite, theIndexKnowsTheLinksOfNotesAndMarkdownFilesAndTheBacklinks) {
     EXPECT_EQ(DocumentLinks::backlinks(sources, root / "Notes" / "a.md"),
               std::vector<fs::path>{root / "Lectures" / "kalman.xopp"});
     EXPECT_EQ(DocumentLinks::backlinks(sources, root / "Notes" / "b.md"), std::vector<fs::path>{root / "Notes" / "a.md"});
+
+    // Names with a dot, a path from the top of the library, a place in the same note, another note of the same name
+    writeFile(root / "Notes" / "v1.2 notes.md", "x\n");
+    writeFile(root / "Other" / "kalman.md", "x\n");
+    index.update(DocumentFiles::scanRecursive(root));
+    index.waitForDone();
+    const auto target = [&](const char* wiki, const fs::path& from) {
+        return DocumentLinks::targetOf(*links::parseWiki(wiki), from, root, &index);
+    };
+    const fs::path lecture = root / "Lectures" / "kalman.xopp";
+    EXPECT_EQ(target("v1.2 notes", lecture), root / "Notes" / "v1.2 notes.md");
+    EXPECT_EQ(target("/Notes/v1.2 notes", lecture), root / "Notes" / "v1.2 notes.md");
+    EXPECT_EQ(target("#Kalman", lecture), lecture);
+    EXPECT_EQ(target("Lectures/kalman", root / "Notes" / "a.md"), lecture);
+    EXPECT_EQ(DocumentLinks::backlinks({{root / "Other" / "x.md", {}, {"kalman"}}}, lecture, index.files()),
+              std::vector<fs::path>{})
+            << "it means the one beside it";
 
     // The link of a file that is gone: found by its name, else by the page's text
     links::Link gone;

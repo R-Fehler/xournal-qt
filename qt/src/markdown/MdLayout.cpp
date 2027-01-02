@@ -17,6 +17,7 @@
 #include "MdHighlight.h"
 #include "MdImages.h"
 #include "MdMath.h"
+#include "MdObsidian.h"
 #include "MdRaw.h"
 #include "MdReferences.h"
 #include "MdText.h"
@@ -147,16 +148,21 @@ struct PictureSize {
     double height = 0;
     double descent = 0;
 };
-PictureSize pictureSize(const images::Info& info, double fontSize, double column, bool block) {
+PictureSize pictureSize(const images::Info& info, const Run& r, double fontSize, double column, bool block) {
     PictureSize p;
-    const double naturalW = info.width * images::POINTS_PER_PIXEL;
-    const double naturalH = info.height * images::POINTS_PER_PIXEL;
+    double naturalW = info.width * images::POINTS_PER_PIXEL;
+    double naturalH = info.height * images::POINTS_PER_PIXEL;
+    if (r.imageWidth > 0 && naturalW > 0) {  // (its size is written beside it: also in a line of text)
+        const double w = r.imageWidth * images::POINTS_PER_PIXEL;
+        naturalH = r.imageHeight > 0 ? r.imageHeight * images::POINTS_PER_PIXEL : naturalH * w / naturalW;
+        naturalW = w;
+    }
     if (naturalW <= 0 || naturalH <= 0) {
         return p;
     }
     p.width = naturalW;
     p.height = naturalH;
-    if (!block) {
+    if (!block && r.imageWidth == 0) {
         p.height = std::min(naturalH, fontSize * 1.2);
         p.width = naturalW * p.height / naturalH;
     }
@@ -165,13 +171,14 @@ PictureSize pictureSize(const images::Info& info, double fontSize, double column
         p.height *= maxW / p.width;
         p.width = maxW;
     }
-    if (block) {
+    if (block || r.imageWidth < 0) {
         const double maxH = (column > 0 ? column : naturalW) * images::MAX_BLOCK_ASPECT;
         if (p.height > maxH) {
             p.width *= maxH / p.height;
             p.height = maxH;
         }
-    } else {
+    }
+    if (!block) {
         p.descent = std::min(0.22 * fontSize, 0.25 * p.height);
     }
     return p;
@@ -506,6 +513,8 @@ private:
                 key += std::to_string(static_cast<int>(pictures[k].state));
                 key += pictures[k].stamp;
                 key += '\0';
+                add(&r.imageWidth, sizeof r.imageWidth);
+                add(&r.imageHeight, sizeof r.imageHeight);
             }
         }
         for (const CodeSpan& c: code) {
@@ -656,7 +665,7 @@ private:
                 span.sourceLength = r.sourceLength;
                 span.start = static_cast<int>(from);
                 const PictureSize size = info.state == images::Info::State::Ok
-                                                 ? pictureSize(info, sizeOf(r, o.size), o.width, o.blockImage)
+                                                 ? pictureSize(info, r, sizeOf(r, o.size), o.width, o.blockImage)
                                                  : PictureSize{};
                 if (size.width > 0 && size.height > 0) {
                     s += FORMULA_CHAR;
@@ -763,7 +772,19 @@ private:
         pango_font_description_free(d);
         pango_layout_set_width(l.get(), o.width > 0 ? static_cast<int>(o.width * PANGO_SCALE) : -1);
         pango_layout_set_wrap(l.get(), PANGO_WRAP_WORD_CHAR);
-        pango_layout_set_line_spacing(l.get(), static_cast<float>(o.lineSpacing));
+        const bool tall = std::any_of(pictureSpans.begin(), pictureSpans.end(), [&](const ImageSpan& p) {
+            return p.drawn && !o.blockImage && p.height - p.descent > 1.2 * o.size;
+        });
+        if (tall && o.lineSpacing > 1) {
+            // (a picture with a size of its own in a line: a factor sets the lines apart by the font alone, and the
+            // picture would lie over the line above it)
+            PangoFontMetrics* metrics =
+                    pango_context_get_metrics(context(), pango_layout_get_font_description(l.get()), nullptr);
+            pango_layout_set_spacing(l.get(), static_cast<int>((o.lineSpacing - 1) * pango_font_metrics_get_height(metrics)));
+            pango_font_metrics_unref(metrics);
+        } else {
+            pango_layout_set_line_spacing(l.get(), static_cast<float>(o.lineSpacing));
+        }
         pango_layout_set_alignment(l.get(), o.align);
 
         PangoAttrList* attrs = pango_attr_list_new();
@@ -1071,6 +1092,15 @@ private:
     /// The <summary> of <details>: bold, with the mark of something open. A page cannot fold, so what is in the
     /// <details> is always shown below it.
     void summary(const Block& b, double x, double w, const Ctx& c) {
+        if (!b.callout.empty()) {  // (the title of a callout, in its colour)
+            open();
+            auto l = text(b.runs, {st.size, true, false, w});
+            const double h = pangoHeight(l.get());
+            addText(std::move(l), x, y, Color(obsidian::calloutColor(b.callout)));
+            y += h;
+            margin(0.3 * st.size);
+            return;
+        }
         margin(0.75 * st.size);
         open();
         auto mark = text({Run{"\xe2\x96\xbe"}}, {st.size});  // ▾
@@ -1134,9 +1164,13 @@ private:
         atTop = true;
         const double start = y;
         Ctx inner = c;
-        inner.color = MUTED;
         inner.tight = false;
         const double indent = 1.1 * st.size;
+        if (!b.callout.empty()) {
+            callout(b, x, w, inner, indent, start);
+            return;
+        }
+        inner.color = MUTED;
         ++nesting;
         for (const Block& child: b.children) {
             block(child, x + indent, w - indent, inner);
@@ -1145,6 +1179,30 @@ private:
         atTop = false;
         addLine(x + 0.3 * st.size, start, 0, y - start, RULE_COLOR, 2.5);
         margin(0.75 * st.size);
+    }
+
+    /// A callout ("> [!warning]"): a quote in the colour of its type, its text as the text around it. Always open.
+    void callout(const Block& b, double x, double w, const Ctx& inner, double indent, double start) {
+        const Color color(obsidian::calloutColor(b.callout));
+        const double pad = 0.5 * st.size;
+        const size_t fill = out.items.size();
+        addFill(x + 0.3 * st.size, start, w - 0.3 * st.size, 0, tinted(color));
+        y += pad;
+        ++nesting;
+        for (const Block& child: b.children) {
+            block(child, x + indent, w - indent - pad, inner);
+        }
+        --nesting;
+        atTop = false;
+        y += pad;
+        out.items[fill].height = y - start;
+        addLine(x + 0.3 * st.size, start, 0, y - start, color, 2.5);
+        margin(0.75 * st.size);
+    }
+    /// A very light shade of a colour.
+    static Color tinted(Color c) {
+        const auto light = [](uint8_t v) { return static_cast<uint8_t>(255 - (255 - v) / 12); };
+        return Color(light(c.red), light(c.green), light(c.blue));
     }
 
     /// A check box (vector, not a font's glyph: some fonts have colored emoji for ☐ ☑).

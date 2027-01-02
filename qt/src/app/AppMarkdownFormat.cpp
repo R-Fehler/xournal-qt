@@ -206,7 +206,7 @@ bool AppController::insertMarkdownImages(const QList<QUrl>& files) {
         }
         const QString name = url.isLocalFile() ? url.fileName() : QFileInfo(ContentFiles::sourceOf(url)).fileName();
         markdown += (markdown.empty() ? "" : "\n\n") +
-                    MarkdownImages::markdownFor(*link, QFileInfo(name).completeBaseName().toStdString());
+                    MarkdownImages::markdownIn(*session(), *link, QFileInfo(name).completeBaseName().toStdString());
     }
     const size_t from = std::min(editor->anchorPosition(), editor->cursorPosition());
     const size_t to = std::max(editor->anchorPosition(), editor->cursorPosition());

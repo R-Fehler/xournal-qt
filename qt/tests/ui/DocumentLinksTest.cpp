@@ -750,3 +750,82 @@ TEST_F(DocumentLinksTest, hoveringALinkShowsWhereItLeadsAndAClickInWrittenTextPu
     until([&] { return popupOpen(); });
     EXPECT_TRUE(popupOpen());
 }
+
+// A link to a note that is not there: it can be made, where the link says (qt/docs/features/obsidian.md)
+TEST_F(DocumentLinksTest, aLinkToAMissingNoteOffersToMakeIt) {
+    writeFile(root / ".obsidian" / "app.json", "{}");
+    writeFile(root / "Notes" / "idea.md", "See [[Ideas/Big one|this]] and [x](gone.pdf).\n");
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "idea.md").string())));
+    wait(200);
+    EXPECT_FALSE(controller->followDocumentLink("gone.pdf", "tab"));
+    until([&] { return find("linkMissingDialog")->property("opened").toBool(); });
+    EXPECT_FALSE(find<QQuickItem>("linkCreateNoteButton")->isVisible()) << "no note";
+    QMetaObject::invokeMethod(find("linkMissingDialog"), "close");
+    until([&] { return !find("linkMissingDialog")->property("visible").toBool(); });
+
+    EXPECT_FALSE(controller->followDocumentLink("[[Ideas/Big one]]", "tab"));
+    until([&] { return find("linkMissingDialog")->property("opened").toBool(); });
+    EXPECT_FALSE(fs::exists(root / "Ideas")) << "only when asked to";
+    ASSERT_TRUE(find<QQuickItem>("linkCreateNoteButton")->isVisible());
+    click(find<QQuickItem>("linkCreateNoteButton"));
+    until([&] { return currentFile() == "Big one.md"; });
+    EXPECT_EQ(currentFile(), "Big one.md");
+    EXPECT_TRUE(fs::exists(root / "Ideas" / "Big one.md"));
+    EXPECT_EQ(xqt::test::readFile(root / "Notes" / "idea.md"), "See [[Ideas/Big one|this]] and [x](gone.pdf).\n");
+}
+
+// "[[" offers the documents of the library, on the page and in the source
+TEST_F(DocumentLinksTest, aLinkIsCompletedWhileItIsTyped) {
+    writeFile(root / ".obsidian" / "app.json", "{}");
+    writeFile(root / "Notes" / "Kalman notes.md", "---\naliases: [Estimator]\n---\nText\n");
+    writeFile(root / "Notes" / "new.md", "");
+    writeFile(root / "Notes" / "source.md", "a [[esti]] b");
+    auto* library = qobject_cast<xqt::LibraryModel*>(controller->libraryModel());
+    library->refresh();
+    until([&] { return library->searchIndex()->files().size() == 6; });
+    ASSERT_EQ(library->searchIndex()->files().size(), 6u);
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "new.md").string())));
+    wait(200);
+    auto* view = qobject_cast<xqt::CanvasView*>(find<QQuickItem>("canvas")->property("view").value<QObject*>());
+    ASSERT_NE(view, nullptr);
+    view->ensureTextEditor();
+    find<QQuickItem>("canvas")->forceActiveFocus();
+    type("See [[kalman n");
+    auto* list = findItem("emojiSuggestions");
+    until([&] { return list->isVisible(); });
+    ASSERT_TRUE(list->isVisible());
+    key(Qt::Key_Return);
+    EXPECT_EQ(current()->currentText().substr(0, 20), "See [[Kalman notes]]");
+
+    // The source: the "]]" that came with the "[[" is not written twice
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "source.md").string())));
+    qobject_cast<xqt::SourceControl*>(controller->property("sources").value<QObject*>())->setBeside(true);
+    xqt::SourceDocument* source = sourceDoc();
+    ASSERT_NE(source, nullptr);
+    until([&] { return source->editorText() != nullptr; });
+    ASSERT_NE(source->editorText(), nullptr) << "(a text shown beside its pages)";
+    QSignalSpy offered(source, &xqt::SourceDocument::suggested);
+    source->suggest(8, false);
+    ASSERT_EQ(offered.count(), 1);
+    EXPECT_EQ(offered[0][1].toInt(), 2);
+    const QVariantList items = offered[0][2].toList();
+    ASSERT_EQ(items.size(), 1);
+    source->applySuggestion(2, 8, items[0].toMap().value("apply").toString());
+    EXPECT_EQ(source->currentText(), "a [[Kalman notes|Estimator]] b");
+}
+
+// What of Obsidian is only shown as its source is said once, and only in a vault
+TEST_F(DocumentLinksTest, inAVaultANoticeNamesWhatIsNotShown) {
+    writeFile(root / "Notes" / "query.md", "```dataview\nLIST\n```\n");
+    QSignalSpy said(controller.get(), &AppController::pageActionDone);
+    ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "query.md").string())));
+    EXPECT_EQ(said.count(), 0) << "no vault";
+    controller->closeTab(controller->tabManager().currentIndex());
+    writeFile(root / ".obsidian" / "app.json", "{}");
+    for (int i = 0; i < 2; ++i) {
+        ASSERT_TRUE(controller->openPath(QString::fromStdString((root / "Notes" / "query.md").string())));
+        ASSERT_EQ(said.count(), 1);
+        EXPECT_TRUE(said[0][0].toString().contains("dataview")) << said[0][0].toString().toStdString();
+        controller->closeTab(controller->tabManager().currentIndex());
+    }
+}

@@ -1593,6 +1593,15 @@ void MarkdownEditor::replaceByCode(size_t bytes, const std::string& snippet) {
     });
 }
 
+std::optional<md::obsidian::TypedLink> MarkdownEditor::typedLink() const {
+    const std::string& t = md.text();
+    // (asked at every change: looked at only after a "[[" on this line)
+    if (plain || raw || md::isPlain(t) || textBeforeCursor().find("[[") == std::string::npos) {
+        return std::nullopt;
+    }
+    return md::obsidian::typedLink(t.substr(0, caret) + preedit);
+}
+
 std::string MarkdownEditor::referableText() const { return md::isPlain(md.text()) ? std::string() : md.text(); }
 
 void MarkdownEditor::replaceBeforeCursor(size_t bytes, const std::string& text) {

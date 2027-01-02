@@ -58,6 +58,9 @@ struct Run {
     int32_t color = -1;       ///< 0xRRGGBB (-1: the text's; with Styled)
     TextSize size;            ///< (with Styled)
     std::string number;       ///< of a display formula with a label: "(2)" (on its last run)
+    int imageWidth = 0;       ///< of a picture, as written: pixels ("![[figure.png|200x100]]"; 0: its own, in a
+                              ///< line of text the line's height; -1: its own there too)
+    int imageHeight = 0;
 };
 
 enum class BlockKind {
@@ -107,6 +110,8 @@ struct Block {
     // what is numbered (MdReferences.h)
     std::string number;       ///< of a heading ("1.2"), a caption ("Figure 3"), a footnote ("2"); not in the runs
     std::string label;        ///< a footnote's id
+    std::string callout;      ///< a quote that is one ("> [!warning]"): its type; "embed": the card of ![[a note]]. Its
+                              ///< title is its first child, a Summary with the type too (MdObsidian.h)
     // table cells
     Align align = Align::Default;
 
