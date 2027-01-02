@@ -687,6 +687,40 @@ std::vector<Item> itemsOf(const PageContent& c, size_t index, PdfLayoutReader* p
     return items;
 }
 
+std::function<MarkText()> markText(Document& doc, size_t page, const QRectF& area, const QString& comment) {
+    PageContent content;
+    fs::path file;
+    {
+        std::shared_lock lock(doc);
+        if (page >= doc.getPageCount()) {
+            return [] { return MarkText(); };
+        }
+        content = read(*doc.getPage(page));
+        file = doc.getPdfFilepath();
+    }
+    // (this mark alone: the page's own annotations, boxes and ink are not asked for)
+    content.boxes.erase(std::remove_if(content.boxes.begin(), content.boxes.end(),
+                                       [](const PageContent::Box& b) { return b.markdown; }),
+                        content.boxes.end());
+    content.ink.clear();
+    content.notes.clear();
+    std::erase_if(content.comments, [&](const PageContent::Comment& c) { return comment.isEmpty() || c.item.id != comment; });
+    if (!comment.isEmpty()) {
+        content.marks.clear();
+    } else {
+        std::erase_if(content.marks, [&](const PageContent::Mark& m) { return !area.adjusted(-1, -1, 1, 1).contains(m.box); });
+    }
+    return [content = std::move(content), file, page]() -> MarkText {
+        const auto reader = file.empty() ? nullptr : std::make_unique<PdfLayoutReader>(file);
+        for (const Item& item: itemsOf(content, page, reader.get())) {
+            if (item.kind == Kind::Comment || item.kind == Kind::Highlight) {
+                return {item.text, item.comment};
+            }
+        }
+        return {};
+    };
+}
+
 std::vector<Item> collect(Document& doc, PdfLayoutReader* pdf) {
     std::vector<Item> out;
     for (size_t i = 0;; ++i) {

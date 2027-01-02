@@ -117,6 +117,15 @@ std::vector<Item> itemsOf(const PageContent& content, size_t index, PdfLayoutRea
 /// All pages (tests, and what the panel does page by page): takes the document's read lock page by page.
 std::vector<Item> collect(Document& doc, PdfLayoutReader* pdf);
 
+/// What a mark of the highlighter says: the PDF text below it (or the text box's), and what its comment says.
+struct MarkText {
+    QString text;     ///< empty: no text there
+    QString comment;  ///< empty: none
+};
+/// Of the mark at `area` of a page (page points; its strokes' box), with this comment (an id on the page; empty: none).
+/// The page is read now (under the document's read lock); the function returned reads the PDF's text, on any thread.
+std::function<MarkText()> markText(Document& doc, size_t page, const QRectF& area, const QString& comment);
+
 /// The part of a page the picture of an item shows: the item with some room around it (PICTURE_MARGIN), at least
 /// PICTURE_MIN_WIDTH × PICTURE_MIN_HEIGHT (a dot shows where it is).
 QRectF pictureRect(const QRectF& itemRect);

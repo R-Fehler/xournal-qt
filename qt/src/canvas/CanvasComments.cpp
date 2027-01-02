@@ -22,9 +22,6 @@
 namespace xqt {
 
 namespace {
-/// How far beside a thin mark (an underline) a tap still means it (view pixels)
-constexpr double MARK_REACH_PX = 6;
-
 /// Nothing is written on a card yet: only its paper, or an emptied text
 bool nothingOn(const Layer& card) {
     const Stroke* paper = sticky::paperOf(card);

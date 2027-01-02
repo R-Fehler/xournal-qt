@@ -551,6 +551,31 @@ public:
     enum class CommentChange { Resolve, Reopen, Delete };
     /// One undo step for all. Returns how many changed.
     size_t changeComments(const std::vector<comments::Ref>& refs, CommentChange change);
+    // --- what is sent to a collection (qt/docs/features/collections.md; CanvasCollect.cpp) -------------------------------
+    struct Taken {
+        enum class What {
+            Text,     ///< a text (`text`)
+            Mark,     ///< a mark: the text below it, or a picture where there is none
+            Picture,  ///< a picture of `area`
+        };
+        What what = What::Text;
+        size_t page = 0;
+        QRectF area;      ///< page points
+        QString text;
+        QString comment;  ///< a mark's comment (its id on the page; empty: none)
+        Color bar{};
+    };
+    /// The selected text, which is highlighted where the document may be changed (a step on its undo stack)
+    std::optional<Taken> takeSelectedText();
+    /// The mark found last (markAt), or that of the selected comment
+    std::optional<Taken> takeMark(bool selectedComment = false);
+    /// The selected elements (put back on their page, no longer selected)
+    std::optional<Taken> takeSelection();
+    /// What the selected text is highlighted in
+    Color highlightColor() const;
+    /// How far beside a thin mark (an underline) a tap still means it (view pixels)
+    static constexpr double MARK_REACH_PX = 6;
+
     /// A press begins (CanvasInput): beside a new card with nothing on it, that card goes
     void pressBegins(QPointF viewPos);
     void pressEnds() { pressOnComment = false; }

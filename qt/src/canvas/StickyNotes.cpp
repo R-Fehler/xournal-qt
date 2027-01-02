@@ -14,6 +14,7 @@
 #include "control/layer/LayerController.h"
 #include "control/settings/Settings.h"
 #include "model/Document.h"
+#include "model/Image.h"
 #include "model/XojPage.h"
 #include "undo/UndoRedoHandler.h"
 #include "util/Range.h"
@@ -73,13 +74,31 @@ public:
     NoteMimeData(const std::string& note, const fs::path& holder) {
         links::setHolder(*this, holder);
         setData(sticky::CLIPBOARD_MIME, QByteArray(note.data(), static_cast<qsizetype>(note.size())));
+        if (note.find(collected::KEY) == std::string::npos) {
+            return;
+        }
+        // A collected card: for a text or another app the quote with the link to its source; a card with a picture
+        // gives the picture itself, not one of the whole card
+        if (const auto card = sticky::deserialize(note.data(), note.size()); card && collected::isCard(*card)) {
+            links::carry(*card, holder, {});  // (absolute)
+            setText(QString::fromStdString(collected::markdownForApps(*card)));
+            if (const Element* e = collected::pictureOf(*card)) {
+                const std::string& png = static_cast<const Image*>(e)->getBinaryData();
+                picture.loadFromData(QByteArray(png.data(), static_cast<qsizetype>(png.size())));
+                drawn = true;
+            } else {
+                textOnly = true;
+            }
+        }
     }
-    QStringList formats() const override { return QMimeData::formats() << IMAGE; }
-    bool hasFormat(const QString& mime) const override { return mime == IMAGE || QMimeData::hasFormat(mime); }
+    QStringList formats() const override { return textOnly ? QMimeData::formats() : QMimeData::formats() << IMAGE; }
+    bool hasFormat(const QString& mime) const override {
+        return (mime == IMAGE && !textOnly) || QMimeData::hasFormat(mime);
+    }
 
 protected:
     QVariant retrieveData(const QString& mime, QMetaType type) const override {
-        if (mime != IMAGE) {
+        if (mime != IMAGE || textOnly) {
             return QMimeData::retrieveData(mime, type);
         }
         if (!drawn) {
@@ -95,6 +114,7 @@ protected:
 private:
     inline static const QString IMAGE = QStringLiteral("application/x-qt-image");  // (QMimeData::imageData's)
     mutable bool drawn = false;
+    bool textOnly = false;  ///< (no picture is offered: an app that takes pictures first would not take the quote)
     mutable QImage picture;
 };
 
@@ -268,6 +288,10 @@ bool StickyNotes::copySelected() {
     // (pasted into another app: a picture of the note, drawn when that app asks for it)
     QGuiApplication::clipboard()->setMimeData(new NoteMimeData(bytes, view.getSession().documentFile()));
     return true;
+}
+
+void StickyNotes::setClipboard(const Layer& note, const fs::path& holder) {
+    QGuiApplication::clipboard()->setMimeData(new NoteMimeData(sticky::serialize(note), holder));
 }
 
 bool StickyNotes::cutSelected() {

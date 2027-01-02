@@ -19,6 +19,7 @@
 #include <QPointF>
 #include <QRectF>
 
+#include "filesystem.h"
 #include "model/Layer.h"
 #include "model/OverlayBase.h"
 #include "model/PageRef.h"
@@ -67,6 +68,8 @@ public:
     bool copySelected();
     /// Copy it, then delete it (one undo step)
     bool cutSelected();
+    /// Put a note on the clipboard that is on no page (links relative to `holder`, a document)
+    static void setClipboard(const Layer& note, const fs::path& holder);
     /// The clipboard holds a note
     static bool clipboardHasNote();
     /// Paste the note from the clipboard onto a page of this view (the same place when it fits, see

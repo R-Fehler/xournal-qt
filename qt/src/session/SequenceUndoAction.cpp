@@ -63,13 +63,22 @@ void UndoGathering::stop() {
     }
 }
 
-bool UndoGathering::commit() {
+UndoActionPtr UndoGathering::take() {
     stop();
     if (steps.empty()) {
+        return nullptr;
+    }
+    auto all = std::make_unique<SequenceUndoAction>(std::move(steps), text);
+    steps.clear();
+    return all;
+}
+
+bool UndoGathering::commit() {
+    UndoActionPtr all = take();
+    if (!all) {
         return false;
     }
-    session.getUndoRedoHandler()->addUndoAction(std::make_unique<SequenceUndoAction>(std::move(steps), text));
-    steps.clear();
+    session.getUndoRedoHandler()->addUndoAction(std::move(all));
     return true;
 }
 
