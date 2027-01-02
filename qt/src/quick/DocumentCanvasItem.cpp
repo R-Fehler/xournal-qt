@@ -120,6 +120,8 @@ public:
         // Search hits over the tiles (tiles are inserted before this node).
         searchRoot = new QSGTransformNode;
         appendChildNode(searchRoot);
+        markRoot = new QSGTransformNode;
+        appendChildNode(markRoot);
     }
     void clearTiles() {
         for (auto* t: tiles) {
@@ -179,6 +181,9 @@ public:
     QSGTransformNode* searchRoot;
     quint64 searchRevision = ~quint64(0);
     double searchScale = 0;
+    QSGTransformNode* markRoot;  ///< the place a link led to (over the search hits)
+    quint64 markRevision = 0;    ///< the mark drawn, 0: none
+    double markScale = 0;
     std::vector<TileNode*> tiles;
     TileNode* standIn = nullptr;
     qint64 standInKey = 0;
@@ -2086,6 +2091,36 @@ void DocumentCanvasItem::updateSearchHits(QSGNode* pageNode, size_t pageIndex, d
     }
 }
 
+void DocumentCanvasItem::updatePlaceMark(QSGNode* pageNode, size_t pageIndex, double scale) {
+    auto* node = static_cast<PageNode*>(pageNode);
+    const auto& mark = canvasView->placeMark();
+    const quint64 revision = mark && mark->page == canvasView->getPage(pageIndex)->getPage() ? mark->revision : 0;
+    if (node->markRevision == revision && (revision == 0 || node->markScale == scale)) {
+        return;
+    }
+    node->markRevision = revision;
+    node->markScale = scale;
+    while (QSGNode* child = node->markRoot->firstChild()) {
+        node->markRoot->removeChildNode(child);
+        delete child;
+    }
+    if (revision == 0) {
+        return;
+    }
+    // A tint and a frame around it, in the selection's colour
+    const Color c = canvasView->getSession().getSettings()->getSelectionColor();
+    const QRectF r = QRectF(mark->rect.topLeft() * scale, mark->rect.size() * scale).adjusted(-3, -3, 3, 3);
+    constexpr double LINE = 2;
+    const auto add = [&](const QRectF& rect, int alpha) {
+        node->markRoot->appendChildNode(new QSGSimpleRectNode(rect, QColor(c.red, c.green, c.blue, alpha)));
+    };
+    add(r, 50);
+    add(QRectF(r.left() - LINE, r.top() - LINE, r.width() + 2 * LINE, LINE), 220);
+    add(QRectF(r.left() - LINE, r.bottom(), r.width() + 2 * LINE, LINE), 220);
+    add(QRectF(r.left() - LINE, r.top(), LINE, r.height()), 220);
+    add(QRectF(r.right(), r.top(), LINE, r.height()), 220);
+}
+
 std::map<size_t, std::vector<QPolygonF>> DocumentCanvasItem::searchMarksShown() const { return searchMarks; }
 
 QSGNode* DocumentCanvasItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
@@ -2237,6 +2272,7 @@ QSGNode* DocumentCanvasItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*)
         m.translate(static_cast<float>(snap(r.x(), dpr)), static_cast<float>(snap(r.y(), dpr)));
         // Children are in view pixels (no buffer yet) or buffer pixels (scaled by the node's transform).
         updateSearchHits(node, i, info.valid ? info.zoom : zoom);
+        updatePlaceMark(node, i, info.valid ? info.zoom : zoom);
         if (!info.valid) {
             node->clearTiles();
             node->setMatrix(m);

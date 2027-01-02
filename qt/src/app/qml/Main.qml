@@ -1112,6 +1112,7 @@ ApplicationWindow {
     TagsDialog { id: documentTagsDialog }
     ContextPill { id: contextPill; onImageRequested: imageDialog.open() }
     CommentPill { id: commentPill; objectName: "commentPill" }
+    SendMenu { id: sendMenu }
     Connections {
         target: app.edit
         function onCommentOffered(viewPos) { commentPill.openAt(viewPos) }

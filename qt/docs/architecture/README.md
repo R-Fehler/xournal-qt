@@ -233,6 +233,7 @@ One window's QML API, the context property `app`: its tabs, the current document
 | [`TypstControl`](../../src/app/TypstControl.h) | Typst files, their pages and places (app.typst) |
 | [`TimelineControl`](../../src/app/TimelineControl.h) | the replay of how a page was written (app.timeline) |
 | [`PluginControl`](../../src/app/PluginControl.h) | plugins in the window (app.plugins): commands, the window's operations, dialogs, the live preview |
+| [`CollectControl`](../../src/app/CollectControl.h) | what is sent to a collection, and the active one (app.collect) |
 | [`WindowContext`](../../src/app/WindowContext.h) | what a window's feature objects get from it (services, tabs, current document) |
 
 Depends on:
@@ -679,7 +680,7 @@ One open document without a view: load, new, save in the background, autosave, u
 | [`HybridPdf`](../../src/session/HybridPdf.h) | the PDF with notes (ink as annotations, the .xopp embedded) |
 | [`FileIo`](../../src/session/FileIo.h) | one atomic write with fsync, locks, stamps, hashes |
 | [`PageOrderUndoAction`](../../src/session/PageOrderUndoAction.h) | an upstream-style undo action of the fork (several pages in one step) |
-| [`StickyNote, Comments, ElementGroups, ElementTimes, PageMargins`](../../src/session/StickyNote.h) | the fork's features in the document model (several through seams) |
+| [`StickyNote, Comments, CollectedCard, Collection, TiedUndo, ElementGroups, ElementTimes, PageMargins`](../../src/session/StickyNote.h) | the fork's features in the document model (several through seams) |
 
 Depends on:
 

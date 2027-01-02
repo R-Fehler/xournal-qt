@@ -36,6 +36,7 @@
 #include "session/ElementGroups.h"
 #include "session/ElementTimes.h"
 #include "session/DocumentSession.h"
+#include "session/MarkdownLinks.h"
 
 using xoj::util::Rectangle;
 
@@ -95,7 +96,8 @@ QImage pictureOf(sticky::Group& group) {
 /// note's, StickyNotes)
 class GroupMimeData final: public QMimeData {
 public:
-    explicit GroupMimeData(const std::string& bytes) {
+    explicit GroupMimeData(const std::string& bytes, const fs::path& holder = {}) {
+        links::setHolder(*this, holder);
         setData(sticky::GROUP_CLIPBOARD_MIME, QByteArray(bytes.data(), static_cast<qsizetype>(bytes.size())));
     }
     QStringList formats() const override { return QMimeData::formats() << IMAGE; }
@@ -513,7 +515,7 @@ bool MixedSelection::copy() {
         }
         bytes = sticky::serializeGroup(*b, notes, copied);
     }
-    QGuiApplication::clipboard()->setMimeData(new GroupMimeData(bytes));
+    QGuiApplication::clipboard()->setMimeData(new GroupMimeData(bytes, view.getSession().documentFile()));
     return true;
 }
 
@@ -591,10 +593,20 @@ bool MixedSelection::paste(size_t pNr) {
     if (!clipboardHas()) {
         return false;
     }
-    const QByteArray bytes = QGuiApplication::clipboard()->mimeData()->data(sticky::GROUP_CLIPBOARD_MIME);
+    const QMimeData* mime = QGuiApplication::clipboard()->mimeData();
+    const QByteArray bytes = mime->data(sticky::GROUP_CLIPBOARD_MIME);
     auto group = sticky::deserializeGroup(bytes.constData(), static_cast<size_t>(bytes.size()));
     if (!group) {
         return false;
+    }
+    // Their links lead on from this document too
+    const fs::path from = links::holderOf(mime);
+    const fs::path to = view.getSession().documentFile();
+    for (auto& note: group->notes) {
+        links::carry(*note, from, to);
+    }
+    for (auto& e: group->elements) {
+        links::carry(*e, from, to);
     }
     return pasteGroup(pNr, std::move(*group), std::nullopt, "Paste");
 }

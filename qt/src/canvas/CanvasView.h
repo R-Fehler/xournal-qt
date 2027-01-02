@@ -551,6 +551,31 @@ public:
     enum class CommentChange { Resolve, Reopen, Delete };
     /// One undo step for all. Returns how many changed.
     size_t changeComments(const std::vector<comments::Ref>& refs, CommentChange change);
+    // --- what is sent to a collection (qt/docs/features/collections.md; CanvasCollect.cpp) -------------------------------
+    struct Taken {
+        enum class What {
+            Text,     ///< a text (`text`)
+            Mark,     ///< a mark: the text below it, or a picture where there is none
+            Picture,  ///< a picture of `area`
+        };
+        What what = What::Text;
+        size_t page = 0;
+        QRectF area;      ///< page points
+        QString text;
+        QString comment;  ///< a mark's comment (its id on the page; empty: none)
+        Color bar{};
+    };
+    /// The selected text, which is highlighted where the document may be changed (a step on its undo stack)
+    std::optional<Taken> takeSelectedText();
+    /// The mark found last (markAt), or that of the selected comment
+    std::optional<Taken> takeMark(bool selectedComment = false);
+    /// The selected elements (put back on their page, no longer selected)
+    std::optional<Taken> takeSelection();
+    /// What the selected text is highlighted in
+    Color highlightColor() const;
+    /// How far beside a thin mark (an underline) a tap still means it (view pixels)
+    static constexpr double MARK_REACH_PX = 6;
+
     /// A press begins (CanvasInput): beside a new card with nothing on it, that card goes
     void pressBegins(QPointF viewPos);
     void pressEnds() { pressOnComment = false; }
@@ -569,6 +594,20 @@ public:
     void jumpToRect(size_t page, QRectF rect);
     /// The same, with `top` (page points) a little below the top of the view: a heading.
     void jumpToHeading(size_t page, double top);
+    /// Show a page, or this part of it (page points; null: the page), with no place to go back to: where a link from
+    /// another document leads (the way back is the link's own).
+    void showPlace(size_t page, const QRectF& rect);
+    /// Mark a part of a page (page points) for a moment: what a link leads to. Drawn by the canvas item over the page;
+    /// never part of the document, its pictures or exports. The time begins anew until the page is drawn.
+    void markPlace(size_t page, const QRectF& rect);
+    struct PlaceMark {
+        PageRef page;
+        QRectF rect;
+        quint64 revision = 0;  ///< another one with each mark
+    };
+    /// The mark shown now
+    const std::optional<PlaceMark>& placeMark() const { return shownMark; }
+    static constexpr int PLACE_MARK_MS = 2000;
     bool canGoBack() const { return !backStack.empty(); }
     /// How many places Back can go to in this view (a link from another document came in at this depth).
     size_t backDepth() const { return backStack.size(); }
@@ -832,6 +871,10 @@ private:
     Clock* clock = &Clock::steady();
     std::optional<double> lastVisibilityMs;  ///< when the visibility was last updated (clock)
     ClockTimer visibilityTimer;
+    std::optional<PlaceMark> shownMark;  ///< markPlace
+    ClockTimer markTimer;
+    quint64 markCount = 0;
+    int markWaits = 0;  ///< how often the mark's time began anew (its page was not drawn yet)
     /// Visibility updates so far (tests)
     quint64 visibilityCount = 0;
     std::function<QImage(size_t)> standInSource;
@@ -912,6 +955,15 @@ private:
         std::string step;    ///< what undo said right after it was made
     };
     std::optional<WrittenComment> writtenComment;
+    /// The card of a collection whose quote is being written (session/CollectedCard.h)
+    struct WrittenCard {
+        PageRef page;
+        Layer* card = nullptr;
+        double height = 0;   ///< before the writing
+        bool tight = false;  ///< it was no higher than its content
+    };
+    std::optional<WrittenCard> writtenCard;
+    void cardWritingEnds(MarkdownEditor& editor);
     bool pressOnComment = false;  ///< the press going on is on that card (the pen may write on it)
 
     std::unique_ptr<PdfPictures> pictures;  ///< pdfPictures()

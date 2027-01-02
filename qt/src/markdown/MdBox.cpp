@@ -38,6 +38,7 @@ Style styleOf(const Text& text) {
     s.width = text.getWrap() > 0 ? text.getWrap() : DEFAULT_WIDTH;
     s.plain = isPlain(text.getText());  // (a plain text's pages go on as plain text)
     s.raw = raw::isRaw(text.getText());
+    s.quietLinks = text.getData().find(QUIET_LINKS_KEY) != std::string::npos;  // (only ever set to true: no parse)
     return s;
 }
 
@@ -56,7 +57,7 @@ const Layout& cachedLayout(const std::string& source, const Style& style, size_t
     key += style.family;
     key += '\x1f';
     key += std::to_string(style.size) + '/' + std::to_string(uint32_t(style.color)) + '/' +
-           std::to_string(style.width) + '@' + std::to_string(active) + '#' +
+           std::to_string(style.width) + (style.quietLinks ? "q@" : "@") + std::to_string(active) + '#' +
            std::to_string(images::generation()) + '#' +  // (a picture written or fetched: laid out again)
            std::to_string(refs::namesGeneration());
     for (auto it = cache.begin(); it != cache.end(); ++it) {

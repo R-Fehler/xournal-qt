@@ -21,7 +21,10 @@
 #include "model/Document.h"
 #include "model/Text.h"
 #include "model/XojPage.h"
+#include "session/CollectedCard.h"
 #include "session/DocumentSession.h"
+#include "session/MarkdownLinks.h"
+#include "session/StickyNote.h"
 #include "util/Color.h"
 #include "util/Range.h"
 #include "view/overlays/OverlayView.h"
@@ -1391,6 +1394,26 @@ bool MarkdownEditor::keyPressed(const QKeyEvent* e, bool& finish) {
                 if (const auto link = links::fromMime(QGuiApplication::clipboard()->mimeData())) {
                     insert(links::markdownFor(*link, session.documentFile()).toStdString(), EditKind::Other);
                     return true;
+                }
+                // A collected card (qt/docs/features/collections.md): its quote and picture with the link to the source,
+                // relative to this document
+                if (const QMimeData* mime = QGuiApplication::clipboard()->mimeData();
+                    !plain && mime && mime->hasFormat(sticky::CLIPBOARD_MIME)) {
+                    const QByteArray bytes = mime->data(sticky::CLIPBOARD_MIME);
+                    if (const auto card = sticky::deserialize(bytes.constData(), static_cast<size_t>(bytes.size()));
+                        card && collected::isCard(*card)) {
+                        links::carry(*card, links::holderOf(mime), session.documentFile());
+                        QString error;
+                        std::string picture;
+                        if (collected::pictureOf(*card)) {
+                            if (const auto link = MarkdownImages::savePicture(
+                                        session, qvariant_cast<QImage>(mime->imageData()), error)) {
+                                picture = MarkdownImages::markdownIn(session, *link);
+                            }
+                        }
+                        insert(collected::markdownOf(*card, picture), EditKind::Other);
+                        return true;
+                    }
                 }
                 // Pictures (a copied picture, copied picture files): saved with the document, their Markdown pasted
                 // (qt/docs/features/md-images.md)

@@ -1,5 +1,6 @@
 #include "StickyNote.h"
 
+#include "CollectedCard.h"
 #include "Comments.h"
 #include "InlineMarkdown.h"
 
@@ -42,9 +43,10 @@ using xoj::util::Rectangle;
 namespace xqt::sticky {
 
 const std::vector<Color>& presetColors() {
-    // Pastel yellow, pink, blue, green, orange (Material 100 shades): light enough for dark ink on them
+    // Pastel yellow, pink, blue, green, orange (Material 100 shades): light enough for dark ink on them; white
     static const std::vector<Color> colors{Color(0xff, 0xf5, 0x9d), Color(0xf8, 0xbb, 0xd0), Color(0xb3, 0xe5, 0xfc),
-                                           Color(0xc8, 0xe6, 0xc9), Color(0xff, 0xe0, 0xb2)};
+                                           Color(0xc8, 0xe6, 0xc9), Color(0xff, 0xe0, 0xb2),
+                                           Color(0xff, 0xff, 0xff)};
     return colors;
 }
 
@@ -189,8 +191,11 @@ void applyLook(Layer& layer, const Look& from, const Look& to) {
             elements[i]->move(dx, dy);
         }
     }
-    if (text && text->getWrap() != textWidth(to)) {
-        text->setWrap(textWidth(to));  // the note's text flows in its new width (ink and pictures keep their size)
+    if (const double width = textWidth(layer, to); text && text->getWrap() != width) {
+        text->setWrap(width);  // the note's text flows in its new width (ink and pictures keep their size)
+    }
+    if (to.rect.width != from.rect.width || to.rect.height != from.rect.height) {
+        collected::layOut(layer, to.rect);  // (a card's footer keeps to its bottom)
     }
     // (last: a new name flags the layer's texts again, which needs the text at its place on the paper)
     if (const char* name = to.cover ? COVER_LAYER_NAME : LAYER_NAME; layer.getName() != name) {
@@ -237,8 +242,12 @@ xoj::util::Point<double> textOrigin(const Look& look) {
 
 double textWidth(const Look& look) { return std::max(MIN_TEXT_WIDTH, look.rect.width - 2 * TEXT_PADDING); }
 
+double textWidth(const Layer& note, const Look& look) {
+    return collected::isCard(note) ? collected::textWidth(look.rect.width) : textWidth(look);
+}
+
 bool isNoteText(const Layer& layer, const Text& text) {
-    if (text.getWrap() <= 0) {
+    if (text.getWrap() <= 0 || collected::isFooter(text)) {
         return false;
     }
     const Stroke* paper = paperOf(layer);
@@ -278,7 +287,8 @@ thread_local std::optional<Rectangle<double>> changingNote;
 /// copies its whole buffer for each stroke it reads (ObjectInputStream::readData), so one stream for a note with
 /// hundreds of strokes took quadratic time (15 ms to read a note with 300 strokes, now 1-3 ms). The name changed
 /// with the format: a note copied by an older version is not pasted (not misread).
-constexpr const char* CLIPBOARD_OBJECT = "StickyNote3";  // (3: with the elements' groups, qt/docs/features/groups.md)
+/// 3: with the elements' groups (qt/docs/features/groups.md), 4: with their data (ElementData.h)
+constexpr const char* CLIPBOARD_OBJECT = "StickyNote4";
 }  // namespace
 
 NoteLayerChange::NoteLayerChange(const Layer& layer): before(changingNote) {
@@ -428,6 +438,12 @@ bool draw(const Layer& layer, const xoj::view::Context& ctx) {
         }
         paperPath(cr, *paper);
         cairo_set_source_rgba(cr, c.red / 255.0, c.green / 255.0, c.blue / 255.0, paper->getFill() / 255.0);
+        cairo_fill(cr);
+    }
+    if (const auto collectedCard = collected::cardOf(layer)) {
+        const Color bar = collectedCard->color;
+        cairo_rectangle(cr, rect.x, rect.y, collected::BAR_WIDTH, rect.height);
+        cairo_set_source_rgb(cr, bar.red / 255.0, bar.green / 255.0, bar.blue / 255.0);
         cairo_fill(cr);
     }
     const bool contentShows = rect.x <= maxX && rect.y <= maxY && rect.x + rect.width >= minX &&
@@ -704,11 +720,13 @@ void writeElement(ObjectOutputStream& out, const Element& e) {
     out.writeImage(std::string_view(bytes->str, bytes->len));
     g_string_free(bytes, TRUE);
     out.writeUInt(e.getGroup());  // (not in upstream's serialization: qt/docs/features/groups.md)
+    out.writeString(e.getData());  // (nor this: ElementData.h)
 }
 /// An element written by writeElement (nullptr: not one)
 ElementPtr readElement(ObjectInputStream& in) {
     const std::string bytes = in.readImage();
     const uint32_t group = in.readUInt();
+    const std::string data = in.readString();
     ObjectInputStream one;
     if (!one.read(bytes.data(), bytes.size())) {
         return nullptr;
@@ -730,6 +748,7 @@ ElementPtr readElement(ObjectInputStream& in) {
     }
     element->readSerialized(one);
     element->setGroup(group);
+    element->setData(comments::withoutTie(data));  // (a copy belongs to no comment)
     return element;
 }
 }  // namespace
@@ -844,7 +863,7 @@ xoj::util::Point<double> groupPastePlace(const Rectangle<double>& bounds,
 // --- several notes and elements together ------------------------------------------------------------------------
 
 namespace {
-constexpr const char* GROUP_CLIPBOARD_OBJECT = "StickyGroup2";  // (2: with the elements' groups)
+constexpr const char* GROUP_CLIPBOARD_OBJECT = "StickyGroup3";  // (2: with the elements' groups, 3: with their data)
 }
 
 std::string serializeGroup(const Rectangle<double>& bounds, const std::vector<const Layer*>& notes,

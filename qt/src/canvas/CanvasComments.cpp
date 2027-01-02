@@ -16,14 +16,12 @@
 #include "CanvasView.h"
 #include "MarkdownEditor.h"
 #include "StickyNotes.h"
+#include "session/CollectedCard.h"
 #include "session/SequenceUndoAction.h"
 
 namespace xqt {
 
 namespace {
-/// How far beside a thin mark (an underline) a tap still means it (view pixels)
-constexpr double MARK_REACH_PX = 6;
-
 /// Nothing is written on a card yet: only its paper, or an emptied text
 bool nothingOn(const Layer& card) {
     const Stroke* paper = sticky::paperOf(card);
@@ -198,6 +196,12 @@ void CanvasView::commentWritingStarts(size_t index, double x, double y, md::Styl
     std::shared_lock lock(*session.getDocument());
     const PageRef page = session.getDocument()->getPage(index);
     Layer* note = sticky::openNoteAt(*page, x, y);
+    if (note && collected::isCard(*note)) {
+        const auto rect = sticky::lookOf(*note)->rect;
+        writtenCard = WrittenCard{page, note, rect.height,
+                                  rect.height <= collected::heightFor(*note, rect.width) + 1};
+        return;
+    }
     if (!note || !comments::isCard(*note)) {
         return;
     }
@@ -213,7 +217,27 @@ double CanvasView::normalMarkdownSize() const {
 }
 
 bool CanvasView::growComment(double bottom) {
+    if (writtenCard) {
+        return collected::grow(session, writtenCard->page, *writtenCard->card, bottom);
+    }
     return writtenComment && comments::grow(session, writtenComment->page, *writtenComment->card, bottom);
+}
+
+void CanvasView::cardWritingEnds(MarkdownEditor& editor) {
+    if (!writtenCard) {
+        return;
+    }
+    const WrittenCard done = *std::exchange(writtenCard, std::nullopt);
+    {
+        std::shared_lock lock(*session.getDocument());
+        if (sticky::layerIdOf(*done.page, done.card) == 0) {
+            return;  // (undone meanwhile)
+        }
+    }
+    // (the text and the card's new height are one step)
+    if (auto step = collected::fit(session, done.page, *done.card, done.height, done.tight)) {
+        editor.addToStep(std::move(step));
+    }
 }
 
 void CanvasView::commentWritingEnds() {

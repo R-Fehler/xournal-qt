@@ -23,6 +23,7 @@
 #include "shell/ReferenceMode.h"
 
 #include "AppController.h"
+#include "CollectControl.h"
 #include "CanvasView.h"
 #include "Snip.h"
 
@@ -135,14 +136,15 @@ void AppController::snipped(DocumentSession& s, const QImage& image, int page, c
         image.save(&buffer, "PNG");
     }
     mime->setData(QStringLiteral("image/png"), png);
-    // Where it came from: a link to the page (with the document's absolute path; none for a document without a file)
+    // Where it came from: a link to that part of the page (with the document's absolute path; none for a document
+    // without a file)
     snip::Source source;
     source.page = page;
     source.area = area;
     const fs::path file = s.documentFile();
     source.title = tr("%1, page %2").arg(QString::fromStdString(file.stem().string())).arg(page + 1);
     if (!file.empty()) {
-        links::Link link = DocumentLinks::linkTo(s, static_cast<size_t>(page), {});
+        links::Link link = DocumentLinks::linkToPlace(s, static_cast<size_t>(page), {}, area);
         link.wiki = false;
         link.path = QString::fromStdString(file.generic_string());
         source.link = links::write(link);
@@ -151,13 +153,14 @@ void AppController::snipped(DocumentSession& s, const QImage& image, int page, c
     QGuiApplication::clipboard()->setMimeData(mime);
     // Its size (and when it was made smaller than the resolution asked for: the limit of a picture's pixels)
     const int dpi = area.width() > 0 ? static_cast<int>(std::lround(image.width() * 72.0 / area.width())) : 0;
-    Q_EMIT pageActionDone(
+    const QString text =
             capped ? tr("Copied picture (%1×%2 pixels, %3 dpi: the area is too large for more)")
                              .arg(image.width())
                              .arg(image.height())
                              .arg(dpi)
-                   : tr("Copied picture (%1×%2 pixels, %3 dpi)").arg(image.width()).arg(image.height()).arg(dpi),
-            false);
+                   : tr("Copied picture (%1×%2 pixels, %3 dpi)").arg(image.width()).arg(image.height()).arg(dpi);
+    Q_EMIT pageActionDone(text, false);
+    collecting->offerPicture(s, png, page, area, text);
 }
 
 bool AppController::addSnipLink() {

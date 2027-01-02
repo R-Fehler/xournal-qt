@@ -71,30 +71,6 @@ QString renamedWiki(const QString& name, const fs::path& before, const fs::path&
     }
     return top + shown(inside);
 }
-
-/// Replace `from` where it is a link target: after one of `before`, followed by one of `after` (or the end).
-int replaceTargets(std::string& text, const std::string& from, const std::string& to,
-                   const std::vector<std::string>& before, const std::string& after) {
-    if (from.empty()) {
-        return 0;
-    }
-    int count = 0;
-    for (const std::string& prefix: before) {
-        const std::string needle = prefix + from;
-        size_t at = 0;
-        while ((at = text.find(needle, at)) != std::string::npos) {
-            const size_t end = at + needle.size();
-            if (end < text.size() && after.find(text[end]) == std::string::npos) {
-                at = end;
-                continue;
-            }
-            text.replace(at + prefix.size(), from.size(), to);
-            at += prefix.size() + to.size();
-            ++count;
-        }
-    }
-    return count;
-}
 }  // namespace
 
 std::vector<Plan> plan(const std::vector<Source>& sources, const Moves& moves, const std::vector<fs::path>& files) {
@@ -168,20 +144,6 @@ std::vector<Plan> plan(const std::vector<Source>& sources, const Moves& moves, c
         }
     }
     return plans;
-}
-
-int rewriteMarkdown(std::string& text, const std::vector<Change>& changes) {
-    int count = 0;
-    for (const Change& c: changes) {
-        const std::string from = c.from.toStdString();
-        const std::string to = c.to.toStdString();
-        if (c.wiki) {
-            count += replaceTargets(text, from, to, {"[["}, "]|\\");
-        } else {
-            count += replaceTargets(text, from, to, {"](", "](<", "]: ", "]:"}, ")> \t\"'\n\r");
-        }
-    }
-    return count;
 }
 
 int rewriteDocument(Document& doc, const std::vector<Change>& changes) {

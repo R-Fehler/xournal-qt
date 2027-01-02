@@ -89,6 +89,12 @@ Pane {
             tip: qsTr("Comment")
             onClicked: pill.onMark ? pill.target.commentOnMark() : pill.target.commentSelectedText()
         }
+        // To a collection (qt/docs/features/collections.md)
+        SendButton {
+            objectName: pill.named("pdfSendButton")
+            what: pill.onMark ? "mark" : "text"
+            reference: pill.target !== app.edit
+        }
         IconButton { objectName: pill.named("pdfCopyTextButton"); iconName: "xopp-edit-copy"; tip: qsTr("Copy text"); onClicked: pill.target.copyPdfText() }
         // Look up: the paper of a reference, Google Scholar, a translator (qt/docs/features/citations.md)
         IconButton {

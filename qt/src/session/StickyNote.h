@@ -59,7 +59,7 @@ inline constexpr double TEXT_PADDING = 10;
 /// The narrowest the note's text is laid out (points; a note is at least MIN_SIDE wide)
 inline constexpr double MIN_TEXT_WIDTH = 8;
 
-/// The pastel colors offered (the first is a new note's)
+/// The colors offered: pastel ones (the first is a new note's), then white
 const std::vector<Color>& presetColors();
 
 /// What a note looks like: where it is, its color, whether it covers.
@@ -102,6 +102,8 @@ Layer* openNoteAt(const XojPage& page, double x, double y);
 /// Where a note's Markdown text begins (its top left) and how wide it is laid out
 xoj::util::Point<double> textOrigin(const Look& look);
 double textWidth(const Look& look);
+/// The same for this note with this look (a collected card's text leaves room for the pen: CollectedCard.h)
+double textWidth(const Layer& note, const Look& look);
 /// Whether a text of a layer is its note's Markdown text: the layer is a note, the text has a wrap width and lies
 /// at the note's text origin. (The frontend's xoj::markdown::classifier: such a text is a Markdown text.)
 bool isNoteText(const Layer& layer, const Text& text);
@@ -233,12 +235,13 @@ private:
 
 // --- the clipboard -------------------------------------------------------------------------------------------------
 /// The clipboard's format of a whole note (the app's own: its layer's name and every element, the paper first, each
-/// in upstream's element serialization, in a stream of its own). Upstream Xournal++ does not know it; the note is
+/// in upstream's element serialization, in a stream of its own, with its group and its data). Upstream Xournal++ does not know it; the note is
 /// saved like any other.
 inline constexpr const char* CLIPBOARD_MIME = "application/x-xournal-qt-sticky-note";
 /// A note for the clipboard (the caller holds the document's lock); empty if the layer is no note
 std::string serialize(const Layer& layer);
-/// A note from the clipboard (not on a page); nullptr if the data is not a note
+/// A note from the clipboard (not on a page); nullptr if the data is not a note. A copy of a comment's card or of its
+/// mark is tied to no comment (comments::withoutTie)
 std::unique_ptr<Layer> deserialize(const char* data, size_t size);
 /// Where a pasted note goes on a page of this size: the same place when it fits, else moved inside the page (made
 /// smaller only if it is larger than the page); moved on a little while it would lie exactly on one of `taken`.

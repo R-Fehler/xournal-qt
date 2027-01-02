@@ -136,9 +136,9 @@ std::vector<xoj::util::Rectangle<double>> addPalette(XojPage& page) {
     std::vector<xoj::util::Rectangle<double>> rects;
     const auto& colors = sticky::presetColors();
     for (size_t i = 0; i < colors.size(); ++i) {
-        const xoj::util::Rectangle<double> r(40 + 105.0 * i, 60, 90, 70);
+        const xoj::util::Rectangle<double> r(30 + 92.0 * i, 60, 80, 70);
         Layer* n = sticky::makeNote({r, colors[i], false});
-        addStroke(n, BLUE, 1.5, {Point(r.x + 10, r.y + 20), Point(r.x + 60, r.y + 30), Point(r.x + 80, r.y + 20)});
+        addStroke(n, BLUE, 1.5, {Point(r.x + 10, r.y + 20), Point(r.x + 50, r.y + 30), Point(r.x + 70, r.y + 20)});
         page.getLayers().push_back(n);
         rects.push_back(r);
     }

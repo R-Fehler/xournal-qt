@@ -155,6 +155,12 @@ Pane {
             onClicked: if (pill.target.resolveSelectedComment())
                            snackbar.show(qsTr("Comment resolved"), false, qsTr("Undo"), function() { app.undo() })
         }
+        SendButton {
+            objectName: pill.named("commentSend")
+            visible: pill.comment
+            what: "comment"
+            reference: pill.target !== app.edit
+        }
         IconButton { objectName: pill.named("noteCopy"); iconName: "xopp-edit-copy"; tip: qsTr("Copy the note%1, to paste it on another page").arg(win.keyNote("copy")); onClicked: pill.target.copyStickyNote() }
         IconButton { objectName: pill.named("noteCut"); visible: !pill.readingOnly; iconName: "xopp-edit-cut"; tip: qsTr("Cut the note%1: paste it on another page to move it there").arg(win.keyNote("cut")); onClicked: pill.target.cutStickyNote() }
         IconButton {

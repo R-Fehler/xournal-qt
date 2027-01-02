@@ -19,6 +19,7 @@
 #include <QPointF>
 #include <QRectF>
 
+#include "filesystem.h"
 #include "model/Layer.h"
 #include "model/OverlayBase.h"
 #include "model/PageRef.h"
@@ -50,6 +51,8 @@ public:
     std::optional<sticky::Look> selectedLook() const;
     /// The mark of the selected note, if it is a comment's card (page coordinates; null: none)
     QRectF selectedMark() const;
+    /// The selected note is a card of a collection (session/CollectedCard.h)
+    bool selectedCard() const;
     /// Where the selected note is in the view (view coordinates; empty: none), for its pill
     QRectF selectedViewBox() const;
     void select(CanvasPage& page, Layer* note);
@@ -65,6 +68,8 @@ public:
     bool copySelected();
     /// Copy it, then delete it (one undo step)
     bool cutSelected();
+    /// Put a note on the clipboard that is on no page (links relative to `holder`, a document)
+    static void setClipboard(const Layer& note, const fs::path& holder);
     /// The clipboard holds a note
     static bool clipboardHasNote();
     /// Paste the note from the clipboard onto a page of this view (the same place when it fits, see

@@ -118,6 +118,14 @@ add_library(xqt-session STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/SequenceUndoAction.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/Comments.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/Comments.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/CollectedCard.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/CollectedCard.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/Collection.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/Collection.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/TiedUndo.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/TiedUndo.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/MarkdownLinks.h
+    ${CMAKE_CURRENT_LIST_DIR}/../src/session/MarkdownLinks.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/InlineMarkdown.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/InlineMarkdown.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/session/ElementData.h
@@ -260,6 +268,7 @@ add_library(xqt-canvas STATIC
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/TodoStamp.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/TodoStamp.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/CanvasComments.cpp
+    ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/CanvasCollect.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/CanvasGroups.cpp
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/TimelineReplay.h
     ${CMAKE_CURRENT_LIST_DIR}/../src/canvas/TimelineReplay.cpp
@@ -323,6 +332,10 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/ElementTimesTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/TimelineTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/CommentsTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/session/CollectedCardTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/session/CollectionTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/session/TiedUndoTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/session/MarkdownLinksTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/NoteSpaceTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/CitationTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/session/BookmarksTest.cpp
@@ -355,6 +368,7 @@ if(XQT_BUILD_TESTS)
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/EmojiEditingTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/ScreenCalibrationTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/CommentsCanvasTest.cpp
+        ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/CollectedCardCanvasTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/SecondViewTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/LinkMouseTest.cpp
         ${CMAKE_CURRENT_LIST_DIR}/../tests/canvas/MiddleClickFitTest.cpp

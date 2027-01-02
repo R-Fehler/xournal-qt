@@ -6,7 +6,8 @@ size. The author on containers: "if I put text, ink, a pasted image, a shape, wh
 to be movable as a containerised unit. When starting a Markdown text box, it should just use the sticky note's extent
 as the frame."
 
-A comment on a mark is a sticky note too, with a quiet look and a tie to its mark: [comments.md](comments.md).
+A comment on a mark is a sticky note too, with a quiet look and a tie to its mark: [comments.md](comments.md). So is a
+collection's card, with a footer that links to its source: [collections.md](collections.md).
 
 ## What a note is
 
@@ -29,7 +30,7 @@ clipped to it. It lies above the page's ink.
   covering note, take the whole note at the press, and a drag moves it right away. While dragged a note stays inside
   its page; let go over another page, it goes there. Choosing a tool that is not a select tool ends the selection, so
   that the pen then writes on the note.
-- **Colours:** five pastel presets (yellow, pink, blue, green, orange). A new note is yellow.
+- **Colours:** five pastel presets (yellow, pink, blue, green, orange) and white. A new note is yellow.
 - **Placing:** the toolbox's **Sticky note** entry ("+" → Sticky note; [toolbox.md](toolbox.md)). The note goes in the
   middle of the visible part of the current page, selected, and the rectangle select tool is chosen (as for an
   inserted image), so that it can be moved and resized right away.
@@ -56,7 +57,9 @@ clipped to it. It lies above the page's ink.
   not) and every element of the layer, the paper first, each in upstream's element serialization (the one of its
   `application/xournal` clipboard) in a stream of its own (upstream's `ObjectInputStream::readData` copies the
   stream's whole buffer for every stroke it reads, so one stream for many strokes is quadratic). After each element
-  its group number ([groups.md](groups.md)). The object is named `StickyNote3`. A picture of the note (PNG, twice the
+  its group number ([groups.md](groups.md)) and its data (`session/ElementData.h`; the tie to a comment is left out on
+  pasting). The object is named `StickyNote4`. Beside it lies the document's file, so that the links in the note's texts
+  are written anew where it is pasted ([links.md](links.md), "Copied texts"). A picture of the note (PNG, twice the
   page resolution, drawn as in an export: no folded corner, no shade) is offered too, so pasting into another app
   gives a picture; it is drawn only when an app asks for it (`NoteMimeData`). Xournal++ does not read the note's
   format; the note is not also put there as upstream's elements, since pasting those here would give loose elements

@@ -124,6 +124,13 @@ Rectangle {
                 }
             }
         }
+        // The active collection (qt/docs/features/collections.md): always here, not in the list
+        CollectionTab {
+            id: collectionTab
+            Layout.fillHeight: true
+            Layout.rightMargin: 4
+            onCloseRequested: function(index) { strip.closeRequested(index) }
+        }
         // All open documents: beside the tabs it belongs to
         IconButton {
             objectName: "overviewButton"
@@ -194,7 +201,10 @@ Rectangle {
                 readonly property bool shown: current && !app.homeVisible
                 /// Its name is edited in place (qt/rename)
                 readonly property bool renaming: tabRename.active
-                width: renaming ? 280 : Math.min(260, Math.max(140, titleLabel.implicitWidth + 70))
+                /// The collection's tab is beside Home
+                readonly property bool pinned: index === app.collect.tab
+                visible: !pinned
+                width: pinned ? 0 : renaming ? 280 : Math.min(260, Math.max(140, titleLabel.implicitWidth + 70))
                 height: list.height
                 hoverEnabled: true
                 onClicked: app.currentTab = index
@@ -265,6 +275,10 @@ Rectangle {
                     title: tab.title  // (shown at the top of the sheet on phones)
                     objectName: "tabMenu"
                     property bool renameAfter: false
+                    onAboutToShow: {
+                        collectHereItem.offered = app.collect.canCollectIn(tab.index)
+                        tidyCardsItem.offered = app.collect.hasCards(tab.index)
+                    }
                     // (after the menu is gone: it gives the focus back when it closes)
                     onClosed: if (renameAfter) { renameAfter = false; tab.startRename() }
                     AdaptiveMenuItem {
@@ -298,6 +312,21 @@ Rectangle {
                                 app.homeVisible = false
                             }
                         }
+                    }
+                    // (qt/docs/features/collections.md)
+                    AdaptiveMenuItem {
+                        id: collectHereItem
+                        objectName: "collectHereTabItem"
+                        text: qsTr("Collect here")
+                        icon.source: app.iconUrl("xqt-collect")
+                        onTriggered: app.collect.collectIn(tab.index)
+                    }
+                    AdaptiveMenuItem {
+                        id: tidyCardsItem
+                        objectName: "tidyCardsTabItem"
+                        text: qsTr("Tidy up the cards")
+                        icon.source: app.iconUrl("xqt-tidy")
+                        onTriggered: app.collect.tidyUp(tab.index)
                     }
                     AdaptiveMenuItem {
                         objectName: "shareTabItem"

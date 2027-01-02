@@ -1,5 +1,6 @@
-// "Comment" beside a mark that was tapped again (qt/docs/features/comments.md): offered then, never while marking. A tap
-// elsewhere closes it. A mark that has a comment already selects its card instead (NotePill).
+// "Comment" and "Send" (qt/docs/features/collections.md) beside a mark that was tapped again
+// (qt/docs/features/comments.md): offered then, never while marking. A tap elsewhere closes it, and so do sending with
+// the key and another document in the window. A mark that has a comment already selects its card instead (NotePill).
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
@@ -18,18 +19,33 @@ Popup {
         y = p.y - implicitHeight - 18 < 8 ? p.y + 18 : p.y - implicitHeight - 18
         open()
     }
+    Connections {
+        target: app.collect
+        function onSent() { pill.close() }
+    }
+    Connections {
+        target: app
+        function onCurrentTabChanged() { pill.close() }
+    }
     background: Rectangle {
         radius: 22
         color: "#ffffff"
         border.width: 1
         border.color: "#d5d8dc"
     }
-    contentItem: ToolButton {
-        objectName: "commentOnMarkButton"
-        text: qsTr("Comment")
-        icon.source: app.iconUrl("xqt-comment")
-        icon.width: 20
-        icon.height: 20
-        onClicked: { pill.close(); pill.target.commentOnMark() }
+    contentItem: Row {
+        ToolButton {
+            objectName: "commentOnMarkButton"
+            text: qsTr("Comment")
+            icon.source: app.iconUrl("xqt-comment")
+            icon.width: 20
+            icon.height: 20
+            onClicked: { pill.close(); pill.target.commentOnMark() }
+        }
+        SendButton {
+            objectName: "sendMarkButton"
+            what: "mark"
+            onDone: pill.close()
+        }
     }
 }

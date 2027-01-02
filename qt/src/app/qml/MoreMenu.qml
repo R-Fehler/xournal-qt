@@ -58,6 +58,14 @@ Row {
                 CommandItem { slot: "new" }
                 CommandItem { slot: "open" }
                 CommandItem { slot: "save" }
+                // The cards of a collection (qt/docs/features/collections.md)
+                AdaptiveMenuItem {
+                    objectName: "tidyCardsItem"
+                    offered: (moreMenu.visible || menuSheet.visible) && app.collect.hasCards(app.currentTab)
+                    text: qsTr("Tidy up the cards")
+                    icon.source: app.iconUrl("xqt-tidy")
+                    onTriggered: app.collect.tidyUp(app.currentTab)
+                }
                 // A .md as its source or formatted (qt/docs/features/md-editor.md, "The source"; also on the view pill)
                 AdaptiveMenuItem {
                     objectName: "showMarkdownSourceItem"

@@ -95,6 +95,9 @@ void ViewController::setViewSize(QSizeF size) {
             const size_t page = *pendingPage;
             pendingPage.reset();
             scrollToPage(page);
+            if (const auto rect = std::exchange(pendingRect, std::nullopt)) {
+                scrollToPageRect(page, *rect);
+            }
         }
         return;
     }
@@ -332,6 +335,7 @@ void ViewController::scrollToPageRect(size_t page, QRectF rectPt) {
     }
     if (!initialized) {
         pendingPage = page;
+        pendingRect = rectPt;
         return;
     }
     stopMomentum();
@@ -363,6 +367,7 @@ void ViewController::scrollToPage(size_t page) {
     }
     if (!initialized) {
         pendingPage = page;
+        pendingRect.reset();
         return;
     }
     stopMomentum();

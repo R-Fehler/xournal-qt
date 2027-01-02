@@ -274,12 +274,30 @@ Popup {
             color: "#5f6368"
         }
         // Its cover in the library and its picture in the overview of open documents
-        PageLine {
-            objectName: "titlePageItem"
-            visible: app.titlePage >= 0
-            text: app.titlePage === menu.page ? qsTr("✓ The title page") : qsTr("Make it the title page")
-            enabled: app.titlePage !== menu.page
-            onClicked: { app.setTitlePage(menu.page); menu.close() }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 0
+            PageLine {
+                objectName: "titlePageItem"
+                visible: app.titlePage >= 0
+                text: app.titlePage === menu.page ? qsTr("✓ The title page") : qsTr("Make it the title page")
+                enabled: app.titlePage !== menu.page
+                onClicked: { app.setTitlePage(menu.page); menu.close() }
+            }
+            // The page as a card in a collection (qt/docs/features/collections.md)
+            SendButton {
+                objectName: "pageMenuSend"
+                Layout.alignment: Qt.AlignRight
+                implicitWidth: menu.target
+                implicitHeight: menu.asSheet ? Math.max(48, menu.target) : 38
+                icon.width: 21
+                icon.height: 21
+                what: "page:" + menu.page
+                label: app.collect.active ? qsTr("Send page to %1").arg(app.collect.name)
+                                          : qsTr("Send page to a collection…")
+                tip: label
+                onDone: menu.close()
+            }
         }
         // A chapter starting here; the page saved to be added again (qt/docs/features/templates.md)
         RowLayout {

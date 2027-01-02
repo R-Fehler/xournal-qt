@@ -67,6 +67,7 @@ class CellsControl;
 class TypstControl;
 class SourceDocument;
 class TimelineControl;
+class CollectControl;
 class PluginControl;
 class AppContext;
 class Citations;
@@ -115,8 +116,11 @@ class StickersModel;
 namespace DocumentFiles {
 struct Result;
 }
-namespace LinkRewrite {
+namespace links {
 struct Change;
+}
+namespace LinkRewrite {
+using links::Change;
 }
 }  // namespace xqt
 class Palette;
@@ -367,6 +371,8 @@ class AppController: public QObject {
     /// The plugins in this window: their commands, questions, dialogs and the live dialog (PluginControl.h,
     /// qt/docs/features/plugins.md)
     Q_PROPERTY(QObject* plugins READ pluginsObject CONSTANT)
+    /// Sending to a collection (CollectControl.h, qt/docs/features/collections.md)
+    Q_PROPERTY(QObject* collect READ collectObject CONSTANT)
     /// The calculator of this window (calc/Calculator.h, qt/docs/features/calculator.md); null in a build without it
     Q_PROPERTY(QObject* calculator READ calculatorObject CONSTANT)
     /// Documents of a crashed previous run that can be recovered: [{ title, time }]. Empty when there are none.
@@ -1079,6 +1085,8 @@ public:
     QObject* typstObject() const;
     QObject* timelineObject() const;
     QObject* pluginsObject() const;
+    QObject* collectObject() const;
+    xqt::CollectControl* collectControl() const { return collecting.get(); }
     QObject* calculatorObject();
     xqt::PluginControl* pluginControl() const { return pluginsControl.get(); }
     xqt::ReferenceMode& reference() const { return *referenceMode; }
@@ -1987,7 +1995,7 @@ private:
     std::shared_ptr<struct PageFileSource> pageFile;
     quint64 pageFileReads = 0;  ///< (a later read wins)
     /// A picture of a page on the clipboard (copyPagesAsImage, an export of one page), with the toast
-    void putPageImage(const QImage& image, const QByteArray& png, int page, int dpi, int pages, bool capped,
+    void putPageImage(xqt::DocumentSession* from, const QImage& image, const QByteArray& png, int page, int dpi, int pages, bool capped,
                       bool announce = true);
     /// Where extracted and split documents go: next to the document, else the library's current folder
     std::filesystem::path pageFilesFolder(xqt::DocumentSession& s) const;
@@ -2059,6 +2067,8 @@ private:
     xqt::SourceDocument* undoneSource() const;
     std::unique_ptr<xqt::TimelineControl> timelineControl;  ///< (qt/docs/features/timeline.md; made with the audio's)
     QObject* calculator = nullptr;  ///< (a child; made when it is first asked for)
+    friend class xqt::CollectControl;  // (saves a collection that is not the current document)
+    std::unique_ptr<xqt::CollectControl> collecting;
     std::unique_ptr<xqt::PluginControl> pluginsControl;      ///< (qt/docs/features/plugins.md; made with the audio's)
     bool replacePristine = true;  ///< opening a file replaces an untouched new document (not for a reference)
     std::unique_ptr<xqt::PagesModel> pages;

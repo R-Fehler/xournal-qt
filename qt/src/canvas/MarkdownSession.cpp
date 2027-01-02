@@ -222,7 +222,7 @@ MarkdownSession::Page MarkdownSession::pageOf(const PageRef& page, double x, dou
             const sticky::Look look = *sticky::lookOf(*note);
             const auto origin = sticky::textOrigin(look);
             p.layer = note;
-            p.noteWidth = sticky::textWidth(look);
+            p.noteWidth = sticky::textWidth(*note, look);
             p.x = origin.x;
             p.y = origin.y;
             p.box = sticky::textOf(*note);
@@ -598,6 +598,14 @@ bool MarkdownSession::changeOther(size_t page, bool isPage, const Text* box, con
     }
     (*it)->update(source);
     return true;
+}
+
+void MarkdownSession::addToStep(UndoActionPtr action) {
+    if (undo) {
+        undo->addAction(std::move(action));
+    } else {
+        session.getUndoRedoHandler()->addUndoAction(std::move(action));
+    }
 }
 
 void MarkdownSession::finish() {

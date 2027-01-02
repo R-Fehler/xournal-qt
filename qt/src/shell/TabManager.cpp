@@ -223,6 +223,26 @@ int TabManager::addTab(std::unique_ptr<DocumentSession> session) {
     return insertTab(std::move(tab));
 }
 
+int TabManager::addTabBehind(std::unique_ptr<DocumentSession> session) {
+    if (tabs.empty()) {
+        return addTab(std::move(session));
+    }
+    Tab tab;
+    tab.view = std::make_unique<CanvasView>(*session);
+    if (session->hasFilePath()) {
+        tab.versionPin = VersionCache::instance().pin(session->getFilePath());
+    }
+    tab.session = std::move(session);
+    listenTo(tab);
+    const int row = count();
+    beginInsertRows(QModelIndex(), row, row);
+    tabs.push_back(std::move(tab));
+    endInsertRows();
+    Q_EMIT countChanged();
+    Q_EMIT dataChanged(index(row), index(row), {CurrentRole});  // (what it keeps of its rendered pages: CanvasMemory)
+    return row;
+}
+
 void TabManager::listenTo(Tab& tab) {
     DocumentSession* s = tab.session.get();
     connect(s, &DocumentSession::modifiedChanged, this, [this, s] { tabDataChanged(s, {ModifiedRole, ThumbnailRole}); });

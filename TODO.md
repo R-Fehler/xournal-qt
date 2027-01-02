@@ -542,6 +542,10 @@ the core part done")
 
 ## Not started (decide before building)
 
+- [ ] **Collections**, what may come later ([collections.md](qt/docs/features/collections.md); the design:
+  [qt/research/collections.md](qt/research/collections.md)): "Keep in order", where the cards make room when one is
+  dropped; a collection's cards laid out on one large page to group and connect with the pen; handwriting sent as text;
+  marks collected from a whole folder or tag.
 - [ ] **Collaboration with people and agents** (E2E-encrypted, peer to peer; agents through MCP): research in
   [qt/research/collaboration.md](qt/research/collaboration.md) (2026-10-05, restored; possibly outdated). Its
   permission-checked operations layer is being built with the plugins (`qt/js-plugins`, ADR 0008), so plugins and

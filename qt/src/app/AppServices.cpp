@@ -1,5 +1,7 @@
 #include "AppServices.h"
 
+#include "ActiveCollection.h"
+
 #include <map>
 
 #include <QObject>
@@ -69,6 +71,7 @@ AppServices::AppServices() {
     SettingsModel::applyReferenceNames(stored);
 
     pages = std::make_unique<PageClipboard>();
+    activeCollection = std::make_unique<ActiveCollection>(stored);
     settings = std::make_unique<SettingsModel>(*app);
     // The toolbox's tools (qt/docs/features/toolbox.md): stored in the settings; without them, the first layout
     AppContext* context = app.get();

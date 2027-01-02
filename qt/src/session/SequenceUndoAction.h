@@ -56,6 +56,8 @@ public:
     /// The steps as one undo step on the session's stack (nothing when none was gathered); gathering ends. True if a
     /// step was pushed.
     bool commit();
+    /// The steps as one undo step for the caller to push (nullptr: none was gathered); gathering ends.
+    UndoActionPtr take();
     /// The steps undone, last first; gathering ends. The pages they touched are told (their revisions change).
     void rollback();
 

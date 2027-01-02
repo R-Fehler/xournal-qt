@@ -1,5 +1,7 @@
 #include "AppController.h"
+#include "ActiveCollection.h"
 #include "AppServices.h"
+#include "CollectControl.h"
 #include "CurrentDocument.h"
 #include "AudioControl.h"
 #include "CellsControl.h"
@@ -415,6 +417,7 @@ AppController::~AppController() {
     disconnect(current.get(), nullptr, this, nullptr);
     disconnect(edits.get(), nullptr, this, nullptr);  // (the views go below: nothing relayed to a window on its way out)
     timelineControl.reset();  // (a replay ends: its view shows the whole document again)
+    collecting.reset();
     pluginsControl.reset();   // (a plugin's live dialog closes)
     audioControl.reset();  // (a recording ends, and its document is told, before the sessions go)
     typstControl.reset();  // (the pages being made are given up)
@@ -2500,6 +2503,7 @@ void AppController::followMovedLibraries(const std::vector<std::pair<fs::path, f
     settings->getCustomElement("xournalQt").getString("library", remembered);
     for (const auto& [from, to]: moves) {
         recent->remap(from, to);
+        appServices->collection().remap(from, to);
         if (!remembered.empty()) {
             if (fs::path n = DocumentFiles::remap(remembered, from, to); n != fs::path(remembered)) {
                 settings->getCustomElement("xournalQt").setString("library", n.string());
@@ -2604,6 +2608,7 @@ void AppController::filesChanged(const DocumentFiles::Result& r) {
             }
         }
         recent->remap(from, to);
+        appServices->collection().remap(from, to);
     }
     recent->refresh();
     Q_EMIT titleChanged();
@@ -2931,6 +2936,7 @@ QObject* AppController::cellsObject() const { return cellsControl.get(); }
 QObject* AppController::typstObject() const { return typstControl.get(); }
 QObject* AppController::timelineObject() const { return timelineControl.get(); }
 QObject* AppController::pluginsObject() const { return pluginsControl.get(); }
+QObject* AppController::collectObject() const { return collecting.get(); }
 QObject* AppController::calculatorObject() {
 #ifdef XQT_HAVE_CALCULATOR
     if (!calculator) {
@@ -2946,6 +2952,7 @@ void AppController::makeAudioControl() {
     audioControl = std::make_unique<AudioControl>(windowContext());
     timelineControl = std::make_unique<TimelineControl>(windowContext(), audioControl.get());
     pluginsControl = std::make_unique<PluginControl>(windowContext(), *this);
+    collecting = std::make_unique<CollectControl>(windowContext(), *this);
     sourceControl = std::make_unique<SourceControl>(windowContext());
     connect(sourceControl.get(), &SourceControl::undoRedoChanged, this, &AppController::undoRedoChanged);
     cellsControl = std::make_unique<CellsControl>(windowContext(), *sourceControl, [this]() -> SourceDocument* {
@@ -3012,6 +3019,7 @@ void AppController::closeTab(int index) {
     if (markdown && mdSession == tabs->session(index)) {
         endMarkdown(true);
     }
+    collecting->tabClosing(index);
     tabs->closeTab(index);  // the last one: the home screen
 }
 

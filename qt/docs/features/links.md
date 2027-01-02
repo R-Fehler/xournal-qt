@@ -41,6 +41,11 @@ survived:
 
 Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
 
+**A part of the page** can follow: `#page=12&pdfpage=7&rect=72,130,250,24`, its left, top, width and height in points.
+It is measured from the corner of the PDF page (of the page itself when it shows none), so adding space for notes at the
+left or the top does not move it. Followed, that part comes into view and is marked for two seconds. Other viewers
+go to the page.
+
 ## Where links live
 
 - **In Markdown boxes and `.md` files:** ordinary Markdown links, `[Kalman, prediction](../../Lectures/Kalman.xopp#chapter=…&page=12)`.
@@ -74,6 +79,19 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
 - Back and forward (Alt+Left/Right, the arrows of the tab strip) work across documents ([navigation.md](navigation.md)).
 - An open document is switched to, not opened twice.
 
+## Copied texts
+
+A link's path is relative to the document that holds it, so a text copied into a document in another folder would lead
+nowhere. A copied sticky note, a selection with notes, and copied elements (Markdown boxes, link markers, texts) therefore
+carry their document's file on the clipboard (`application/x-xournal-qt-document`), and the paste writes their relative
+links as they read from the document pasted into (`links::carried`, `session/MarkdownLinks.h`):
+
+- a link to a place in the copied document itself (`#page=3`) becomes a link to that document;
+- a document that was never saved gets absolute paths;
+- absolute paths, web addresses and wiki links stay; a picture's path changes only when the picture is there (one carried
+  inside the document is found by its name);
+- the clipboard's plain text, for other apps and the Markdown editor, keeps the links as written.
+
 ## Keeping links working
 
 - **Moves and renames inside the app:** the library index already records each document's text, so it also records
@@ -105,12 +123,13 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
   not links to documents (so `example.org/page` stays a web address). A path of `<…>` and percent-escapes (`%20`)
   are read as Markdown writes them. A target without a path but with a place (`#page=5`, `#chapter=…`) points into the same document.
 - The fragment: `chapter=`, `heading=`, `page=`, `pdfpage=`, `line=`, and **`text=`**, the page's fingerprint (its
-  first five words, normalised, at most 48 characters), written only for a page that shows no PDF page. Unknown keys
+  first five words, normalised, at most 48 characters), written only for a page that shows no PDF page; and
+  `rect=x,y,w,h`, a part of the page (four finite numbers and a size, else it is left out). Unknown keys
   (`zoom=`, …) are left out. A plain fragment is a heading of a `.md` (`note.md#blade-design`), else a chapter.
 - `links::parseWiki` reads `[[note#heading]]` (the name is looked up later: it needs no extension), `[[#heading]]` (this
   text), `[[note#heading#below it]]` (the last one is the place) and `[[note#^id]]` (Obsidian's id of a block, at the end
   of a paragraph). In a table the `|` before a link's text is written `\|`.
-- `links::write` writes the fragment in the order chapter, heading, page, pdfpage, line, text, and escapes what a
+- `links::write` writes the fragment in the order chapter, heading, page, pdfpage, line, text, rect, and escapes what a
   Markdown link cannot hold (space, `%`, `#`, `?`, parentheses, brackets, `<` `>`; in values also `&`, `=`, `+`).
   Letters beyond ASCII stay as they are (`Übung%203.xopp`). `links::markdown` gives `[title](../link)`.
 - Paths are relative to the folder of the document that holds the link (`links::relativePath`, `resolvePath`).
@@ -119,6 +138,9 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
   checked against the fingerprint (the nearest page with that text, an earlier one on a tie). What was not found
   gives the note: "Chapter "Correction" not found, opened page 12", "PDF page 9 not found, opened page 1", "Page 99
   not found, opened page 30".
+- The part of the page (`rect=`) belongs to the page found: moved by the page's space for notes, and cut at the page's
+  edge. When the page is a guess (its PDF page, its text or the page itself is gone) or the part is off the page, the
+  link leads to the page alone. A `.md` and other text documents have no parts of pages: their text flows.
 - In a Markdown text (`links::resolveInText`): the heading whose slug (GitHub's: lower case, punctuation dropped,
   spaces to `-`) is the link's (a heading written as text, as Obsidian does, is slugged first), else the line, with
   "Heading "…" not found, opened line 40".
@@ -141,6 +163,11 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
 - An open document is switched to (its tab), not opened twice. The place is looked up in it
   (`DocumentLinks::placeIn`: the chapters of its contents, its pages; a `.md` by heading and line); a note says what
   was not found.
+- **The place on the page** (a part of a page, a heading or a label of a text) is brought into view in this document,
+  in another one in a new tab or here, and in the reference. A document that opens for the link has a view without a
+  size yet: `ViewController` keeps the place until it has one. A part of a page is also **marked**
+  (`CanvasView::markPlace`, drawn by `DocumentCanvasItem::updatePlaceMark`): a tint and a frame in the selection's colour, for two
+  seconds from when the page is drawn. It is only on the screen, never in the document, a picture of it or an export.
 - "Open here" opens the document in place of the current one, which closes if it has no unsaved changes (with
   changes it stays open behind). Back opens it again, at the page it was left at, in place of the other.
 - Back and Forward (Alt+Left/Right, the arrows of the tab strip; all steps in [navigation.md](navigation.md)) go across documents: a followed link is remembered with where it
@@ -161,6 +188,8 @@ Written as `#page=12&pdfpage=7`. Viewers that know only `page=` still get close.
   text for other apps, and an HTML link to the `file://` URI for rich text editors. (Not a `text/uri-list`: a file
   manager would take that as a file to paste.) Titles: "kalman, page 4", "kalman, Prediction step", "kalman".
   A document without a file yet copies "#Page:12", upstream's link within it.
+- **Links to a part of a page** are made by a snip's "Add link" ([snip.md](snip.md)) and by the annotations' Markdown
+  ([annotations-md.md](annotations-md.md)); `DocumentLinks::linkToPlace` makes one for any part.
 - **Pasting** into Markdown being written on the page, into a `.md`, or beside the page (the panel) inserts
   `[title](../link)` with the path relative to that document (a new document without a file: the absolute path).
 - **Pasting on a page** (Ctrl+V, the paste of the context pill) makes a **link marker**: a small Markdown text box in
@@ -281,3 +310,12 @@ way when the pointer only passes over it.
   long press either (that opens the context menu).
 - The text is made when the link changes (`app.linkPreview`: the file's existence, the chapters), not per move.
 
+## Not handled
+
+- A page turned in the app ([page-rotation.md](page-rotation.md)) or given another size after a link to a part of it was
+  made: the link leads to the same page, but marks the part at its old numbers.
+
+## On the device
+
+- A link to a part of a page in a large scanned PDF that is not open yet: the mark is still to be seen once the page is
+  sharp, and two seconds are long enough to notice it (also on an e-ink screen and in dark pages).

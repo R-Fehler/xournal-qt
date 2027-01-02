@@ -12,6 +12,7 @@ in `qml/` (the QML module `xqt-ui`, URI `XournalQt`; `qt/cmake/XqtApp.cmake` lis
 | `WindowContext` | what a window's feature objects get from it: the services, its tabs, its current document (`AppController::windowContext`) |
 | `CellsControl` | the calculating cells of the Markdown text being written (`app.cells`, [calc-cells.md](../../docs/features/calc-cells.md)) |
 | `AudioControl`, `TimelineControl` | recording and playing (`app.audio`), the replay (`app.timeline`) |
+| `CollectControl`, `ActiveCollection` | sending to a collection (`app.collect`, [collections.md](../../docs/features/collections.md)); which file it is, for all windows |
 | `PluginControl` | plugins in the window (`app.plugins`, [plugins.md](../../docs/features/plugins.md)): their commands, the window's operations (selection, tool, view, files), the permission question, dialogs, the live dialog and its preview |
 | `TypstControl`, `TypstDocument` | Typst files (`app.typst`, [typst.md](../../docs/features/typst.md)): each open one's editor, pages, errors and the way between them; the PDF's export |
 | `SourceDocument` | a text file in the source editor (`SourceEditor.qml`): its text and the document's kept together, undo, commands, find; `TypstDocument` is one |

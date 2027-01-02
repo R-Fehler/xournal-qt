@@ -90,6 +90,8 @@ public:
 
     /// Adds a tab after the current one and makes it current. Returns its index.
     int addTab(std::unique_ptr<DocumentSession> session);
+    /// A tab at the end, behind the current one, which stays (the first tab is the current one)
+    int addTabBehind(std::unique_ptr<DocumentSession> session);
     /// Takes the tab out (with its zoom, undo history and rendered pages): for another window's tab list.
     std::unique_ptr<Tab> takeTab(int index);
     /// Adds a tab that another window gave up. Returns its index.

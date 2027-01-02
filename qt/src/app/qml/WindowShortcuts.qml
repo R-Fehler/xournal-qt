@@ -316,6 +316,16 @@ Item {
     Shortcut { sequences: win.keysOf("deleteSelection"); enabled: docKeys && (app.edit.hasSelection || app.edit.noteSelected); onActivated: app.keyTarget.deleteSelection() }
     Shortcut { sequences: win.keysOf("selectAll"); enabled: docKeys; onActivated: app.selectAllOnPage() }
     Shortcut { sequences: win.keysOf("group"); enabled: docKeys; onActivated: app.keyTarget.groupSelection() }
+    // To the collection (qt/docs/features/collections.md): the selected text, elements, or comment
+    Shortcut {
+        sequences: win.keysOf("collect")
+        enabled: docKeys
+        onActivated: {
+            const on = app.keyTarget
+            sendMenu.sendOr(on.pdfTextIsSelected ? "text" : on.noteIsComment && on.noteSelected ? "comment"
+                            : on.hasSelection ? "selection" : "", on !== app.edit)
+        }
+    }
     Shortcut { sequences: win.keysOf("ungroup"); enabled: docKeys; onActivated: app.keyTarget.ungroupSelection() }
     // The page (the first selected page) as a high-resolution picture on the clipboard (qt/docs/features/page-files.md)
     Shortcut { sequences: win.keysOf("copyPageImage"); enabled: docKeys && !win.textDoc; onActivated: app.copyPagesAsImage(app.pages.selectionCount > 0 ? app.pages.selectedPages() : []) }

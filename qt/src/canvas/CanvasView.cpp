@@ -79,6 +79,7 @@
 #include "session/ElementData.h"
 #include "session/ElementTimes.h"
 #include "session/InlineMarkdown.h"
+#include "session/MarkdownLinks.h"
 #include "session/Timeline.h"
 #include "session/StickyNote.h"
 #include "audio/DocumentAudio.h"
@@ -129,6 +130,22 @@ CanvasView::CanvasView(DocumentSession& session, QObject* parent):
     connect(&viewController, &ViewController::changed, this, [this] {
         Perf::add(Perf::Scrolls);
         viewChanged();
+        Q_EMIT updateRequested();
+    });
+    markTimer.setSingleShot(true);
+    connect(&markTimer, &ClockTimer::timeout, this, [this] {
+        size_t at = npos;
+        for (size_t i = 0; shownMark && i < pages.size(); ++i) {
+            if (pages[i]->getPage() == shownMark->page) {
+                at = i;
+            }
+        }
+        // (a document just opened: the page may take longer to draw than the mark is shown)
+        if (at != npos && !pages[at]->bufferInfo().valid && ++markWaits < 5) {
+            markTimer.start(PLACE_MARK_MS);
+            return;
+        }
+        shownMark.reset();
         Q_EMIT updateRequested();
     });
     visibilityTimer.setSingleShot(true);
@@ -609,6 +626,7 @@ bool CanvasView::copySelection() {
     }
     if (!text.isEmpty()) {
         mime->setText(text);
+        links::setHolder(*mime, session.documentFile());  // (for the links in it: MarkdownLinks.h)
     }
     QGuiApplication::clipboard()->setMimeData(mime);
     return true;
@@ -915,6 +933,7 @@ bool CanvasView::pasteElements(std::optional<QPointF> viewPos) {
         const std::vector<std::string> pastedData = elementdata::fromClipboard(
                 mime->data(elementdata::CLIPBOARD_MIME).toStdString(), static_cast<size_t>(std::max(0, count)));
         const QByteArray inlineMarks = mime->data(md::INLINE_CLIPBOARD_MIME);  // (InlineMarkdown.h)
+        const fs::path copiedFrom = links::holderOf(mime);
         std::vector<Element*> pasted;
         for (int i = 0; i < count; i++) {
             const std::string name = in.getNextObjectName();
@@ -939,6 +958,7 @@ bool CanvasView::pasteElements(std::optional<QPointF> viewPos) {
             } else if (i < inlineMarks.size() && inlineMarks[i] == '1') {
                 element->setData(md::withInlineMark({}));
             }
+            links::carry(*element, copiedFrom, session.documentFile());  // (its links lead on from here too)
             pasted.push_back(element.get());
             undo->addElement(layer, element.get(), layer->indexOf(element.get()));
             sel->addElement(std::move(element), std::numeric_limits<Element::Index>::max());
@@ -2192,6 +2212,27 @@ void CanvasView::jumpToRect(size_t page, QRectF rect) {
     viewController.scrollToPageRect(page, rect.adjusted(-20, -40, 20, 40));
 }
 
+void CanvasView::showPlace(size_t page, const QRectF& rect) {
+    if (page >= pages.size()) {
+        return;
+    }
+    setCurrentPageNo(page);
+    viewController.scrollToPage(page);
+    if (!rect.isEmpty()) {
+        viewController.scrollToPageRect(page, rect.adjusted(-20, -40, 20, 40));
+    }
+}
+
+void CanvasView::markPlace(size_t page, const QRectF& rect) {
+    if (page >= pages.size() || rect.isEmpty()) {
+        return;
+    }
+    shownMark = PlaceMark{pages[page]->getPage(), rect, ++markCount};
+    markWaits = 0;
+    markTimer.start(PLACE_MARK_MS);
+    Q_EMIT updateRequested();
+}
+
 void CanvasView::jumpToHeading(size_t page, double top) {
     const double z = viewController.zoom();
     // (a rectangle as high as the view, less its bars: centred, its top is near the view's top)
@@ -2692,7 +2733,8 @@ void CanvasView::endTextEditing() {
     }
     if (markdownEditor) {
         auto editor = std::move(markdownEditor);  // (null while it finishes: finishing may end text editing again)
-        editor.reset();                           // finishes (one undo step)
+        cardWritingEnds(*editor);
+        editor.reset();  // finishes (one undo step)
         commentWritingEnds();
         Q_EMIT textEditingChanged(false);
         Q_EMIT updateRequested();
@@ -2855,6 +2897,7 @@ void CanvasView::setClock(Clock& to) {
     clock = &to;
     viewController.setClock(to);
     visibilityTimer.setClock(to);
+    markTimer.setClock(to);
     lastVisibilityMs.reset();
 }
 

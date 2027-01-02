@@ -45,6 +45,8 @@ ask the user whether they also want to paste a link to the source document and p
   is also set as it is), and `application/x-xournal-qt-snip` (JSON: `title` "name, page N", `link` with the
   document's absolute path as "Copy link" writes it, `page`, `area` in points). No text: a text editor gets nothing to
   paste but the picture.
+- **To a collection:** the message "Copied picture …" offers "Send to …": the picture becomes a card with a link to its
+  place ([collections.md](collections.md)). It never goes there by itself.
 
 ## Pasting it
 
@@ -54,7 +56,8 @@ ask the user whether they also want to paste a link to the source document and p
   page (name, page N)?" with **Add link**; it goes away by itself after a few seconds (nothing modal). Add link puts a
   link marker (as "Copy link" pasted, [links.md](links.md)) under the picture (beside it when there is no room
   below): `[🔗 name, page N](../../relative/name.xopp#page=N&…)`, relative to the document it is pasted into, with
-  `pdfpage=` for a page that shows a PDF page and the page's first words for one that does not. One undo step.
+  `pdfpage=` for a page that shows a PDF page and the page's first words for one that does not, and with the snipped
+  part (`rect=`), which is shown and marked for a moment when the link is followed. One undo step.
 - **A document without a file** (new, not saved): no link offered, the picture alone.
 - **Markdown** (a `.md`, a Markdown text being written on a page): the picture the Markdown way
   ([md-images.md](md-images.md): saved next to the document, `![](../name.assets/image-….png)`), and the offer adds a

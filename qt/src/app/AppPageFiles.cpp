@@ -52,6 +52,8 @@
 
 #include "AppController.h"
 #include "AppServices.h"
+#include "CollectControl.h"
+#include "PagePictures.h"
 
 using namespace xqt;
 
@@ -518,77 +520,6 @@ bool AppController::splitDocument(const QString& mode, int every, const QList<in
 
 // --- pages as pictures (A8) -------------------------------------------------------------------------------------
 
-namespace {
-/// Pages to draw off the UI thread: copies of them (the document may change or close meanwhile) with their PDF pages
-struct PagePictures {
-    std::shared_ptr<Document> copies;
-    std::vector<XojPdfPageSPtr> pdfPages;
-    std::vector<size_t> indices;  ///< their pages in the document
-    size_t pageCount = 0;         ///< of the document
-};
-
-PagePictures picturesOf(DocumentSession& s, const std::vector<size_t>& wanted) {
-    // (pages pasted just now: once their PDF pages are in the merged PDF)
-    s.clearSelectionEndText();
-    s.waitForMerges();
-    PagePictures p;
-    Document& doc = *s.getDocument();
-    {
-        std::shared_lock lock(doc);
-        p.pageCount = doc.getPageCount();
-        for (size_t i: wanted) {
-            if (i < p.pageCount) {
-                const PageRef page = doc.getPage(i);
-                p.indices.push_back(i);
-                p.pdfPages.push_back(page->getBackgroundType().isPdfPage() ? doc.getPdfPage(page->getPdfPageNr())
-                                                                           : nullptr);
-            }
-        }
-    }
-    p.copies = pagefiles::subset(doc, p.indices);
-    return p;
-}
-
-/// Page `i` of them as a picture at `dpi` (less when it would have more than `maxPixels`: `capped`), in the normal
-/// colours; on white paper unless `paper` is false (then transparent where nothing is drawn). Any thread.
-QImage drawPage(const PagePictures& p, size_t i, int dpi, bool paper, bool opaque, double maxPixels, bool* capped) {
-    PageRef page;
-    {
-        std::shared_lock lock(*p.copies);
-        page = p.copies->getPage(i);
-    }
-    region::Request request;
-    request.area = xoj::util::Rectangle<double>(0, 0, page->getWidth(), page->getHeight());
-    request.scale = region::scaleFor(request.area, dpi / 72.0, 0, maxPixels);
-    if (capped) {
-        *capped = request.scale < dpi / 72.0 - 1e-9;
-    }
-    request.forScreen = false;  // (as printed: the normal colours, also in dark mode)
-    request.paper = paper;
-    QImage image = region::renderImage(*p.copies, page, request, p.pdfPages[i]);
-    if (image.isNull() || !paper) {
-        return image;
-    }
-    // On white paper (a PDF page that paints none: white as on the screen; JPEG has no transparency)
-    QImage onWhite(image.size(), opaque ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied);
-    onWhite.setDotsPerMeterX(image.dotsPerMeterX());
-    onWhite.setDotsPerMeterY(image.dotsPerMeterY());
-    onWhite.fill(Qt::white);
-    QPainter painter(&onWhite);
-    painter.drawImage(0, 0, image);
-    painter.end();
-    return onWhite;
-}
-
-QByteArray pngOf(const QImage& image) {
-    QByteArray png;
-    QBuffer buffer(&png);
-    buffer.open(QIODevice::WriteOnly);
-    image.save(&buffer, "PNG");
-    return png;
-}
-}  // namespace
-
 int AppController::pageImageDpi() const {
     int dpi = 0;
     context().getSettings()->getCustomElement(SETTINGS).getInt("pageImagesDpi", dpi);
@@ -629,7 +560,7 @@ QVariantMap AppController::imageExportDraft() const {
     return draft;
 }
 
-void AppController::putPageImage(const QImage& image, const QByteArray& png, int page, int dpi, int pages,
+void AppController::putPageImage(DocumentSession* from, const QImage& image, const QByteArray& png, int page, int dpi, int pages,
                                  bool capped, bool announce) {
     auto* mime = new QMimeData;
     mime->setImageData(image);  // (the formats of pictures Qt offers other apps)
@@ -653,6 +584,13 @@ void AppController::putPageImage(const QImage& image, const QByteArray& png, int
     }
     if (announce) {
         Q_EMIT pageActionDone(text, false);
+        // (as the page is, not as large as the picture)
+        if (from && image.dotsPerMeterX() > 0) {
+            const double points = 72.0 / 0.0254;
+            collecting->offerPicture(*from, png, page,
+                                     QRectF(0, 0, image.width() * points / image.dotsPerMeterX(),
+                                            image.height() * points / image.dotsPerMeterY()), text);
+        }
     }
     Q_EMIT pageImageCopied(page, image.size(), shownDpi, QString());
 }
@@ -667,18 +605,19 @@ bool AppController::copyPagesAsImage(const QList<int>& list) {
         return false;
     }
     // One picture on the clipboard: the first page (of a selection)
-    PagePictures pictures = picturesOf(*s, {indices.front()});
+    pagepictures::Pages pictures = pagepictures::of(*s, {indices.front()});
     if (pictures.indices.empty()) {
         return false;
     }
     const int dpi = pageImageDpi();
     const int count = static_cast<int>(indices.size());
     QPointer<AppController> self(this);
-    appServices->jobs().start([self, pictures, dpi, count] {
+    QPointer<DocumentSession> from(s);
+    appServices->jobs().start([self, from, pictures, dpi, count] {
         bool capped = false;
-        const QImage image = drawPage(pictures, 0, dpi, true, false, MAX_CLIPBOARD_PIXELS, &capped);
-        const QByteArray png = image.isNull() ? QByteArray() : pngOf(image);
-        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, image, png, pictures, dpi, count, capped] {
+        const QImage image = pagepictures::draw(pictures, 0, dpi, true, false, MAX_CLIPBOARD_PIXELS, &capped);
+        const QByteArray png = image.isNull() ? QByteArray() : pagepictures::png(image);
+        QMetaObject::invokeMethod(QCoreApplication::instance(), [self, from, image, png, pictures, dpi, count, capped] {
             if (!self) {
                 return;
             }
@@ -689,7 +628,7 @@ bool AppController::copyPagesAsImage(const QList<int>& list) {
                 Q_EMIT self->pageImageCopied(page, {}, dpi, error);
                 return;
             }
-            self->putPageImage(image, png, page, dpi, count, capped);
+            self->putPageImage(from, image, png, page, dpi, count, capped);
         });
     }, BackgroundJobs::Priority::Normal);
     return true;
@@ -719,7 +658,7 @@ bool AppController::exportPageImages(const QList<int>& list, const QUrl& folderU
     context().getSettings()->customSettingsChanged();
     setPageImageDpi(dpi);  // (also for "Copy page as image")
 
-    PagePictures pictures = picturesOf(*s, pageList(list));
+    pagepictures::Pages pictures = pagepictures::of(*s, pageList(list));
     std::vector<std::string> names;
     for (size_t i: pictures.indices) {
         names.push_back(pagefiles::imageName(stemOf(*s), i, pictures.pageCount, jpeg ? ".jpg" : ".png"));
@@ -738,7 +677,7 @@ bool AppController::exportPageImages(const QList<int>& list, const QUrl& folderU
             error = tr("The folder “%1” could not be made.").arg(qstr(folder));
         }
         for (size_t i = 0; error.isEmpty() && i < names.size(); ++i) {
-            const QImage image = drawPage(pictures, i, dpi, paper, jpeg, MAX_IMAGE_PIXELS, &capped);
+            const QImage image = pagepictures::draw(pictures, i, dpi, paper, jpeg, MAX_IMAGE_PIXELS, &capped);
             if (image.isNull()) {
                 error = tr("Page %1 could not be drawn.").arg(pictures.indices[i] + 1);
                 break;
@@ -751,7 +690,7 @@ bool AppController::exportPageImages(const QList<int>& list, const QUrl& folderU
             written << qstr(target);
             if (names.size() == 1) {
                 single = image;
-                singlePng = jpeg ? pngOf(image) : QByteArray();
+                singlePng = jpeg ? pagepictures::png(image) : QByteArray();
             }
         }
         if (!single.isNull() && singlePng.isEmpty()) {
@@ -769,7 +708,7 @@ bool AppController::exportPageImages(const QList<int>& list, const QUrl& folderU
                 Q_EMIT self->message(tr("Export pages as pictures"), error, true);
             } else if (!single.isNull()) {
                 // One page: written, and on the clipboard too (to paste it somewhere right away)
-                self->putPageImage(single, singlePng, static_cast<int>(pictures.indices.front()), dpi, 1, capped,
+                self->putPageImage(nullptr, single, singlePng, static_cast<int>(pictures.indices.front()), dpi, 1, capped,
                                    false);
                 Q_EMIT self->pageActionDone(
                         tr("Exported “%1” and copied it as an image (%2×%3)")

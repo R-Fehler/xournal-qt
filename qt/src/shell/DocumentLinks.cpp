@@ -118,6 +118,8 @@ std::vector<links::Page> pagesOf(Document& doc) {
         if (p->getBackgroundType().isPdfPage()) {
             page.pdfPage = static_cast<int>(p->getPdfPageNr()) + 1;
         }
+        const NoteSpace& s = p->getNoteSpace();
+        page.paper = QRectF(s.left, s.top, p->getWidth() - s.left - s.right, p->getHeight() - s.top - s.bottom);
         for (const Layer* layer: p->getLayersView()) {
             for (const Element* e: layer->getElementsView()) {
                 if (e->getType() == ELEMENT_TEXT) {
@@ -153,6 +155,8 @@ links::Place placeIn(DocumentSession& session, const links::Link& link) {
         place.note = at.note;
         if (link.heading.isEmpty() && link.line <= 0 && link.page > 0) {
             place = links::resolve(link, {}, pagesOf(doc));  // (a page of the text, as other viewers count them)
+            place.rect = {};  // (the text flows: a part of its page is not the same part later)
+            place.marked = false;
         }
         return place;
     }
@@ -216,6 +220,21 @@ links::Link linkTo(DocumentSession& session, size_t page, const fs::path& from, 
             link.pdfPage = pages[page].pdfPage;
         } else if (chapter.isEmpty()) {
             link.text = links::fingerprint(pages[page].text);
+        }
+    }
+    return link;
+}
+
+QRectF linkRect(const links::Page& page, const QRectF& area) {
+    const QRectF on = area & page.paper;
+    return on.isEmpty() ? QRectF() : QRectF(on.translated(-page.paper.topLeft()).toAlignedRect());
+}
+
+links::Link linkToPlace(DocumentSession& session, size_t page, const fs::path& from, const QRectF& area) {
+    links::Link link = linkTo(session, page, from);
+    if (link.line <= 0 && !session.textFile()) {
+        if (const std::vector<links::Page> pages = pagesOf(*session.getDocument()); page < pages.size()) {
+            link.rect = linkRect(pages[page], area);
         }
     }
     return link;

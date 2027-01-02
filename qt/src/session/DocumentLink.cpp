@@ -1,6 +1,8 @@
 #include "DocumentLink.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdlib>
 
 #include <QCoreApplication>
@@ -49,6 +51,23 @@ QString encode(const QString& s, const QString& extra) {
     return out;
 }
 
+/// `x,y,w,h`: a part of a page. Null when it is not one (four finite numbers, a size, a sane place).
+QRectF readRect(const QString& value) {
+    const QStringList parts = value.split(QLatin1Char(','));
+    if (parts.size() != 4) {
+        return {};
+    }
+    std::array<double, 4> v{};
+    for (size_t i = 0; i < v.size(); ++i) {
+        bool ok = false;
+        v[i] = parts[static_cast<qsizetype>(i)].toDouble(&ok);
+        if (!ok || !std::isfinite(v[i]) || std::abs(v[i]) > 1e6) {
+            return {};
+        }
+    }
+    return v[2] > 0 && v[3] > 0 ? QRectF(v[0], v[1], v[2], v[3]) : QRectF();
+}
+
 /// Reads the fragment's "key=value&..." (or a plain fragment) into the link.
 void readFragment(const QString& fragment, Link& link) {
     if (fragment.isEmpty()) {
@@ -75,8 +94,19 @@ void readFragment(const QString& fragment, Link& link) {
             link.line = std::max(0, value.toInt());
         } else if (key == QLatin1String("text")) {
             link.text = value;
+        } else if (key == QLatin1String("rect")) {
+            link.rect = readRect(value);
         }
     }
+}
+
+/// A tenth of a point, without zeros at the end
+QString number(double v) {
+    QString out = QString::number(v, 'f', 1);
+    if (out.endsWith(QLatin1String(".0"))) {
+        out.chop(2);
+    }
+    return out == QLatin1String("-0") ? QStringLiteral("0") : out;
 }
 
 /// The byte offset where line `line` (1-based) starts; the end of the text after its last line.
@@ -178,6 +208,11 @@ QString write(const Link& link) {
     }
     if (!link.text.isEmpty()) {
         parts << QStringLiteral("text=") + encode(link.text, value);
+    }
+    if (!link.rect.isEmpty()) {
+        parts << QStringLiteral("rect=%1,%2,%3,%4")
+                         .arg(number(link.rect.x()), number(link.rect.y()), number(link.rect.width()),
+                              number(link.rect.height()));
     }
     if (!parts.isEmpty()) {
         out += QLatin1Char('#') + parts.join(QLatin1Char('&'));
@@ -300,10 +335,22 @@ Place resolve(const Link& link, const std::vector<Chapter>& chapters, const std:
         }
         return place;
     };
+    // The page the link means: with the part of it that the link names (what is not on the page any more is left out)
+    const auto found = [&](int page) {
+        withNote(page);
+        const QRectF paper = page < count ? pages[static_cast<size_t>(page)].paper : QRectF();
+        if (!link.rect.isEmpty() && !paper.isEmpty()) {
+            if (const QRectF part = link.rect.translated(paper.topLeft()) & paper; !part.isEmpty()) {
+                place.rect = part;
+                place.marked = true;
+            }
+        }
+        return place;
+    };
     if (link.pdfPage > 0) {
         for (int i = 0; i < count; ++i) {
             if (pages[static_cast<size_t>(i)].pdfPage == link.pdfPage) {
-                return withNote(i);
+                return found(i);
             }
         }
         if (missing.isEmpty()) {
@@ -322,17 +369,18 @@ Place resolve(const Link& link, const std::vector<Chapter>& chapters, const std:
         // The page itself, else the nearest one with the text (before it on a tie: pages were inserted before it)
         for (int distance = 0; distance < count; ++distance) {
             if (has(wanted - distance)) {
-                return withNote(wanted - distance);
+                return found(wanted - distance);
             }
             if (distance > 0 && has(wanted + distance)) {
-                return withNote(wanted + distance);
+                return found(wanted + distance);
             }
         }
     }
     if (wanted >= count && count > 0 && missing.isEmpty()) {
         missing = tr("Page %1 not found").arg(link.page);
     }
-    return withNote(wanted);
+    // (a PDF page that is gone, or a text that is: the page is a guess, and the part would be of another page)
+    return link.pdfPage > 0 || !link.text.isEmpty() ? withNote(wanted) : found(wanted);
 }
 
 namespace {
